@@ -8,8 +8,9 @@ import { Nav } from '../sim/nav';
 import type { GameMap, ParkSpot, Spot } from '../sim/mapgen';
 import { LaneGraph, LaneData } from '../sim/lanes';
 import type { P3 } from '../sim/nav';
+import type { PropPlace } from '../sim/defs';
 
-export const MAP_VERSION = 2;
+export const MAP_VERSION = 3;
 const MAGIC = 0x4d424342; // "BCBM" little-endian
 
 export interface MapInfo { name: string; checksum: number; bytes: number }
@@ -111,6 +112,12 @@ export function encodeMap(name: string, map: GameMap): Uint8Array {
   for (const c of map.paveCells) pave.u32(c);
   out.chunk('PAVE', pave);
 
+  // props: type, position in 1/128 block, height in 1/8, heading in 256ths of a turn
+  const prop = new Writer();
+  prop.u32(map.props.length);
+  for (const p of map.props) { prop.u8(p.type); prop.u16(Math.round(p.x * 128)); prop.u16(Math.round(p.y * 128)); prop.u8(Math.round(p.z * 8)); prop.u8(Math.round((((p.h % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) & 255); }
+  out.chunk('PROP', prop);
+
   out.json('ZONE', w.zones);
   const g = map.lanes.data;
   out.json('LGRF', {
@@ -140,6 +147,7 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
   let name = '';
   let lanes: LaneData = { segs: [], conns: [], juncs: [] };
   let parking: ParkSpot[] = [], spawns: P3[] = [], spots: Spot[] = [], paveCells: number[] = [];
+  const props: PropPlace[] = [];
   let checksum = 0, checked = false;
   while (!r.done) {
     const start = r.pos;
@@ -181,6 +189,9 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
       const n = c.u32();
       paveCells = new Array(n);
       for (let k = 0; k < n; k++) paveCells[k] = c.u32();
+    } else if (tag === 'PROP') {
+      const n = c.u32();
+      for (let k = 0; k < n; k++) props.push({ type: c.u8(), x: c.u16() / 128, y: c.u16() / 128, z: c.u8() / 8, h: (c.u8() / 256) * Math.PI * 2 });
     } else if (tag === 'ZONE') w.zones = c.json<Zone[]>();
     else if (tag === 'LGRF') lanes = c.json<LaneData>();
     else if (tag === 'SOCK') { const s = c.json<{ parking: ParkSpot[]; spawns: P3[]; spots: Spot[] }>(); parking = s.parking; spawns = s.spawns; spots = s.spots; }
@@ -188,7 +199,7 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
   }
   if (!world) throw new Error('map has no HEAD');
   if (!checked) throw new Error('map has no checksum');
-  return { world, nav: new Nav(world), lanes: new LaneGraph(lanes, world.w), parking, spawns, spots, paveCells, info: { name, checksum, bytes: bytes.length } };
+  return { world, nav: new Nav(world), lanes: new LaneGraph(lanes, world.w), parking, spawns, spots, paveCells, props, info: { name, checksum, bytes: bytes.length } };
 }
 
 /** Problems that would make a map unplayable. Empty means it passed. */

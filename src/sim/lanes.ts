@@ -103,7 +103,8 @@ export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: numb
         if (slope === null && n === 1 && Math.abs(dz) < 0.3) slope = 0;
         if (slope === null) slope = sl;
         // the first ramp block sits a quarter level above the flat road before it
-        if (sl !== slope) { nextStart = nx; break; }
+        // also split where the road changes class (a street becoming a service road)
+        if (sl !== slope || nx.prio !== first.prio) { nextStart = nx; break; }
         used.add(nx); end = nx; n++;
       }
       const sl = slope ?? 0;
@@ -299,7 +300,9 @@ export class LaneGraph {
     const r = rng.next() * this.totalLen;
     let lo = 0, hi = this.cum.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (this.cum[m] < r) lo = m + 1; else hi = m; }
-    const s = this.segs[lo];
+    let s = this.segs[lo];
+    // service roads (yards, the island causeway) get no ambient traffic of their own
+    for (let tries = 0; s.prio === 0 && tries < 8; tries++) s = this.segs[Math.floor(rng.next() * this.segs.length)];
     const a = Math.floor(rng.next() * s.len) + 0.5;
     return { seg: s, x: s.ax + DIRX[s.dir] * a, y: s.ay + DIRY[s.dir] * a, z: this.zAt(s, a) };
   }

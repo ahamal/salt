@@ -35,11 +35,13 @@ function chooseConnector(sim: Sim, d: Drive, seg: LaneSeg): number {
     }
     return best;
   }
+  // wandering traffic prefers to go straight, rarely makes a U-turn, and stays off service roads
+  const wt = (id: number) => (g.conns[id].turn === TURN_STRAIGHT ? 3 : g.conns[id].turn === TURN_U ? 0.05 : 1) * (g.segs[g.conns[id].to].prio === 0 && seg.prio > 0 ? 0.04 : 1);
   let total = 0;
-  for (const id of seg.out) total += g.conns[id].turn === TURN_STRAIGHT ? 3 : g.conns[id].turn === TURN_U ? 0.05 : 1;
+  for (const id of seg.out) total += wt(id);
   let r = sim.rng.next() * total;
   for (const id of seg.out) {
-    r -= g.conns[id].turn === TURN_STRAIGHT ? 3 : g.conns[id].turn === TURN_U ? 0.05 : 1;
+    r -= wt(id);
     if (r <= 0) return id;
   }
   return seg.out[0];
@@ -121,7 +123,9 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
       // tight junctions (a one-lane ring, a narrow corner) need a slower turn
       const cj = c.junc >= 0 ? g.juncs[c.junc] : null;
       const tight = cj !== null && Math.min(cj.x1 - cj.x0, cj.y1 - cj.y0) < 2;
-      if (c.turn !== TURN_STRAIGHT) vt = Math.min(vt, tight ? 2.8 : 4.4);
+      // a plain corner (two roads meeting, nothing to give way to) can be taken a little faster
+      const corner = cj !== null && cj.ins.length <= 2;
+      if (c.turn !== TURN_STRAIGHT) vt = Math.min(vt, tight ? (corner ? 3.5 : 2.8) : 4.4);
       if (Math.abs(angDiff(Math.atan2(ty - car.y, tx - car.x), car.h)) > 0.5) vt = Math.min(vt, tight ? 2.2 : 2.6);
     }
   }

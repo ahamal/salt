@@ -98,7 +98,8 @@ export class Sound {
         case 'pickup': if (e.player === me) { this.tone(0.22, 0.09, 700, 1100, 'triangle'); setTimeout(() => this.tone(0.22, 0.12, 1000, 1500, 'triangle'), 70); } break;
         case 'horn': this.tone(v * 0.3, 0.3, 392, 380, 'square'); break;
         case 'door': this.burst(v * 0.3, 0.06, 500); break;
-        case 'break': break;
+        case 'break': this.burst(v * 0.5, 0.18, 4200, 1.5, 'bandpass'); break;
+        case 'prop': if (e.st === 1) this.burst(v * 0.5, 0.12, 900, 0.9, 'bandpass'); break;
       }
     }
   }

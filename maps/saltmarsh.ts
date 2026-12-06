@@ -29,6 +29,7 @@ export const saltmarsh: Recipe = {
     const c = new City(W, H, 12, 2027, G);
     const { w, net, rng } = c;
     const extra: Spot[] = [];
+    c.industrial = (x, y) => y >= 108 && x < 129;
 
     // ---------------------------------------------------------------- terrain
     c.land(R(6, 6, 185, 95));            // north bank
@@ -74,16 +75,17 @@ export const saltmarsh: Recipe = {
     // south bank
     net.road('street', 8, 134, 146, 135);
     net.road('street', 8, 155, 181, 156);
-    net.road('street', 30, 110, 31, 169);   // Dock Road and the causeway
+    net.road('street', 30, 110, 31, 156);   // Dock Road
+    net.road('service', 30, 157, 31, 169);  // the causeway: no through traffic
     net.roundabout(146, 130, 154, 138);
     net.road('street', 150, 110, 151, 130);
     net.road('street', 154, 134, 181, 135);
     net.road('street', 150, 138, 151, 156);
     // Gull Island loop
-    net.road('street', 20, 168, 43, 169);
-    net.road('street', 20, 180, 43, 181);
-    net.road('street', 20, 168, 21, 181);
-    net.road('street', 42, 168, 43, 181);
+    net.road('service', 20, 168, 43, 169);
+    net.road('service', 20, 180, 43, 181);
+    net.road('service', 20, 168, 21, 181);
+    net.road('service', 42, 168, 43, 181);
     // elevated expressway down the east side, with a ramp at each end
     net.road('street', 172, 8, 177, 13, { dir: 2 });
     net.ramp('expressway', 172, 14, 177, 19, 2, G);

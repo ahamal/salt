@@ -6,7 +6,7 @@ import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
 import {
   DT, MOVE, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, Input, emptyInput, Char, Car, Proj,
-  FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, KIND_PLAYER, KIND_PED, KIND_COP,
+  FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, PROPS, PropT, PC_SOLID, PC_BREAK, PC_PUSH, PC_VOLATILE, KIND_PLAYER, KIND_PED, KIND_COP,
   PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL,
 } from './defs';
 import { aiStep, aiInit, scarePeds, copDeploy } from './ai';
@@ -29,6 +29,8 @@ export class Sim {
   mines: Mine[] = [];
   oils: Oil[] = [];
   pickups: Pickup[] = [];
+  props: Prop[] = [];
+  private propGrid = new Map<number, Prop[]>();
   players: Player[] = [];
   events: Ev[] = [];
   charMap = new Map<number, Char>();
@@ -69,6 +71,11 @@ export class Sim {
     }
     // parked cars
     for (let i = 0; i < map.parking.length; i++) this.spawnParked(i, map.parking[i].type ?? -1);
+    for (const pp of map.props) {
+      const p: Prop = { ...pp, id: this.props.length, st: 0, vx: 0, vy: 0, hx: pp.x, hy: pp.y, t: 0, fuse: 0, by: -1, cell: -1, moved: false };
+      this.props.push(p);
+      this.bucket(p);
+    }
     for (const p of this.players) this.spawnPlayer(p);
     aiInit(this);
     if (cfg.mode === 'tag') this.setIt(0);
@@ -194,6 +201,7 @@ export class Sim {
     for (let i = 0; i < this.cars.length; i++) this.updateCar(this.cars[i]);
     this.collideCars();
     this.collideCarChars();
+    this.updateProps();
     this.updateProjs();
     this.updateHazards();
     this.updatePickups();
@@ -365,6 +373,7 @@ export class Sim {
       else { c.vx = 0; c.vy = 0; }
       c.walk += Math.hypot(dx, dy);
     }
+    this.charProps(c);
     const w = this.world;
     const g = w.surface(c.x, c.y, c.z + STEP);
     const gm = w.hitMat;
@@ -880,6 +889,7 @@ export class Sim {
         if (hit > 6.5) { this.damageCar(car, (hit - 6.5) * 7, -1); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
       }
     }
+    if (sp0 > 0.3) this.carProps(car);
     if (car.grounded && waterN === n) {
       car.sinkT = 0.01;
       this.events.push({ t: 'splash', x: car.x, y: car.y, z: car.z });
@@ -919,6 +929,14 @@ export class Sim {
         if (Math.hypot(gx + 0.5 - x, gy + 0.5 - y) > r) continue;
         for (let gl = Math.floor(z - 1); gl <= Math.floor(z + 1); gl++) this.breakGlass(gx, gy, gl);
       }
+    this.nearProps(x, y, r + 1, p => {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (p.st !== 0 || d > r || Math.abs(p.z - z) > 1.7) return;
+      const def = PROPS[p.type];
+      if (def.cls === PC_VOLATILE) { if (p.fuse <= 0) { p.fuse = this.rng.range(0.1, 0.35); p.by = by; } }
+      else if (def.cls === PC_BREAK || p.type === PropT.Crate) this.breakProp(p, by);
+      else if (def.cls === PC_PUSH) { const a = Math.atan2(p.y - y, p.x - x), f = (1 - d / r) * 5 / Math.max(0.3, def.mass * 3); p.vx += Math.cos(a) * f; p.vy += Math.sin(a) * f; }
+    });
     for (const c of this.chars) {
       if (c.dead || c.car >= 0) continue;
       const d = Math.hypot(c.x - x, c.y - y);
@@ -1128,6 +1146,7 @@ export class Sim {
       if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0, by: p.by });
       return true;
     }
+    if (p.k !== PK_FLAME && this.projProps(p)) return true;
     for (const c of this.chars) {
       if (c.dead || c.car >= 0 || c.id === p.src) continue;
       if (Math.abs(c.x - p.x) > 0.6 || Math.abs(c.y - p.y) > 0.6) continue;
@@ -1270,6 +1289,148 @@ export class Sim {
       }
     }
     this.oils = this.oils.filter(o => o.life > 0);
+  }
+
+  // ---------------------------------------------------------------- props
+  private bucket(p: Prop) {
+    const cell = Math.floor(p.y) * this.world.w + Math.floor(p.x);
+    if (cell === p.cell) return;
+    if (p.cell >= 0) { const a = this.propGrid.get(p.cell); if (a) { const i = a.indexOf(p); if (i >= 0) a.splice(i, 1); } }
+    p.cell = cell;
+    const b = this.propGrid.get(cell);
+    if (b) b.push(p); else this.propGrid.set(cell, [p]);
+  }
+  /** Call f for every prop whose cell is within `reach` cells of a point. */
+  nearProps(x: number, y: number, reach: number, f: (p: Prop) => void) {
+    const cx = Math.floor(x), cy = Math.floor(y), r = Math.ceil(reach), W = this.world.w;
+    for (let yy = cy - r; yy <= cy + r; yy++)
+      for (let xx = cx - r; xx <= cx + r; xx++) {
+        const a = this.propGrid.get(yy * W + xx);
+        if (a) for (let i = a.length - 1; i >= 0; i--) f(a[i]);
+      }
+  }
+  breakProp(p: Prop, by: number) {
+    if (p.st !== 0) return;
+    const def = PROPS[p.type];
+    if (def.cls === PC_VOLATILE) { if (p.fuse <= 0) { p.fuse = 0.05; p.by = by; } return; }
+    p.st = 1; p.t = 90; p.vx = 0; p.vy = 0;
+    this.events.push({ t: 'prop', id: p.id, st: 1, x: p.x, y: p.y, z: p.z });
+    if (p.type === PropT.Hydrant) this.events.push({ t: 'splash', x: p.x, y: p.y, z: p.z });
+  }
+
+  private updateProps() {
+    const w = this.world;
+    for (const p of this.props) {
+      if (p.st === 0 && p.fuse > 0) {
+        p.fuse -= DT;
+        if (p.fuse <= 0) {
+          p.st = 2; p.t = 120;
+          this.events.push({ t: 'prop', id: p.id, st: 2, x: p.x, y: p.y, z: p.z });
+          this.explode(p.x, p.y, p.z + 0.3, 2.2, 110, p.by, 'mine');
+        }
+        continue;
+      }
+      if (p.st === 0 && (p.vx !== 0 || p.vy !== 0)) {
+        const nx = p.x + p.vx * DT, ny = p.y + p.vy * DT;
+        const zt = p.z + 0.4;
+        if (w.surface(nx, p.y, zt) <= zt && !w.edgeBlocks(p.x, p.y, nx, p.y, p.z, MOVER_CAR)) p.x = nx; else p.vx *= -0.3;
+        if (w.surface(p.x, ny, zt) <= zt && !w.edgeBlocks(p.x, p.y, p.x, ny, p.z, MOVER_CAR)) p.y = ny; else p.vy *= -0.3;
+        const g = w.surface(p.x, p.y, zt);
+        if (g < p.z - 0.05) p.z = Math.max(g, p.z - 6 * DT); // slides off a ledge
+        if (w.hitMat === Mat.Water && p.z <= g + 0.01) { p.st = 2; p.t = 120; this.events.push({ t: 'prop', id: p.id, st: 2, x: p.x, y: p.y, z: p.z }); this.events.push({ t: 'splash', x: p.x, y: p.y, z: p.z }); continue; }
+        const k = Math.exp(-3.2 * DT);
+        p.vx *= k; p.vy *= k;
+        if (Math.abs(p.vx) + Math.abs(p.vy) < 0.05) { p.vx = 0; p.vy = 0; }
+        p.moved = true;
+        this.bucket(p);
+      }
+    }
+    // put broken things back once nobody is around to see it
+    if (this.tick % 120 === 0) {
+      for (const p of this.props) {
+        if (p.st === 0) continue;
+        p.t -= 2;
+        if (p.t > 0 || this.nearestAnchorDist(p.hx, p.hy) < 22) continue;
+        p.st = 0; p.x = p.hx; p.y = p.hy; p.vx = 0; p.vy = 0; p.fuse = 0; p.moved = true;
+        this.bucket(p);
+        this.events.push({ t: 'prop', id: p.id, st: 0, x: p.x, y: p.y, z: p.z });
+      }
+    }
+  }
+
+  /** Cars against props: solid ones stop the car, light ones break or get shoved. */
+  private carProps(car: Car) {
+    const def = CARS[car.type];
+    const rc = def.wid / 2;
+    const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
+    const by = this.driverPlayer(car);
+    this.nearProps(car.x, car.y, def.len / 2 + 1, p => {
+      if (p.st !== 0 || p.z - car.z > 0.6 || car.z - p.z > 0.9) return;
+      const pd = PROPS[p.type];
+      for (let i = 0; i < n; i++) {
+        const ex = p.x - this.circ[i * 2], ey = p.y - this.circ[i * 2 + 1];
+        const d = Math.hypot(ex, ey);
+        const o = rc + pd.r - d;
+        if (o <= 0) continue;
+        const nx = d > 1e-4 ? ex / d : 1, ny = d > 1e-4 ? ey / d : 0;
+        const vn = car.vx * nx + car.vy * ny; // speed into the prop
+        const sp = Math.hypot(car.vx, car.vy);
+        if (pd.cls === PC_VOLATILE && sp >= pd.breakAt) { this.breakProp(p, by); return; }
+        if ((pd.cls === PC_BREAK || p.type === PropT.Crate) && sp >= pd.breakAt) {
+          this.breakProp(p, by);
+          car.vx *= 1 - pd.slow; car.vy *= 1 - pd.slow;
+          this.damageCar(car, pd.dmg, -1);
+          this.events.push({ t: 'crash', x: p.x, y: p.y, z: p.z, v: 3 });
+          return;
+        }
+        if (pd.cls === PC_PUSH || pd.cls === PC_VOLATILE) {
+          // shove it: the prop takes the car's speed along the contact, the car loses a share by mass
+          const share = pd.mass / (def.mass + pd.mass);
+          if (vn > 0) { p.vx += nx * vn * (1 - share) * 1.3; p.vy += ny * vn * (1 - share) * 1.3; car.vx -= nx * vn * share * 1.2; car.vy -= ny * vn * share * 1.2; }
+          p.x += nx * o; p.y += ny * o; p.moved = true;
+          this.bucket(p);
+          return;
+        }
+        // solid, or a breakable hit too slowly: the car stops against it
+        const px = car.x - nx * o, py = car.y - ny * o;
+        if (this.carFits(car, px, py, car.h, car.z)) { car.x = px; car.y = py; }
+        if (vn > 0) {
+          car.vx -= nx * vn * 1.25; car.vy -= ny * vn * 1.25;
+          if (vn > 2.8) { this.damageCar(car, Math.pow(vn - 2.8, 1.3) * 3.5, -1); this.events.push({ t: 'crash', x: p.x, y: p.y, z: p.z, v: vn }); }
+        }
+        return;
+      }
+    });
+  }
+
+  /** Characters cannot walk through intact props (cones aside). */
+  private charProps(c: Char) {
+    if (this.props.length === 0) return;
+    this.nearProps(c.x, c.y, 1, p => {
+      if (p.st !== 0 || p.type === PropT.Cone || Math.abs(p.z - c.z) > 0.6) return;
+      const r = PROPS[p.type].r + CHAR_R;
+      const ex = c.x - p.x, ey = c.y - p.y;
+      const d = Math.hypot(ex, ey);
+      if (d >= r || d < 1e-4) return;
+      const px = p.x + (ex / d) * r, py = p.y + (ey / d) * r;
+      if (this.canStand(px, py, c.z)) { c.x = px; c.y = py; }
+    });
+  }
+
+  /** Shots against props: fuel goes up, crates break, big things are cover. */
+  private projProps(p: Proj): boolean {
+    let hit = false;
+    this.nearProps(p.x, p.y, 1, q => {
+      if (hit || q.st !== 0) return;
+      const qd = PROPS[q.type];
+      if (p.z < q.z || p.z > q.z + qd.box[1] + 0.1) return;
+      if (Math.hypot(q.x - p.x, q.y - p.y) > qd.r + 0.06) return;
+      if (qd.cls === PC_VOLATILE) { this.breakProp(q, p.by); hit = true; }
+      else if (q.type === PropT.Crate) { this.breakProp(q, p.by); hit = true; }
+      else if (q.type === PropT.Dumpster || q.type === PropT.Planter) hit = true; // cover
+      if (hit && p.k === PK_BULLET) this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0, by: p.by });
+    });
+    return hit;
   }
 
   // ---------------------------------------------------------------- pickups

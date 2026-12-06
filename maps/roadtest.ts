@@ -42,6 +42,6 @@ export const roadtest: Recipe = {
     const lanes = net.build();
     w.zones.push({ type: 'district', name: 'Road Test', x0: 0, y0: 0, x1: 95, y1: 95, l0: 0, l1: 9 });
     const spawns = [[12.5, 12.5], [83.5, 12.5], [12.5, 83.5], [83.5, 83.5], [40.5, 40.5], [56.5, 52.5], [30.5, 68.5], [76.5, 22.5]].map(([x, y]) => ({ x, y, z: G }));
-    return { world: w, nav: new Nav(w), lanes, parking: [], spawns, spots: [], paveCells: [] };
+    return { world: w, nav: new Nav(w), lanes, parking: [], spawns, spots: [], paveCells: [], props: [] };
   },
 };

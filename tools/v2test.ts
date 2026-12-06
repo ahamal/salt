@@ -4,15 +4,15 @@ import { World, Shape, Mat, Edge, gripOf } from '../src/sim/world';
 import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
-import { defaultCfg, Char, Wp, CARS } from '../src/sim/defs';
+import { defaultCfg, Char, Wp, CARS, PropT, PropPlace } from '../src/sim/defs';
 import type { GameMap } from '../src/sim/mapgen';
 
 const G = 3;
-function room(build: (w: World) => void): Sim {
+function room(build: (w: World) => void, props: PropPlace[] = []): Sim {
   const w = new World(32, 32, 8, G);
   for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) for (let l = 0; l < G; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement);
   build(w);
-  const map: GameMap = { world: w, nav: new Nav(w), lanes: new LaneGraph({ segs: [], conns: [], juncs: [] }, w.w), parking: [], spawns: [{ x: 2.5, y: 2.5, z: G }], spots: [], paveCells: [] };
+  const map: GameMap = { world: w, nav: new Nav(w), lanes: new LaneGraph({ segs: [], conns: [], juncs: [] }, w.w), parking: [], spawns: [{ x: 2.5, y: 2.5, z: G }], spots: [], paveCells: [], props };
   const sim = new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 });
   const c = sim.humanChar()!; c.invulnT = 0;
   return sim;
@@ -156,6 +156,46 @@ const f = (n: number) => n.toFixed(2);
   };
   const stand = run(false), dodge = run(true);
   check('rolling out of a burst takes less damage than standing in it', dodge > stand + 15, `hp standing ${f(stand)}, rolling ${f(dodge)}`);
+}
+
+// ---- props
+{
+  const P = (type: number, x: number, y: number): PropPlace => ({ type, x, y, z: G, h: 0 });
+  const driveAt = (type: number, ticks: number, startX: number, thr = 1) => {
+    const sim = room(() => {}, [P(type, 16.5, 10.5)]);
+    const c = put(sim, startX, 11.5); const car = sim.addCar(1, startX, 10.5, G, 0); sim.enterCar(c, car);
+    let top = 0;
+    for (let i = 0; i < ticks; i++) { c.input.throttle = thr; sim.step(); top = Math.max(top, Math.hypot(car.vx, car.vy)); }
+    return { car, prop: sim.props[0], top };
+  };
+  let r = driveAt(PropT.Lamp, 150, 6);
+  check('a fast car knocks down a lamp post and keeps going', r.prop.st === 1 && r.car.x > 17 && r.car.hp < CARS[1].hp, `car x ${f(r.car.x)} hp ${f(r.car.hp)} top speed ${f(r.top)}`);
+  r = driveAt(PropT.Lamp, 140, 14.6, 0.12);
+  check('a slow car is stopped by a lamp post', r.prop.st === 0 && r.car.x < 16.4, `car x ${f(r.car.x)} top speed ${f(r.top)}`);
+  r = driveAt(PropT.Planter, 150, 6);
+  check('a planter stops a fast car and damages it', r.prop.st === 0 && r.car.x < 16.2 && r.car.hp < CARS[1].hp, `car x ${f(r.car.x)} hp ${f(r.car.hp)}`);
+  r = driveAt(PropT.Dumpster, 150, 6);
+  check('a dumpster is shoved along', r.prop.st === 0 && r.prop.x > 17.3, `dumpster x ${f(r.prop.x)}`);
+  r = driveAt(PropT.FuelBarrel, 150, 6);
+  check('a fuel barrel hit at speed explodes', r.prop.st === 2 && r.car.hp < CARS[1].hp - 20, `car hp ${f(r.car.hp)}`);
+  // shooting
+  const shootAt = (type: number) => {
+    const sim = room(() => {}, [P(type, 13.5, 16.5)]);
+    const c = put(sim, 10.5, 16.5); const t = sim.addChar(0, 15.2, 16.5, G); t.hp = 500;
+    c.h = 0; c.input.face = 0; c.wp = Wp.Pistol; c.cd = 0; c.input.fire = true;
+    for (let i = 0; i < 45; i++) sim.step();
+    return { prop: sim.props[0], target: t, me: c };
+  };
+  let q = shootAt(PropT.FuelBarrel);
+  check('a shot fuel barrel explodes and hurts those near it', q.prop.st === 2 && q.target.hp < 500, `bystander hp ${f(q.target.hp)}`);
+  q = shootAt(PropT.Dumpster);
+  check('a dumpster is cover: bullets do not pass', q.target.hp === 500);
+  q = shootAt(PropT.Lamp);
+  check('bullets pass a lamp post', q.target.hp < 500);
+  // walking
+  const sim = room(() => {}, [P(PropT.Planter, 13.5, 20.5)]);
+  const c = put(sim, 11.5, 20.5); walk(sim, 1, 0, 1.4);
+  check('a character cannot walk through a planter', c.x < 13.3 || Math.abs(c.y - 20.5) > 0.4, `x ${f(c.x)} y ${f(c.y)}`);
 }
 
 // ---- grate, ceiling, zones, grip

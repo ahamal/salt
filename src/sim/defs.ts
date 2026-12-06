@@ -137,6 +137,37 @@ export interface Player {
   brain: any;
 }
 
+// ---- props ---------------------------------------------------------------------------
+export enum PropT { Lamp, Sign, Bin, Bench, Hydrant, Planter, Bollard, Crate, Barrel, FuelBarrel, Dumpster, Cone }
+export const PC_SOLID = 0, PC_BREAK = 1, PC_PUSH = 2, PC_VOLATILE = 3;
+export interface PropDef {
+  name: string; cls: number;
+  /** Collision radius, height, and box size for drawing (length, height, width). */
+  r: number; box: [number, number, number]; color: number;
+  /** Car speed needed to break it, the fraction of speed the car loses, and damage to the car. */
+  breakAt: number; slow: number; dmg: number;
+  /** Mass relative to a compact car, for pushables. */
+  mass: number;
+}
+export const PROPS: PropDef[] = [
+  { name: 'Lamp post', cls: PC_BREAK, r: 0.1, box: [0.1, 2.2, 0.1], color: 0x3a3f45, breakAt: 3, slow: 0.12, dmg: 5, mass: 0 },
+  { name: 'Sign', cls: PC_BREAK, r: 0.08, box: [0.08, 1.4, 0.08], color: 0x8d99a6, breakAt: 2, slow: 0.05, dmg: 2, mass: 0 },
+  { name: 'Bin', cls: PC_BREAK, r: 0.2, box: [0.36, 0.5, 0.36], color: 0x2e5a3a, breakAt: 2, slow: 0.06, dmg: 2, mass: 0 },
+  { name: 'Bench', cls: PC_BREAK, r: 0.3, box: [0.9, 0.35, 0.35], color: 0x7a5a36, breakAt: 2.5, slow: 0.08, dmg: 3, mass: 0 },
+  { name: 'Hydrant', cls: PC_BREAK, r: 0.14, box: [0.22, 0.5, 0.22], color: 0xc0392b, breakAt: 3, slow: 0.1, dmg: 4, mass: 0 },
+  { name: 'Planter', cls: PC_SOLID, r: 0.3, box: [0.58, 0.5, 0.58], color: 0x8f9296, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
+  { name: 'Bollard', cls: PC_SOLID, r: 0.14, box: [0.22, 0.6, 0.22], color: 0xd9a514, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
+  { name: 'Crate', cls: PC_PUSH, r: 0.32, box: [0.6, 0.6, 0.6], color: 0x9b7a4c, breakAt: 6, slow: 0.1, dmg: 3, mass: 0.25 },
+  { name: 'Barrel', cls: PC_PUSH, r: 0.24, box: [0.45, 0.7, 0.45], color: 0x55606a, breakAt: 0, slow: 0, dmg: 0, mass: 0.2 },
+  { name: 'Fuel barrel', cls: PC_VOLATILE, r: 0.24, box: [0.45, 0.7, 0.45], color: 0xd4421e, breakAt: 5, slow: 0, dmg: 0, mass: 0.2 },
+  { name: 'Dumpster', cls: PC_PUSH, r: 0.5, box: [1.5, 0.8, 0.8], color: 0x2f6f4f, breakAt: 0, slow: 0, dmg: 0, mass: 1.6 },
+  { name: 'Cone', cls: PC_PUSH, r: 0.14, box: [0.25, 0.4, 0.25], color: 0xff7a1a, breakAt: 0, slow: 0, dmg: 0, mass: 0.03 },
+];
+/** A prop as placed in a map. */
+export interface PropPlace { type: number; x: number; y: number; z: number; h: number }
+/** A prop in play: st 0 intact, 1 broken, 2 gone. */
+export interface Prop extends PropPlace { id: number; st: number; vx: number; vy: number; hx: number; hy: number; t: number; fuse: number; by: number; cell: number; moved: boolean }
+
 export type Mode = 'dm' | 'points' | 'tag';
 export interface MatchCfg {
   mode: Mode; fragLimit: number; pointLimit: number; tagLimit: number; timeLimit: number;
@@ -165,6 +196,8 @@ export type Ev =
   | { t: 'door'; x: number; y: number; z: number }
   /** A glass block (kind 0) or a thin edge (kind 1) was broken. */
   | { t: 'break'; kind: number; x: number; y: number; l: number; d: number }
+  /** A prop changed state (0 intact again, 1 broken, 2 gone). */
+  | { t: 'prop'; id: number; st: number; x: number; y: number; z: number }
   | { t: 'over'; winner: number };
 
 export type { P3 };

@@ -8,6 +8,7 @@ import { Nav, P3 } from '../sim/nav';
 import { Rng } from '../sim/rng';
 import { RoadNet } from './roads';
 import type { GameMap, ParkSpot, Spot } from '../sim/mapgen';
+import { PropT, PropPlace } from '../sim/defs';
 
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export const USE = { Free: 0, Road: 1, Water: 2, Built: 3, Walk: 4 };
@@ -510,6 +511,54 @@ export class City {
       }
   }
 
+  /** Where yards hold crates and barrels instead of benches and bins (set by the recipe). */
+  industrial: (x: number, y: number) => boolean = () => false;
+
+  /**
+   * Street furniture and loose objects, placed by rule: lamp posts along kerbs,
+   * planters on avenue medians, bins, hydrants and signs on pavements, benches on
+   * plazas, crates, barrels and dumpsters in yards and alleys.
+   */
+  private scatterProps(keepClear: P3[]): PropPlace[] {
+    const w = this.w, G = this.G, out: PropPlace[] = [];
+    const lane = new Map<number, number>();
+    for (const c of this.net.laneCells()) if (c.z === G) lane.set(this.i2(c.x, c.y), c.dir);
+    const clear = (x: number, y: number) => { for (const p of keepClear) if (Math.abs(p.x - x) < 1.6 && Math.abs(p.y - y) < 1.6) return false; return true; };
+    const open = (x: number, y: number) => w.topLevel(x, y) === this.base[this.i2(x, y)] - 1 && w.ceiling(x + 0.5, y + 0.5, this.base[this.i2(x, y)]) === Infinity;
+    for (let y = 2; y < this.H - 2; y++)
+      for (let x = 2; x < this.W - 2; x++) {
+        const i = this.i2(x, y);
+        const z = this.base[i];
+        if (z < G || !open(x, y)) continue;
+        const m = w.mat[w.idx(x, y, z - 1)];
+        const u = this.use[i];
+        const cx = x + 0.5, cy = y + 0.5;
+        if (u === USE.Road) {
+          // avenue median: a solid planter every few blocks
+          if (m === Mat.Plaza && !lane.has(i) && (x + y) % 8 === 0) out.push({ type: PropT.Planter, x: cx, y: cy, z, h: 0 });
+          continue;
+        }
+        if (!clear(cx, cy)) continue;
+        if (u === USE.Walk && m === Mat.Pavement && z === G) {
+          // kerb cells: find the lane beside this pavement cell
+          let side = -1;
+          for (let d = 0; d < 4; d++) if (lane.has(this.i2(x + DIRX[d], y + DIRY[d]))) side = d;
+          if (side < 0) continue;
+          const ox = -DIRX[side] * 0.3, oy = -DIRY[side] * 0.3; // stand back from the kerb
+          if ((x * 3 + y * 5) % 9 === 0) out.push({ type: PropT.Lamp, x: cx + ox, y: cy + oy, z, h: 0 });
+          else { const r = this.rng.next(); if (r < 0.018) out.push({ type: PropT.Hydrant, x: cx + ox, y: cy + oy, z, h: 0 }); else if (r < 0.04) out.push({ type: PropT.Bin, x: cx + ox, y: cy + oy, z, h: 0 }); else if (r < 0.052) out.push({ type: PropT.Sign, x: cx + ox, y: cy + oy, z, h: 0 }); }
+          continue;
+        }
+        if (u !== USE.Walk) continue;
+        const r = this.rng.next();
+        const ind = this.industrial(x, y);
+        if (m === Mat.Plaza && !ind) { if (r < 0.012) out.push({ type: PropT.Bench, x: cx, y: cy, z, h: this.rng.chance(0.5) ? 0 : Math.PI / 2 }); else if (r < 0.02) out.push({ type: PropT.Bollard, x: cx, y: cy, z, h: 0 }); }
+        else if (m === Mat.Alley || m === Mat.Cobble) { if (r < 0.014) out.push({ type: PropT.Dumpster, x: cx, y: cy, z, h: this.rng.chance(0.5) ? 0 : Math.PI / 2 }); else if (r < 0.03) out.push({ type: PropT.Bin, x: cx, y: cy, z, h: 0 }); else if (r < 0.042) out.push({ type: PropT.Crate, x: cx, y: cy, z, h: 0 }); }
+        else if (ind && (m === Mat.Parking || m === Mat.Dirt || m === Mat.Wood)) { if (r < 0.022) out.push({ type: PropT.Crate, x: cx, y: cy, z, h: this.rng.range(0, 1.5) }); else if (r < 0.036) out.push({ type: PropT.Barrel, x: cx, y: cy, z, h: 0 }); else if (r < 0.043) out.push({ type: PropT.FuelBarrel, x: cx, y: cy, z, h: 0 }); else if (r < 0.05) out.push({ type: PropT.Cone, x: cx, y: cy, z, h: 0 }); }
+      }
+    return out;
+  }
+
   /** Run the finishing passes, build the lane graph and navigation, and place sockets. */
   finish(n: SocketCounts, extraSpots: Spot[] = []): GameMap {
     const w = this.w, G = this.G;
@@ -559,6 +608,7 @@ export class City {
       const node = nav.nodeAt(p.x, p.y, p.z);
       if (node < 0 || !nav.reach[node]) this.parking.splice(i, 1);
     }
-    return { world: w, nav, lanes, parking: this.parking, spawns, spots, paveCells };
+    const props = this.scatterProps([...spawns, ...spots, ...this.parking]);
+    return { world: w, nav, lanes, parking: this.parking, spawns, spots, paveCells, props };
   }
 }

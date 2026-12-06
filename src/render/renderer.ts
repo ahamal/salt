@@ -2,7 +2,7 @@
 // a top-down perspective camera that rises with speed, particles and effects.
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
-import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from '../sim/defs';
+import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, Prop, PROPS, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from '../sim/defs';
 import { buildWorld, WorldMeshes } from './worldmesh';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -149,7 +149,42 @@ export class Renderer {
     this.scene.add(this.arcs);
     this.flash = new THREE.PointLight(0xffb060, 0, 14, 1.6);
     this.scene.add(this.flash);
+    this.buildProps();
     this.resize();
+  }
+
+  // -------------------------------------------------------------- props
+  private propMesh: THREE.InstancedMesh | null = null;
+  private propM = new THREE.Matrix4();
+  private propQ = new THREE.Quaternion();
+  private propP = new THREE.Vector3();
+  private propS = new THREE.Vector3();
+  private propC = new THREE.Color();
+  private static UP = new THREE.Vector3(0, 1, 0);
+  /** All props share one instanced box mesh; each instance is sized and coloured by type. */
+  private buildProps() {
+    if (this.propMesh) { this.scene.remove(this.propMesh); this.propMesh.dispose(); this.propMesh = null; }
+    const props = this.sim.props;
+    if (!props.length) return;
+    const m = new THREE.InstancedMesh(this.box, new THREE.MeshLambertMaterial(), props.length);
+    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+    this.propMesh = m;
+    for (const p of props) this.placeProp(p);
+    this.scene.add(m);
+  }
+  private placeProp(p: Prop) {
+    const m = this.propMesh;
+    if (!m) return;
+    const d = PROPS[p.type];
+    if (p.st === 2) this.propS.set(0, 0, 0);
+    else if (p.st === 1) this.propS.set(d.box[0] * 1.3, Math.min(0.14, d.box[1]), Math.max(d.box[2], d.box[1] * 0.6) * 1.1); // knocked flat
+    else this.propS.set(d.box[0], d.box[1], d.box[2]);
+    this.propP.set(p.x, p.z + this.propS.y / 2, p.y);
+    this.propQ.setFromAxisAngle(Renderer.UP, -p.h + (p.st === 1 ? p.id * 1.7 : 0));
+    m.setMatrixAt(p.id, this.propM.compose(this.propP, this.propQ, this.propS));
+    m.setColorAt(p.id, this.propC.setHex(d.color).multiplyScalar(p.st === 1 ? 0.6 : 1));
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
   /** Point the view at a new match and drop everything from the old one. */
@@ -164,6 +199,7 @@ export class Renderer {
     for (const sk of this.skids) this.scene.remove(sk.mesh);
     this.skids = [];
     this.fx.list = []; this.smoke.list = [];
+    this.buildProps();
   }
 
   resize() {
@@ -322,6 +358,11 @@ export class Renderer {
         case 'arc':
           this.arcPts = e.pts; this.arcLife = 0.06;
           break;
+        case 'prop': {
+          this.placeProp(this.sim.props[e.id]);
+          if (e.st === 1) for (let i = 0; i < 7; i++) this.fx.add({ x: e.x + (r() - 0.5) * 0.4, y: e.y + (r() - 0.5) * 0.4, z: e.z + 0.3 + r() * 0.5, vx: (r() - 0.5) * 4, vy: (r() - 0.5) * 4, vz: 1 + r() * 2.5, life: 0.45, max: 0.45, size: 0.1 + r() * 0.08, color: 0xcfc8b8, grow: 0, grav: 12 });
+          break;
+        }
         case 'break': {
           this.world.onBreak(e);
           const bx = e.x + 0.5 + (e.kind ? [0, 0.5, 0, -0.5][e.d] : 0), by = e.y + 0.5 + (e.kind ? [-0.5, 0, 0.5, 0][e.d] : 0);
@@ -528,6 +569,9 @@ export class Renderer {
       if (c.ddT > 0 && !c.dead && Math.random() < 0.3) this.fx.add({ x, y, z: z + 0.9, vx: 0, vy: 0, vz: 0.5, life: 0.25, max: 0.25, size: 0.2, color: 0xff4fa0, grow: 0, grav: 0 });
     }
     for (const [id, g] of this.charMeshes) if (!seenChars.has(id)) { this.drop(g); this.charMeshes.delete(id); }
+
+    // props that are sliding about
+    for (const p of sim.props) if (p.moved) { p.moved = false; this.placeProp(p); }
 
     // pickups
     const seenPk = new Set<number>();

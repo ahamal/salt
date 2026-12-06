@@ -11,6 +11,7 @@ const W = 128, H = 128, LV = 11, GROUND = 2;
 import { Nav, P3 } from './nav';
 import { LaneGraph, LaneCell, JuncCell, buildLaneData } from './lanes';
 import { Rng } from './rng';
+import type { PropPlace } from './defs';
 
 export interface Spot extends P3 { cat: 'street' | 'roof' | 'high' | 'car' }
 export interface ParkSpot { x: number; y: number; z: number; h: number; /** Vehicle type to park here; random if absent. */ type?: number }
@@ -18,6 +19,8 @@ export interface GameMap {
   world: World; nav: Nav; lanes: LaneGraph; parking: ParkSpot[]; spawns: P3[]; spots: Spot[];
   /** Pavement cells (y * width + x) where pedestrians may appear. */
   paveCells: number[];
+  /** Street furniture and loose objects. */
+  props: PropPlace[];
 }
 
 interface Rect { x0: number; y0: number; x1: number; y1: number }
@@ -468,6 +471,6 @@ export function generateMap(seed = 11): GameMap {
   for (const p of spawns) p.z += 1;
   // a first zone so the zone system has real data: the whole island is one district
   real.zones.push({ type: 'district', name: 'Legacy Island', x0: L0, y0: L0, x1: L1, y1: L1, l0: 0, l1: LV });
-  return { world: real, nav, lanes, parking, spawns, spots, paveCells };
+  return { world: real, nav, lanes, parking, spawns, spots, paveCells, props: [] };
 }
 

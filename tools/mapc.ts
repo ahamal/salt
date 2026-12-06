@@ -24,7 +24,7 @@ function compileAll(): boolean {
     let solid = 0, edges = 0, ladders = 0, glass = 0;
     for (let i = 0; i < w.shape.length; i++) { if (w.shape[i]) solid++; if (w.shape[i] === Shape.Glass) glass++; if (w.edgeMask[i]) { edges++; if (w.edgeType[i] === 5) ladders++; } }
     console.log(`${r.id}: ${w.w}x${w.h}x${w.lv}, ${solid} blocks, ${edges} edge cells (${ladders} ladder), ${glass} glass, ${map.lanes.juncs.length} junctions (${map.lanes.juncs.filter(j => j.signal).length} signalled), ` +
-      `${map.lanes.segs.length} lane segments (${map.lanes.totalLen} blocks), ${map.lanes.conns.length} connectors, ${map.spawns.length} spawns, ${map.spots.length} pickup sockets, ${map.parking.length} parking, ${w.zones.length} zones`);
+      `${map.lanes.segs.length} lane segments (${map.lanes.totalLen} blocks), ${map.lanes.conns.length} connectors, ${map.spawns.length} spawns, ${map.spots.length} pickup sockets, ${map.parking.length} parking, ${map.props.length} props, ${w.zones.length} zones`);
     console.log(`  ${bytes.length} bytes (${gzipSync(bytes).length} gzipped), checksum ${back.info.checksum.toString(16)}, built in ${Date.now() - t0} ms`);
     if (errs.length) { ok = false; for (const e of errs.slice(0, 20)) console.log(`  ERROR ${e}`); if (errs.length > 20) console.log(`  ... and ${errs.length - 20} more`); }
     else console.log('  validator: no errors');

@@ -288,3 +288,55 @@ ladder, and in the soak at least a fifth of kills involve someone above street l
 - If time allowed: props, smarter bots on rooftops, and police you shake off by wrecking them.
 - A changelog entry per package in the specification, with the measured numbers and anything
   left undone.
+
+## 9. Results (2026-12-06)
+
+All eight packages were built. Every one is a local commit; nothing was pushed.
+
+| # | Package | Outcome | Commit |
+|---|---|---|---|
+| 1 | Movement verbs | Sprint with stamina; a roll that dodges, vaults rails and puts out fire | `d17b311` |
+| 2 | Driving aid and settings | Steering aid for human drivers; sliders for camera turn, lean, distance, mouse, assist, shake | `4463a25` |
+| 3, 4 | Recipe library, Saltmarsh, map picker | A 192×192 city with terraced Heights, river, sunken canal, five bridges, a tunnel, a roundabout, an elevated expressway and an island; it is the default map | `7a3b69f` |
+| 5 | Props | 587 placed objects in four classes: breakable, solid, pushable, explosive | `17b330f` |
+| 6 | Bot navigation links | Bots jump one-block roof gaps, roll over rails and cut corners | `8ffc0c7` |
+| 7 | Wanted system | Stars are shed by wrecking the police cars that chase you | `00a14c4` |
+
+### Measurements on Saltmarsh (8 bots, 4 seeds × 5 minutes)
+
+| Measure | Before packages 6 and 7 | Now | Target |
+|---|---|---|---|
+| Time between deaths | 7.3 s | 7.7 s | under 10 s |
+| Bots stuck over 12 s, per match | 11.3 | 6.3 | as low as possible |
+| Kills that involve height | 8% | 5% | 20% |
+| Busts across the four matches | 9 | 8 | no higher than before |
+| Traffic moving | 68% | 68% | 75% |
+| Cars stopped over 12 s at the end | 0 | 0 | 0 |
+| Simulation cost per tick | 0.28 ms | 0.30 ms | under 1 ms |
+
+Test suites that pass: `v2test` (now with a bot course over stairs, a gap and a rail),
+`wantedtest` (15 checks), `maptest`, `simtest`.
+
+### Wanted system as built
+
+- At N stars, N pursuers wrecked by ramming, crashing or being pushed into water drop one star.
+  A cruiser destroyed by gunfire does not count and raises heat.
+- A wanted driver's ram does 2.4× damage to a pursuer and takes half damage back. In the test
+  a parked cruiser is wrecked in two rams with the rammer's car left at about three-quarters health.
+- Ramming a car that is chasing you adds no heat. Hits under 3 blocks/s on any police car add none.
+- A shed star is grey for 10 s; any crime in that time restores it.
+- Heat fades by hiding at one star only. At two or more it cannot drop below the current star.
+- Police chasing you are not drawn on your minimap. Police chasing others are.
+- The counter beside the stars shows a red cross per wreck and a faint one per wreck still needed.
+- Bots at two stars or more, in a car with over 35 health, steer at the nearest pursuer within 22 blocks.
+
+### Not done, or short of target
+
+- **Height kills are 5%, target 20%.** Bots can now reach and cross roofs but rarely choose to
+  fight from them. This needs a bot tactic (seek high ground with a ranged weapon), not more routes.
+- **Traffic is 68% moving, target 75%.** Nothing is jammed; cars wait at signals longer than intended.
+- **The wrecked-cruiser cross** is shown as a hit marker at the wreck, not a lasting icon on the car.
+- **Not checkable without a person:** how the wanted chase, sprint and roll feel in the hand, and
+  real mouse capture. Everything above was measured with scripted inputs and bots.
+- Still open from the Phase 2 specification: elevated railway, boats, secrets, chunked meshing,
+  hidden-player arrow. Online multiplayer remains deferred.

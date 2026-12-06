@@ -1471,3 +1471,8 @@ Filled by `tools/feeltest.ts` in M2.11.
   second of a run against 1.6 before. The view also leans up to 1.6 blocks toward the reticle
   so the camera follows the aim position as well as its angle (my reading of the owner's
   "not following position"; to be confirmed).
+- 2026-12-06: the six-page plan in `NEXT_STEPS.md` was carried out in full (movement verbs,
+  steering aid and settings, Saltmarsh as the default map, props, bot jump and vault links,
+  wreck-the-pursuers wanted system). Measurements, the rules as built and what fell short are
+  in section 9 of that file. Short of target: height kills 5% (target 20%), traffic 68% moving
+  (target 75%).

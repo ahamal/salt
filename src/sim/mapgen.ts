@@ -9,18 +9,15 @@ import { World, Shape, Mat, Edge, DIRX, DIRY } from './world';
 // It will be replaced by compiled map recipes (Phase 2, milestone M2.2).
 const W = 128, H = 128, LV = 11, GROUND = 2;
 import { Nav, P3 } from './nav';
+import { LaneGraph, LaneCell, JuncCell, buildLaneData } from './lanes';
 import { Rng } from './rng';
 
-export interface Exit { dir: number; cells: { x: number; y: number }[]; to: number; dist: number }
-export interface Inter {
-  id: number; x0: number; y0: number; x1: number; y1: number; cx: number; cy: number;
-  exits: (Exit | null)[]; light: boolean; phase: number;
-}
 export interface Spot extends P3 { cat: 'street' | 'roof' | 'high' | 'car' }
 export interface ParkSpot { x: number; y: number; z: number; h: number }
 export interface GameMap {
-  world: World; nav: Nav; inters: Inter[]; parking: ParkSpot[]; spawns: P3[]; spots: Spot[];
-  laneCells: number[]; paveCells: number[];
+  world: World; nav: Nav; lanes: LaneGraph; parking: ParkSpot[]; spawns: P3[]; spots: Spot[];
+  /** Pavement cells (y * width + x) where pedestrians may appear. */
+  paveCells: number[];
 }
 
 interface Rect { x0: number; y0: number; x1: number; y1: number }
@@ -72,6 +69,7 @@ export function generateMap(seed = 11): GameMap {
   const L0 = 6, L1 = 121;
   const isRoad = new Uint8Array(W * H);
   const interMark = new Uint8Array(W * H);
+  const roadPrio = new Uint8Array(W * H);
   const parking: ParkSpot[] = [];
   let nextB = 1;
 
@@ -104,6 +102,8 @@ export function generateMap(seed = 11): GameMap {
         let dir: number;
         if (vert) dir = x - x0 < (x1 - x0 + 1) / 2 ? 2 : 0;
         else dir = y - y0 < (y1 - y0 + 1) / 2 ? 3 : 1;
+        const prio = (vert ? x1 - x0 : y1 - y0) >= 3 ? 2 : 1;
+        if (prio > roadPrio[i]) roadPrio[i] = prio;
         if (isRoad[i]) { interMark[i] = 1; w.laneDir[i] = -1; }
         else { isRoad[i] = 1; w.laneDir[i] = dir; }
       }
@@ -380,45 +380,15 @@ export function generateMap(seed = 11): GameMap {
     }
   }
 
-  // --- intersections ------------------------------------------------------------------
-  const inters: Inter[] = [];
+  // --- lane graph ------------------------------------------------------------------------
+  const laneCellList: LaneCell[] = [], juncCellList: JuncCell[] = [];
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const i = w.i2(x, y);
-      if (!interMark[i] || w.interId[i] >= 0) continue;
-      let x1 = x, y1 = y;
-      while (x1 + 1 < W && interMark[w.i2(x1 + 1, y)]) x1++;
-      while (y1 + 1 < H && interMark[w.i2(x, y1 + 1)]) y1++;
-      const id = inters.length;
-      for (let yy = y; yy <= y1; yy++) for (let xx = x; xx <= x1; xx++) w.interId[w.i2(xx, yy)] = id;
-      inters.push({ id, x0: x, y0: y, x1, y1, cx: (x + x1 + 1) / 2, cy: (y + y1 + 1) / 2, exits: [null, null, null, null], light: false, phase: rng.range(0, 18) });
+      if (interMark[i]) juncCellList.push({ x, y, z: GROUND + 1 });
+      else if (w.laneDir[i] >= 0) laneCellList.push({ x, y, z: GROUND + 1, dir: w.laneDir[i], prio: roadPrio[i] });
     }
-  for (const it of inters) {
-    let n = 0;
-    for (let d = 0; d < 4; d++) {
-      const cells: { x: number; y: number }[] = [];
-      if (d === 0 || d === 2) {
-        const yy = d === 0 ? it.y0 - 1 : it.y1 + 1;
-        for (let xx = it.x0; xx <= it.x1; xx++) if (w.inb(xx, yy) && w.laneDir[w.i2(xx, yy)] === d) cells.push({ x: xx, y: yy });
-      } else {
-        const xx = d === 1 ? it.x1 + 1 : it.x0 - 1;
-        for (let yy = it.y0; yy <= it.y1; yy++) if (w.inb(xx, yy) && w.laneDir[w.i2(xx, yy)] === d) cells.push({ x: xx, y: yy });
-      }
-      if (!cells.length) continue;
-      let cx = cells[0].x, cy = cells[0].y, dist = 0, to = -1;
-      while (w.inb(cx, cy)) {
-        const ii = w.interId[w.i2(cx, cy)];
-        if (ii >= 0) { to = ii; break; }
-        if (!isRoad[w.i2(cx, cy)]) break;
-        cx += DIRX[d]; cy += DIRY[d]; dist++;
-      }
-      if (to < 0) continue;
-      it.exits[d] = { dir: d, cells, to, dist };
-      n++;
-    }
-    // only the big avenue crossings get signals; smaller junctions flow freely
-    it.light = n >= 3 && (it.x1 - it.x0 + 1) * (it.y1 - it.y0 + 1) >= 16;
-  }
+  const lanes = new LaneGraph(buildLaneData(laneCellList, juncCellList, W), W);
 
   // --- navigation, pickup spots, spawns ---------------------------------------------------
   // --- world v2 features on the legacy island (real levels from here on) ----------------
@@ -459,7 +429,7 @@ export function generateMap(seed = 11): GameMap {
   nav.flood(w.idx(10, 10, 1));
   const street: Spot[] = [], roof: Spot[] = [], high: Spot[] = [], car: Spot[] = [];
   const pave: P3[] = [];
-  const laneCells: number[] = [], paveCells: number[] = [];
+  const paveCells: number[] = [];
   for (let l = 1; l < LV; l++)
     for (let y = L0; y <= L1; y++)
       for (let x = L0; x <= L1; x++) {
@@ -476,7 +446,6 @@ export function generateMap(seed = 11): GameMap {
           else roof.push({ ...p, cat: 'roof' });
         }
       }
-  for (let i = 0; i < W * H; i++) if (w.laneDir[i] >= 0) laneCells.push(i);
   const spots: Spot[] = [];
   const hi = spread(high, 8, rng);
   spots.push(...hi);
@@ -498,21 +467,6 @@ export function generateMap(seed = 11): GameMap {
   for (const p of spawns) p.z += 1;
   // a first zone so the zone system has real data: the whole island is one district
   real.zones.push({ type: 'district', name: 'Legacy Island', x0: L0, y0: L0, x1: L1, y1: L1, l0: 0, l1: LV });
-  return { world: real, nav, inters, parking, spawns, spots, laneCells, paveCells };
+  return { world: real, nav, lanes, parking, spawns, spots, paveCells };
 }
 
-/** Shortest road distance from every intersection to the target intersection. */
-export function routeDist(inters: Inter[], target: number): Float32Array {
-  const dist = new Float32Array(inters.length).fill(1e9);
-  dist[target] = 0;
-  const done = new Uint8Array(inters.length);
-  for (;;) {
-    let u = -1, best = 1e9;
-    for (let i = 0; i < inters.length; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
-    if (u < 0) break;
-    done[u] = 1;
-    // edges are symmetric on this map (every road is two-way)
-    for (const e of inters[u].exits) if (e && dist[u] + e.dist + 3 < dist[e.to]) dist[e.to] = dist[u] + e.dist + 3;
-  }
-  return dist;
-}

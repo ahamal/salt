@@ -17,7 +17,7 @@ for (const r of RECIPES) {
   const w = a.world, v = d.world;
   check(`${r.id}: blocks read back identical`, same(w.shape, v.shape) && same(w.mat, v.mat) && same(w.kit, v.kit) && same(w.tint, v.tint));
   check(`${r.id}: edges read back identical`, same(w.edgeMask, v.edgeMask) && same(w.edgeType, v.edgeType));
-  check(`${r.id}: lanes and intersections read back identical`, same(w.laneDir, v.laneDir) && same(w.interId, v.interId) && d.inters.length === a.inters.length);
+  check(`${r.id}: lane graph reads back`, d.lanes.segs.length === a.lanes.segs.length && d.lanes.conns.length === a.lanes.conns.length && d.lanes.juncs.length === a.lanes.juncs.length && d.lanes.totalLen === a.lanes.totalLen);
   check(`${r.id}: sockets and zones read back`, d.spawns.length === a.spawns.length && d.spots.length === a.spots.length && d.parking.length === a.parking.length && d.paveCells.length === a.paveCells.length && v.zones.length === w.zones.length);
   const bad = fa.slice(); bad[200] ^= 1;
   let threw = false;

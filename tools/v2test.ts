@@ -2,6 +2,7 @@
 // against the tables in docs/PHASE2_CITY_SPEC.md section 3.
 import { World, Shape, Mat, Edge, gripOf } from '../src/sim/world';
 import { Nav } from '../src/sim/nav';
+import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, Char, Wp, CARS } from '../src/sim/defs';
 import type { GameMap } from '../src/sim/mapgen';
@@ -11,7 +12,7 @@ function room(build: (w: World) => void): Sim {
   const w = new World(32, 32, 8, G);
   for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) for (let l = 0; l < G; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement);
   build(w);
-  const map: GameMap = { world: w, nav: new Nav(w), inters: [], parking: [], spawns: [{ x: 2.5, y: 2.5, z: G }], spots: [], laneCells: [], paveCells: [] };
+  const map: GameMap = { world: w, nav: new Nav(w), lanes: new LaneGraph({ segs: [], conns: [], juncs: [] }, w.w), parking: [], spawns: [{ x: 2.5, y: 2.5, z: G }], spots: [], paveCells: [] };
   const sim = new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 });
   const c = sim.humanChar()!; c.invulnT = 0;
   return sim;

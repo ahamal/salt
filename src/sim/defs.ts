@@ -80,9 +80,12 @@ export interface Char {
 
 export interface Drive {
   mode: 'lane' | 'turn' | 'free';
-  dir: number; wp: { x: number; y: number }[]; wpi: number; exitDir: number; planInter: number;
-  stuckT: number; revT: number; blockT: number; creepT: number; panicT: number; turnT: number;
-  route: Float32Array | null; routeInter: number;
+  /** Lane segment being followed (-1 unknown), connector being driven (-1 none), and the next connector chosen. */
+  seg: number; conn: number; ci: number; next: number;
+  wp: { x: number; y: number }[]; wpi: number;
+  stuckT: number; revT: number; revSteer: number; blockT: number; creepT: number; panicT: number; turnT: number; fails: number;
+  /** Driving distance from every junction to the goal junction, or null when wandering. */
+  route: Float32Array | null; routeJ: number;
 }
 
 export interface CopState { target: number; state: 'drive' | 'stop' | 'wait' | 'idle'; crew: number; out: number[]; t: number }

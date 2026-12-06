@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp } from '../sim/world';
 import type { Ev } from '../sim/defs';
 import type { GameMap } from '../sim/mapgen';
-import { lightGreen } from '../sim/ai';
+import { lightGreen } from '../sim/lanes';
 
 const BUILDING = [0xb9a48c, 0x9c8f86, 0xa8553f, 0x7d8a99, 0xc2b280, 0x8a6f5a, 0x6e7f80, 0xb07d62, 0x9aa7ad, 0x7b6d8d, 0xa3a380];
 const CONTAINER = [0xb03a2e, 0x2471a3, 0x239b56, 0xd68910, 0x7d3c98, 0xcaa20c];
@@ -186,35 +186,29 @@ export function buildWorld(map: GameMap): WorldMeshes {
         }
       }
 
-  // road markings
+  // road markings, drawn from the lane graph so they follow bridges and ramps
   const e = 0.015;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const d = w.laneDir[w.i2(x, y)];
-      if (d < 0) continue;
-      const z = G + e;
-      if (d === 0 || d === 2) {
-        const nd = x + 1 < W ? w.laneDir[w.i2(x + 1, y)] : -1;
-        if (nd === 0 || nd === 2) {
-          if (nd !== d) marks.quad([[x + 0.96, y, z], [x + 0.96, y + 1, z], [x + 1.04, y + 1, z], [x + 1.04, y, z]], 0xd8b400);
-          else marks.quad([[x + 0.97, y + 0.15, z], [x + 0.97, y + 0.6, z], [x + 1.03, y + 0.6, z], [x + 1.03, y + 0.15, z]], 0xd8d8d8);
-        }
-      } else {
-        const nd = y + 1 < H ? w.laneDir[w.i2(x, y + 1)] : -1;
-        if (nd === 1 || nd === 3) {
-          if (nd !== d) marks.quad([[x, y + 0.96, z], [x, y + 1.04, z], [x + 1, y + 1.04, z], [x + 1, y + 0.96, z]], 0xd8b400);
-          else marks.quad([[x + 0.15, y + 0.97, z], [x + 0.15, y + 1.03, z], [x + 0.6, y + 1.03, z], [x + 0.6, y + 0.97, z]], 0xd8d8d8);
-        }
-      }
-      // stop line before an intersection
-      const nx = x + [0, 1, 0, -1][d], ny = y + [-1, 0, 1, 0][d];
-      if (w.inb(nx, ny) && w.interId[w.i2(nx, ny)] >= 0) {
-        if (d === 0) marks.quad([[x + 0.05, y, z], [x + 0.05, y + 0.12, z], [x + 0.95, y + 0.12, z], [x + 0.95, y, z]], 0xd8d8d8);
-        else if (d === 2) marks.quad([[x + 0.05, y + 0.88, z], [x + 0.05, y + 1, z], [x + 0.95, y + 1, z], [x + 0.95, y + 0.88, z]], 0xd8d8d8);
-        else if (d === 1) marks.quad([[x + 0.88, y + 0.05, z], [x + 0.88, y + 0.95, z], [x + 1, y + 0.95, z], [x + 1, y + 0.05, z]], 0xd8d8d8);
-        else marks.quad([[x, y + 0.05, z], [x, y + 0.95, z], [x + 0.12, y + 0.95, z], [x + 0.12, y + 0.05, z]], 0xd8d8d8);
-      }
+  const lg = map.lanes;
+  const strip = (x0: number, y0: number, x1: number, y1: number, z: number, color: number) =>
+    marks.quad([[Math.min(x0, x1), Math.min(y0, y1), z], [Math.min(x0, x1), Math.max(y0, y1), z], [Math.max(x0, x1), Math.max(y0, y1), z], [Math.max(x0, x1), Math.min(y0, y1), z]], color);
+  for (const sg of lg.segs) {
+    const dx = DIRX[sg.dir], dy = DIRY[sg.dir];
+    const lx = dy, ly = -dx; // left of the direction of travel
+    for (let i = 0; i < sg.len; i++) {
+      const cx = sg.ax + dx * (i + 0.5), cy = sg.ay + dy * (i + 0.5);
+      const z = Math.max(lg.zAt(sg, i), lg.zAt(sg, i + 1)) + e;
+      const nb = lg.segAt(cx + lx, cy + ly, z);
+      if (!nb) continue;
+      const ex = cx + lx * 0.5, ey = cy + ly * 0.5; // midpoint of the shared edge
+      if (nb.dir === sg.dir) strip(ex - dx * 0.22 - lx * 0.03, ey - dy * 0.22 - ly * 0.03, ex + dx * 0.22 + lx * 0.03, ey + dy * 0.22 + ly * 0.03, z, 0xd8d8d8);
+      else if (nb.dir === ((sg.dir + 2) & 3) && sg.id < nb.id) strip(ex - dx * 0.5 - lx * 0.04, ey - dy * 0.5 - ly * 0.04, ex + dx * 0.5 + lx * 0.04, ey + dy * 0.5 + ly * 0.04, z, 0xd8b400);
     }
+    // stop line where the lane meets a junction that controls it
+    if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) {
+      const bx = sg.bx - dx * 0.07, by = sg.by - dy * 0.07;
+      strip(bx - dx * 0.06 - lx * 0.45, by - dy * 0.06 - ly * 0.45, bx + dx * 0.06 + lx * 0.45, by + dy * 0.06 + ly * 0.45, sg.bz + e, 0xd8d8d8);
+    }
+  }
 
   const group = new THREE.Group();
   const flatMesh = flat.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -256,30 +250,30 @@ export function buildWorld(map: GameMap): WorldMeshes {
     group.add(trunk, leaf);
   }
 
-  // traffic lights: one lamp per approach, on the kerb at the stop line
+  // traffic lights: one lamp per approach lane group, on the kerb beside the stop line
   const lightInfo: { inter: number; dir: number }[] = [];
   const lpos: number[][] = [];
-  for (const it of map.inters) {
-    if (!it.light) continue;
-    for (let d = 0; d < 4; d++) {
-      // an approach from direction d means traffic travelling in direction d enters here
-      const back = (d + 2) & 3;
-      if (!it.exits[back]) continue;
-      let x = 0, y = 0;
-      if (d === 0) { x = it.x1 + 1.3; y = it.y1 + 1.3; }
-      else if (d === 2) { x = it.x0 - 0.3; y = it.y0 - 0.3; }
-      else if (d === 1) { x = it.x0 - 0.3; y = it.y1 + 1.3; }
-      else { x = it.x1 + 1.3; y = it.y0 - 0.3; }
-      lightInfo.push({ inter: it.id, dir: d });
-      lpos.push([x, y]);
+  for (const j of lg.juncs) {
+    if (!j.signal) continue;
+    const seen = new Set<number>();
+    for (const sid of j.ins) {
+      const sg = lg.segs[sid];
+      if (seen.has(sg.dir)) continue;
+      // the rightmost lane of each approach carries the lamp
+      let right = sg;
+      for (const o of j.ins) { const t = lg.segs[o]; if (t.dir !== sg.dir) continue; const rx = -DIRY[sg.dir], ry = DIRX[sg.dir]; if ((t.bx - right.bx) * rx + (t.by - right.by) * ry > 0) right = t; }
+      seen.add(sg.dir);
+      const rx = -DIRY[sg.dir], ry = DIRX[sg.dir];
+      lightInfo.push({ inter: j.id, dir: sg.dir });
+      lpos.push([right.bx + rx * 0.8 - DIRX[sg.dir] * 0.2, right.by + ry * 0.8 - DIRY[sg.dir] * 0.2, right.bz]);
     }
   }
   const lights = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial(), Math.max(1, lpos.length));
   const poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 1.1, 0.07), new THREE.MeshLambertMaterial({ color: 0x2b2b2b }), Math.max(1, lpos.length));
   const m4 = new THREE.Matrix4();
   lpos.forEach((p, i) => {
-    m4.makeTranslation(p[0], G + 1.2, p[1]); lights.setMatrixAt(i, m4);
-    m4.makeTranslation(p[0], G + 0.55, p[1]); poles.setMatrixAt(i, m4);
+    m4.makeTranslation(p[0], p[2] + 1.2, p[1]); lights.setMatrixAt(i, m4);
+    m4.makeTranslation(p[0], p[2] + 0.55, p[1]); poles.setMatrixAt(i, m4);
   });
   lights.count = poles.count = lpos.length;
   group.add(lights, poles);
@@ -339,7 +333,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
     lastSec = sec;
     for (let i = 0; i < lightInfo.length; i++) {
       const li = lightInfo[i];
-      col.setHex(lightGreen(time, map.inters[li.inter], li.dir) ? 0x2bff5e : 0xff2b2b);
+      col.setHex(lightGreen(time, lg.juncs[li.inter].phase, li.dir) ? 0x2bff5e : 0xff2b2b);
       lights.setColorAt(i, col);
     }
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;

@@ -5,10 +5,11 @@
 // ending with a CSUM chunk holding an FNV-1a hash of every byte before it.
 import { World, Zone } from '../sim/world';
 import { Nav } from '../sim/nav';
-import type { GameMap, Inter, ParkSpot, Spot } from '../sim/mapgen';
+import type { GameMap, ParkSpot, Spot } from '../sim/mapgen';
+import { LaneGraph, LaneData } from '../sim/lanes';
 import type { P3 } from '../sim/nav';
 
-export const MAP_VERSION = 1;
+export const MAP_VERSION = 2;
 const MAGIC = 0x4d424342; // "BCBM" little-endian
 
 export interface MapInfo { name: string; checksum: number; bytes: number }
@@ -105,29 +106,18 @@ export function encodeMap(name: string, map: GameMap): Uint8Array {
   for (let i = 0; i < w.edgeMask.length; i++) if (w.edgeMask[i]) { edge.u32(i); edge.u8(w.edgeMask[i]); edge.u8(w.edgeType[i]); }
   out.chunk('EDGE', edge);
 
-  // legacy lane data (per-cell direction and intersection id), run-length encoded
-  const lane = new Writer();
-  const rle = (get: (i: number) => number, n: number) => {
-    let i = 0;
-    while (i < n) {
-      const v = get(i);
-      let r = 1;
-      while (i + r < n && r < 65535 && get(i + r) === v) r++;
-      lane.i16(v); lane.u16(r);
-      i += r;
-    }
-  };
-  rle(i => w.laneDir[i], w.w * w.h);
-  rle(i => w.interId[i], w.w * w.h);
-  out.chunk('LANE', lane);
-
   const pave = new Writer();
   pave.u32(map.paveCells.length);
   for (const c of map.paveCells) pave.u32(c);
   out.chunk('PAVE', pave);
 
   out.json('ZONE', w.zones);
-  out.json('INTR', map.inters.map(it => ({ ...it, cx: q(it.cx), cy: q(it.cy), phase: q(it.phase) })));
+  const g = map.lanes.data;
+  out.json('LGRF', {
+    segs: g.segs.map(s2 => ({ ...s2, az: q(s2.az), bz: q(s2.bz) })),
+    conns: g.conns.map(c => ({ ...c, pts: c.pts.map(p => ({ x: q(p.x), y: q(p.y) })) })),
+    juncs: g.juncs.map(j => ({ ...j, phase: q(j.phase) })),
+  });
   out.json('SOCK', {
     parking: map.parking.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z), h: q(p.h) })),
     spawns: map.spawns.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z) })),
@@ -148,7 +138,8 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
   if (ver !== MAP_VERSION) throw new Error(`map version ${ver}, expected ${MAP_VERSION}`);
   let world: World | null = null;
   let name = '';
-  let inters: Inter[] = [], parking: ParkSpot[] = [], spawns: P3[] = [], spots: Spot[] = [], paveCells: number[] = [];
+  let lanes: LaneData = { segs: [], conns: [], juncs: [] };
+  let parking: ParkSpot[] = [], spawns: P3[] = [], spots: Spot[] = [], paveCells: number[] = [];
   let checksum = 0, checked = false;
   while (!r.done) {
     const start = r.pos;
@@ -186,29 +177,24 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
     } else if (tag === 'EDGE') {
       const n = c.u32();
       for (let k = 0; k < n; k++) { const i = c.u32(); w.edgeMask[i] = c.u8(); w.edgeType[i] = c.u8(); }
-    } else if (tag === 'LANE') {
-      const fill = (arr: Int8Array | Int16Array) => { let i = 0; while (i < arr.length) { const v = c.i16(), n = c.u16(); arr.fill(v, i, i + n); i += n; } };
-      fill(w.laneDir); fill(w.interId);
     } else if (tag === 'PAVE') {
       const n = c.u32();
       paveCells = new Array(n);
       for (let k = 0; k < n; k++) paveCells[k] = c.u32();
     } else if (tag === 'ZONE') w.zones = c.json<Zone[]>();
-    else if (tag === 'INTR') inters = c.json<Inter[]>();
+    else if (tag === 'LGRF') lanes = c.json<LaneData>();
     else if (tag === 'SOCK') { const s = c.json<{ parking: ParkSpot[]; spawns: P3[]; spots: Spot[] }>(); parking = s.parking; spawns = s.spawns; spots = s.spots; }
     // unknown chunks are skipped so newer files still load
   }
   if (!world) throw new Error('map has no HEAD');
   if (!checked) throw new Error('map has no checksum');
-  const laneCells: number[] = [];
-  for (let i = 0; i < world.laneDir.length; i++) if (world.laneDir[i] >= 0) laneCells.push(i);
-  return { world, nav: new Nav(world), inters, parking, spawns, spots, laneCells, paveCells, info: { name, checksum, bytes: bytes.length } };
+  return { world, nav: new Nav(world), lanes: new LaneGraph(lanes, world.w), parking, spawns, spots, paveCells, info: { name, checksum, bytes: bytes.length } };
 }
 
 /** Problems that would make a map unplayable. Empty means it passed. */
 export function validateMap(map: GameMap): string[] {
   const errs: string[] = [];
-  const { world: w, nav } = map;
+  const { nav } = map;
   if (!map.spawns.length) errs.push('no spawn sockets');
   const start = map.spawns.length ? nav.nodeAt(map.spawns[0].x, map.spawns[0].y, map.spawns[0].z) : -1;
   if (start < 0) { errs.push('first spawn is not on walkable ground'); return errs; }
@@ -217,15 +203,19 @@ export function validateMap(map: GameMap): string[] {
   map.spawns.forEach((p, i) => { if (!reach(p)) errs.push(`spawn ${i} at ${p.x},${p.y},${p.z} is unreachable`); });
   map.spots.forEach((p, i) => { if (!reach(p)) errs.push(`pickup socket ${i} (${p.cat}) at ${p.x},${p.y},${p.z} is unreachable`); });
   map.parking.forEach((p, i) => { if (!reach(p)) errs.push(`parking socket ${i} at ${p.x},${p.y},${p.z} is unreachable`); });
-  // every lane cell must lead somewhere: its next cell is a lane or an intersection
-  const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
-  let dead = 0;
-  for (const i of map.laneCells) {
-    const d = w.laneDir[i], x = i % w.w, y = Math.floor(i / w.w);
-    const nx = x + DX[d], ny = y + DY[d];
-    if (!w.inb(nx, ny) || (w.laneDir[w.i2(nx, ny)] < 0 && w.interId[w.i2(nx, ny)] < 0)) dead++;
+  // traffic must never reach a dead end or a junction it cannot leave
+  const g = map.lanes;
+  for (const sg of g.segs) {
+    if (!sg.out.length) errs.push(`lane segment ${sg.id} ends at ${sg.bx},${sg.by} with no way on`);
+    if (sg.tj < 0) errs.push(`lane segment ${sg.id} at ${sg.ax},${sg.ay} never reaches a junction`);
+    if (sg.fj < 0) errs.push(`lane segment ${sg.id} at ${sg.ax},${sg.ay} does not come from a junction`);
   }
-  if (dead) errs.push(`${dead} lane cells lead nowhere`);
-  for (const it of map.inters) if (it.exits.filter(e => e).length < 2) errs.push(`intersection ${it.id} has fewer than two exits`);
+  for (const j of g.juncs) if (!j.ins.length || !j.outs.length) errs.push(`junction ${j.id} at ${j.cx},${j.cy} has no way ${j.ins.length ? 'out' : 'in'}`);
+  // every junction must be able to reach every other one (no one-way traps)
+  if (g.juncs.length) {
+    const d0 = g.routeDist(0);
+    const stranded = g.juncs.filter(j => d0[j.id] >= 1e8).length;
+    if (stranded) errs.push(`${stranded} junctions cannot reach junction 0`);
+  }
   return errs;
 }

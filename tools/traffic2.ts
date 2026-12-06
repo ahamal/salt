@@ -13,8 +13,7 @@ for (let i = 0; i < 200 * TICK; i++) {
       const d = car.drive;
       let k = 'moving';
       if (sp < 0.3) {
-        const w = sim.world; const ci = w.i2(Math.floor(car.x), Math.floor(car.y));
-        k = d.revT > 0 ? 'reversing' : d.blockT > 0.05 ? `blocked-${d.mode}${w.interId[ci] >= 0 ? '-inInter' : ''}` : car.hb ? `braking-${d.mode}` : `other-${d.mode}-thr${car.thr}`;
+        k = d.revT > 0 ? 'reversing' : d.blockT > 0.05 ? `blocked-${d.mode}` : car.hb ? `braking-${d.mode}` : `other-${d.mode}-thr${car.thr}`;
       }
       why[k] = (why[k] ?? 0) + 1;
     }

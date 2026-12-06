@@ -1,7 +1,6 @@
 import { generateMap } from '../src/sim/mapgen';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK, CARS } from '../src/sim/defs';
-import { lightGreen } from '../src/sim/ai';
 const map = generateMap();
 const sim = new Sim(map, { ...defaultCfg(), mode: 'dm', human: false, bots: 6, timeLimit: 1e9, fragLimit: 999, copCap: 0 });
 const still = new Map<number, number>();
@@ -23,5 +22,5 @@ const stuck = sim.cars.filter(c => c.npc && !c.dead && (still.get(c.id) ?? 0) > 
 console.log('cars stopped >12s at end:', stuck.length, 'of', sim.cars.filter(c => c.npc && !c.dead).length);
 for (const c of stuck.slice(0, 12)) {
   const d = c.drive!; const w = sim.world; const ci = w.i2(Math.floor(c.x), Math.floor(c.y));
-  console.log(` ${CARS[c.type].name} @${c.x.toFixed(1)},${c.y.toFixed(1)} h${c.h.toFixed(2)} mode ${d.mode} dir ${d.dir} lane ${w.laneDir[ci]} inter ${w.interId[ci]} blockT ${d.blockT.toFixed(1)} still ${still.get(c.id)}s thr ${c.thr} hp ${c.hp.toFixed(0)}`);
+  console.log(` ${CARS[c.type].name} @${c.x.toFixed(1)},${c.y.toFixed(1)} h${c.h.toFixed(2)} mode ${d.mode} seg ${d.seg} conn ${d.conn} blockT ${d.blockT.toFixed(1)} still ${still.get(c.id)}s thr ${c.thr} hp ${c.hp.toFixed(0)}`);
 }

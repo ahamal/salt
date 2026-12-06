@@ -21,7 +21,7 @@ for (let y = 0; y < H; y++) {
 }
 console.log(out);
 let reach = 0; for (const r of m.nav.reach) reach += r;
-console.log('inters', m.inters.length, 'lights', m.inters.filter(i => i.light).length, 'parking', m.parking.length, 'spawns', m.spawns.length, 'spots', m.spots.length, 'reach', reach);
+console.log('junctions', m.lanes.juncs.length, 'signals', m.lanes.juncs.filter(i => i.signal).length, 'segments', m.lanes.segs.length, 'parking', m.parking.length, 'spawns', m.spawns.length, 'spots', m.spots.length, 'reach', reach);
 const cats: Record<string, number> = {}; for (const s of m.spots) cats[s.cat] = (cats[s.cat] || 0) + 1; console.log(cats);
 console.log(m.spots.filter(s => s.cat === 'high').map(s => `${s.x},${s.y},${s.z}`).join(' | '));
-const bad = m.inters.filter(i => i.exits.filter(e => e).length < 2); console.log('bad inters', bad.length);
+

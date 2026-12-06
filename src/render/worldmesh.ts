@@ -1,7 +1,8 @@
 // Builds static Three.js meshes for the block world.
 // Sim (x, y, z-up) maps to Three (x, z, y): Three's Y axis is height.
 import * as THREE from 'three';
-import { World, W, H, LV, Shape, Mat, rampT } from '../sim/world';
+import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp } from '../sim/world';
+import type { Ev } from '../sim/defs';
 import type { GameMap } from '../sim/mapgen';
 import { lightGreen } from '../sim/ai';
 
@@ -11,7 +12,10 @@ const TOP: Record<number, number> = {
   [Mat.Dirt]: 0x6b5a45, [Mat.Road]: 0x3b3d42, [Mat.Pavement]: 0x8f9296, [Mat.Grass]: 0x4f8a3c, [Mat.Water]: 0x1f5f8b,
   [Mat.Parking]: 0x4a4c52, [Mat.Alley]: 0x6d6a66, [Mat.Plaza]: 0xb5ab98, [Mat.Stairs]: 0x7a7f87, [Mat.Wood]: 0x8a6b45,
   [Mat.Ramp]: 0xd9a514, [Mat.Sand]: 0xcdbb8a,
+  [Mat.Cobble]: 0x8b7d6b, [Mat.Gravel]: 0x9a958a, [Mat.MetalDeck]: 0x6f7b85, [Mat.RoofTar]: 0x3f4247, [Mat.RoofGravel]: 0x7d7a73,
+  [Mat.Tile]: 0xa9573f, [Mat.Ballast]: 0x5e5a55, [Mat.GrateMesh]: 0x55606a, [Mat.GlassPane]: 0x9fd3e6,
 };
+const EDGE_COLOR = [0, 0xb8bec4, 0x8a6b45, 0x24282d, 0x8d8f92, 0xd9a514, 0x5b4630];
 
 export function matColor(m: number, tint: number, top: boolean): number {
   if (m === Mat.Wall) {
@@ -87,11 +91,19 @@ const SIDE = [
   { dx: -1, dy: 0, a: [0, 0], b: [0, 1] },
 ];
 
-export interface WorldMeshes { group: THREE.Group; water: THREE.Mesh; lights: THREE.InstancedMesh; lightInfo: { inter: number; dir: number }[]; update(time: number): void }
+export interface WorldMeshes {
+  group: THREE.Group; water: THREE.Mesh; lights: THREE.InstancedMesh; lightInfo: { inter: number; dir: number }[];
+  update(time: number): void;
+  /** Hide a glass block or thin edge that the simulation just broke. */
+  onBreak(e: Extract<Ev, { t: 'break' }>): void;
+}
 
 export function buildWorld(map: GameMap): WorldMeshes {
   const w = map.world;
+  const W = w.w, H = w.h, LV = w.lv, G = w.ground;
   const flat = new Builder(), walls = new Builder(), marks = new Builder();
+  const glass: { x: number; y: number; l: number }[] = [];
+  const edges: { x: number; y: number; l: number; d: number; t: number }[] = [];
   const trees: { x: number; y: number; z: number }[] = [];
   const cube = (x: number, y: number, l: number) => w.inb(x, y) && l >= 0 && l < LV && w.shape[w.idx(x, y, l)] === Shape.Cube && w.mat[w.idx(x, y, l)] !== Mat.Tree;
 
@@ -103,6 +115,45 @@ export function buildWorld(map: GameMap): WorldMeshes {
         if (!s) continue;
         const m = w.mat[i], tint = w.tint[i];
         if (m === Mat.Tree) { trees.push({ x: x + 0.5, y: y + 0.5, z: l }); continue; }
+        if (s === Shape.Glass) { glass.push({ x, y, l }); continue; }
+        if (s === Shape.Slab) {
+          if (m === Mat.Water) continue; // drawn by the water plane
+          const top = matColor(m, tint, true), side = matColor(m, tint, false);
+          flat.quad([[x, y, l + 0.5], [x, y + 1, l + 0.5], [x + 1, y + 1, l + 0.5], [x + 1, y, l + 0.5]], top);
+          for (const sd of SIDE) {
+            if (cube(x + sd.dx, y + sd.dy, l)) continue;
+            const ax = x + sd.a[0], ay = y + sd.a[1], bx = x + sd.b[0], by = y + sd.b[1];
+            flat.quad([[ax, ay, l + 0.5], [ax, ay, l], [bx, by, l], [bx, by, l + 0.5]], side);
+          }
+          continue;
+        }
+        if (s === Shape.Grate) {
+          // a thin open-mesh platform: top face plus a shallow rim
+          const top = matColor(Mat.GrateMesh, 0, true), side = matColor(Mat.GrateMesh, 0, false);
+          flat.quad([[x, y, l + 1], [x, y + 1, l + 1], [x + 1, y + 1, l + 1], [x + 1, y, l + 1]], top);
+          for (const sd of SIDE) {
+            const ax = x + sd.a[0], ay = y + sd.a[1], bx = x + sd.b[0], by = y + sd.b[1];
+            flat.quad([[ax, ay, l + 1], [ax, ay, l + 0.88], [bx, by, l + 0.88], [bx, by, l + 1]], side);
+          }
+          continue;
+        }
+        if (s >= Shape.StairN && s <= Shape.StairW) {
+          // four treads rising towards the stair's direction
+          const d = rampDir(s);
+          const top = matColor(m, tint, true), side = matColor(m, tint, false);
+          for (let k = 0; k < 4; k++) {
+            const a = k / 4, b = (k + 1) / 4, hgt = l + b;
+            let x0 = x, x1 = x + 1, y0 = y, y1 = y + 1;
+            if (d === 0) { y1 = y + 1 - a; y0 = y + 1 - b; } else if (d === 2) { y0 = y + a; y1 = y + b; }
+            else if (d === 1) { x0 = x + a; x1 = x + b; } else { x1 = x + 1 - a; x0 = x + 1 - b; }
+            flat.quad([[x0, y0, hgt], [x0, y1, hgt], [x1, y1, hgt], [x1, y0, hgt]], top);
+            flat.quad([[x1, y0, hgt], [x1, y0, l], [x0, y0, l], [x0, y0, hgt]], side);
+            flat.quad([[x1, y1, hgt], [x1, y1, l], [x1, y0, l], [x1, y0, hgt]], side);
+            flat.quad([[x0, y1, hgt], [x0, y1, l], [x1, y1, l], [x1, y1, hgt]], side);
+            flat.quad([[x0, y0, hgt], [x0, y0, l], [x0, y1, l], [x0, y1, hgt]], side);
+          }
+          continue;
+        }
         if (s === Shape.Cube) {
           if (!cube(x, y, l + 1) && m !== Mat.Water) {
             let col = matColor(m, tint, true);
@@ -121,7 +172,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
             if (m === Mat.Wall && l >= 2) walls.quad(p, matColor(m, tint, false), [[0, 1], [0, 0], [1, 0], [1, 1]]);
             else flat.quad(p, matColor(m, tint, false));
           }
-        } else {
+        } else if (isRamp(s)) {
           // ramp: sloped top plus filled sides
           const h = (fx: number, fy: number) => l + rampT(s, fx, fy);
           const top = matColor(m, tint, true), side = matColor(m, tint, false);
@@ -141,7 +192,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
     for (let x = 0; x < W; x++) {
       const d = w.laneDir[w.i2(x, y)];
       if (d < 0) continue;
-      const z = 2 + e;
+      const z = G + e;
       if (d === 0 || d === 2) {
         const nd = x + 1 < W ? w.laneDir[w.i2(x + 1, y)] : -1;
         if (nd === 0 || nd === 2) {
@@ -188,7 +239,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
   wt.colorSpace = THREE.SRGBColorSpace;
   const water = new THREE.Mesh(new THREE.PlaneGeometry(W + 80, H + 80), new THREE.MeshLambertMaterial({ map: wt }));
   water.rotation.x = -Math.PI / 2;
-  water.position.set(W / 2, 1.0, H / 2);
+  water.position.set(W / 2, 1.5, H / 2);
   water.receiveShadow = true;
   group.add(water);
 
@@ -227,11 +278,57 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 1.1, 0.07), new THREE.MeshLambertMaterial({ color: 0x2b2b2b }), Math.max(1, lpos.length));
   const m4 = new THREE.Matrix4();
   lpos.forEach((p, i) => {
-    m4.makeTranslation(p[0], 3.2, p[1]); lights.setMatrixAt(i, m4);
-    m4.makeTranslation(p[0], 2.55, p[1]); poles.setMatrixAt(i, m4);
+    m4.makeTranslation(p[0], G + 1.2, p[1]); lights.setMatrixAt(i, m4);
+    m4.makeTranslation(p[0], G + 0.55, p[1]); poles.setMatrixAt(i, m4);
   });
   lights.count = poles.count = lpos.length;
   group.add(lights, poles);
+
+  // glass blocks: instanced so a broken pane can be hidden
+  const glassMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: TOP[Mat.GlassPane], transparent: true, opacity: 0.45 }), Math.max(1, glass.length));
+  const glassAt = new Map<number, number>();
+  glass.forEach((g, i) => { m4.makeTranslation(g.x + 0.5, g.l + 0.5, g.y + 0.5); glassMesh.setMatrixAt(i, m4); glassAt.set(w.idx(g.x, g.y, g.l), i); });
+  glassMesh.count = glass.length;
+  group.add(glassMesh);
+
+  // thin edges: one instanced box per edge
+  for (let l = 0; l < LV; l++)
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = w.idx(x, y, l);
+        const mask = w.edgeMask[i];
+        if (!mask) continue;
+        for (let d = 0; d < 4; d++) if (mask & (1 << d)) edges.push({ x, y, l, d, t: w.edgeType[i] });
+      }
+  const edgeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), Math.max(1, edges.length));
+  const edgeAt = new Map<number, number>();
+  const ecol = new THREE.Color();
+  const scl = new THREE.Vector3(), pos = new THREE.Vector3(), quat = new THREE.Quaternion();
+  edges.forEach((e, i) => {
+    const hgt = EDGE_H[e.t];
+    const thick = e.t === Edge.Wall || e.t === Edge.Door ? 0.14 : e.t === Edge.Ladder ? 0.05 : 0.07;
+    const len = e.t === Edge.Ladder ? 0.5 : 1;
+    const inset = e.t === Edge.Ladder ? 0.47 : 0.5 - thick / 2;
+    pos.set(e.x + 0.5 + DIRX[e.d] * inset, e.l + hgt / 2, e.y + 0.5 + DIRY[e.d] * inset);
+    if (e.d === 0 || e.d === 2) scl.set(len, hgt, thick); else scl.set(thick, hgt, len);
+    m4.compose(pos, quat, scl);
+    edgeMesh.setMatrixAt(i, m4);
+    edgeMesh.setColorAt(i, ecol.setHex(EDGE_COLOR[e.t] ?? 0x888888));
+    edgeAt.set(w.idx(e.x, e.y, e.l) * 4 + e.d, i);
+  });
+  edgeMesh.count = edges.length;
+  edgeMesh.castShadow = true;
+  group.add(edgeMesh);
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const onBreak = (e: Extract<Ev, { t: 'break' }>) => {
+    if (e.kind === 0) {
+      const i = glassAt.get(w.idx(e.x, e.y, e.l));
+      if (i !== undefined) { glassMesh.setMatrixAt(i, zero); glassMesh.instanceMatrix.needsUpdate = true; }
+    } else {
+      const i = edgeAt.get(w.idx(e.x, e.y, e.l) * 4 + e.d);
+      if (i !== undefined) { edgeMesh.setMatrixAt(i, zero); edgeMesh.instanceMatrix.needsUpdate = true; }
+    }
+  };
 
   const col = new THREE.Color();
   let lastSec = -1;
@@ -248,11 +345,12 @@ export function buildWorld(map: GameMap): WorldMeshes {
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
   };
   update(0);
-  return { group, water, lights, lightInfo, update };
+  return { group, water, lights, lightInfo, update, onBreak };
 }
 
 /** Top-down colour image of the map for the minimap. */
 export function minimapCanvas(w: World): HTMLCanvasElement {
+  const W = w.w, H = w.h, G = w.ground;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d')!;
@@ -265,7 +363,7 @@ export function minimapCanvas(w: World): HTMLCanvasElement {
       const m = w.mat[i];
       if (m === Mat.Tree) col.setHex(0x2f6b2a);
       else col.setHex(matColor(m, w.tint[i], true));
-      if (l >= 2 && m !== Mat.Tree) col.multiplyScalar(0.75 + l * 0.06);
+      if (l >= G && m !== Mat.Tree) col.multiplyScalar(0.7 + (l - G) * 0.06);
       const o = (y * W + x) * 4;
       img.data[o] = col.r * 255; img.data[o + 1] = col.g * 255; img.data[o + 2] = col.b * 255; img.data[o + 3] = 255;
     }

@@ -2,7 +2,6 @@
 // a top-down perspective camera that rises with speed, particles and effects.
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
-import { W, H } from '../sim/world';
 import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from '../sim/defs';
 import { buildWorld, WorldMeshes } from './worldmesh';
 
@@ -106,7 +105,7 @@ export class Renderer {
   private arcLife = 0;
   private flash: THREE.PointLight;
   private flashT = 0;
-  cam = { x: W / 2, y: H / 2, z: 2, h: 14, shake: 0 };
+  cam = { x: 64, y: 64, z: 3, h: 14, shake: 0 };
   private dummy = new THREE.Object3D();
   viewW = 20;
 
@@ -280,7 +279,7 @@ export class Renderer {
           for (let i = 0; i < 6; i++) this.smoke.add({ x: e.x, y: e.y, z: e.z + 0.4, vx: (r() - 0.5) * 3, vy: (r() - 0.5) * 3, vz: 1.5 + r(), life: 0.35, max: 0.35, size: 0.16, color: 0x9b1c1c, grow: 0, grav: 9 });
           break;
         case 'splash':
-          for (let i = 0; i < 12; i++) { const a = r() * 6.283; this.smoke.add({ x: e.x, y: e.y, z: 1.1, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5, vz: 2 + r() * 2, life: 0.6, max: 0.6, size: 0.3, color: 0xd6efff, grow: 0.5, grav: 8 }); }
+          for (let i = 0; i < 12; i++) { const a = r() * 6.283; this.smoke.add({ x: e.x, y: e.y, z: 1.6, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5, vz: 2 + r() * 2, life: 0.6, max: 0.6, size: 0.3, color: 0xd6efff, grow: 0.5, grav: 8 }); }
           break;
         case 'crash':
           if (Math.hypot(e.x - this.cam.x, e.y - this.cam.y) < 2.5) this.cam.shake = Math.max(this.cam.shake, Math.min(0.4, e.v * 0.035));
@@ -292,6 +291,12 @@ export class Renderer {
         case 'arc':
           this.arcPts = e.pts; this.arcLife = 0.06;
           break;
+        case 'break': {
+          this.world.onBreak(e);
+          const bx = e.x + 0.5 + (e.kind ? [0, 0.5, 0, -0.5][e.d] : 0), by = e.y + 0.5 + (e.kind ? [-0.5, 0, 0.5, 0][e.d] : 0);
+          for (let i = 0; i < (e.kind ? 6 : 14); i++) this.fx.add({ x: bx + (r() - 0.5) * 0.8, y: by + (r() - 0.5) * 0.8, z: e.l + 0.3 + r() * 0.6, vx: (r() - 0.5) * 4, vy: (r() - 0.5) * 4, vz: 1 + r() * 2.5, life: 0.5, max: 0.5, size: 0.1 + r() * 0.08, color: e.kind ? 0xcfd4d8 : 0xbfe9ff, grow: 0, grav: 12 });
+          break;
+        }
       }
     }
   }
@@ -527,4 +532,3 @@ export class Renderer {
   }
 }
 
-export { H };

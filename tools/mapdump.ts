@@ -1,7 +1,8 @@
 import { generateMap } from '../src/sim/mapgen';
-import { W, H, Mat, Shape } from '../src/sim/world';
+import { Mat, Shape } from '../src/sim/world';
 const m = generateMap();
 const w = m.world;
+const W = w.w, H = w.h;
 const ch: Record<number, string> = { [Mat.Water]: '~', [Mat.Road]: ' ', [Mat.Pavement]: '.', [Mat.Grass]: ',', [Mat.Parking]: 'p', [Mat.Alley]: ':', [Mat.Plaza]: '_', [Mat.Wood]: '=', [Mat.Dirt]: ';', [Mat.Sand]: '`', [Mat.Tree]: 'T' };
 let out = '';
 for (let y = 0; y < H; y++) {
@@ -13,7 +14,7 @@ for (let y = 0; y < H; y++) {
     if (w.interId[w.i2(x, y)] >= 0) line += '+';
     else if (w.laneDir[w.i2(x, y)] >= 0) line += '^>v<'[w.laneDir[w.i2(x, y)]];
     else if (s !== Shape.Cube) line += '/';
-    else if (t >= 2 && mt !== Mat.Tree) line += String(t - 1);
+    else if (t >= w.ground && mt !== Mat.Tree) line += String(t - w.ground + 1);
     else line += ch[mt] ?? '?';
   }
   out += line + '\n';

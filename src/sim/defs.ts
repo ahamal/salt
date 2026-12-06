@@ -73,6 +73,8 @@ export interface Char {
   lastBy: number; lastByT: number; drownT: number;
   input: Input; pEnter: boolean; pJump: boolean; pNext: number; pSpecial: boolean;
   color: number; walk: number; swat: boolean;
+  /** 1 climbing a ladder, -1 climbing down, 0 not on one. */
+  climb: number;
   ai: any;
 }
 
@@ -141,6 +143,8 @@ export type Ev =
   | { t: 'blood'; x: number; y: number; z: number }
   | { t: 'horn'; x: number; y: number; z: number }
   | { t: 'door'; x: number; y: number; z: number }
+  /** A glass block (kind 0) or a thin edge (kind 1) was broken. */
+  | { t: 'break'; kind: number; x: number; y: number; l: number; d: number }
   | { t: 'over'; winner: number };
 
 export type { P3 };

@@ -1,7 +1,13 @@
 // Generates the city district: an island split by a river and a canal, a ring
 // road with avenues and bridges, and city blocks filled with buildings, alleys,
 // parks, car parks, docks, fire escapes, rooftop routes and stunt ramps.
-import { World, W, H, LV, Shape, Mat, DIRX, DIRY, GROUND } from './world';
+import { World, Shape, Mat, Edge, DIRX, DIRY } from './world';
+
+// This generator predates world v2. It still thinks in "legacy" levels where the
+// street cube is level 1; the facade below shifts everything up one level so the
+// street surface sits at z = 3 with a sunken level and half-height water beneath.
+// It will be replaced by compiled map recipes (Phase 2, milestone M2.2).
+const W = 128, H = 128, LV = 11, GROUND = 2;
 import { Nav, P3 } from './nav';
 import { Rng } from './rng';
 
@@ -47,7 +53,21 @@ function spread<T extends P3>(cands: T[], n: number, rng: Rng, avoid: P3[] = [])
 }
 
 export function generateMap(seed = 11): GameMap {
-  const w = new World();
+  const real = new World(W, H, LV + 1, GROUND + 1);
+  const w = {
+    shape: real.shape, mat: real.mat, laneDir: real.laneDir, interId: real.interId, bId: real.bId,
+    i2: (x: number, y: number) => real.i2(x, y),
+    inb: (x: number, y: number) => real.inb(x, y),
+    idx: (x: number, y: number, l: number) => real.idx(x, y, l + 1),
+    topLevel: (x: number, y: number) => real.topLevel(x, y) - 1,
+    getShape: (x: number, y: number, l: number) => real.getShape(x, y, l + 1),
+    set: (x: number, y: number, l: number, shape: number, mat: number, tint = 0) => {
+      if (l > 0) { real.set(x, y, l + 1, shape, mat, tint); return; }
+      real.set(x, y, 0, Shape.Cube, Mat.Dirt);
+      if (mat === Mat.Water) real.set(x, y, 1, Shape.Slab, Mat.Water);
+      else real.set(x, y, 1, Shape.Cube, Mat.Dirt);
+    },
+  };
   const rng = new Rng(seed);
   const L0 = 6, L1 = 121;
   const isRoad = new Uint8Array(W * H);
@@ -401,7 +421,41 @@ export function generateMap(seed = 11): GameMap {
   }
 
   // --- navigation, pickup spots, spawns ---------------------------------------------------
-  const nav = new Nav(w);
+  // --- world v2 features on the legacy island (real levels from here on) ----------------
+  {
+    const g = real.ground;
+    // rails along the footbridge and the avenue bridge; fast cars can smash through
+    for (let y = 56; y <= 63; y++) {
+      real.setEdge(36, y, g, 3, Edge.Rail); real.setEdge(37, y, g, 1, Edge.Rail);
+      real.setEdge(62, y, g, 3, Edge.Rail); real.setEdge(65, y, g, 1, Edge.Rail);
+    }
+    // one ladder per building where a wall of 2-4 storeys meets open ground
+    const done = new Set<number>();
+    for (let y = L0 + 1; y < L1; y++)
+      for (let x = L0 + 1; x < L1; x++) {
+        if (real.topLevel(x, y) !== g - 1 || isRoad[real.i2(x, y)]) continue;
+        const gm = real.mat[real.idx(x, y, g - 1)];
+        if (gm !== Mat.Alley && gm !== Mat.Pavement && gm !== Mat.Plaza) continue;
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DIRX[d], ny = y + DIRY[d];
+          const b = real.bId[real.i2(nx, ny)];
+          if (!b || done.has(b)) continue;
+          const t = real.topLevel(nx, ny);
+          const storeys = t - g + 1;
+          if (storeys < 2 || storeys > 4 || real.mat[real.idx(nx, ny, t)] !== Mat.Wall) continue;
+          let solid = true;
+          for (let l = g; l <= t; l++) if (real.shape[real.idx(nx, ny, l)] !== Shape.Cube) solid = false;
+          if (!solid || !rng.chance(0.12)) continue;
+          for (let l = g; l <= t; l++) real.setEdge(x, y, l, d, Edge.Ladder);
+          done.add(b);
+        }
+      }
+    // glass shelters on the promenades
+    for (const yy of [52, 66]) for (let x = 24; x < 114; x += 12) {
+      if (real.topLevel(x, yy) === g - 1 && real.mat[real.idx(x, yy, g - 1)] === Mat.Plaza) real.set(x, yy, g, Shape.Glass, Mat.GlassPane);
+    }
+  }
+  const nav = new Nav(real);
   nav.flood(w.idx(10, 10, 1));
   const street: Spot[] = [], roof: Spot[] = [], high: Spot[] = [], car: Spot[] = [];
   const pave: P3[] = [];
@@ -433,7 +487,13 @@ export function generateMap(seed = 11): GameMap {
   spots.push(...spread(car, 10, rng));
   const spawns = spread(pave, 18, rng);
 
-  return { world: w, nav, inters, parking, spawns, spots, laneCells, paveCells };
+  // legacy heights -> world v2 heights
+  for (const p of parking) p.z += 1;
+  for (const p of spots) p.z += 1;
+  for (const p of spawns) p.z += 1;
+  // a first zone so the zone system has real data: the whole island is one district
+  real.zones.push({ type: 'district', name: 'Legacy Island', x0: L0, y0: L0, x1: L1, y1: L1, l0: 0, l1: LV });
+  return { world: real, nav, inters, parking, spawns, spots, laneCells, paveCells };
 }
 
 /** Shortest road distance from every intersection to the target intersection. */

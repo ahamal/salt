@@ -1095,6 +1095,30 @@ soak, and an entry in the changelog section of this file.
 - Done when: walking through the test warehouse, under a viaduct and behind a 9-storey tower
   never hides the player or an enemy player, confirmed by screenshots.
 
+### M2.5b Chase camera option (M)
+
+Added 2026-12-06 after the owner chose to support both cameras. Depends on M2.5.
+
+1. Camera mode setting: "Top-down" (default, fixed north-up) and "Chase" (tilted 40 degrees,
+   heading eased toward the player's facing on foot and the car's heading when driving, with a
+   recentre key and an option to hold the heading still while firing).
+2. Camera-relative movement for keyboard-only, gamepad and touch schemes. The simulation is
+   unchanged: it already takes a world-space move vector and a facing angle. Mouse aim stays
+   tied to the top-down camera.
+3. Cutaway extended for a tilted view: besides the overhead cut, dissolve walls inside a cone
+   between the camera and the player (and silhouettes for everything else, as in 8.3).
+4. HUD variants: minimap that can rotate with the camera or stay north-up (a setting), player
+   arrows and route line computed in camera space, name tags unchanged.
+5. View-dependent culling and population: the visible ground is a trapezoid that reaches
+   further ahead; chunk culling and the spawn "out of view" test use the real frustum
+   footprint instead of a radius.
+6. Fairness: tune height and tilt so the visible ground area is within 15% of the top-down
+   view at the same speed; record both in `tools/feeltest.ts`.
+7. Separate tuning sets per camera for look-ahead, zoom with speed, shake and aim assist.
+- Done when: a full match is playable in either mode with keyboard only; the player is never
+  hidden in the test warehouse, under the viaduct or behind the tower in either mode; and the
+  visible-area figures are within the fairness bound.
+
 ### M2.6 Stamps, first pass (L)
 
 1. Vertical links family and row buildings.
@@ -1156,7 +1180,7 @@ hand-placed, sockets placed, validator clean, a ten-minute bot soak reviewed wit
 ### Suggested order and parallelism
 
 M2.1 then M2.2 are strictly first. After them, M2.3, M2.4 and M2.5 are independent of each
-other. M2.6 and M2.7 need M2.2. M2.8 needs M2.3 and M2.6; M2.9 needs M2.4, M2.5, M2.7 and
+other; M2.5b follows M2.5. M2.6 and M2.7 need M2.2. M2.8 needs M2.3 and M2.6; M2.9 needs M2.4, M2.5, M2.7 and
 M2.8. M2.10 and M2.11 can interleave with M2.9. M2.12 is last.
 
 ---
@@ -1197,13 +1221,13 @@ reports zero errors, and the manual checklist has no "no" answers left open.
 
 ## 20. Risks and open decisions
 
-### 20.1 Camera rotation (open, default: no)
+### 20.1 Camera rotation (decided 2026-12-06: support both)
 
 CTW used a tilted camera that swings behind the player, which suits direct movement but makes
 aim directions shift under a mouse and makes a shared mental map harder in multiplayer.
-Default for Phase 2 is the fixed north-up view. A small optional tilt (15 degrees toward north)
-can be prototyped after M2.5 because the cutaway already handles what tilt would hide.
-Decision needed from the owner before Phase 3 controls work.
+Decision: the fixed north-up view stays the default, and a chase camera ships as an option in
+milestone M2.5b, right after the cutaway work it depends on. Mouse aim is offered only with the
+fixed camera.
 
 ### 20.2 Axis-aligned streets only (decided for Phase 2)
 
@@ -1363,3 +1387,14 @@ Filled by `tools/feeltest.ts` in M2.11.
 ### Changelog
 
 - 2026-12-06: first version of this specification.
+- 2026-12-06: camera decision recorded (both modes); milestone M2.5b added.
+- 2026-12-06: **M2.1 done** (world model v2). Per-map sizes, street level 3 with a sunken level
+  and half-height water, Slab / Stair / Grate / Glass blocks, Rail / Fence / Iron fence / Wall /
+  Ladder / Door edges, top material split from side kit, grip table, zones, `ceiling` query.
+  Checked by `npm run v2test` (31 checks) and the legacy-map soak (42 deaths per 5 minutes in
+  bot Deathmatch, against 36 before; stunt jumps unchanged). Deviations from section 3, to
+  revisit: (a) cars mount slabs at any speed, because a speed gate also stopped slow cars on
+  half ramps; (b) broken glass and edges do not yet come back after 90 s; (c) doors are static
+  (open for people, shut for cars); (d) characters step up 0.55 instead of 0.32 so slabs work,
+  which also lets them step onto the low end of half ramps from the side. The legacy island
+  now carries rails on two bridges, 23 ladders and glass shelters so the features are in play.

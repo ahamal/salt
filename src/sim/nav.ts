@@ -1,80 +1,113 @@
 // On-foot navigation over the block world (stairs, roofs, drops) and
 // road routing between intersections.
-import { World, W, H, LV, Shape, Mat, rampT, DIRX, DIRY } from './world';
+import { World, Shape, Mat, Edge, shapeTop, isSolidBox, DIRX, DIRY } from './world';
 
 const EFX = [0.5, 0.999, 0.5, 0.001];
 const EFY = [0.001, 0.5, 0.999, 0.5];
-const N = W * H * LV;
+/** How high a character can step up without jumping (also used by the sim). */
+export const STEP = 0.55;
 
 export interface P3 { x: number; y: number; z: number }
 
 export class Nav {
-  ok = new Uint8Array(N);
-  reach = new Uint8Array(N);
-  private g = new Float32Array(N);
-  private f = new Float32Array(N);
-  private from = new Int32Array(N);
-  private stamp = new Uint32Array(N);
-  private closed = new Uint32Array(N);
+  ok: Uint8Array;
+  reach: Uint8Array;
+  private g: Float32Array;
+  private f: Float32Array;
+  private from: Int32Array;
+  private stamp: Uint32Array;
+  private closed: Uint32Array;
   private gen = 0;
   private heap: number[] = [];
   // scratch output of neighbours()
-  private nb = new Int32Array(4);
-  private nbCost = new Float32Array(4);
+  private nb = new Int32Array(8);
+  private nbCost = new Float32Array(8);
+  private W: number; private H: number; private LV: number;
 
   constructor(public world: World) {
+    this.W = world.w; this.H = world.h; this.LV = world.lv;
+    const N = this.W * this.H * this.LV;
+    this.ok = new Uint8Array(N); this.reach = new Uint8Array(N);
+    this.g = new Float32Array(N); this.f = new Float32Array(N); this.from = new Int32Array(N);
+    this.stamp = new Uint32Array(N); this.closed = new Uint32Array(N);
     this.build();
   }
 
-  build() {
+  private nodeOk(x: number, y: number, l: number): number {
     const w = this.world;
-    this.ok.fill(0);
+    const i = w.idx(x, y, l);
+    if (!w.shape[i]) return 0;
+    if (l + 1 < this.LV && w.shape[w.idx(x, y, l + 1)]) return 0;
+    const m = w.mat[i];
+    return m === Mat.Water || m === Mat.Tree ? 0 : 1;
+  }
+  /** Recompute which blocks in a column can be stood on (after a block changes). */
+  refreshColumn(x: number, y: number) {
+    for (let l = 0; l < this.LV; l++) this.ok[this.world.idx(x, y, l)] = this.nodeOk(x, y, l);
+  }
+
+  build() {
+    const { W, H, LV } = this;
     for (let l = 0; l < LV; l++)
       for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++) {
-          const i = w.idx(x, y, l);
-          if (!w.shape[i]) continue;
-          if (l + 1 < LV && w.shape[w.idx(x, y, l + 1)]) continue;
-          const m = w.mat[i];
-          if (m === Mat.Water || m === Mat.Tree) continue;
-          this.ok[i] = 1;
-        }
+        for (let x = 0; x < W; x++) this.ok[this.world.idx(x, y, l)] = this.nodeOk(x, y, l);
   }
 
   nodeAt(x: number, y: number, z: number): number {
     const w = this.world;
-    const h = w.surface(x, y, z + 0.35);
-    if (h > z + 0.36 || w.hitL < 0) return -1;
+    const h = w.surface(x, y, z + STEP);
+    if (h > z + STEP + 0.01 || w.hitL < 0) return -1;
     const id = w.idx(Math.floor(x), Math.floor(y), w.hitL);
     return this.ok[id] ? id : -1;
   }
 
   nodePos(id: number): P3 {
+    const { W, H } = this;
     const x = id % W, y = Math.floor(id / W) % H, l = Math.floor(id / (W * H));
-    const s = this.world.shape[id];
-    const z = s === Shape.Cube ? l + 1 : l + rampT(s, 0.5, 0.5);
-    return { x: x + 0.5, y: y + 0.5, z };
+    return { x: x + 0.5, y: y + 0.5, z: l + shapeTop(this.world.shape[id], 0.5, 0.5) };
   }
 
   private neighbours(id: number): number {
     const w = this.world;
+    const { W, H, LV } = this;
     const x = id % W, y = Math.floor(id / W) % H, l = Math.floor(id / (W * H));
     const s = w.shape[id];
     let n = 0;
     for (let d = 0; d < 4; d++) {
       const nx = x + DIRX[d], ny = y + DIRY[d];
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const hA = s === Shape.Cube ? l + 1 : l + rampT(s, EFX[d], EFY[d]);
+      const hA = l + shapeTop(s, EFX[d], EFY[d]);
       const od = (d + 2) & 3;
-      const hB = w.surface(nx + EFX[od], ny + EFY[od], hA + 0.3);
-      if (hB > hA + 0.3 || w.hitL < 0) continue;
+      // thin edges on the shared boundary
+      const el = Math.floor(hA + 0.05);
+      const et = w.edgeAt(x, y, el, d);
+      if (et === Edge.Ladder) {
+        // climb: the ladder runs up the face of the neighbouring column
+        let top = el;
+        while (top < LV && w.edgeAt(x, y, top, d) === Edge.Ladder) top++;
+        const tl = top - 1;
+        if (tl >= 0 && tl < LV && isSolidBox(w.shape[w.idx(nx, ny, tl)])) {
+          const nid = w.idx(nx, ny, tl);
+          if (this.ok[nid]) { this.nb[n] = nid; this.nbCost[n] = 1 + (top - el) * 2; n++; }
+        }
+        continue;
+      }
+      if (et === Edge.Fence || et === Edge.IronFence || et === Edge.Wall) continue;
+      const hB = w.surface(nx + EFX[od], ny + EFY[od], hA + STEP);
+      if (hB > hA + STEP || w.hitL < 0) continue;
       const nid = w.idx(nx, ny, w.hitL);
       if (!this.ok[nid]) continue;
       const drop = hA - hB;
       let cost: number;
-      if (drop <= 0.32) cost = s === Shape.Cube ? 1 : 1.2;
+      if (drop <= STEP + 0.02) cost = (s === Shape.Cube ? 1 : 1.2) + (et === Edge.Rail ? 1.5 : 0);
+      else if (et === Edge.Rail) continue;
       else if (drop <= 1.45) cost = 2.5;
-      else continue;
+      else {
+        // a ladder on the face below lets us climb down
+        const bl = Math.floor(hB + 0.05);
+        if (w.edgeAt(nx, ny, Math.floor(hA - 0.5), od) === Edge.Ladder && w.edgeAt(nx, ny, bl, od) === Edge.Ladder) cost = 1 + drop * 1.5;
+        else continue;
+      }
       const m = w.mat[nid];
       if (m === Mat.Road) cost += 0.6; // prefer pavements
       this.nb[n] = nid;
@@ -150,6 +183,7 @@ export class Nav {
     this.g[start] = 0;
     this.stamp[start] = gen;
     this.from[start] = -1;
+    const { W, H } = this;
     const hf = (id: number) => {
       const x = id % W, y = Math.floor(id / W) % H, l = Math.floor(id / (W * H));
       return Math.abs(x - gx) + Math.abs(y - gy) + Math.abs(l + 1 - tz) * 1.5;

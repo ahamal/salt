@@ -1,7 +1,7 @@
 // Core simulation: characters, vehicles, combat, pickups, wanted level and match
 // rules. Pure logic with no rendering, so it can later run on a server.
-import { World, Mat, GROUND } from './world';
-import { Nav } from './nav';
+import { World, Mat, Shape, Edge, gripOf, MOVER_CHAR, MOVER_CAR, MOVER_SHOT } from './world';
+import { Nav, STEP } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
 import {
@@ -13,7 +13,6 @@ import { aiStep, aiInit, scarePeds, copDeploy } from './ai';
 import { botsStep } from './bots';
 
 const CHAR_R = 0.2;
-const STEP = 0.32;
 const CAR_STEP = 0.5;
 const WANTED_AT = [20, 70, 150];
 
@@ -84,7 +83,7 @@ export class Sim {
       ammo: new Array(WP_COUNT).fill(0), wp: Wp.Pistol, cd: 0, speed: kind === KIND_PED ? 0.9 : 2.5,
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
-      color: 0xffffff, walk: 0, swat: false, ai: null,
+      color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -238,6 +237,34 @@ export class Sim {
     return true;
   }
 
+  /** Can this character move from where it is to (nx, ny)? Checks solids and thin edges. */
+  canMove(c: Char, nx: number, ny: number): boolean {
+    const w = this.world, z = c.z, r = CHAR_R, zt = z + STEP;
+    if (w.surface(nx, ny, zt) > zt) return false;
+    // Body width: a side that is already touching a wall (for example after stepping
+    // off a stair beside it) must not stop the character moving away from that wall.
+    if (w.surface(nx + r, ny, zt) > zt && !(nx <= c.x && w.surface(c.x + r, c.y, zt) > zt)) return false;
+    if (w.surface(nx - r, ny, zt) > zt && !(nx >= c.x && w.surface(c.x - r, c.y, zt) > zt)) return false;
+    if (w.surface(nx, ny + r, zt) > zt && !(ny <= c.y && w.surface(c.x, c.y + r, zt) > zt)) return false;
+    if (w.surface(nx, ny - r, zt) > zt && !(ny >= c.y && w.surface(c.x, c.y - r, zt) > zt)) return false;
+    if (w.edgeBlocks(c.x, c.y, nx, ny, z, MOVER_CHAR)) return false;
+    if (w.edgeBlocks(c.x + r, c.y, nx + r, ny, z, MOVER_CHAR) || w.edgeBlocks(c.x - r, c.y, nx - r, ny, z, MOVER_CHAR)) return false;
+    if (w.edgeBlocks(c.x, c.y + r, nx, ny + r, z, MOVER_CHAR) || w.edgeBlocks(c.x, c.y - r, nx, ny - r, z, MOVER_CHAR)) return false;
+    return true;
+  }
+
+  /** Ladder on the side of the character's cell that it is standing next to, at a given height; -1 if none. */
+  private ladderSide(c: Char, z: number): number {
+    const w = this.world;
+    const cx = Math.floor(c.x), cy = Math.floor(c.y), l = Math.floor(z + 0.05);
+    const fx = c.x - cx, fy = c.y - cy;
+    for (let d = 0; d < 4; d++) {
+      const near = d === 0 ? fy < 0.5 : d === 2 ? fy > 0.5 : d === 1 ? fx > 0.5 : fx < 0.5;
+      if (near && w.edgeAt(cx, cy, l, d) === Edge.Ladder) return d;
+    }
+    return -1;
+  }
+
   private updateChar(c: Char) {
     c.px = c.x; c.py = c.y; c.pz = c.z;
     if (c.dead) { c.deadT += DT; return; }
@@ -290,7 +317,7 @@ export class Sim {
       c.vx += (mx * sp - c.vx) * a;
       c.vy += (my * sp - c.vy) * a;
       if (jumpEdge && c.stunT <= 0) {
-        c.vz = 3.5; c.grounded = false; c.fallFrom = c.z;
+        c.vz = 3.5; c.grounded = false; c.fallFrom = c.z; c.climb = 0;
         const f = Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
         c.vx = Math.cos(c.h) * f; c.vy = Math.sin(c.h) * f;
       }
@@ -300,18 +327,34 @@ export class Sim {
     }
     const dx = c.vx * DT, dy = c.vy * DT;
     if (dx !== 0 || dy !== 0) {
-      if (this.canStand(c.x + dx, c.y + dy, c.z)) { c.x += dx; c.y += dy; }
-      else if (this.canStand(c.x + dx, c.y, c.z)) { c.x += dx; c.vy = 0; }
-      else if (this.canStand(c.x, c.y + dy, c.z)) { c.y += dy; c.vx = 0; }
+      if (this.canMove(c, c.x + dx, c.y + dy)) { c.x += dx; c.y += dy; }
+      else if (this.canMove(c, c.x + dx, c.y)) { c.x += dx; c.vy = 0; }
+      else if (this.canMove(c, c.x, c.y + dy)) { c.y += dy; c.vx = 0; }
       else { c.vx = 0; c.vy = 0; }
       c.walk += Math.hypot(dx, dy);
     }
     const w = this.world;
     const g = w.surface(c.x, c.y, c.z + STEP);
     const gm = w.hitMat;
-    if (c.grounded) {
-      if (g >= c.z - 0.36) { if (g <= c.z + STEP) c.z = g; }
-      else { c.grounded = false; c.vz = 0; c.fallFrom = c.z; }
+    // ladders: push into one to climb, step off a roof above one to climb down, jump to let go
+    if (c.climb < 0) {
+      if (jumpEdge) { c.climb = 0; c.fallFrom = c.z; }
+      else if (c.z - g < 0.05) { c.z = g; c.climb = 0; c.grounded = true; c.vz = 0; }
+      else if (this.ladderSide(c, c.z - 0.3) < 0) { c.climb = 0; c.fallFrom = c.z; }
+      else { c.z = Math.max(g, c.z - 2.4 * DT); c.vz = 0; c.grounded = false; c.fallFrom = c.z; }
+    } else if (ml > 0.1 && c.stunT <= 0) {
+      const d = this.ladderSide(c, c.z);
+      const push = d < 0 ? 0 : d === 0 ? -my : d === 2 ? my : d === 1 ? mx : -mx;
+      if (push > 0.3) { c.climb = 1; c.z += 1.6 * DT; c.vz = 0; c.grounded = false; c.fallFrom = c.z; }
+      else if (c.climb > 0) c.climb = 0;
+    } else if (c.climb > 0) c.climb = 0;
+    if (c.climb !== 0) { c.vx *= 0.8; c.vy *= 0.8; }
+    else if (c.grounded) {
+      if (g >= c.z - STEP - 0.02) { if (g <= c.z + STEP) c.z = g; }
+      else {
+        c.grounded = false; c.vz = 0; c.fallFrom = c.z;
+        if (this.ladderSide(c, c.z - 0.6) >= 0) c.climb = -1;
+      }
     } else {
       c.vz -= 15 * DT;
       c.z += c.vz * DT;
@@ -335,7 +378,7 @@ export class Sim {
     }
 
     if (nextEdge) this.cycleWeapon(c, inp.wnext);
-    if (inp.fire && c.stunT <= 0 && this.canAttack(c)) {
+    if (inp.fire && c.stunT <= 0 && c.climb === 0 && this.canAttack(c)) {
       if (c.wp === Wp.Electro) this.fireElectro(c);
       else if (c.cd <= 0) this.fireChar(c);
     }
@@ -610,6 +653,65 @@ export class Sim {
     return true;
   }
 
+  /**
+   * True if a thin edge stops the car moving to a new pose. Rails and light fences
+   * give way to a fast car, at a cost in speed and bodywork.
+   */
+  private carEdgeBlocked(car: Car, x: number, y: number, h: number, speed: number): boolean {
+    const w = this.world;
+    const r = CARS[car.type].wid / 2 - 0.04;
+    const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
+    this.carCircles(car, x, y, h, this.circ2);
+    const offs = [0, 0, r, 0, -r, 0, 0, r, 0, -r];
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 10; k += 2) {
+        const ox = this.circ[i * 2] + offs[k], oy = this.circ[i * 2 + 1] + offs[k + 1];
+        const nx = this.circ2[i * 2] + offs[k], ny = this.circ2[i * 2 + 1] + offs[k + 1];
+        const t = w.edgeBlocks(ox, oy, nx, ny, car.z, MOVER_CAR);
+        if (!t) continue;
+        if ((t === Edge.Rail || t === Edge.Fence) && speed >= 6) {
+          const e = w.hitEdge;
+          this.breakEdge(e.x, e.y, e.l, e.d);
+          car.vx *= 0.8; car.vy *= 0.8;
+          this.damageCar(car, 6, -1);
+          continue;
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  breakEdge(x: number, y: number, l: number, d: number) {
+    this.world.setEdge(x, y, l, d, Edge.None);
+    this.events.push({ t: 'break', kind: 1, x, y, l, d });
+  }
+
+  breakGlass(x: number, y: number, l: number) {
+    const w = this.world;
+    if (!w.inb(x, y) || l < 0 || l >= w.lv) return;
+    const i = w.idx(x, y, l);
+    if (w.shape[i] !== Shape.Glass) return;
+    w.shape[i] = Shape.Empty; w.mat[i] = 0;
+    this.nav.refreshColumn(x, y);
+    this.events.push({ t: 'break', kind: 0, x, y, l, d: 0 });
+  }
+
+  /** Break any glass blocks the car would overlap at a pose. Returns true if something broke. */
+  private smashGlass(car: Car, x: number, y: number, h: number): boolean {
+    const w = this.world;
+    const r = CARS[car.type].wid / 2;
+    const n = this.carCircles(car, x, y, h, this.circ);
+    let any = false;
+    for (let i = 0; i < n; i++)
+      for (const [ox, oy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
+        const cx = Math.floor(this.circ[i * 2] + ox), cy = Math.floor(this.circ[i * 2 + 1] + oy);
+        for (let l = Math.floor(car.z + 0.1); l <= Math.floor(car.z + 0.9); l++)
+          if (w.getShape(cx, cy, l) === Shape.Glass) { this.breakGlass(cx, cy, l); any = true; }
+      }
+    return any;
+  }
+
   private updateCar(car: Car) {
     car.px = car.x; car.py = car.y; car.pz = car.z; car.ph = car.h;
     if (car.dead) { car.deadT += DT; return; }
@@ -663,7 +765,7 @@ export class Sim {
       }
       if (hb) { const b = def.brake * 0.75 * DT; vf = Math.abs(vf) <= b ? 0 : vf - Math.sign(vf) * b; }
       const m = this.world.matAt(car.x, car.y, car.z);
-      let grip = def.grip * (m === Mat.Grass || m === Mat.Dirt || m === Mat.Sand ? 0.6 : 1);
+      let grip = def.grip * gripOf(m);
       if (hb && Math.abs(vf) > 2) grip *= 0.22;
       if (car.slipT > 0) grip *= 0.04;
       const k = Math.exp(-grip * DT);
@@ -680,13 +782,18 @@ export class Sim {
     // horizontal move with wall collision
     const dx = car.vx * DT, dy = car.vy * DT;
     let impact = 0;
-    if (this.carFits(car, car.x + dx, car.y + dy, nh, car.z)) { car.x += dx; car.y += dy; car.h = nh; }
-    else if (this.carFits(car, car.x + dx, car.y + dy, car.h, car.z)) { car.x += dx; car.y += dy; }
-    else if (this.carFits(car, car.x + dx, car.y, car.h, car.z)) { car.x += dx; impact = Math.abs(car.vy); car.vy *= -0.25; }
-    else if (this.carFits(car, car.x, car.y + dy, car.h, car.z)) { car.y += dy; impact = Math.abs(car.vx); car.vx *= -0.25; }
+    const fit = (x: number, y: number, h: number) => this.carFits(car, x, y, h, car.z) && !this.carEdgeBlocked(car, x, y, h, sp0);
+    if (sp0 > 3 && !this.carFits(car, car.x + dx, car.y + dy, nh, car.z) && this.smashGlass(car, car.x + dx, car.y + dy, nh)) {
+      car.vx *= 0.85; car.vy *= 0.85;
+      this.damageCar(car, 4, -1);
+    }
+    if (fit(car.x + dx, car.y + dy, nh)) { car.x += dx; car.y += dy; car.h = nh; }
+    else if (fit(car.x + dx, car.y + dy, car.h)) { car.x += dx; car.y += dy; }
+    else if (fit(car.x + dx, car.y, car.h)) { car.x += dx; impact = Math.abs(car.vy); car.vy *= -0.25; }
+    else if (fit(car.x, car.y + dy, car.h)) { car.y += dy; impact = Math.abs(car.vx); car.vx *= -0.25; }
     else {
       impact = sp0; car.vx *= -0.3; car.vy *= -0.3;
-      if (this.carFits(car, car.x, car.y, nh, car.z)) car.h = nh;
+      if (fit(car.x, car.y, nh)) car.h = nh;
     }
     if (impact > 2.8) {
       this.damageCar(car, Math.pow(impact - 2.8, 1.3) * 3.5, -1);
@@ -760,6 +867,11 @@ export class Sim {
   explode(x: number, y: number, z: number, r: number, dmg: number, by: number, cause: string, srcCar = -1) {
     this.events.push({ t: 'boom', x, y, z, r });
     scarePeds(this, x, y, 12);
+    for (let gy = Math.floor(y - r); gy <= Math.floor(y + r); gy++)
+      for (let gx = Math.floor(x - r); gx <= Math.floor(x + r); gx++) {
+        if (Math.hypot(gx + 0.5 - x, gy + 0.5 - y) > r) continue;
+        for (let gl = Math.floor(z - 1); gl <= Math.floor(z + 1); gl++) this.breakGlass(gx, gy, gl);
+      }
     for (const c of this.chars) {
       if (c.dead || c.car >= 0) continue;
       const d = Math.hypot(c.x - x, c.y - y);
@@ -965,6 +1077,7 @@ export class Sim {
   private projHit(p: Proj): boolean {
     const w = this.world;
     if (w.solidAt(p.x, p.y, p.z)) {
+      if (p.k !== PK_FLAME) this.breakGlass(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
       if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0, by: p.by });
       return true;
     }
@@ -1020,8 +1133,8 @@ export class Sim {
           p.vz -= 14 * DT;
           let nx = p.x + p.vx * DT, ny = p.y + p.vy * DT;
           let bumped = false;
-          if (w.solidAt(nx, p.y, p.z)) { p.vx *= -0.45; nx = p.x; bumped = true; }
-          if (w.solidAt(nx, ny, p.z)) { p.vy *= -0.45; ny = p.y; bumped = true; }
+          if (w.solidAt(nx, p.y, p.z) || w.edgeBlocks(p.x, p.y, nx, p.y, p.z, MOVER_SHOT)) { p.vx *= -0.45; nx = p.x; bumped = true; }
+          if (w.solidAt(nx, ny, p.z) || w.edgeBlocks(nx, p.y, nx, ny, p.z, MOVER_SHOT)) { p.vy *= -0.45; ny = p.y; bumped = true; }
           p.x = nx; p.y = ny;
           p.z += p.vz * DT;
           const g = w.surface(p.x, p.y, p.z + 0.3);
@@ -1047,8 +1160,10 @@ export class Sim {
         const dist = Math.hypot(p.vx, p.vy) * DT;
         const n = Math.max(1, Math.ceil(dist / 0.22));
         for (let i = 0; i < n && !dead; i++) {
+          const ox = p.x, oy = p.y;
           p.x += (p.vx * DT) / n; p.y += (p.vy * DT) / n;
-          if (this.projHit(p)) dead = true;
+          if (w.edgeBlocks(ox, oy, p.x, p.y, p.z, MOVER_SHOT)) { p.x = ox; p.y = oy; dead = true; if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: ox, y: oy, z: p.z, kind: 0, by: p.by }); }
+          else if (this.projHit(p)) dead = true;
         }
         if (dead && (p.k === PK_ROCKET || p.k === PK_SHELL)) {
           this.explode(p.x - p.vx * 0.012, p.y - p.vy * 0.012, p.z, p.k === PK_SHELL ? 2.8 : 2.4, p.dmg, p.by, 'rocket', p.srcCar);
@@ -1211,4 +1326,4 @@ export class Sim {
   }
 }
 
-export { GROUND, ptName };
+export { ptName };

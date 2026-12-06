@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "simtest": "tsx tools/simtest.ts"
+    "simtest": "tsx tools/simtest.ts",
+    "v2test": "tsx tools/v2test.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

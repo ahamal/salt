@@ -2,7 +2,6 @@
 // minimap, arrows pointing at other players, and big announcements.
 import type { Sim } from '../sim/sim';
 import type { Renderer } from './renderer';
-import { W, H } from '../sim/world';
 import { CARS, CAR_TANK, Ev, WDEF, Wp, PT, WP_COUNT, KIND_COP } from '../sim/defs';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -246,7 +245,7 @@ export class Hud {
 
     // minimap
     if (this.frame % 3 === 0) {
-      const g = this.mini, S = 176, span = 64;
+      const g = this.mini, S = 176, span = 64, W = sim.world.w, H = sim.world.h;
       const sx = Math.max(0, Math.min(W - span, cx - span / 2)), sy = Math.max(0, Math.min(H - span, cy - span / 2));
       g.drawImage(this.mapImg, sx, sy, span, span, 0, 0, S, S);
       const k = S / span;

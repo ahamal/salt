@@ -13,7 +13,7 @@ for (let t = 0; t < CARS.length; t++) {
   let sim = mk(); let c = sim.humanChar()!; c.invulnT = 1e9;
   for (const o of sim.cars) sim.removeCar(o);
   (sim as any).cleanup?.();
-  let car = sim.addCar(t, 14, 10.5, 2, 0); sim.enterCar(c, car);
+  let car = sim.addCar(t, 14, 10.5, 3, 0); sim.enterCar(c, car);
   let t80 = -1, top = 0;
   for (let i = 0; i < 6 * TICK; i++) {
     c.input.throttle = 1; sim.cars = sim.cars.filter(o => o === car); sim.chars = sim.chars.filter(o => o === c);
@@ -25,7 +25,7 @@ for (let t = 0; t < CARS.length; t++) {
   for (let i = 0; i < 4 * TICK; i++) { c.input.throttle = -1; sim.cars = [car]; sim.chars = [c]; sim.step(); if (car.vx <= 0.3) { bd = car.x - x0; break; } }
   // turning circle at 70% speed in the big plaza-free area: use the wide road, measure yaw rate
   sim = mk(); c = sim.humanChar()!; c.invulnT = 1e9;
-  car = sim.addCar(t, 14, 10.5, 2, 0); sim.enterCar(c, car);
+  car = sim.addCar(t, 14, 10.5, 3, 0); sim.enterCar(c, car);
   let yaw = 0, sp70 = 0;
   for (let i = 0; i < 5 * TICK; i++) {
     sim.cars = [car]; sim.chars = [c];
@@ -42,11 +42,11 @@ for (let t = 0; t < CARS.length; t++) {
 // jump distance on foot
 {
   const sim = mk(); const c = sim.humanChar()!; c.invulnT = 1e9; sim.cars = []; sim.chars = [c];
-  c.x = 14; c.y = 10.5; c.z = 2; c.h = 0;
+  c.x = 14; c.y = 10.5; c.z = 3; c.h = 0;
   for (let i = 0; i < 40; i++) { c.input.mx = 1; c.input.face = 0; sim.chars = [c]; sim.cars = []; sim.step(); }
   const x0 = c.x; let peak = 0, air = 0;
   c.input.jump = true; sim.step(); c.input.jump = false;
-  while (!c.grounded && air < 200) { sim.chars = [c]; sim.cars = []; sim.step(); peak = Math.max(peak, c.z - 2); air++; }
+  while (!c.grounded && air < 200) { sim.chars = [c]; sim.cars = []; sim.step(); peak = Math.max(peak, c.z - 3); air++; }
   console.log(`\nJUMP running: distance ${(c.x - x0).toFixed(2)} blocks, peak ${peak.toFixed(2)}, air ${(air * DT).toFixed(2)}s, run speed ${c.speed}`);
 }
 
@@ -54,7 +54,7 @@ for (let t = 0; t < CARS.length; t++) {
 console.log('\nCANAL JUMP (run-up from x=67)');
 for (const t of [0, 1, 3, 4, 5, 6]) {
   const sim = mk(); const c = sim.humanChar()!; c.invulnT = 1e9;
-  const car = sim.addCar(t, 68, 83, 2, 0); sim.enterCar(c, car);
+  const car = sim.addCar(t, 68, 83, 3, 0); sim.enterCar(c, car);
   let res = 'timeout', maxZ = 0, spAt = 0;
   for (let i = 0; i < 12 * TICK; i++) {
     c.input.throttle = 1; c.input.steer = 0; sim.cars = sim.cars.filter(o => o === car); sim.chars = [c];

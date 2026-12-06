@@ -1,7 +1,8 @@
 // City life: lane-following traffic, pedestrians, police response, and the
 // shared driving / walking helpers that bots also use.
 import type { Sim } from './sim';
-import { W, H, Mat, Shape, DIRX, DIRY, DIRH, GROUND } from './world';
+import { Mat, Shape, DIRX, DIRY, DIRH } from './world';
+import { STEP } from './nav';
 import { Inter, routeDist } from './mapgen';
 import { angDiff, clamp } from './rng';
 import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, Wp, P3 } from './defs';
@@ -166,7 +167,7 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
         if (clearWalk(sim, car.x, car.y, car.z, cand[k].x, cand[k].y)) { d.wp = [cand[k]]; break; }
       if (!d.wp.length && cand.length) {
         // boxed in: follow a ground path out through the alleys
-        const path = sim.nav.findPath(car.x, car.y, car.z, cand[0].x, cand[0].y, GROUND, 1500);
+        const path = sim.nav.findPath(car.x, car.y, car.z, cand[0].x, cand[0].y, sim.world.ground, 1500);
         d.wp = path && path.length ? path : [cand[0]];
       }
       d.wpi = 0;
@@ -238,11 +239,14 @@ export function clearWalk(sim: Sim, x0: number, y0: number, z: number, x1: numbe
   const w = sim.world;
   const d = Math.hypot(x1 - x0, y1 - y0);
   const n = Math.ceil(d / 0.4);
-  let cz = z;
+  let cz = z, px = x0, py = y0;
   for (let i = 1; i <= n; i++) {
     const t = i / n;
-    const h = w.surface(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, cz + 0.35);
-    if (h > cz + 0.35 || h < cz - 0.4 || w.hitMat === Mat.Water) return false;
+    const qx = x0 + (x1 - x0) * t, qy = y0 + (y1 - y0) * t;
+    const h = w.surface(qx, qy, cz + STEP);
+    if (h > cz + STEP || h < cz - STEP - 0.05 || w.hitMat === Mat.Water) return false;
+    if (w.edgeBlocks(px, py, qx, qy, h, 0)) return false;
+    px = qx; py = qy;
     cz = h;
   }
   return true;
@@ -276,10 +280,11 @@ for (const c of CARS) weightSum += c.weight;
 
 function spawnTraffic(sim: Sim, initial: boolean): boolean {
   const w = sim.world, lc = sim.map.laneCells;
+  if (!lc.length) return false;
   const hc = sim.humanChar();
   for (let tries = 0; tries < 10; tries++) {
     const i = lc[sim.rng.int(0, lc.length - 1)];
-    const x = (i % W) + 0.5, y = Math.floor(i / W) + 0.5;
+    const x = (i % w.w) + 0.5, y = Math.floor(i / w.w) + 0.5;
     const d = sim.nearestAnchorDist(x, y);
     if (initial ? d < 6 : d < 19 || d > 34) continue;
     if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < 19) continue;
@@ -289,7 +294,7 @@ function spawnTraffic(sim: Sim, initial: boolean): boolean {
     let r = sim.rng.next() * weightSum, type = 0;
     for (let k = 0; k < CARS.length; k++) { r -= CARS[k].weight; if (r <= 0) { type = k; break; } }
     const dir = w.laneDir[i];
-    const car = sim.addCar(type, x, y, GROUND, DIRH[dir]);
+    const car = sim.addCar(type, x, y, w.ground, DIRH[dir]);
     car.npc = true;
     car.drive = newDrive(dir);
     car.vx = DIRX[dir] * 3; car.vy = DIRY[dir] * 3;
@@ -304,22 +309,25 @@ const SHIRTS = [0xe74c3c, 0x3498db, 0x2ecc71, 0xf1c40f, 0x9b59b6, 0xecf0f1, 0x34
 function pedWalkable(sim: Sim, x: number, y: number): boolean {
   const w = sim.world;
   if (!w.inb(x, y)) return false;
-  if (w.shape[w.idx(x, y, 2)] !== Shape.Empty) return false;
-  if (w.shape[w.idx(x, y, 1)] !== Shape.Cube) return false;
-  const m = w.mat[w.idx(x, y, 1)];
+  const g = w.ground;
+  if (w.shape[w.idx(x, y, g)] !== Shape.Empty) return false;
+  if (w.shape[w.idx(x, y, g - 1)] !== Shape.Cube) return false;
+  const m = w.mat[w.idx(x, y, g - 1)];
   return m === Mat.Pavement || m === Mat.Plaza || m === Mat.Alley || m === Mat.Wood || m === Mat.Sand;
 }
 
 function spawnPed(sim: Sim, initial: boolean): boolean {
+  const w = sim.world;
   const pc = sim.map.paveCells;
+  if (!pc.length) return false;
   const hc = sim.humanChar();
   for (let tries = 0; tries < 8; tries++) {
     const i = pc[sim.rng.int(0, pc.length - 1)];
-    const x = (i % W) + 0.5, y = Math.floor(i / W) + 0.5;
+    const x = (i % w.w) + 0.5, y = Math.floor(i / w.w) + 0.5;
     const d = sim.nearestAnchorDist(x, y);
     if (initial ? d < 4 || d > 30 : d < 16 || d > 28) continue;
     if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < 16) continue;
-    const c = sim.addChar(KIND_PED, x, y, GROUND);
+    const c = sim.addChar(KIND_PED, x, y, w.ground);
     c.color = SHIRTS[sim.rng.int(0, SHIRTS.length - 1)];
     c.ai = { mode: 'walk', dir: sim.rng.int(0, 3), tx: x, ty: y, t: 0, fx: 0, fy: 0, off: sim.rng.range(-0.3, 0.3), skin: PED_COLORS[sim.rng.int(0, 4)], cross: 0 };
     c.h = DIRH[c.ai.dir];
@@ -431,7 +439,7 @@ function pedAI(sim: Sim, c: Char) {
           const xx = cx + DIRX[dir] * k, yy = cy + DIRY[dir] * k;
           if (!sim.world.inb(xx, yy)) break;
           if (pedWalkable(sim, xx, yy)) { if (k > 1) { a.cross = k; crossed = true; } break; }
-          if (sim.world.mat[sim.world.idx(xx, yy, 1)] !== Mat.Road || sim.world.shape[sim.world.idx(xx, yy, 2)]) break;
+          if (sim.world.mat[sim.world.idx(xx, yy, sim.world.ground - 1)] !== Mat.Road || sim.world.shape[sim.world.idx(xx, yy, sim.world.ground)]) break;
         }
       }
       if (!crossed) {
@@ -454,7 +462,7 @@ function spawnCopCar(sim: Sim, target: Char, swat: boolean): boolean {
   const hc = sim.humanChar();
   for (let tries = 0; tries < 30; tries++) {
     const i = lc[sim.rng.int(0, lc.length - 1)];
-    const x = (i % W) + 0.5, y = Math.floor(i / W) + 0.5;
+    const x = (i % w.w) + 0.5, y = Math.floor(i / w.w) + 0.5;
     const d = Math.hypot(target.x - x, target.y - y);
     if (d < 16 || d > 30) continue;
     if (hc && Math.hypot(hc.x - x, hc.y - y) < 17) continue;
@@ -462,7 +470,7 @@ function spawnCopCar(sim: Sim, target: Char, swat: boolean): boolean {
     for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3 && Math.abs(o.y - y) < 3) { ok = false; break; }
     if (!ok) continue;
     const dir = w.laneDir[i];
-    const car = sim.addCar(swat ? CAR_SWAT : CAR_COP, x, y, GROUND, DIRH[dir]);
+    const car = sim.addCar(swat ? CAR_SWAT : CAR_COP, x, y, w.ground, DIRH[dir]);
     car.npc = true; car.drive = newDrive(dir); car.siren = true;
     car.cop = { target: target.player, state: 'drive', crew: swat ? 4 : 2, out: [], t: 0 };
     return true;

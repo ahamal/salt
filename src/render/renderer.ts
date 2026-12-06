@@ -22,7 +22,6 @@ class Particles {
   private col = new THREE.Color();
   constructor(scene: THREE.Scene, private cap: number, additive: boolean) {
     const g = new THREE.PlaneGeometry(1, 1);
-    g.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: additive ? 0.9 : 0.75, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
     this.mesh = new THREE.InstancedMesh(g, mat, cap);
     this.mesh.frustumCulled = false;
@@ -34,7 +33,10 @@ class Particles {
     if (this.list.length >= this.cap) this.list.shift();
     this.list.push(p);
   }
-  update(dt: number) {
+  private pos = new THREE.Vector3();
+  private scl = new THREE.Vector3();
+  /** Advance and redraw; quads are turned to face the camera so they read from any angle. */
+  update(dt: number, face: THREE.Quaternion) {
     let n = 0;
     const out: Particle[] = [];
     for (const p of this.list) {
@@ -45,8 +47,7 @@ class Particles {
       p.vx *= 1 - 1.5 * dt; p.vy *= 1 - 1.5 * dt;
       const t = p.life / p.max;
       const s = p.size * (1 + p.grow * (1 - t)) * Math.min(1, t * 3);
-      this.m4.makeScale(s, 1, s);
-      this.m4.setPosition(p.x, p.z, p.y);
+      this.m4.compose(this.pos.set(p.x, p.z, p.y), face, this.scl.set(s, s, 1));
       this.mesh.setMatrixAt(n, this.m4);
       this.col.setHex(p.color);
       this.mesh.setColorAt(n, this.col);
@@ -105,7 +106,12 @@ export class Renderer {
   private arcLife = 0;
   private flash: THREE.PointLight;
   private flashT = 0;
-  cam = { x: 64, y: 64, z: 3, h: 14, shake: 0 };
+  cam = { x: 64, y: 64, z: 3, h: 14, shake: 0, yaw: -Math.PI / 2 };
+  /** 'top' is the fixed north-up view; 'chase' is tilted and swings round behind the player. */
+  mode: 'top' | 'chase' = 'top';
+  private recentreT = 0;
+  private xray = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthFunc: THREE.GreaterDepth, depthWrite: false });
+  private xrays = new Map<number, THREE.MeshBasicMaterial>();
   private dummy = new THREE.Object3D();
   viewW = 20;
 
@@ -116,7 +122,6 @@ export class Renderer {
     this.three.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(0x1d6fa5);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 200);
-    this.camera.up.set(0, 0, -1);
     this.scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x5a5348, 1.15));
     this.sun = new THREE.DirectionalLight(0xfff1d6, 1.9);
     this.sun.castShadow = true;
@@ -169,6 +174,15 @@ export class Renderer {
     if (!m) { m = new THREE.MeshBasicMaterial({ color }); this.glow.set(color, m); }
     return m;
   }
+  private xrayMat(color: number): THREE.MeshBasicMaterial {
+    let m = this.xrays.get(color);
+    if (!m) { m = this.xray.clone(); m.color.setHex(color); this.xrays.set(color, m); }
+    return m;
+  }
+  /** Swing the chase camera round behind the player straight away. */
+  recentre() {
+    this.recentreT = 0.35;
+  }
   private part(parent: THREE.Object3D, sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, shadow = true): THREE.Mesh {
     const m = new THREE.Mesh(this.box, this.mat(color));
     m.scale.set(sx, sy, sz);
@@ -210,7 +224,11 @@ export class Renderer {
       }
       if (car.type === 2) { const s = new THREE.Mesh(this.box, this.glowMat(0xffffff)); s.scale.set(0.2, 0.1, 0.36); s.position.set(-L * 0.06, base + Hh + 0.05, 0); body.add(s); }
     }
+    const sil = new THREE.Mesh(this.box, this.xray);
+    sil.scale.set(L, Hh, Wd); sil.position.y = base + Hh / 2; sil.renderOrder = 20; sil.visible = false;
+    g.add(sil);
     g.userData.body = body;
+    g.userData.sil = sil;
     this.scene.add(g);
     return g;
   }
@@ -233,6 +251,10 @@ export class Renderer {
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c.color, transparent: true, opacity: 0.85, depthWrite: false }));
       ring.position.y = 0.03; ring.name = 'ring';
       g.add(ring);
+      // silhouette that only draws where a wall is in the way, so players are never fully hidden
+      const sil = new THREE.Mesh(this.box, this.xrayMat(c.color));
+      sil.scale.set(0.3, 0.8, 0.36); sil.position.y = 0.4; sil.renderOrder = 20; sil.name = 'sil';
+      g.add(sil);
     }
     g.userData = { inner, l1, l2 };
     this.scene.add(g);
@@ -328,12 +350,13 @@ export class Renderer {
   }
 
   // -------------------------------------------------------------- frame
-  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean } | null) {
+  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; h: number; turnWithFacing: boolean } | null) {
     const sim = this.sim;
     const time = sim.time;
     this.handleEvents(sim.events);
 
     // camera
+    const chase = this.mode === 'chase';
     if (focus) {
       const sp = Math.hypot(focus.vx, focus.vy);
       const lead = focus.inCar ? 0.32 : 0.12;
@@ -344,16 +367,45 @@ export class Renderer {
       // close on foot, pulling back with speed in a car (the signature top-down zoom)
       const th = focus.inCar ? 11.5 + Math.min(8.5, sp * 0.7) : 10;
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
+      if (chase) {
+        // swing round behind the direction of travel; walking towards the camera does not spin it
+        let want = this.cam.yaw, rate = 0;
+        if (this.recentreT > 0) { this.recentreT -= dt; want = focus.h; rate = 14; }
+        else if (focus.inCar) {
+          const vf = focus.vx * Math.cos(focus.h) + focus.vy * Math.sin(focus.h);
+          if (vf > -0.5) { want = focus.h; rate = 1.2 + Math.min(2.6, sp * 0.45); }
+        } else if (focus.turnWithFacing) { want = focus.h; rate = 3.2; }
+        else if (sp > 0.6) {
+          const mv = Math.atan2(focus.vy, focus.vx);
+          if (Math.abs(lerpAngle(0, mv - this.cam.yaw, 1)) < 2.0) { want = mv; rate = 1.5; }
+        }
+        if (rate > 0) {
+          const d = lerpAngle(0, want - this.cam.yaw, 1);
+          this.cam.yaw += Math.max(-rate * dt, Math.min(rate * dt, d * Math.min(1, rate * dt * 3)));
+        }
+      } else this.cam.yaw = -Math.PI / 2;
     }
     this.cam.shake = Math.max(0, this.cam.shake - dt * 1.6);
     const sx = (Math.random() - 0.5) * this.cam.shake, sy = (Math.random() - 0.5) * this.cam.shake;
-    this.camera.position.set(this.cam.x + sx, this.cam.z + this.cam.h, this.cam.y + sy + 0.001);
-    this.camera.lookAt(this.cam.x + sx, this.cam.z, this.cam.y + sy);
+    if (chase) {
+      const tilt = 0.7; // radians away from straight down
+      const dist = this.cam.h * 1.22;
+      const fx = Math.cos(this.cam.yaw), fy = Math.sin(this.cam.yaw);
+      // look a little ahead of the player so more of the road in front is on screen
+      const ax = this.cam.x + fx * dist * 0.22 + sx, ay = this.cam.y + fy * dist * 0.22 + sy;
+      this.camera.up.set(0, 1, 0);
+      this.camera.position.set(ax - fx * dist * Math.sin(tilt), this.cam.z + dist * Math.cos(tilt), ay - fy * dist * Math.sin(tilt));
+      this.camera.lookAt(ax, this.cam.z, ay);
+    } else {
+      this.camera.up.set(0, 0, -1);
+      this.camera.position.set(this.cam.x + sx, this.cam.z + this.cam.h, this.cam.y + sy + 0.001);
+      this.camera.lookAt(this.cam.x + sx, this.cam.z, this.cam.y + sy);
+    }
     this.viewW = 2 * this.cam.h * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
     this.sun.position.set(this.cam.x - 14, this.cam.z + 34, this.cam.y - 20);
     this.sun.target.position.set(this.cam.x, this.cam.z, this.cam.y);
     this.world.update(time);
-    const viewR = this.viewW * 0.75 + 6;
+    const viewR = this.viewW * (chase ? 1.5 : 0.75) + (chase ? 14 : 6);
     const near = (x: number, y: number) => Math.abs(x - this.cam.x) < viewR && Math.abs(y - this.cam.y) < viewR;
     const humanIdx = sim.human;
 
@@ -369,6 +421,10 @@ export class Renderer {
       g.rotation.set(0, -lerpAngle(car.ph, car.h, alpha), 0);
       const body = g.userData.body as THREE.Group;
       body.rotation.z = car.pitch;
+      const dp = car.dead ? -1 : sim.driverPlayer(car);
+      const sil = g.userData.sil as THREE.Mesh;
+      sil.visible = dp >= 0;
+      if (dp >= 0) sil.material = this.xrayMat(sim.players[dp].color);
       const def = CARS[car.type];
       if (car.sinkT > 0) { const s = Math.max(0.2, 1 - car.sinkT * 0.5); g.scale.set(s, s, s); }
       if (car.dead && !g.userData.burnt) {
@@ -410,6 +466,7 @@ export class Renderer {
       if (c.dead) {
         inner.rotation.z = Math.PI / 2; inner.position.y = 0.12;
         const ring = g.getObjectByName('ring'); if (ring) ring.visible = false;
+        const sl = g.getObjectByName('sil'); if (sl) sl.visible = false;
       } else {
         const sw = Math.sin(c.walk * 9) * 0.5 * Math.min(1, Math.hypot(c.vx, c.vy));
         (ud.l1 as THREE.Mesh).position.x = sw * 0.16;
@@ -515,16 +572,17 @@ export class Renderer {
     } else this.arcs.visible = false;
 
     if (this.flashT > 0) { this.flashT -= dt; this.flash.intensity = Math.max(0, (this.flashT / 0.18) * 60); }
-    this.fx.update(dt);
-    this.smoke.update(dt);
+    this.fx.update(dt, this.camera.quaternion);
+    this.smoke.update(dt, this.camera.quaternion);
     this.three.render(this.scene, this.camera);
   }
 
-  /** Project a sim position to screen pixels. */
-  project(x: number, y: number, z: number, out: { x: number; y: number }) {
+  /** Project a sim position to screen pixels. Returns false if the point is behind the camera. */
+  project(x: number, y: number, z: number, out: { x: number; y: number }): boolean {
     const v = this.dummy.position.set(x, z, y).project(this.camera);
     out.x = (v.x * 0.5 + 0.5) * window.innerWidth;
     out.y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+    return v.z < 1;
   }
 
   dispose() {

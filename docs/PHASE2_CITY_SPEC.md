@@ -1422,3 +1422,13 @@ Filled by `tools/feeltest.ts` in M2.11.
   there: traffic is capped at one car per 45 blocks of lane; drivers slow for tight junctions;
   a driver whose car is hopelessly stuck abandons it. **Not done from 6.2–6.4:** protected
   left-turn phases and green waves, kerbside parking bays, the pedestrian graph (6.6).
+- 2026-12-07: **M2.5b brought forward in part** at the owner's request. A "Chase" camera option
+  (tilted about 40 degrees, swings round behind the direction of travel, `C` recentres, `V`
+  switches camera in play) sits beside the default top-down view. New "Direct" control scheme
+  (push a direction and run that way, relative to the camera; hold fire to keep facing and
+  strafe) is now the default; Classic works under both cameras; Mouse aim falls back to Direct
+  under the chase camera. The minimap and the arrows to other players rotate with the chase
+  camera. Players and player-driven cars draw a tinted silhouette through anything that hides
+  them (8.3, done for both cameras). Particles face the camera. **Still to do from M2.5b:** the
+  wall cutaway between camera and player (needs M2.5), frustum-based culling and population
+  for the longer forward view, the visible-area fairness measurement, and separate tuning sets.

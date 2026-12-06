@@ -213,8 +213,8 @@ export class Hud {
       if (p.idx === sim.human) continue;
       const o = sim.playerChar(p);
       if (!o || (o.invisT > 0)) continue;
-      r.project(o.x, o.y, o.z + 1, this.pt);
-      const on = this.pt.x > 30 && this.pt.x < vw - 30 && this.pt.y > 30 && this.pt.y < vh - 30;
+      const vis = r.project(o.x, o.y, o.z + 1, this.pt);
+      const on = vis && this.pt.x > 30 && this.pt.x < vw - 30 && this.pt.y > 30 && this.pt.y < vh - 30;
       const isIt = cfg.mode === 'tag' && sim.it === p.idx;
       if (on) {
         let t = this.tags[ti];
@@ -228,7 +228,8 @@ export class Hud {
         let a = this.arrows[ai];
         if (!a) { a = el('div', 'arrow', this.root); this.arrows[ai] = a; }
         ai++;
-        const ang = Math.atan2(o.y - cy, o.x - cx);
+        // world bearing turned into screen space (the chase camera rotates the view)
+        const ang = Math.atan2(o.y - cy, o.x - cx) - (r.cam.yaw + Math.PI / 2);
         const rx = vw * 0.5 - 46, ry = vh * 0.5 - 46;
         const k = 1 / Math.max(Math.abs(Math.cos(ang)) / rx, Math.abs(Math.sin(ang)) / ry);
         a.style.display = '';
@@ -246,9 +247,20 @@ export class Hud {
     // minimap
     if (this.frame % 3 === 0) {
       const g = this.mini, S = 176, span = 64, W = sim.world.w, H = sim.world.h;
-      const sx = Math.max(0, Math.min(W - span, cx - span / 2)), sy = Math.max(0, Math.min(H - span, cy - span / 2));
-      g.drawImage(this.mapImg, sx, sy, span, span, 0, 0, S, S);
+      const rot = r.mode === 'chase';
+      let sx: number, sy: number;
       const k = S / span;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      if (rot) {
+        // rotate the map so "ahead" is up, centred on the player
+        g.fillStyle = '#0f2f47'; g.fillRect(0, 0, S, S);
+        sx = cx - span / 2; sy = cy - span / 2;
+        g.translate(S / 2, S / 2); g.rotate(-(r.cam.yaw + Math.PI / 2)); g.translate(-S / 2, -S / 2);
+        g.drawImage(this.mapImg, 0, 0, W, H, -sx * k, -sy * k, W * k, H * k);
+      } else {
+        sx = Math.max(0, Math.min(W - span, cx - span / 2)); sy = Math.max(0, Math.min(H - span, cy - span / 2));
+        g.drawImage(this.mapImg, sx, sy, span, span, 0, 0, S, S);
+      }
       const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect((x - sx) * k - size / 2, (y - sy) * k - size / 2, size, size); };
       for (const pk of sim.pickups) if (pk.active) dot(pk.x, pk.y, pk.type < WP_COUNT ? '#ffe066' : pk.type <= PT.Armor ? '#ff6b6b' : pk.type <= PT.Double ? '#ff7ad9' : '#7fe0d0', 3);
       if (me && me.wanted > 0) {
@@ -261,6 +273,7 @@ export class Hud {
         g.fillStyle = '#000'; g.fillRect((o.x - sx) * k - 4.5, (o.y - sy) * k - 4.5, 9, 9);
         dot(o.x, o.y, hex(p.color), p.idx === sim.human ? 7 : 6);
       }
+      g.setTransform(1, 0, 0, 1, 0, 0);
     }
   }
 }

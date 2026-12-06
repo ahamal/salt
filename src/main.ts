@@ -8,11 +8,12 @@ import { Hud } from './render/hud';
 import { Sound } from './render/audio';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
-interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: 'classic' | 'mouse'; name: string; muted: boolean }
+interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; camera: 'top' | 'chase'; name: string; muted: boolean }
+type Scheme = 'direct' | 'classic' | 'mouse';
 
-const LS = 'bcb-settings-v1';
+const LS = 'bcb-settings-v2';
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'classic', name: 'You', muted: false } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', camera: 'top', name: 'You', muted: false } as Settings,
   JSON.parse(localStorage.getItem(LS) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
@@ -39,17 +40,23 @@ const hud = new Hud(mapImg);
 const sound = new Sound();
 sound.muted = settings.muted;
 
+/** Mouse aim only makes sense with the fixed camera; under the chase camera it falls back to direct controls. */
+function scheme(): Scheme {
+  return settings.scheme === 'mouse' && settings.camera === 'chase' ? 'direct' : settings.scheme;
+}
+
 function makeCfg(human: boolean): MatchCfg {
   const L = settings.length;
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
     fragLimit: [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
-    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: settings.scheme === 'classic' ? 0.17 : 0.06,
+    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17,
   };
 }
 
 let sim = new Sim(map, makeCfg(false));
 const renderer = new Renderer(canvas, sim);
+renderer.mode = settings.camera;
 let state: State = 'menu';
 let endT = 0;
 let watch = 0, watchT = 0;
@@ -67,6 +74,8 @@ window.addEventListener('keydown', e => {
   sound.init();
   if (e.code === 'Escape') { if (state === 'play') setState('paused'); else if (state === 'paused') setState('play'); }
   if (e.code === 'KeyM') { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); }
+  if (e.code === 'KeyC' && state === 'play') renderer.recentre();
+  if (e.code === 'KeyV' && state === 'play') { settings.camera = settings.camera === 'top' ? 'chase' : 'top'; renderer.mode = settings.camera; save(); }
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play') setState('paused'); });
@@ -98,7 +107,8 @@ function applyInput(c: Char) {
   inp.throttle = up - down;
   inp.steer = right - left;
   if (c.car >= 0) { face = c.h; return; }
-  if (settings.scheme === 'classic') {
+  const sc = scheme();
+  if (sc === 'classic') {
     // turning ramps up over a moment, so a tap makes a fine correction and a hold spins fast
     const turn = right - left;
     turnHeld = turn !== 0 ? Math.min(1, turnHeld + DT / 0.16) : 0;
@@ -106,6 +116,14 @@ function applyInput(c: Char) {
     const f = up - down;
     inp.mx = Math.cos(face) * f; inp.my = Math.sin(face) * f;
     inp.face = face;
+  } else if (sc === 'direct') {
+    // push a direction and run that way, relative to the camera; hold fire to keep facing and strafe
+    const yaw = renderer.cam.yaw;
+    const f = up - down, r = right - left;
+    inp.mx = Math.cos(yaw) * f - Math.sin(yaw) * r;
+    inp.my = Math.sin(yaw) * f + Math.cos(yaw) * r;
+    if (inp.fire) inp.face = c.h; else { inp.face = null; }
+    face = c.h;
   } else {
     inp.mx = right - left; inp.my = down - up;
     renderer.project(c.x, c.y, c.z + 0.5, scr);
@@ -152,17 +170,20 @@ function buildMenu() {
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
-  card.appendChild(seg<'classic' | 'mouse'>('Controls', [['classic', 'Classic (turn + walk)'], ['mouse', 'Mouse aim']], () => settings.scheme, v => (settings.scheme = v), buildKeys));
+  card.appendChild(seg<'top' | 'chase'>('Camera', [['top', 'Top-down'], ['chase', 'Chase (swings behind you)']], () => settings.camera, v => (settings.camera = v), () => { renderer.mode = settings.camera; buildKeys(); }));
+  card.appendChild(seg<Scheme>('Controls', [['direct', 'Direct (push a direction)'], ['classic', 'Classic (turn + walk)'], ['mouse', 'Mouse aim']], () => settings.scheme, v => (settings.scheme = v), buildKeys));
   const keysEl = document.createElement('div'); keysEl.className = 'keys'; card.appendChild(keysEl);
   function buildKeys() {
-    const c = settings.scheme === 'classic';
+    const sc = scheme();
     keysEl.innerHTML = [
-      c ? '<b>W / S or ↑ ↓</b> walk forward / back' : '<b>W A S D</b> move',
-      c ? '<b>A / D or ← →</b> turn' : '<b>Mouse</b> aim',
+      sc === 'classic' ? '<b>W / S or ↑ ↓</b> walk forward / back' : sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : '<b>W A S D</b> move',
+      sc === 'classic' ? '<b>A / D or ← →</b> turn' : sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
-    ].map(s => `<div>${s}</div>`).join('');
+      '<b>V</b> switch camera · <b>C</b> swing camera behind you',
+      settings.scheme === 'mouse' && settings.camera === 'chase' ? 'Mouse aim needs the top-down camera, so direct controls are used.' : '',
+    ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
   }
   buildKeys();
   const act = document.createElement('div'); act.className = 'actions'; card.appendChild(act);
@@ -227,7 +248,7 @@ function toMenu() {
 
 // ------------------------------------------------------------------ loop
 let last = performance.now(), acc = 0;
-const focus = { x: 64, y: 64, z: 2, vx: 0, vy: 0, inCar: false };
+const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, h: -Math.PI / 2, turnWithFacing: false };
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -259,6 +280,9 @@ function frame(now: number) {
     focus.x = fc.px + (fc.x - fc.px) * a; focus.y = fc.py + (fc.y - fc.py) * a; focus.z = fc.z;
     if (car) { focus.x = car.px + (car.x - car.px) * a; focus.y = car.py + (car.y - car.py) * a; focus.z = car.z; }
     focus.vx = car ? car.vx : fc.vx; focus.vy = car ? car.vy : fc.vy; focus.inCar = !!car;
+    focus.h = car ? car.h : fc.h;
+    // with tank-style controls (and for bots on the menu screen) the camera simply stays behind the character
+    focus.turnWithFacing = fc.player !== sim.human || scheme() === 'classic';
     if (state === 'play') {
       sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0);
       let sv = 0;

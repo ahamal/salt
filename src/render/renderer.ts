@@ -111,6 +111,8 @@ export class Renderer {
   mode: 'top' | 'chase' = 'top';
   private recentreT = 0;
   private coverK = 0;
+  private yawRate = 0;
+  private ray = new THREE.Vector3();
   private xray = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthFunc: THREE.GreaterDepth, depthWrite: false });
   private xrays = new Map<number, THREE.MeshBasicMaterial>();
   private dummy = new THREE.Object3D();
@@ -352,7 +354,7 @@ export class Renderer {
   }
 
   // -------------------------------------------------------------- frame
-  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; h: number; turnWithFacing: boolean } | null) {
+  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; h: number; turnWithFacing: boolean; firing: boolean; aimDriven: boolean } | null) {
     const sim = this.sim;
     const time = sim.time;
     this.handleEvents(sim.events);
@@ -370,22 +372,36 @@ export class Renderer {
       const th = focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) : 12.8;
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
       if (chase) {
-        // swing round behind the direction of travel; walking towards the camera does not spin it
-        let want = this.cam.yaw, rate = 0;
-        if (this.recentreT > 0) { this.recentreT -= dt; want = focus.h; rate = 14; }
+        // The camera has its own heading. It is not locked to the character: it eases
+        // round behind the direction of travel, pulling harder the faster you move, and
+        // holds still when you stand, back away, or are busy shooting.
+        let want = this.cam.yaw, pull = 0;
+        if (this.recentreT > 0) { this.recentreT -= dt; want = focus.h; pull = 9; }
         else if (focus.inCar) {
           const vf = focus.vx * Math.cos(focus.h) + focus.vy * Math.sin(focus.h);
-          if (vf > -0.5) { want = focus.h; rate = 1.2 + Math.min(2.6, sp * 0.45); }
-        } else if (focus.turnWithFacing) { want = focus.h; rate = 3.2; }
-        else if (sp > 0.6) {
-          const mv = Math.atan2(focus.vy, focus.vx);
-          if (Math.abs(lerpAngle(0, mv - this.cam.yaw, 1)) < 2.0) { want = mv; rate = 1.5; }
+          if (vf > -0.5) { want = focus.h; pull = 0.5 + Math.min(3.2, sp * 0.4); }
+        } else if (focus.turnWithFacing) { want = focus.h; pull = 2.6; }
+        else if (focus.aimDriven) {
+          // mouse aim: ease round to where the player is aiming. Gentle while standing, so you
+          // can look and shoot in any direction; firmer on the move, so the view follows your
+          // run like a shooter. Strafing and backing up do not turn the camera by themselves.
+          want = focus.h;
+          pull = 0.35 + 1.5 * Math.min(1, sp / 2.5);
+        } else if (sp > 0.4) {
+          // keys only: ease round to the direction of travel. Running forwards or diagonally
+          // turns the camera; a pure sidestep turns it only a little; backing up not at all.
+          want = Math.atan2(focus.vy, focus.vx);
+          const off = Math.abs(lerpAngle(0, want - this.cam.yaw, 1));
+          const side = off < 1.2 ? 1 : off > 2.4 ? 0 : 1 - ((off - 1.2) / 1.2) * 0.85;
+          pull = 1.5 * Math.min(1, sp / 2.5) * side * (focus.firing ? 0.25 : 1);
         }
-        if (rate > 0) {
-          const d = lerpAngle(0, want - this.cam.yaw, 1);
-          this.cam.yaw += Math.max(-rate * dt, Math.min(rate * dt, d * Math.min(1, rate * dt * 3)));
-        }
-      } else this.cam.yaw = -Math.PI / 2;
+        let err = lerpAngle(0, want - this.cam.yaw, 1);
+        if (Math.abs(err) < 0.06) err = 0; // do not hunt around the target
+        // ease in and out: the turn rate itself is smoothed, so the swing starts and stops gently
+        const wantRate = Math.max(-2.6, Math.min(2.6, err * pull));
+        this.yawRate += (wantRate - this.yawRate) * (1 - Math.exp(-5 * dt));
+        this.cam.yaw += this.yawRate * dt;
+      } else { this.cam.yaw = -Math.PI / 2; this.yawRate = 0; }
     }
     this.cam.shake = Math.max(0, this.cam.shake - dt * 1.6);
     const sx = (Math.random() - 0.5) * this.cam.shake, sy = (Math.random() - 0.5) * this.cam.shake;
@@ -594,6 +610,19 @@ export class Renderer {
     this.fx.update(dt, this.camera.quaternion);
     this.smoke.update(dt, this.camera.quaternion);
     this.three.render(this.scene, this.camera);
+  }
+
+  /**
+   * World direction (sim angle) from a point to where a screen position falls on
+   * the ground at that point's height. This is what lets the mouse aim under any camera.
+   */
+  aimAngle(px: number, py: number, fromX: number, fromY: number, height: number): number {
+    const v = this.ray.set((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1, 0.5).unproject(this.camera);
+    const cp = this.camera.position;
+    const dx = v.x - cp.x, dy = v.y - cp.y, dz = v.z - cp.z;
+    if (dy > -1e-4) return Math.atan2(dz, dx); // cursor above the horizon: aim along the ray
+    const t = (height - cp.y) / dy;
+    return Math.atan2(cp.z + dz * t - fromY, cp.x + dx * t - fromX);
   }
 
   /** Project a sim position to screen pixels. Returns false if the point is behind the camera. */

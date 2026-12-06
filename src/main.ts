@@ -11,9 +11,9 @@ type State = 'menu' | 'play' | 'paused' | 'end';
 interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; camera: 'top' | 'chase'; name: string; muted: boolean }
 type Scheme = 'direct' | 'classic' | 'mouse';
 
-const LS = 'bcb-settings-v2';
+const LS = 'bcb-settings-v3';
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', camera: 'top', name: 'You', muted: false } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', camera: 'chase', name: 'You', muted: false } as Settings,
   JSON.parse(localStorage.getItem(LS) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
@@ -40,9 +40,8 @@ const hud = new Hud(mapImg);
 const sound = new Sound();
 sound.muted = settings.muted;
 
-/** Mouse aim only makes sense with the fixed camera; under the chase camera it falls back to direct controls. */
 function scheme(): Scheme {
-  return settings.scheme === 'mouse' && settings.camera === 'chase' ? 'direct' : settings.scheme;
+  return settings.scheme;
 }
 
 function makeCfg(human: boolean): MatchCfg {
@@ -50,7 +49,7 @@ function makeCfg(human: boolean): MatchCfg {
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
     fragLimit: [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
-    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17,
+    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: settings.camera === 'chase' ? 28 : 19,
   };
 }
 
@@ -125,9 +124,12 @@ function applyInput(c: Char) {
     if (inp.fire) inp.face = c.h; else { inp.face = null; }
     face = c.h;
   } else {
-    inp.mx = right - left; inp.my = down - up;
-    renderer.project(c.x, c.y, c.z + 0.5, scr);
-    face = Math.atan2(mouse.y - scr.y, mouse.x - scr.x);
+    // move relative to the camera, aim at the point on the ground under the cursor
+    const yaw = renderer.cam.yaw;
+    const f = up - down, r = right - left;
+    inp.mx = Math.cos(yaw) * f - Math.sin(yaw) * r;
+    inp.my = Math.sin(yaw) * f + Math.cos(yaw) * r;
+    face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5);
     inp.face = face;
   }
 }
@@ -170,19 +172,18 @@ function buildMenu() {
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
-  card.appendChild(seg<'top' | 'chase'>('Camera', [['top', 'Top-down'], ['chase', 'Chase (swings behind you)']], () => settings.camera, v => (settings.camera = v), () => { renderer.mode = settings.camera; buildKeys(); }));
-  card.appendChild(seg<Scheme>('Controls', [['direct', 'Direct (push a direction)'], ['classic', 'Classic (turn + walk)'], ['mouse', 'Mouse aim']], () => settings.scheme, v => (settings.scheme = v), buildKeys));
+  card.appendChild(seg<'top' | 'chase'>('Camera', [['chase', 'Chase (eases behind you)'], ['top', 'Top-down (fixed)']], () => settings.camera, v => (settings.camera = v), () => { renderer.mode = settings.camera; buildKeys(); }));
+  card.appendChild(seg<Scheme>('Controls', [['mouse', 'Mouse aim'], ['direct', 'Keys only (push a direction)'], ['classic', 'Classic (turn + walk)']], () => settings.scheme, v => (settings.scheme = v), buildKeys));
   const keysEl = document.createElement('div'); keysEl.className = 'keys'; card.appendChild(keysEl);
   function buildKeys() {
     const sc = scheme();
     keysEl.innerHTML = [
       sc === 'classic' ? '<b>W / S or ↑ ↓</b> walk forward / back' : sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : '<b>W A S D</b> move',
-      sc === 'classic' ? '<b>A / D or ← →</b> turn' : sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim',
+      sc === 'classic' ? '<b>A / D or ← →</b> turn' : sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim at the ground under the cursor',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
       '<b>V</b> switch camera · <b>C</b> swing camera behind you',
-      settings.scheme === 'mouse' && settings.camera === 'chase' ? 'Mouse aim needs the top-down camera, so direct controls are used.' : '',
     ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
   }
   buildKeys();
@@ -248,7 +249,7 @@ function toMenu() {
 
 // ------------------------------------------------------------------ loop
 let last = performance.now(), acc = 0;
-const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, h: -Math.PI / 2, turnWithFacing: false };
+const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, h: -Math.PI / 2, turnWithFacing: false, firing: false, aimDriven: false };
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -283,6 +284,8 @@ function frame(now: number) {
     focus.h = car ? car.h : fc.h;
     // with tank-style controls (and for bots on the menu screen) the camera simply stays behind the character
     focus.turnWithFacing = fc.player !== sim.human || scheme() === 'classic';
+    focus.firing = fc.player === sim.human && fc.input.fire;
+    focus.aimDriven = fc.player === sim.human && scheme() === 'mouse';
     if (state === 'play') {
       sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0);
       let sv = 0;

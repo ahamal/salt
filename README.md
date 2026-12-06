@@ -39,9 +39,13 @@ Other scripts:
 | Drop mine or oil (in a car) | `Shift` |
 | Horn, mute, pause | `H`, `M`, `Esc` |
 
-The table shows the Classic scheme. The default is **Direct**: push a direction and you run that way; hold fire to keep facing and strafe. A mouse-aim scheme (`WASD` moves, the mouse aims) is also in the menu.
+The table shows the keys shared by all schemes. Three control schemes are in the menu:
 
-Two cameras: **Top-down** (fixed, north up) and **Chase** (tilted, swings round behind you). `V` switches in play and `C` swings the chase camera behind you. Mouse aim only works with the top-down camera.
+- **Mouse aim** (default): `WASD` moves relative to the camera and you aim at the ground under the cursor.
+- **Keys only**: push a direction and you run that way; hold fire to keep facing and strafe.
+- **Classic**: turn with `A`/`D`, walk with `W`/`S`.
+
+Two cameras: **Chase** (default; tilted, eases round behind where you aim or travel, more firmly while you move) and **Top-down** (fixed, north up). `V` switches in play and `C` swings the chase camera behind you.
 
 ## Modes
 

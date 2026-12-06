@@ -269,12 +269,13 @@ function spawnTraffic(sim: Sim, initial: boolean): boolean {
   const g = sim.map.lanes;
   if (!g.segs.length) return false;
   const hc = sim.humanChar();
+  const vr = sim.cfg.viewRange;
   for (let tries = 0; tries < 10; tries++) {
     const p = g.randomPoint(sim.rng);
     const { x, y } = p;
     const d = sim.nearestAnchorDist(x, y);
-    if (initial ? d < 6 : d < 19 || d > 34) continue;
-    if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < 19) continue;
+    if (initial ? d < 6 : d < 19 || d > 34 + (vr - 19)) continue;
+    if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < vr) continue;
     let ok = true;
     for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3.5 && Math.abs(o.y - y) < 3.5 && Math.abs(o.z - p.z) < 1.5) { ok = false; break; }
     if (!ok) continue;
@@ -312,8 +313,8 @@ function spawnPed(sim: Sim, initial: boolean): boolean {
     const i = pc[sim.rng.int(0, pc.length - 1)];
     const x = (i % w.w) + 0.5, y = Math.floor(i / w.w) + 0.5;
     const d = sim.nearestAnchorDist(x, y);
-    if (initial ? d < 4 || d > 30 : d < 16 || d > 28) continue;
-    if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < 16) continue;
+    if (initial ? d < 4 || d > 30 : d < 16 || d > 28 + (sim.cfg.viewRange - 19)) continue;
+    if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange - 3) continue;
     const c = sim.addChar(KIND_PED, x, y, w.ground);
     c.color = SHIRTS[sim.rng.int(0, SHIRTS.length - 1)];
     c.ai = { mode: 'walk', dir: sim.rng.int(0, 3), tx: x, ty: y, t: 0, fx: 0, fy: 0, off: sim.rng.range(-0.3, 0.3), skin: PED_COLORS[sim.rng.int(0, 4)], cross: 0 };
@@ -342,7 +343,7 @@ function populate(sim: Sim) {
     if (car.dead) continue;
     const d = sim.nearestAnchorDist(car.x, car.y);
     if (car.npc && !(car.cop && car.cop.target >= 0)) {
-      if (d > 38 || (car.drive && car.drive.fails > 3 && d > 15)) { sim.removeCar(car); continue; }
+      if (d > 38 + (sim.cfg.viewRange - 19) || (car.drive && car.drive.fails > 3 && d > 15)) { sim.removeCar(car); continue; }
       traffic++;
     } else if (car.driver < 0 && car.spot < 0 && !car.npc) {
       car.idleT += 20 * DT;
@@ -351,7 +352,7 @@ function populate(sim: Sim) {
   }
   for (const c of sim.chars) {
     if (c.dead || c.kind !== KIND_PED) continue;
-    if (sim.nearestAnchorDist(c.x, c.y) > 34) { sim.removeChar(c); continue; }
+    if (sim.nearestAnchorDist(c.x, c.y) > 34 + (sim.cfg.viewRange - 19)) { sim.removeChar(c); continue; }
     peds++;
   }
   const [tcap, pcap] = caps(sim);
@@ -454,7 +455,7 @@ function spawnCopCar(sim: Sim, target: Char, swat: boolean): boolean {
     const { x, y } = p;
     const d = Math.hypot(target.x - x, target.y - y);
     if (d < 16 || d > 30) continue;
-    if (hc && Math.hypot(hc.x - x, hc.y - y) < 17) continue;
+    if (hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange - 2) continue;
     let ok = true;
     for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3 && Math.abs(o.y - y) < 3 && Math.abs(o.z - p.z) < 1.5) { ok = false; break; }
     if (!ok) continue;

@@ -1441,3 +1441,14 @@ Filled by `tools/feeltest.ts` in M2.11.
   both cameras and behind a tall building with the chase camera. **Not done:** chunked and
   greedy meshing, baked ambient occlusion, outlines (instead of hiding) for things above the
   cut, the hidden-player arrow, and the roof-edge camera bias.
+- 2026-12-07: **Camera direction changed by the owner: the chase camera is now the focus and
+  the default; fixed top-down is the secondary option.** The chase camera has its own heading
+  with an eased turn rate (it starts and stops gently) instead of being locked to the
+  character. With mouse aim (now the default scheme, working under both cameras by casting the
+  cursor onto the ground at the player's height) it eases toward the aim direction: about
+  0.45 rad/s standing with the cursor far to one side, about 1.6 rad/s running, and no turn at
+  all from strafing or backing up. With keys only it eases toward the direction of travel,
+  with sidesteps damped and backing up ignored. In vehicles the pull grows with speed. Traffic
+  and pedestrians now appear beyond a view range of 28 blocks under the chase camera (19
+  top-down). Consequence for the city design: sections 8.4 and 8.6 assumed a north-up view;
+  building heights and street widths should now be judged from the chase camera.

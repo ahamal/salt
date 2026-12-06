@@ -328,9 +328,16 @@ function spawnPed(sim: Sim, initial: boolean): boolean {
   return false;
 }
 
+/** City population scales with the number of players, since it only exists around them. */
+function caps(sim: Sim): [number, number] {
+  const n = Math.max(1, Math.min(7, sim.players.length));
+  return [[16, 16, 28, 38, 46, 52, 58, 62][n], 14 + n * 11];
+}
+
 export function aiInit(sim: Sim) {
-  for (let i = 0; i < 26; i++) spawnTraffic(sim, true);
-  for (let i = 0; i < 44; i++) spawnPed(sim, true);
+  const [tcap, pcap] = caps(sim);
+  for (let i = 0; i < tcap; i++) spawnTraffic(sim, true);
+  for (let i = 0; i < pcap; i++) spawnPed(sim, true);
 }
 
 function populate(sim: Sim) {
@@ -351,8 +358,9 @@ function populate(sim: Sim) {
     if (sim.nearestAnchorDist(c.x, c.y) > 34) { sim.removeChar(c); continue; }
     peds++;
   }
-  for (let i = 0; i < 2 && traffic + i < 26; i++) spawnTraffic(sim, false);
-  for (let i = 0; i < 3 && peds + i < 44; i++) spawnPed(sim, false);
+  const [tcap, pcap] = caps(sim);
+  for (let i = 0; i < 2 && traffic + i < tcap; i++) spawnTraffic(sim, false);
+  for (let i = 0; i < 3 && peds + i < pcap; i++) spawnPed(sim, false);
   // refill parking spots that are out of sight
   if (sim.tick % 300 === 0) {
     const used = new Set<number>();

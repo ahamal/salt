@@ -47,7 +47,7 @@ export const CARS: CarDef[] = [
   { name: 'Truck', len: 2.6, wid: 1.0, hgt: 0.8, max: 7.0, accel: 3.6, brake: 10, turn: 1.6, grip: 8, mass: 3.5, hp: 220, colors: [0x784212, 0x4d5656], weight: 5 },
   { name: 'Cop Car', len: 1.8, wid: 0.84, hgt: 0.5, max: 11.6, accel: 8.8, brake: 16, turn: 2.7, grip: 9.5, mass: 1.3, hp: 130, colors: [0x1b2631], weight: 4 },
   { name: 'SWAT Van', len: 2.1, wid: 0.95, hgt: 0.75, max: 9.2, accel: 5.8, brake: 13, turn: 2.1, grip: 8.5, mass: 2.5, hp: 240, colors: [0x17202a], weight: 0 },
-  { name: 'Tank', len: 2.3, wid: 1.2, hgt: 0.7, max: 4.6, accel: 4.5, brake: 12, turn: 1.7, grip: 14, mass: 12, hp: 480, colors: [0x4b5320], weight: 0 },
+  { name: 'Tank', len: 2.3, wid: 1.2, hgt: 0.7, max: 4.6, accel: 4.5, brake: 12, turn: 1.7, grip: 14, mass: 12, hp: 640, colors: [0x4b5320], weight: 0 },
 ];
 export const CAR_COP = 9, CAR_SWAT = 10, CAR_TANK = 11;
 

@@ -1,0 +1,62 @@
+# Block City Brawl
+
+An original top-down 3D city combat game for the browser: you against bots in a
+living city with traffic, pedestrians and police. Steal cars, climb fire escapes
+to rooftops, grab weapons and power-ups, and win one of three match modes.
+
+The name, map and art are placeholders. Graphics are low-poly boxes generated in
+code; there are no asset files.
+
+## Run it
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Then open the address Vite prints (default http://localhost:5173).
+
+Other scripts:
+
+- `npm run build` typechecks and makes a production build in `dist/`.
+- `npm run simtest` runs bot-only matches headless in all three modes and prints stats.
+
+## Controls
+
+| Action | Keys |
+|---|---|
+| Walk / drive | `W` `S` or `↑` `↓` |
+| Turn / steer | `A` `D` or `←` `→` |
+| Fire | `J`, `Ctrl` or mouse click |
+| Jump, or handbrake in a car | `Space` |
+| Get in / out of a car | `E` or `Enter` |
+| Switch weapon | `X` / `Z` or mouse wheel |
+| Drop mine or oil (in a car) | `Shift` |
+| Horn, mute, pause | `H`, `M`, `Esc` |
+
+The menu also offers a mouse-aim scheme (`WASD` moves, the mouse aims).
+
+## Modes
+
+- **Deathmatch**: +1 per kill, −1 if you kill yourself, drown or get busted. First to the limit wins.
+- **Points**: 2,000 for a kill, 1,000 for a roadkill, 3,000 for a kill by exploding car or mine, plus points for pedestrians, cops and wrecked cars. Chained kills raise a multiplier up to x5.
+- **Tag**: one player is IT. IT cannot use weapons or collect pickups, and any car IT drives slowly breaks down. Only time spent as IT scores; kill IT to become IT.
+
+## What is in the world
+
+- A 128 x 128 block island with eight height levels: ring road, avenues, a river with three road bridges and a footbridge, a canal, parks, car parks, a two-tier parking deck, docks and a scrapyard.
+- Height matters: stairs and fire escapes lead to roofs, neighbouring roofs are linked by ramps, long falls hurt or kill, bullets stay on their own level, and water kills anyone on foot and sinks any car.
+- Stunt ramps over the canal and the river.
+- Eight weapons on foot (pistol, SMG, shotgun, rocket launcher, flamethrower, molotovs, grenades, electro gun), three car weapons (guns, mines, oil), five power-ups, and a tank at the docks.
+- Traffic that follows lanes and traffic lights, pedestrians that panic, and police with up to three wanted levels (patrol cars, armed officers, a SWAT van).
+
+## Code layout
+
+- `src/sim/` is the whole game with no rendering: block world, map generator, navigation, characters, vehicles, combat, AI and match rules. It runs at a fixed 60 ticks per second from a seeded random generator, and it is what would move to a server for online play.
+- `src/render/` is the Three.js view, HUD, and synthesised sound.
+- `src/main.ts` holds menus, input and the game loop.
+- `tools/` has headless test scripts.
+- `reports/` and `research_notes/` hold the reference research on the game that inspired the mechanics.

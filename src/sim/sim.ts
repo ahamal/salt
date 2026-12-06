@@ -979,7 +979,7 @@ export class Sim {
         this.hurt(c, p.dmg, p.by, 'shot');
         c.vx += p.vx * 0.03; c.vy += p.vy * 0.03;
         this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 1 });
-      }
+      } else this.hurt(c, p.dmg, p.by, 'rocket');
       return true;
     }
     for (const car of this.cars) {
@@ -996,7 +996,7 @@ export class Sim {
       if (p.k === PK_BULLET) {
         this.damageCar(car, p.dmg * 0.55, p.by);
         this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0 });
-      }
+      } else this.damageCar(car, p.dmg * 0.7, p.by);
       return true;
     }
     return false;

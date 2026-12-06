@@ -496,7 +496,7 @@ export function copDeploy(sim: Sim, car: Car) {
     const c = sim.addChar(KIND_COP, x, y, car.z);
     c.swat = car.type === CAR_SWAT;
     c.color = c.swat ? 0x1c2833 : 0x1f4fd8;
-    c.speed = 2.65;
+    c.speed = c.swat ? 2.45 : 2.3;
     c.grounded = false; c.fallFrom = car.z;
     if (c.swat) { c.armor = 100; c.wp = Wp.SMG; }
     c.ai = { car: car.id, target: cs.target, walk: newWalk(), err: 0, ret: false, bustT: 0 };
@@ -559,13 +559,16 @@ function copAI(sim: Sim, c: Char) {
   const d = Math.hypot(tc.x - c.x, tc.y - c.y);
   const tcar = sim.charCar(tc);
   if (tcar) {
-    if (Math.hypot(tcar.vx, tcar.vy) < 2 && sim.distToCar(tcar, c.x, c.y) < 0.6 && Math.abs(tcar.z - c.z) < 0.7) { sim.bust(tp!); return; }
+    if (Math.hypot(tcar.vx, tcar.vy) < 2 && sim.distToCar(tcar, c.x, c.y) < 0.6 && Math.abs(tcar.z - c.z) < 0.7) {
+      a.bustT += DT;
+      if (a.bustT > 0.7) { sim.bust(tp!); return; }
+    } else a.bustT = Math.max(0, a.bustT - DT);
     walkTo(sim, c, a.walk, tcar.x, tcar.y, tcar.z);
     return;
   }
   if (d < 0.7 && Math.abs(tc.z - c.z) < 0.6) {
     a.bustT += DT;
-    if (a.bustT > 0.4) { sim.bust(tp!); return; }
+    if (a.bustT > 0.75) { sim.bust(tp!); return; }
   } else a.bustT = Math.max(0, a.bustT - DT);
   const shoot = tp!.wanted >= 2 && d < 8 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z);
   if (shoot) {

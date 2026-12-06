@@ -146,6 +146,7 @@ export class Sim {
 
   spawnPlayer(p: Player) {
     let best = this.map.spawns[0], bestD = -1;
+    let first = true;
     for (const s of this.map.spawns) {
       let d = 1e9;
       for (const q of this.players) {
@@ -153,8 +154,10 @@ export class Sim {
         const c = this.playerChar(q);
         if (c) d = Math.min(d, Math.hypot(c.x - s.x, c.y - s.y));
       }
-      d += this.rng.range(0, 14);
-      if (d > bestD) { bestD = d; best = s; }
+      // not on top of anyone, but close enough to get back into the fight quickly
+      let sc = d < 14 ? d - 40 : d > 1e8 ? 0 : -Math.abs(d - 26);
+      sc += this.rng.range(0, 10);
+      if (first || sc > bestD) { bestD = sc; best = s; first = false; }
     }
     const c = this.addChar(KIND_PLAYER, best.x, best.y, best.z);
     c.player = p.idx;
@@ -368,6 +371,25 @@ export class Sim {
     return p;
   }
 
+  /** Gentle aim assist for human players: nudge the shot towards a target near the crosshair. */
+  private assist(c: Char, range: number): number {
+    const cone = this.cfg.aimAssist;
+    if (!cone || c.player < 0 || this.players[c.player].bot) return c.h;
+    let best = c.h, bs = cone;
+    const consider = (x: number, y: number, z: number, vx: number, vy: number) => {
+      const dx = x - c.x, dy = y - c.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > range + 1 || dist < 0.4 || Math.abs(z - c.z) > 0.8) return;
+      const t = dist / 24;
+      const a = Math.atan2(dy + vy * t, dx + vx * t);
+      const e = Math.abs(angDiff(a, c.h));
+      if (e < bs && this.world.los(c.x, c.y, c.z, x, y, z)) { bs = e; best = a; }
+    };
+    for (const o of this.chars) if (!o.dead && o.car < 0 && o.id !== c.id && !(o.invisT > 0)) consider(o.x, o.y, o.z, o.vx, o.vy);
+    for (const car of this.cars) if (!car.dead && (car.driver >= 0 || car.npc)) consider(car.x, car.y, car.z, car.vx, car.vy);
+    return best;
+  }
+
   private fireChar(c: Char) {
     const wp = c.wp, d = WDEF[wp];
     const mul = c.ddT > 0 ? 2 : 1;
@@ -379,11 +401,12 @@ export class Sim {
       if (c.ammo[wp] <= 0) { c.ammo[wp] = 0; this.bestWeapon(c); }
     }
     const r = this.rng;
+    const aim = this.assist(c, d.range);
     if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
       for (let i = 0; i < d.pellets; i++)
-        this.addProj(PK_BULLET, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed * r.range(0.9, 1.1), d.life, d.dmg * mul, by, c.id, -1);
+        this.addProj(PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread, d.speed * r.range(0.9, 1.1), d.life, d.dmg * mul, by, c.id, -1);
     } else if (wp === Wp.Rocket) {
-      this.addProj(PK_ROCKET, ox, oy, oz, c.h, d.speed, d.life, d.dmg * mul, by, c.id, -1);
+      this.addProj(PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1);
     } else if (wp === Wp.Flame) {
       const p = this.addProj(PK_FLAME, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed, d.life, d.dmg * mul, by, c.id, -1);
       p.vx += c.vx * 0.5; p.vy += c.vy * 0.5;
@@ -593,14 +616,14 @@ export class Sim {
     if (car.cd > 0) car.cd -= DT;
     if (car.slipT > 0) car.slipT -= DT;
     if (car.horn > 0) car.horn -= DT;
-    let thr = 0, steer = 0, hb = true;
+    let thr = 0, steer = 0, hb = false, empty = true;
     const drv = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
     if (drv && !drv.dead) {
       thr = drv.input.throttle; steer = drv.input.steer; hb = drv.input.handbrake;
       if (drv.input.horn && car.horn <= 0) { car.horn = 0.5; this.events.push({ t: 'horn', x: car.x, y: car.y, z: car.z }); }
-      car.sleeping = false;
+      car.sleeping = false; empty = false;
       if (this.cfg.mode === 'tag' && drv.player === this.it) this.damageCar(car, 3.5 * DT, -1);
-    } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; }
+    } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; empty = false; }
     else if (car.driver >= 0) car.driver = -1;
 
     if (car.fireT >= 0) {
@@ -634,7 +657,7 @@ export class Sim {
         if (vf > 0.3) vf -= def.brake * -thr * DT;
         else vf += def.accel * 0.7 * thr * DT * Math.max(0, 1 + vf / (max * 0.45));
       } else {
-        vf -= vf * 0.6 * DT;
+        vf -= vf * (empty ? 2.2 : 0.6) * DT;
         if (Math.abs(vf) < 0.05) vf = 0;
       }
       if (hb) { const b = def.brake * 0.75 * DT; vf = Math.abs(vf) <= b ? 0 : vf - Math.sign(vf) * b; }
@@ -900,7 +923,7 @@ export class Sim {
     if (this.over) return;
     if (kp) {
       kp.kills++;
-      kp.heat += 25;
+      kp.heat += 12;
       if (this.cfg.mode === 'dm') {
         kp.frags++;
         kp.streak = kp.streakT > 0 ? kp.streak + 1 : 1;

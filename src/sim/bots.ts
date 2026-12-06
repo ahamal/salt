@@ -2,7 +2,7 @@
 import type { Sim } from './sim';
 import { Mat } from './world';
 import { angDiff, clamp } from './rng';
-import { DT, CARS, CAR_TANK, Car, Char, Player, Pickup, Drive, Wp, WDEF, WP_COUNT, PT } from './defs';
+import { DT, CARS, CAR_TANK, Car, Char, Player, Pickup, Drive, Wp, WDEF, WP_COUNT, PT, KIND_COP } from './defs';
 import { newDrive, driveStep, chaseStep, setRoute, walkTo, newWalk, clearWalk, WalkState } from './ai';
 
 interface Brain {
@@ -170,7 +170,21 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
   const inp = c.input;
   const skill = SKILL[clamp(sim.cfg.difficulty, 0, 2)];
   const tc = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
-  const engaged = tc ? engage(sim, c, b, tc, skill) : false;
+  let engaged = tc ? engage(sim, c, b, tc, skill) : false;
+  // fight back against police who get close
+  if (!engaged && p.wanted > 0) {
+    let cop: Char | null = null, cd = 6;
+    for (const o of sim.chars) {
+      if (o.kind !== KIND_COP || o.dead) continue;
+      const d = Math.hypot(o.x - c.x, o.y - c.y);
+      if (d < cd) { cd = d; cop = o; }
+    }
+    if (cop && engage(sim, c, b, cop, skill)) {
+      engaged = true;
+      const away = Math.atan2(c.y - cop.y, c.x - cop.x) + b.strafe * 0.5;
+      if (cd < 3 && safeStep(sim, c, away)) { c.input.mx = Math.cos(away); c.input.my = Math.sin(away); return; }
+    }
+  }
 
   // stuck detection
   if (sim.tick % 30 === p.idx) {

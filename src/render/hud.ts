@@ -1,0 +1,238 @@
+// DOM heads-up display: scores, timer, wanted level, health, weapon, kill feed,
+// minimap, arrows pointing at other players, and big announcements.
+import type { Sim } from '../sim/sim';
+import type { Renderer } from './renderer';
+import { W, H } from '../sim/world';
+import { CARS, CAR_TANK, Ev, WDEF, Wp, PT, WP_COUNT, KIND_COP } from '../sim/defs';
+
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+const el = (tag: string, cls = '', parent?: HTMLElement): HTMLElement => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const VERB: Record<string, string> = {
+  shot: 'shot', rocket: 'blew up', roadkill: 'ran over', fire: 'torched', electro: 'fried', carexp: 'blew up',
+  mine: 'mined', grenade: 'blew up', water: 'drowned', fall: 'dropped',
+};
+const SELF: Record<string, string> = {
+  water: 'went for a swim', fall: 'fell to their death', busted: 'was busted', fire: 'burned', carexp: 'went up with the car',
+  rocket: 'blew themselves up', grenade: 'blew themselves up', mine: 'hit a mine', shot: 'was shot by police', roadkill: 'was run down',
+};
+const MODE_NAME = { dm: 'Deathmatch', points: 'Points', tag: 'Tag' };
+
+export class Hud {
+  root: HTMLElement;
+  private scores: HTMLElement; private timer: HTMLElement; private wanted: HTMLElement; private feed: HTMLElement;
+  private hpBar: HTMLElement; private arBar: HTMLElement; private hpLbl: HTMLElement; private weapon: HTMLElement; private buffs: HTMLElement;
+  private carinfo: HTMLElement; private carBar: HTMLElement; private carLbl: HTMLElement;
+  private big: HTMLElement; private hint: HTMLElement; private mini: CanvasRenderingContext2D;
+  private arrows: HTMLElement[] = []; private tags: HTMLElement[] = [];
+  private feedItems: { e: HTMLElement; t: number }[] = [];
+  private bigT = 0; private bigPri = 0;
+  private scoreKey = '';
+  private pt = { x: 0, y: 0 };
+  private frame = 0;
+
+  constructor(private mapImg: HTMLCanvasElement) {
+    const root = (this.root = document.getElementById('hud')!);
+    root.innerHTML = '';
+    this.scores = el('div', 'panel', root); this.scores.id = 'scores';
+    const top = el('div', '', root); top.id = 'top';
+    this.timer = el('div', '', top); this.timer.id = 'timer';
+    this.wanted = el('div', '', top); this.wanted.id = 'wanted';
+    this.feed = el('div', '', root); this.feed.id = 'feed';
+    const st = el('div', 'panel', root); st.id = 'status';
+    this.hpLbl = el('div', 'lbl', st);
+    this.hpBar = el('i', '', el('div', 'bar', st));
+    el('div', 'lbl', st).textContent = 'Armor';
+    this.arBar = el('i', '', el('div', 'bar armor', st));
+    this.weapon = el('div', '', st); this.weapon.id = 'weapon';
+    this.buffs = el('div', '', st); this.buffs.id = 'buffs';
+    this.carinfo = el('div', '', st); this.carinfo.id = 'carinfo';
+    this.carLbl = el('div', 'lbl', this.carinfo);
+    this.carBar = el('i', '', el('div', 'bar car', this.carinfo));
+    const mini = el('div', 'panel', root); mini.id = 'mini';
+    const mc = el('canvas', '', mini) as HTMLCanvasElement;
+    mc.width = 176; mc.height = 176;
+    this.mini = mc.getContext('2d')!;
+    this.mini.imageSmoothingEnabled = false;
+    this.big = el('div', '', root); this.big.id = 'big';
+    this.hint = el('div', '', root); this.hint.id = 'hint';
+  }
+
+  setVisible(v: boolean) {
+    this.root.style.display = v ? '' : 'none';
+  }
+
+  say(text: string, sub = '', secs = 2, pri = 1) {
+    if (this.bigT > 0 && pri < this.bigPri) return;
+    this.big.innerHTML = '';
+    this.big.textContent = text;
+    if (sub) el('small', '', this.big).textContent = sub;
+    this.bigT = secs; this.bigPri = pri;
+  }
+
+  private addFeed(html: string) {
+    const e = el('div', 'f', this.feed);
+    e.innerHTML = html;
+    this.feedItems.push({ e, t: 6 });
+    if (this.feedItems.length > 6) this.feedItems.shift()!.e.remove();
+  }
+
+  onEvents(sim: Sim, events: Ev[]) {
+    const name = (i: number) => { const p = sim.players[i]; return `<b style="color:${hex(p.color)}">${p.name}</b>`; };
+    for (const e of events) {
+      if (e.t === 'kill') {
+        if (e.killer >= 0) this.addFeed(`${name(e.killer)} ${VERB[e.cause] ?? 'killed'} ${name(e.victim)}`);
+        else this.addFeed(`${name(e.victim)} ${SELF[e.cause] ?? 'died'}`);
+        if (e.victim === sim.human) this.say(e.cause === 'busted' ? 'BUSTED' : 'WASTED', e.killer >= 0 ? `by ${sim.players[e.killer].name}` : '', 2.6, 3);
+        else if (e.killer === sim.human) this.say('FRAG', sim.players[e.victim].name, 1.2, 1);
+      } else if (e.t === 'msg') {
+        if (e.player < 0 || e.player === sim.human) { if (e.text !== 'BUSTED') this.say(e.text, '', 1.8, 2); }
+      } else if (e.t === 'pickup' && e.player === sim.human) {
+        const n = e.pt < WP_COUNT ? WDEF[e.pt].name : ({ [PT.Health]: 'Health', [PT.Armor]: 'Armor', [PT.Invuln]: 'Invulnerable', [PT.Invis]: 'Invisible', [PT.Double]: 'Double damage', [PT.CarMG]: 'Car guns', [PT.CarMines]: 'Car mines', [PT.CarOil]: 'Oil slicks' } as Record<number, string>)[e.pt];
+        this.hintT = 2; this.hint.textContent = `+ ${n}`;
+      }
+    }
+  }
+  private hintT = 0;
+
+  update(sim: Sim, r: Renderer, dt: number) {
+    this.frame++;
+    const me = sim.human >= 0 ? sim.players[sim.human] : null;
+    const c = me ? sim.playerChar(me) : null;
+    const cfg = sim.cfg;
+
+    // timer and wanted level
+    const left = Math.max(0, cfg.timeLimit - sim.time);
+    this.timer.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+    if (cfg.copCap > 0 && me) {
+      let s = '';
+      for (let i = 0; i < cfg.copCap; i++) s += i < me.wanted ? '★' : '<span class="off">★</span>';
+      if (this.wanted.innerHTML !== s) this.wanted.innerHTML = s;
+    } else this.wanted.textContent = '';
+
+    // scoreboard (rebuilt only when it changes)
+    if (this.frame % 6 === 0) {
+      const order = [...sim.players].sort((a, b) => sim.score(b) - sim.score(a));
+      const fmt = (p: typeof order[0]) => (cfg.mode === 'tag' ? p.tagT.toFixed(0) + 's' : String(sim.score(p)));
+      const key = order.map(p => `${p.idx}:${fmt(p)}:${sim.playerChar(p) ? 1 : 0}:${sim.it}`).join('|');
+      if (key !== this.scoreKey) {
+        this.scoreKey = key;
+        const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : `first to ${cfg.pointLimit}`;
+        let h = `<h4>${MODE_NAME[cfg.mode]} · ${lim}</h4>`;
+        for (const p of order) {
+          h += `<div class="row${p.idx === sim.human ? ' me' : ''}${sim.playerChar(p) ? '' : ' dead'}"><span class="dot" style="background:${hex(p.color)}"></span><span class="nm">${p.name}</span>${cfg.mode === 'tag' && sim.it === p.idx ? '<span class="tag">IT</span>' : ''}<span>${fmt(p)}</span></div>`;
+        }
+        this.scores.innerHTML = h;
+      }
+    }
+
+    // status panel
+    if (c) {
+      this.hpLbl.innerHTML = `<span>Health</span><span>${Math.ceil(c.hp)}</span>`;
+      this.hpBar.style.width = `${Math.max(0, c.hp)}%`;
+      this.arBar.style.width = `${Math.max(0, c.armor)}%`;
+      const car = sim.charCar(c);
+      const isIt = cfg.mode === 'tag' && sim.it === sim.human;
+      if (car) {
+        const def = CARS[car.type];
+        this.carinfo.style.display = '';
+        this.carLbl.innerHTML = `<span>${def.name}</span><span>${Math.round((Math.hypot(car.vx, car.vy) * 12))} km/h</span>`;
+        this.carBar.style.width = `${Math.max(0, (car.hp / def.hp) * 100)}%`;
+        const parts: string[] = [];
+        if (car.type === CAR_TANK) parts.push('CANNON');
+        if (car.mg > 0) parts.push(`${car.cwp === 0 ? '▸' : ''}GUNS ${car.mg}`);
+        if (car.mines > 0) parts.push(`${car.cwp === 1 ? '▸' : ''}MINES ${car.mines}`);
+        if (car.oil > 0) parts.push(`${car.cwp === 2 ? '▸' : ''}OIL ${car.oil}`);
+        this.weapon.innerHTML = `<span>${isIt ? 'NO WEAPONS' : parts.join(' · ') || 'No car weapons'}</span><span></span>`;
+      } else {
+        this.carinfo.style.display = 'none';
+        const a = c.wp === Wp.Pistol ? '∞' : String(Math.ceil(c.ammo[c.wp]));
+        this.weapon.innerHTML = isIt ? '<span>NO WEAPONS</span><span></span>' : `<span>${WDEF[c.wp].name}</span><span>${a}</span>`;
+      }
+      const b: string[] = [];
+      if (c.invulnT > 0) b.push(`INVULNERABLE ${c.invulnT.toFixed(0)}`);
+      if (c.invisT > 0) b.push(`INVISIBLE ${c.invisT.toFixed(0)}`);
+      if (c.ddT > 0) b.push(`DOUBLE DAMAGE ${c.ddT.toFixed(0)}`);
+      if (isIt) b.push('YOU ARE IT · SURVIVE');
+      this.buffs.textContent = b.join('  ');
+    } else if (me) {
+      this.hpBar.style.width = '0%';
+      if (!sim.over) this.say(this.big.firstChild?.textContent || 'WASTED', `respawn in ${Math.max(0, me.respawnT).toFixed(1)}`, 0.2, 3);
+    }
+
+    // big message & feed timers
+    if (this.bigT > 0) { this.bigT -= dt; if (this.bigT <= 0) { this.big.textContent = ''; this.bigPri = 0; } }
+    for (const f of this.feedItems) { f.t -= dt; if (f.t < 1) f.e.style.opacity = String(Math.max(0, f.t)); }
+    while (this.feedItems.length && this.feedItems[0].t <= 0) this.feedItems.shift()!.e.remove();
+
+    // contextual hint
+    if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hint.textContent = ''; }
+    else if (c && this.frame % 10 === 0) {
+      let h = '';
+      if (c.car < 0) { for (const car of sim.cars) if (!car.dead && Math.abs(car.z - c.z) < 0.8 && sim.distToCar(car, c.x, c.y) < 0.8) { h = 'E / Enter — get in'; break; } }
+      this.hint.textContent = h;
+    }
+
+    // arrows and name tags for other players
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let ai = 0, ti = 0;
+    const cx = c ? c.x : r.cam.x, cy = c ? c.y : r.cam.y;
+    for (const p of sim.players) {
+      if (p.idx === sim.human) continue;
+      const o = sim.playerChar(p);
+      if (!o || (o.invisT > 0)) continue;
+      r.project(o.x, o.y, o.z + 1, this.pt);
+      const on = this.pt.x > 30 && this.pt.x < vw - 30 && this.pt.y > 30 && this.pt.y < vh - 30;
+      const isIt = cfg.mode === 'tag' && sim.it === p.idx;
+      if (on) {
+        let t = this.tags[ti];
+        if (!t) { t = el('div', 'ntag', this.root); this.tags[ti] = t; }
+        ti++;
+        t.style.display = '';
+        t.style.left = this.pt.x + 'px'; t.style.top = this.pt.y - 6 + 'px';
+        t.style.color = hex(p.color);
+        t.textContent = isIt ? `${p.name} · IT` : p.name;
+      } else {
+        let a = this.arrows[ai];
+        if (!a) { a = el('div', 'arrow', this.root); this.arrows[ai] = a; }
+        ai++;
+        const ang = Math.atan2(o.y - cy, o.x - cx);
+        const rx = vw * 0.5 - 46, ry = vh * 0.5 - 46;
+        const k = 1 / Math.max(Math.abs(Math.cos(ang)) / rx, Math.abs(Math.sin(ang)) / ry);
+        a.style.display = '';
+        a.style.left = vw / 2 + Math.cos(ang) * k + 'px';
+        a.style.top = vh / 2 + Math.sin(ang) * k + 'px';
+        const d = Math.hypot(o.x - cx, o.y - cy);
+        const sc = (isIt ? 1.5 : 1) * (d < 30 ? 1.15 : 0.85);
+        a.style.transform = `rotate(${ang + Math.PI / 2}rad) scale(${sc})`;
+        a.style.borderBottomColor = hex(p.color);
+      }
+    }
+    for (let i = ai; i < this.arrows.length; i++) this.arrows[i].style.display = 'none';
+    for (let i = ti; i < this.tags.length; i++) this.tags[i].style.display = 'none';
+
+    // minimap
+    if (this.frame % 3 === 0) {
+      const g = this.mini, S = 176, span = 64;
+      const sx = Math.max(0, Math.min(W - span, cx - span / 2)), sy = Math.max(0, Math.min(H - span, cy - span / 2));
+      g.drawImage(this.mapImg, sx, sy, span, span, 0, 0, S, S);
+      const k = S / span;
+      const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect((x - sx) * k - size / 2, (y - sy) * k - size / 2, size, size); };
+      for (const pk of sim.pickups) if (pk.active) dot(pk.x, pk.y, pk.type < WP_COUNT ? '#ffe066' : pk.type <= PT.Armor ? '#ff6b6b' : pk.type <= PT.Double ? '#ff7ad9' : '#7fe0d0', 3);
+      if (me && me.wanted > 0) {
+        for (const car of sim.cars) if (car.cop && !car.dead) dot(car.x, car.y, Math.floor(sim.time * 4) % 2 ? '#4d7dff' : '#ff4d4d', 5);
+        for (const o of sim.chars) if (o.kind === KIND_COP && !o.dead) dot(o.x, o.y, '#4d7dff', 3);
+      }
+      for (const p of sim.players) {
+        const o = sim.playerChar(p);
+        if (!o || (o.invisT > 0 && p.idx !== sim.human)) continue;
+        g.fillStyle = '#000'; g.fillRect((o.x - sx) * k - 4.5, (o.y - sy) * k - 4.5, 9, 9);
+        dot(o.x, o.y, hex(p.color), p.idx === sim.human ? 7 : 6);
+      }
+    }
+  }
+}

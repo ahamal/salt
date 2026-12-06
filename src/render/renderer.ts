@@ -1,0 +1,502 @@
+// Three.js view of the simulation: low-poly placeholder models built from boxes,
+// a top-down perspective camera that rises with speed, particles and effects.
+import * as THREE from 'three';
+import type { Sim } from '../sim/sim';
+import { W, H } from '../sim/world';
+import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from '../sim/defs';
+import { buildWorld, WorldMeshes } from './worldmesh';
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+function lerpAngle(a: number, b: number, t: number): number {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+interface Particle { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; color: number; grow: number; grav: number }
+
+class Particles {
+  mesh: THREE.InstancedMesh;
+  list: Particle[] = [];
+  private m4 = new THREE.Matrix4();
+  private col = new THREE.Color();
+  constructor(scene: THREE.Scene, private cap: number, additive: boolean) {
+    const g = new THREE.PlaneGeometry(1, 1);
+    g.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: additive ? 0.9 : 0.75, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    this.mesh = new THREE.InstancedMesh(g, mat, cap);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.mesh.renderOrder = additive ? 11 : 10;
+    scene.add(this.mesh);
+  }
+  add(p: Particle) {
+    if (this.list.length >= this.cap) this.list.shift();
+    this.list.push(p);
+  }
+  update(dt: number) {
+    let n = 0;
+    const out: Particle[] = [];
+    for (const p of this.list) {
+      p.life -= dt;
+      if (p.life <= 0) continue;
+      p.vz -= p.grav * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.vx *= 1 - 1.5 * dt; p.vy *= 1 - 1.5 * dt;
+      const t = p.life / p.max;
+      const s = p.size * (1 + p.grow * (1 - t)) * Math.min(1, t * 3);
+      this.m4.makeScale(s, 1, s);
+      this.m4.setPosition(p.x, p.z, p.y);
+      this.mesh.setMatrixAt(n, this.m4);
+      this.col.setHex(p.color);
+      this.mesh.setColorAt(n, this.col);
+      n++;
+      out.push(p);
+    }
+    this.list = out;
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+function iconTexture(label: string, bg: string): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#101418'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = bg; g.fillRect(5, 5, 54, 54);
+  g.fillStyle = '#101418';
+  g.font = 'bold 30px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, 32, 34);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const PK_ICON: Record<number, [string, string]> = {
+  [Wp.Pistol]: ['P', '#cfd8dc'], [Wp.SMG]: ['SM', '#ffd54f'], [Wp.Shotgun]: ['SG', '#ffb74d'], [Wp.Rocket]: ['RL', '#ff7043'],
+  [Wp.Flame]: ['FL', '#ff8a65'], [Wp.Molotov]: ['MO', '#ffab40'], [Wp.Grenade]: ['GR', '#aed581'], [Wp.Electro]: ['EL', '#4fc3f7'],
+  [PT.Health]: ['+', '#ef5350'], [PT.Armor]: ['AR', '#90a4ae'], [PT.Invuln]: ['IV', '#fff176'], [PT.Invis]: ['?', '#b39ddb'],
+  [PT.Double]: ['x2', '#f06292'], [PT.CarMG]: ['CG', '#80cbc4'], [PT.CarMines]: ['MI', '#a1887f'], [PT.CarOil]: ['OIL', '#78909c'],
+};
+
+export class Renderer {
+  three: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  camera: THREE.PerspectiveCamera;
+  world: WorldMeshes;
+  private sun: THREE.DirectionalLight;
+  private carMeshes = new Map<number, THREE.Group>();
+  private charMeshes = new Map<number, THREE.Group>();
+  private pickupMeshes = new Map<number, THREE.Mesh>();
+  private projMeshes: THREE.Mesh[] = [];
+  private box = new THREE.BoxGeometry(1, 1, 1);
+  private mats = new Map<number, THREE.MeshLambertMaterial>();
+  private glow = new Map<number, THREE.MeshBasicMaterial>();
+  private icons = new Map<number, THREE.MeshBasicMaterial>();
+  private fx: Particles;
+  private smoke: Particles;
+  private decals: { mesh: THREE.Mesh; life: number }[] = [];
+  private discGeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
+  private hazard: THREE.Mesh[] = [];
+  private arcs: THREE.LineSegments;
+  private arcPts: number[] = [];
+  private arcLife = 0;
+  private flash: THREE.PointLight;
+  private flashT = 0;
+  cam = { x: W / 2, y: H / 2, z: 2, h: 14, shake: 0 };
+  private dummy = new THREE.Object3D();
+  viewW = 20;
+
+  constructor(canvas: HTMLCanvasElement, public sim: Sim) {
+    this.three = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.three.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.three.shadowMap.enabled = true;
+    this.three.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene.background = new THREE.Color(0x1d6fa5);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 200);
+    this.camera.up.set(0, 0, -1);
+    this.scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x5a5348, 1.15));
+    this.sun = new THREE.DirectionalLight(0xfff1d6, 1.9);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26; sc.near = 1; sc.far = 80;
+    this.sun.shadow.bias = -0.0015;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target);
+    this.world = buildWorld(sim.map);
+    this.scene.add(this.world.group);
+    this.fx = new Particles(this.scene, 900, true);
+    this.smoke = new Particles(this.scene, 500, false);
+    this.arcs = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9be7ff }));
+    this.arcs.frustumCulled = false;
+    this.scene.add(this.arcs);
+    this.flash = new THREE.PointLight(0xffb060, 0, 14, 1.6);
+    this.scene.add(this.flash);
+    this.resize();
+  }
+
+  /** Point the view at a new match and drop everything from the old one. */
+  reset(sim: Sim) {
+    this.sim = sim;
+    for (const g of this.carMeshes.values()) this.scene.remove(g);
+    for (const g of this.charMeshes.values()) this.scene.remove(g);
+    for (const m of this.pickupMeshes.values()) this.scene.remove(m);
+    for (const d of this.decals) this.scene.remove(d.mesh);
+    this.carMeshes.clear(); this.charMeshes.clear(); this.pickupMeshes.clear();
+    this.decals = [];
+    this.fx.list = []; this.smoke.list = [];
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.three.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private mat(color: number): THREE.MeshLambertMaterial {
+    let m = this.mats.get(color);
+    if (!m) { m = new THREE.MeshLambertMaterial({ color }); this.mats.set(color, m); }
+    return m;
+  }
+  private glowMat(color: number): THREE.MeshBasicMaterial {
+    let m = this.glow.get(color);
+    if (!m) { m = new THREE.MeshBasicMaterial({ color }); this.glow.set(color, m); }
+    return m;
+  }
+  private part(parent: THREE.Object3D, sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, shadow = true): THREE.Mesh {
+    const m = new THREE.Mesh(this.box, this.mat(color));
+    m.scale.set(sx, sy, sz);
+    m.position.set(x, y, z);
+    m.castShadow = shadow;
+    parent.add(m);
+    return m;
+  }
+
+  // -------------------------------------------------------------- models
+  private makeCar(car: Car): THREE.Group {
+    const def = CARS[car.type];
+    const g = new THREE.Group();
+    const body = new THREE.Group();
+    g.add(body);
+    const L = def.len, Wd = def.wid, Hh = def.hgt;
+    const base = 0.14;
+    this.part(body, L, Hh * 0.55, Wd, 0, base + Hh * 0.275, 0, car.color).name = 'body';
+    const boxy = car.type === 6 || car.type === 7 || car.type === 8 || car.type === CAR_SWAT;
+    if (car.type === CAR_TANK) {
+      this.part(body, L * 0.5, 0.3, Wd * 0.62, -0.05, base + Hh * 0.55 + 0.15, 0, 0x3d4420);
+      this.part(body, L * 0.6, 0.1, 0.1, L * 0.45, base + Hh * 0.55 + 0.17, 0, 0x2b2f17);
+      this.part(body, L, 0.22, 0.2, 0, 0.11, Wd / 2 - 0.08, 0x1a1a1a);
+      this.part(body, L, 0.22, 0.2, 0, 0.11, -Wd / 2 + 0.08, 0x1a1a1a);
+    } else {
+      const cabL = boxy ? L * 0.72 : L * 0.5, cabX = boxy ? -L * 0.1 : -L * 0.06;
+      this.part(body, cabL, Hh * 0.45, Wd * 0.86, cabX, base + Hh * 0.55 + Hh * 0.225, 0, car.type === 5 ? car.color : 0x1b2733).name = 'cab';
+      if (car.type === 5) this.part(body, L * 0.3, Hh * 0.45, Wd * 0.84, L * 0.12, base + Hh * 0.55 + Hh * 0.225, 0, 0x1b2733);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.part(body, 0.32, 0.28, 0.14, sx * (L / 2 - 0.3), 0.14, sz * (Wd / 2 - 0.03), 0x111111, false);
+      // head and tail lights
+      for (const sz of [-1, 1]) {
+        const hl = new THREE.Mesh(this.box, this.glowMat(0xfff3c4)); hl.scale.set(0.05, 0.1, 0.16); hl.position.set(L / 2, base + Hh * 0.3, sz * (Wd / 2 - 0.14)); body.add(hl);
+        const tl = new THREE.Mesh(this.box, this.glowMat(0xc0392b)); tl.scale.set(0.05, 0.1, 0.16); tl.position.set(-L / 2, base + Hh * 0.3, sz * (Wd / 2 - 0.14)); body.add(tl);
+      }
+      if (car.type === CAR_COP || car.type === CAR_SWAT) {
+        this.part(body, L * 0.36, 0.02, Wd * 1.01, 0, base + Hh * 0.56, 0, 0xf2f2f2, false);
+        const r = new THREE.Mesh(this.box, this.glowMat(0xff2222)); r.scale.set(0.14, 0.09, 0.26); r.position.set(-L * 0.06, base + Hh + 0.05, -0.16); r.name = 'sirenR'; body.add(r);
+        const b = new THREE.Mesh(this.box, this.glowMat(0x2255ff)); b.scale.set(0.14, 0.09, 0.26); b.position.set(-L * 0.06, base + Hh + 0.05, 0.16); b.name = 'sirenB'; body.add(b);
+      }
+      if (car.type === 2) { const s = new THREE.Mesh(this.box, this.glowMat(0xffffff)); s.scale.set(0.2, 0.1, 0.36); s.position.set(-L * 0.06, base + Hh + 0.05, 0); body.add(s); }
+    }
+    g.userData.body = body;
+    this.scene.add(g);
+    return g;
+  }
+
+  private makeChar(c: Char): THREE.Group {
+    const g = new THREE.Group();
+    const skin = c.ai && c.ai.skin ? c.ai.skin : 0xe8b796;
+    const shirt = c.color;
+    const legs = c.kind === KIND_COP ? 0x141a24 : c.kind === KIND_PLAYER ? 0x22252b : 0x39424e;
+    const inner = new THREE.Group();
+    g.add(inner);
+    const l1 = this.part(inner, 0.14, 0.26, 0.11, 0, 0.13, -0.075, legs);
+    const l2 = this.part(inner, 0.14, 0.26, 0.11, 0, 0.13, 0.075, legs);
+    this.part(inner, 0.2, 0.3, 0.34, 0, 0.41, 0, shirt);
+    this.part(inner, 0.2, 0.2, 0.2, 0.01, 0.66, 0, skin);
+    if (c.kind === KIND_COP) this.part(inner, 0.24, 0.06, 0.24, 0.01, 0.78, 0, c.swat ? 0x0d0f12 : 0x16306e);
+    if (c.kind !== KIND_PED) { const gun = this.part(inner, 0.3, 0.07, 0.07, 0.22, 0.45, 0.17, 0x111111, false); gun.name = 'gun'; }
+    if (c.kind === KIND_PLAYER) {
+      // coloured disc under each player so they stand out from the crowd
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c.color, transparent: true, opacity: 0.85, depthWrite: false }));
+      ring.position.y = 0.03; ring.name = 'ring';
+      g.add(ring);
+    }
+    g.userData = { inner, l1, l2 };
+    this.scene.add(g);
+    return g;
+  }
+
+  private drop(g: THREE.Object3D) {
+    this.scene.remove(g);
+  }
+
+  // -------------------------------------------------------------- effects
+  handleEvents(events: Ev[]) {
+    const r = Math.random;
+    for (const e of events) {
+      switch (e.t) {
+        case 'shot':
+          if (e.wp === Wp.Flame || e.wp === Wp.Electro) break;
+          for (let i = 0; i < 3; i++) this.fx.add({ x: e.x + Math.cos(e.h) * 0.15, y: e.y + Math.sin(e.h) * 0.15, z: e.z, vx: Math.cos(e.h) * 2 + (r() - 0.5), vy: Math.sin(e.h) * 2 + (r() - 0.5), vz: 0, life: 0.07, max: 0.07, size: 0.35, color: 0xffe08a, grow: 0, grav: 0 });
+          break;
+        case 'boom': {
+          const n = Math.round(22 * e.r);
+          for (let i = 0; i < n; i++) {
+            const a = r() * 6.283, s = r() * 4.5 * e.r * 0.6;
+            this.fx.add({ x: e.x, y: e.y, z: e.z + 0.2, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: r() * 3, life: 0.35 + r() * 0.4, max: 0.75, size: 0.5 + r() * 0.5 * e.r, color: r() < 0.5 ? 0xffa030 : 0xff5a1a, grow: 1.2, grav: 0 });
+          }
+          for (let i = 0; i < n / 2; i++) {
+            const a = r() * 6.283, s = r() * 2 * e.r * 0.5;
+            this.smoke.add({ x: e.x, y: e.y, z: e.z + 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: 1 + r() * 1.5, life: 0.9 + r() * 0.9, max: 1.8, size: 0.7 + r() * 0.5, color: 0x3a3a3a, grow: 1.6, grav: 0 });
+          }
+          if (e.r > 1.5) {
+            this.decal(e.x, e.y, e.z - 0.2, e.r * 0.55, 0x161616, 25);
+            const d = Math.hypot(e.x - this.cam.x, e.y - this.cam.y);
+            this.cam.shake = Math.max(this.cam.shake, Math.max(0, 1 - d / 16) * 0.5);
+            this.flash.position.set(e.x, e.z + 1.5, e.y); this.flash.intensity = 60; this.flashT = 0.18;
+          }
+          break;
+        }
+        case 'hit':
+          for (let i = 0; i < 3; i++) this.fx.add({ x: e.x, y: e.y, z: e.z, vx: (r() - 0.5) * 3, vy: (r() - 0.5) * 3, vz: r() * 2, life: 0.15, max: 0.15, size: 0.14, color: e.kind ? 0xc0392b : 0xffe7a0, grow: 0, grav: 6 });
+          break;
+        case 'blood':
+          this.decal(e.x, e.y, e.z, 0.32 + r() * 0.15, 0x7a0f0f, 30);
+          for (let i = 0; i < 6; i++) this.smoke.add({ x: e.x, y: e.y, z: e.z + 0.4, vx: (r() - 0.5) * 3, vy: (r() - 0.5) * 3, vz: 1.5 + r(), life: 0.35, max: 0.35, size: 0.16, color: 0x9b1c1c, grow: 0, grav: 9 });
+          break;
+        case 'splash':
+          for (let i = 0; i < 12; i++) { const a = r() * 6.283; this.smoke.add({ x: e.x, y: e.y, z: 1.1, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5, vz: 2 + r() * 2, life: 0.6, max: 0.6, size: 0.3, color: 0xd6efff, grow: 0.5, grav: 8 }); }
+          break;
+        case 'crash':
+          for (let i = 0; i < 4; i++) this.fx.add({ x: e.x, y: e.y, z: e.z + 0.3, vx: (r() - 0.5) * 4, vy: (r() - 0.5) * 4, vz: 1 + r() * 2, life: 0.2, max: 0.2, size: 0.12, color: 0xffd27a, grow: 0, grav: 8 });
+          break;
+        case 'pickup':
+          for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; this.fx.add({ x: e.x, y: e.y, z: e.z + 0.3, vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 1.6, vz: 0.5, life: 0.3, max: 0.3, size: 0.16, color: 0xffffff, grow: 0, grav: 0 }); }
+          break;
+        case 'arc':
+          this.arcPts = e.pts; this.arcLife = 0.06;
+          break;
+      }
+    }
+  }
+
+  private decal(x: number, y: number, z: number, radius: number, color: number, life: number) {
+    const m = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    m.scale.set(radius, 1, radius);
+    m.position.set(x, z + 0.02, y);
+    this.scene.add(m);
+    this.decals.push({ mesh: m, life });
+    if (this.decals.length > 70) { const d = this.decals.shift()!; this.scene.remove(d.mesh); }
+  }
+
+  // -------------------------------------------------------------- frame
+  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean } | null) {
+    const sim = this.sim;
+    const time = sim.time;
+    this.handleEvents(sim.events);
+
+    // camera
+    if (focus) {
+      const sp = Math.hypot(focus.vx, focus.vy);
+      const lead = focus.inCar ? 0.32 : 0.12;
+      const k = 1 - Math.exp(-7 * dt);
+      this.cam.x = lerp(this.cam.x, focus.x + focus.vx * lead, k);
+      this.cam.y = lerp(this.cam.y, focus.y + focus.vy * lead, k);
+      this.cam.z = lerp(this.cam.z, focus.z, 1 - Math.exp(-4 * dt));
+      const th = focus.inCar ? 14.5 + Math.min(9, sp * 0.75) : 12.5;
+      this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
+    }
+    this.cam.shake = Math.max(0, this.cam.shake - dt * 1.6);
+    const sx = (Math.random() - 0.5) * this.cam.shake, sy = (Math.random() - 0.5) * this.cam.shake;
+    this.camera.position.set(this.cam.x + sx, this.cam.z + this.cam.h, this.cam.y + sy + 0.001);
+    this.camera.lookAt(this.cam.x + sx, this.cam.z, this.cam.y + sy);
+    this.viewW = 2 * this.cam.h * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+    this.sun.position.set(this.cam.x - 14, this.cam.z + 34, this.cam.y - 20);
+    this.sun.target.position.set(this.cam.x, this.cam.z, this.cam.y);
+    this.world.update(time);
+    const viewR = this.viewW * 0.75 + 6;
+    const near = (x: number, y: number) => Math.abs(x - this.cam.x) < viewR && Math.abs(y - this.cam.y) < viewR;
+    const humanIdx = sim.human;
+
+    // cars
+    const seenCars = new Set<number>();
+    for (const car of sim.cars) {
+      if (!near(car.x, car.y)) continue;
+      seenCars.add(car.id);
+      let g = this.carMeshes.get(car.id);
+      if (!g) { g = this.makeCar(car); this.carMeshes.set(car.id, g); }
+      const x = lerp(car.px, car.x, alpha), y = lerp(car.py, car.y, alpha), z = lerp(car.pz, car.z, alpha);
+      g.position.set(x, z, y);
+      g.rotation.set(0, -lerpAngle(car.ph, car.h, alpha), 0);
+      const body = g.userData.body as THREE.Group;
+      body.rotation.z = car.pitch;
+      const def = CARS[car.type];
+      if (car.sinkT > 0) { const s = Math.max(0.2, 1 - car.sinkT * 0.5); g.scale.set(s, s, s); }
+      if (car.dead && !g.userData.burnt) {
+        g.userData.burnt = true;
+        body.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.material = this.mat(0x1c1c1c); });
+      }
+      if (car.siren) {
+        const on = Math.floor(time * 6) % 2 === 0;
+        const r = body.getObjectByName('sirenR'), b = body.getObjectByName('sirenB');
+        if (r) r.visible = on;
+        if (b) b.visible = !on;
+      }
+      // damage smoke and fire
+      if (!car.dead && car.hp < def.hp * 0.4 && Math.random() < 0.25) this.smoke.add({ x: x + Math.cos(car.h) * def.len * 0.35, y: y + Math.sin(car.h) * def.len * 0.35, z: z + 0.6, vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4, vz: 1.2, life: 0.9, max: 0.9, size: 0.35, color: car.hp < def.hp * 0.2 ? 0x222222 : 0x8a8a8a, grow: 1.5, grav: 0 });
+      if ((car.fireT >= 0 || (car.dead && car.deadT < 5)) && Math.random() < 0.7) this.fx.add({ x: x + (Math.random() - 0.5) * def.len * 0.7, y: y + (Math.random() - 0.5) * def.wid, z: z + 0.6, vx: 0, vy: 0, vz: 1.8, life: 0.35, max: 0.35, size: 0.5, color: Math.random() < 0.5 ? 0xff8a1f : 0xffc247, grow: 0.3, grav: 0 });
+      if (car.skid && car.grounded && Math.random() < 0.5) this.smoke.add({ x: x - Math.cos(car.h) * def.len * 0.4, y: y - Math.sin(car.h) * def.len * 0.4, z: z + 0.1, vx: 0, vy: 0, vz: 0.4, life: 0.5, max: 0.5, size: 0.3, color: 0xd0d0d0, grow: 1.2, grav: 0 });
+    }
+    for (const [id, g] of this.carMeshes) if (!seenCars.has(id)) { this.drop(g); this.carMeshes.delete(id); }
+
+    // characters
+    const seenChars = new Set<number>();
+    for (const c of sim.chars) {
+      if (c.car >= 0 || (c.dead && c.deadT > 90) || !near(c.x, c.y)) continue;
+      const invisible = c.invisT > 0 && c.player !== humanIdx;
+      if (invisible) continue;
+      seenChars.add(c.id);
+      let g = this.charMeshes.get(c.id);
+      if (!g) { g = this.makeChar(c); this.charMeshes.set(c.id, g); }
+      const x = lerp(c.px, c.x, alpha), y = lerp(c.py, c.y, alpha), z = lerp(c.pz, c.z, alpha);
+      g.position.set(x, z, y);
+      g.rotation.y = -c.h;
+      const ud = g.userData;
+      const inner = ud.inner as THREE.Group;
+      if (c.dead) {
+        inner.rotation.z = Math.PI / 2; inner.position.y = 0.12;
+        const ring = g.getObjectByName('ring'); if (ring) ring.visible = false;
+      } else {
+        const sw = Math.sin(c.walk * 9) * 0.5 * Math.min(1, Math.hypot(c.vx, c.vy));
+        (ud.l1 as THREE.Mesh).position.x = sw * 0.16;
+        (ud.l2 as THREE.Mesh).position.x = -sw * 0.16;
+        inner.visible = !(c.invulnT > 0 && Math.floor(time * 12) % 2 === 0);
+        if (c.invisT > 0) inner.visible = Math.floor(time * 8) % 2 === 0;
+      }
+      if (c.burnT > 0 && !c.dead && Math.random() < 0.6) this.fx.add({ x, y, z: z + 0.5, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, vz: 1.6, life: 0.3, max: 0.3, size: 0.4, color: 0xff9a2a, grow: 0.2, grav: 0 });
+      if (c.ddT > 0 && !c.dead && Math.random() < 0.3) this.fx.add({ x, y, z: z + 0.9, vx: 0, vy: 0, vz: 0.5, life: 0.25, max: 0.25, size: 0.2, color: 0xff4fa0, grow: 0, grav: 0 });
+    }
+    for (const [id, g] of this.charMeshes) if (!seenChars.has(id)) { this.drop(g); this.charMeshes.delete(id); }
+
+    // pickups
+    const seenPk = new Set<number>();
+    for (const pk of sim.pickups) {
+      if (!pk.active || !near(pk.x, pk.y)) continue;
+      seenPk.add(pk.id);
+      let m = this.pickupMeshes.get(pk.id);
+      if (!m) {
+        let im = this.icons.get(pk.type);
+        if (!im) { const ic = PK_ICON[pk.type] ?? ['?', '#fff']; im = new THREE.MeshBasicMaterial({ map: iconTexture(ic[0], ic[1]) }); this.icons.set(pk.type, im); }
+        m = new THREE.Mesh(this.box, im);
+        m.scale.set(0.5, 0.12, 0.5);
+        this.scene.add(m);
+        this.pickupMeshes.set(pk.id, m);
+      }
+      m.position.set(pk.x, pk.z + 0.3 + Math.sin(time * 3 + pk.id) * 0.07, pk.y);
+      m.rotation.y = Math.sin(time * 1.5 + pk.id) * 0.5;
+      const s = pk.type >= PT.CarMG ? 0.75 : 0.5;
+      m.scale.set(s, 0.12, s);
+    }
+    for (const [id, m] of this.pickupMeshes) if (!seenPk.has(id)) { this.scene.remove(m); this.pickupMeshes.delete(id); }
+
+    // projectiles
+    let pi = 0;
+    for (const p of sim.projs) {
+      if (!near(p.x, p.y)) continue;
+      const x = lerp(p.px, p.x, alpha), y = lerp(p.py, p.y, alpha), z = lerp(p.pz, p.z, alpha);
+      if (p.k === PK_FLAME) {
+        if (Math.random() < 0.8) this.fx.add({ x, y, z, vx: p.vx * 0.3, vy: p.vy * 0.3, vz: 0.4, life: 0.16, max: 0.16, size: 0.3 + (0.45 - p.life) * 1.1, color: p.life > 0.3 ? 0xffe08a : p.life > 0.15 ? 0xff9a2a : 0xff5a1a, grow: 0.4, grav: 0 });
+        continue;
+      }
+      let m = this.projMeshes[pi];
+      if (!m) { m = new THREE.Mesh(this.box, this.glowMat(0xffe38a)); this.scene.add(m); this.projMeshes[pi] = m; }
+      pi++;
+      m.visible = true;
+      m.position.set(x, z, y);
+      m.rotation.y = -Math.atan2(p.vy, p.vx);
+      if (p.k === PK_BULLET) { m.scale.set(0.34, 0.05, 0.05); m.material = this.glowMat(0xffe38a); }
+      else if (p.k === PK_ROCKET || p.k === PK_SHELL) {
+        m.scale.set(0.4, 0.12, 0.12); m.material = this.glowMat(0xdddddd);
+        this.fx.add({ x, y, z, vx: 0, vy: 0, vz: 0, life: 0.2, max: 0.2, size: 0.3, color: 0xff9a2a, grow: 0, grav: 0 });
+        if (Math.random() < 0.6) this.smoke.add({ x, y, z, vx: 0, vy: 0, vz: 0.3, life: 0.5, max: 0.5, size: 0.25, color: 0xbbbbbb, grow: 1, grav: 0 });
+      } else if (p.k === PK_GRENADE) { m.scale.set(0.16, 0.16, 0.16); m.material = this.glowMat(0x35502a); }
+      else if (p.k === PK_MOLOTOV) { m.scale.set(0.14, 0.2, 0.14); m.material = this.glowMat(0xff8a1f); }
+    }
+    for (let i = pi; i < this.projMeshes.length; i++) this.projMeshes[i].visible = false;
+
+    // ground hazards: fire, mines, oil
+    let hi = 0;
+    const haz = (x: number, y: number, z: number, r: number, color: number, op: number) => {
+      let m = this.hazard[hi];
+      if (!m) { m = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); this.scene.add(m); this.hazard[hi] = m; }
+      hi++;
+      m.visible = true;
+      m.position.set(x, z + 0.03, y);
+      m.scale.set(r, 1, r);
+      const mm = m.material as THREE.MeshBasicMaterial;
+      mm.color.setHex(color); mm.opacity = op;
+    };
+    for (const f of sim.fires) {
+      if (!near(f.x, f.y)) continue;
+      haz(f.x, f.y, f.z, f.r, 0x5a1a00, 0.5);
+      for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283, d = Math.random() * f.r; this.fx.add({ x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, z: f.z + 0.2, vx: 0, vy: 0, vz: 1.6, life: 0.35, max: 0.35, size: 0.45, color: Math.random() < 0.5 ? 0xff8a1f : 0xffc247, grow: 0.2, grav: 0 }); }
+    }
+    for (const m of sim.mines) if (near(m.x, m.y)) haz(m.x, m.y, m.z, 0.2, Math.floor(time * 4) % 2 ? 0xff2020 : 0x202020, 1);
+    for (const o of sim.oils) if (near(o.x, o.y)) haz(o.x, o.y, o.z, 1.0, 0x0a0a0a, 0.75);
+    for (let i = hi; i < this.hazard.length; i++) this.hazard[i].visible = false;
+
+    // decals fade
+    for (const d of this.decals) { d.life -= dt; if (d.life < 4) (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / 4) * 0.8; }
+    while (this.decals.length && this.decals[0].life <= 0) this.scene.remove(this.decals.shift()!.mesh);
+
+    // electric arcs
+    this.arcLife -= dt;
+    if (this.arcLife > 0 && this.arcPts.length >= 6) {
+      const v: number[] = [];
+      const pts = this.arcPts;
+      for (let i = 0; i + 5 < pts.length; i += 3) {
+        const seg = 6;
+        let px = pts[i], py = pts[i + 1], pz = pts[i + 2];
+        for (let k = 1; k <= seg; k++) {
+          const t = k / seg;
+          const j = k === seg ? 0 : 0.18;
+          const nx = lerp(pts[i], pts[i + 3], t) + (Math.random() - 0.5) * j * 2, ny = lerp(pts[i + 1], pts[i + 4], t) + (Math.random() - 0.5) * j * 2, nz = lerp(pts[i + 2], pts[i + 5], t) + (Math.random() - 0.5) * j;
+          v.push(px, pz, py, nx, nz, ny);
+          px = nx; py = ny; pz = nz;
+        }
+      }
+      this.arcs.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      this.arcs.visible = true;
+    } else this.arcs.visible = false;
+
+    if (this.flashT > 0) { this.flashT -= dt; this.flash.intensity = Math.max(0, (this.flashT / 0.18) * 60); }
+    this.fx.update(dt);
+    this.smoke.update(dt);
+    this.three.render(this.scene, this.camera);
+  }
+
+  /** Project a sim position to screen pixels. */
+  project(x: number, y: number, z: number, out: { x: number; y: number }) {
+    const v = this.dummy.position.set(x, z, y).project(this.camera);
+    out.x = (v.x * 0.5 + 0.5) * window.innerWidth;
+    out.y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+  }
+
+  dispose() {
+    this.three.dispose();
+  }
+}
+
+export { H };

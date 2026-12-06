@@ -122,10 +122,10 @@ export interface Player {
 export type Mode = 'dm' | 'points' | 'tag';
 export interface MatchCfg {
   mode: Mode; fragLimit: number; pointLimit: number; tagLimit: number; timeLimit: number;
-  bots: number; copCap: number; difficulty: number; seed: number; playerName: string; human: boolean;
+  bots: number; copCap: number; difficulty: number; seed: number; playerName: string; human: boolean; aimAssist: number;
 }
 export function defaultCfg(): MatchCfg {
-  return { mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true };
+  return { mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true, aimAssist: 0.16 };
 }
 
 export type Ev =

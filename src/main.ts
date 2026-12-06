@@ -1,0 +1,277 @@
+// Entry point: menus, input, the fixed-step loop, and wiring sim -> renderer/HUD/sound.
+import { generateMap } from './sim/mapgen';
+import { Sim } from './sim/sim';
+import { DT, MatchCfg, Mode, defaultCfg, Char, CARS } from './sim/defs';
+import { Renderer } from './render/renderer';
+import { minimapCanvas } from './render/worldmesh';
+import { Hud } from './render/hud';
+import { Sound } from './render/audio';
+
+type State = 'menu' | 'play' | 'paused' | 'end';
+interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: 'classic' | 'mouse'; name: string; muted: boolean }
+
+const LS = 'bcb-settings-v1';
+const settings: Settings = Object.assign(
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'classic', name: 'You', muted: false } as Settings,
+  JSON.parse(localStorage.getItem(LS) || '{}'),
+);
+const save = () => localStorage.setItem(LS, JSON.stringify(settings));
+
+const map = generateMap();
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+const mapImg = minimapCanvas(map.world);
+const hud = new Hud(mapImg);
+const sound = new Sound();
+sound.muted = settings.muted;
+
+function makeCfg(human: boolean): MatchCfg {
+  const L = settings.length;
+  return {
+    ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
+    fragLimit: [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
+    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: settings.scheme === 'classic' ? 0.17 : 0.06,
+  };
+}
+
+let sim = new Sim(map, makeCfg(false));
+const renderer = new Renderer(canvas, sim);
+let state: State = 'menu';
+let endT = 0;
+let watch = 0, watchT = 0;
+
+// ------------------------------------------------------------------ input
+const keys = new Set<string>();
+const mouse = { x: 0, y: 0, down: false };
+let wheel = 0, lastNext = 0;
+let face = 0, faceChar = -1;
+const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Enter', 'ControlLeft', 'ShiftLeft']);
+window.addEventListener('keydown', e => {
+  if (state === 'play' && GAME_KEYS.has(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keys.add(e.code);
+  sound.init();
+  if (e.code === 'Escape') { if (state === 'play') setState('paused'); else if (state === 'paused') setState('play'); }
+  if (e.code === 'KeyM') { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); }
+});
+window.addEventListener('keyup', e => keys.delete(e.code));
+window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play') setState('paused'); });
+canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; sound.init(); });
+window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
+window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+window.addEventListener('wheel', e => { if (state === 'play') wheel = Math.sign(e.deltaY); }, { passive: true });
+window.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('resize', () => renderer.resize());
+
+const k = (...codes: string[]) => codes.some(c => keys.has(c));
+const scr = { x: 0, y: 0 };
+
+function applyInput(c: Char) {
+  const inp = c.input;
+  const up = k('ArrowUp', 'KeyW') ? 1 : 0, down = k('ArrowDown', 'KeyS') ? 1 : 0;
+  const left = k('ArrowLeft', 'KeyA') ? 1 : 0, right = k('ArrowRight', 'KeyD') ? 1 : 0;
+  if (faceChar !== c.id) { faceChar = c.id; face = c.h; }
+  inp.fire = k('KeyJ', 'ControlLeft', 'ControlRight') || mouse.down;
+  inp.jump = k('Space');
+  inp.handbrake = k('Space');
+  inp.enter = k('KeyE', 'Enter', 'KeyF');
+  inp.special = k('ShiftLeft', 'ShiftRight', 'KeyK');
+  inp.horn = k('KeyH');
+  let next = k('KeyX', 'KeyQ') ? 1 : k('KeyZ') ? -1 : 0;
+  if (!next && wheel && !lastNext) { next = wheel; }
+  wheel = 0;
+  inp.wnext = next; lastNext = next;
+  inp.throttle = up - down;
+  inp.steer = right - left;
+  if (c.car >= 0) { face = c.h; return; }
+  if (settings.scheme === 'classic') {
+    face += (right - left) * 4.6 * DT;
+    const f = up - down;
+    inp.mx = Math.cos(face) * f; inp.my = Math.sin(face) * f;
+    inp.face = face;
+  } else {
+    inp.mx = right - left; inp.my = down - up;
+    renderer.project(c.x, c.y, c.z + 0.5, scr);
+    face = Math.atan2(mouse.y - scr.y, mouse.x - scr.x);
+    inp.face = face;
+  }
+}
+
+// ------------------------------------------------------------------ menus
+const menuEl = document.getElementById('menu')!;
+const endEl = document.getElementById('end')!;
+const pauseEl = document.getElementById('pause')!;
+const MODE_INFO: Record<Mode, string> = {
+  dm: 'Kill the other players. +1 per kill, −1 if you kill yourself, drown or get busted. First to the limit wins.',
+  points: 'Score from everything: 2,000 for a kill, 1,000 for a roadkill, 3,000 for a kill by exploding car or mine, plus pedestrians, cops and wrecked cars. Chain kills to raise your multiplier.',
+  tag: 'One player is IT: unarmed, cannot collect pickups, and any car they drive slowly breaks down. Only time spent as IT scores. Kill IT to become IT.',
+};
+
+function seg<T>(label: string, opts: [T, string][], get: () => T, set: (v: T) => void, after?: () => void): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'opt';
+  const l = document.createElement('label'); l.textContent = label; row.appendChild(l);
+  const s = document.createElement('div'); s.className = 'seg'; row.appendChild(s);
+  const btns: HTMLButtonElement[] = [];
+  opts.forEach(([v, text]) => {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.onclick = () => { set(v); save(); btns.forEach((x, i) => x.classList.toggle('on', opts[i][0] === get())); after?.(); };
+    if (v === get()) b.classList.add('on');
+    btns.push(b); s.appendChild(b);
+  });
+  return row;
+}
+
+function buildMenu() {
+  menuEl.innerHTML = '';
+  const card = document.createElement('div'); card.className = 'card'; menuEl.appendChild(card);
+  card.innerHTML = `<h1>BLOCK CITY <em>BRAWL</em></h1><p class="sub">Top-down city mayhem. You against bots — steal cars, climb rooftops, grab weapons, cause trouble.</p>`;
+  const info = document.createElement('div'); info.className = 'modeinfo';
+  const setInfo = () => { info.textContent = MODE_INFO[settings.mode]; };
+  card.appendChild(seg<Mode>('Mode', [['dm', 'Deathmatch'], ['points', 'Points'], ['tag', 'Tag']], () => settings.mode, v => (settings.mode = v), setInfo));
+  card.appendChild(info); setInfo();
+  card.appendChild(seg('Bots', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], () => settings.bots, v => (settings.bots = v)));
+  card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
+  card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
+  card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
+  card.appendChild(seg<'classic' | 'mouse'>('Controls', [['classic', 'Classic (turn + walk)'], ['mouse', 'Mouse aim']], () => settings.scheme, v => (settings.scheme = v), buildKeys));
+  const keysEl = document.createElement('div'); keysEl.className = 'keys'; card.appendChild(keysEl);
+  function buildKeys() {
+    const c = settings.scheme === 'classic';
+    keysEl.innerHTML = [
+      c ? '<b>W / S or ↑ ↓</b> walk forward / back' : '<b>W A S D</b> move',
+      c ? '<b>A / D or ← →</b> turn' : '<b>Mouse</b> aim',
+      '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
+      '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
+      '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
+    ].map(s => `<div>${s}</div>`).join('');
+  }
+  buildKeys();
+  const act = document.createElement('div'); act.className = 'actions'; card.appendChild(act);
+  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'START'; go.onclick = () => startMatch();
+  act.appendChild(go);
+}
+
+function buildEnd() {
+  endEl.innerHTML = '';
+  const card = document.createElement('div'); card.className = 'card'; endEl.appendChild(card);
+  const w = sim.players[sim.winner];
+  const order = [...sim.players].sort((a, b) => sim.score(b) - sim.score(a));
+  const sc = (p: typeof w) => (sim.cfg.mode === 'tag' ? p.tagT.toFixed(0) + 's' : String(sim.score(p)));
+  card.innerHTML = `<h1>${w && w.idx === sim.human ? '<em>YOU WIN</em>' : `${w ? w.name : 'Nobody'} wins`}</h1><p class="sub">${{ dm: 'Deathmatch', points: 'Points', tag: 'Tag' }[sim.cfg.mode]} · ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')} played</p>` +
+    `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'dm' ? 'Frags' : sim.cfg.mode === 'points' ? 'Points' : 'Time as IT'}</th><th>Kills</th><th>Deaths</th></tr>` +
+    order.map((p, i) => `<tr class="${p.idx === sim.human ? 'me' : ''}"><td>${i + 1}</td><td>${p.name}</td><td>${sc(p)}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join('') + '</table>';
+  const act = document.createElement('div'); act.className = 'actions'; card.appendChild(act);
+  const again = document.createElement('button'); again.className = 'go'; again.textContent = 'PLAY AGAIN'; again.onclick = () => startMatch();
+  const back = document.createElement('button'); back.textContent = 'Menu'; back.onclick = () => toMenu();
+  act.append(again, back);
+}
+
+function buildPause() {
+  pauseEl.innerHTML = '';
+  const card = document.createElement('div'); card.className = 'card'; card.style.width = 'min(380px, 92vw)'; pauseEl.appendChild(card);
+  card.innerHTML = '<h1>Paused</h1><p class="sub">Esc to resume</p>';
+  const act = document.createElement('div'); act.className = 'actions'; act.style.flexWrap = 'wrap'; card.appendChild(act);
+  const mk = (t: string, f: () => void, cls = '') => { const b = document.createElement('button'); b.textContent = t; b.className = cls; b.onclick = f; act.appendChild(b); };
+  mk('RESUME', () => setState('play'), 'go');
+  mk('Restart', () => startMatch());
+  mk('Menu', () => toMenu());
+  mk(settings.muted ? 'Unmute' : 'Mute', () => { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); buildPause(); });
+}
+
+function setState(s: State) {
+  state = s;
+  menuEl.classList.toggle('hidden', s !== 'menu');
+  endEl.classList.toggle('hidden', s !== 'end');
+  pauseEl.classList.toggle('hidden', s !== 'paused');
+  hud.setVisible(s !== 'menu');
+  if (s === 'paused') buildPause();
+  if (s === 'end') buildEnd();
+  if (s !== 'play') { sound.engine(false, 0); sound.siren(0, 0); }
+  keys.clear(); mouse.down = false;
+}
+
+function startMatch() {
+  sound.init();
+  sound.setMuted(settings.muted);
+  sim = new Sim(map, makeCfg(true));
+  renderer.reset(sim);
+  endT = 0; faceChar = -1;
+  setState('play');
+  hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
+}
+function toMenu() {
+  sim = new Sim(map, makeCfg(false));
+  renderer.reset(sim);
+  buildMenu();
+  setState('menu');
+}
+
+// ------------------------------------------------------------------ loop
+let last = performance.now(), acc = 0;
+const focus = { x: 64, y: 64, z: 2, vx: 0, vy: 0, inCar: false };
+
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (state === 'play' || state === 'menu' || state === 'end') {
+    acc += dt * (state === 'end' ? 0.35 : 1);
+    let n = 0;
+    while (acc >= DT && n < 6) {
+      acc -= DT; n++;
+      const hc = sim.humanChar();
+      if (hc && state === 'play' && !sim.over) applyInput(hc);
+      sim.step();
+    }
+    if (n === 6) acc = 0;
+    if (sim.over && state === 'play') { endT += dt; if (endT > 2.2) setState('end'); }
+  }
+  // camera focus: the human, or a bot while the menu is up
+  let fc: Char | null = sim.humanChar();
+  if (!fc && sim.human < 0) {
+    watchT -= dt;
+    let w = sim.playerChar(sim.players[watch % sim.players.length]);
+    if (!w || watchT <= 0) { watch++; watchT = 9; w = sim.playerChar(sim.players[watch % sim.players.length]); }
+    fc = w;
+  }
+  if (fc) {
+    const car = sim.charCar(fc);
+    const a = acc / DT;
+    focus.x = fc.px + (fc.x - fc.px) * a; focus.y = fc.py + (fc.y - fc.py) * a; focus.z = fc.z;
+    if (car) { focus.x = car.px + (car.x - car.px) * a; focus.y = car.py + (car.y - car.py) * a; focus.z = car.z; }
+    focus.vx = car ? car.vx : fc.vx; focus.vy = car ? car.vy : fc.vy; focus.inCar = !!car;
+    if (state === 'play') {
+      sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0);
+      let sv = 0;
+      for (const c of sim.cars) if (c.siren && !c.dead) sv = Math.max(sv, 1 - Math.hypot(c.x - fc.x, c.y - fc.y) / 26);
+      sound.siren(Math.max(0, sv), sim.time);
+    }
+  } else { focus.vx = 0; focus.vy = 0; if (state === 'play') { sound.engine(false, 0); sound.siren(0, 0); } }
+  if (state !== 'menu') { hud.onEvents(sim, sim.events); }
+  if (state === 'play') sound.handle(sim.events, focus.x, focus.y, sim.human);
+  renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);
+  if (state !== 'menu') hud.update(sim, renderer, dt);
+  sim.events.length = 0;
+}
+
+buildMenu();
+setState('menu');
+requestAnimationFrame(frame);
+// Debug hook used for automated playtesting: step the match by hand and snap the camera.
+(window as any).__game = {
+  get sim() { return sim; }, renderer, settings, startMatch, get state() { return state; },
+  advance(secs: number) {
+    const n = Math.round(secs / DT);
+    for (let i = 0; i < n; i++) {
+      const hc = sim.humanChar();
+      if (hc && !sim.over) applyInput(hc);
+      sim.step();
+      if (i < n - 30) sim.events.length = 0;
+    }
+    const fc = sim.humanChar();
+    if (fc) { const car = sim.charCar(fc); renderer.cam.x = fc.x; renderer.cam.y = fc.y; renderer.cam.z = car ? car.z : fc.z; }
+    last = performance.now();
+    return sim.time;
+  },
+};

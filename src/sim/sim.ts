@@ -15,6 +15,8 @@ import { botsStep } from './bots';
 const CHAR_R = 0.2;
 const CAR_STEP = 0.5;
 const WANTED_AT = [20, 70, 150];
+/** Seconds a shed star stays on probation, and how much harder a wanted driver's ram hits a pursuer. */
+export const PROBATION = 10, RAM_BONUS = 2.4, RAM_SELF = 0.5;
 
 export class Sim {
   world: World;
@@ -51,7 +53,7 @@ export class Sim {
     const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa];
     const mk = (name: string, bot: boolean) => {
       const idx = this.players.length;
-      this.players.push({ idx, name, color: colors[idx % colors.length], bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, respawnT: 0, streak: 0, streakT: 0, brain: null });
+      this.players.push({ idx, name, color: colors[idx % colors.length], bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, brain: null });
     };
     if (cfg.human) { mk(cfg.playerName, false); this.human = 0; }
     for (let i = 0; i < cfg.bots; i++) mk(names[i % names.length], true);
@@ -102,7 +104,7 @@ export class Sim {
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
       vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
-      thr: 0, steer: 0, hb: false, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99,
+      thr: 0, steer: 0, hb: false, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
       mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
@@ -172,7 +174,7 @@ export class Sim {
     c.invulnT = 2.5;
     p.char = c.id;
     p.heat = 0;
-    p.wanted = 0;
+    p.wanted = 0; p.wrecks = 0; p.probT = 0;
   }
 
   setIt(idx: number) {
@@ -715,7 +717,7 @@ export class Sim {
           const e = w.hitEdge;
           this.breakEdge(e.x, e.y, e.l, e.d);
           car.vx *= 0.8; car.vy *= 0.8;
-          this.damageCar(car, 6, -1);
+          this.damageCar(car, 6, -1, true);
           continue;
         }
         return true;
@@ -795,7 +797,12 @@ export class Sim {
       car.x += car.vx * DT; car.y += car.vy * DT;
       car.z -= 0.5 * DT;
       if (car.sinkT > 1.3) {
-        if (drv && !drv.dead) { drv.car = -1; drv.invulnT = 0; this.hurt(drv, 999, car.lastBy >= 0 && this.time - car.lastByT < 5 ? car.lastBy : -1, 'water'); drv.deadT = 99; }
+        const sby = car.lastBy >= 0 && this.time - car.lastByT < 5 ? car.lastBy : -1;
+        // a pursuer shoved or driven into the water is a wreck like any other
+        const credit = car.cop ? this.creditWreck(car, sby) : null;
+        const h0 = credit ? credit.heat : 0;
+        if (drv && !drv.dead) { drv.car = -1; drv.invulnT = 0; this.hurt(drv, 999, sby, 'water'); drv.deadT = 99; }
+        if (credit && this.playerChar(credit)) { credit.heat = h0; this.shedStar(credit); }
         this.removeCar(car);
       }
       return;
@@ -841,7 +848,7 @@ export class Sim {
     const fit = (x: number, y: number, h: number) => this.carFits(car, x, y, h, car.z) && !this.carEdgeBlocked(car, x, y, h, sp0);
     if (sp0 > 3 && !this.carFits(car, car.x + dx, car.y + dy, nh, car.z) && this.smashGlass(car, car.x + dx, car.y + dy, nh)) {
       car.vx *= 0.85; car.vy *= 0.85;
-      this.damageCar(car, 4, -1);
+      this.damageCar(car, 4, -1, true);
     }
     if (fit(car.x + dx, car.y + dy, nh)) { car.x += dx; car.y += dy; car.h = nh; }
     else if (fit(car.x + dx, car.y + dy, car.h)) { car.x += dx; car.y += dy; }
@@ -852,7 +859,7 @@ export class Sim {
       if (fit(car.x, car.y, nh)) car.h = nh;
     }
     if (impact > 2.8) {
-      this.damageCar(car, Math.pow(impact - 2.8, 1.3) * 3.5, -1);
+      this.damageCar(car, Math.pow(impact - 2.8, 1.3) * 3.5, -1, true);
       this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: impact });
     }
     // ground following, ramps and falling
@@ -886,7 +893,7 @@ export class Sim {
       if (car.z <= gz) {
         const hit = -car.vz;
         car.z = gz; car.grounded = true; car.vz = 0;
-        if (hit > 6.5) { this.damageCar(car, (hit - 6.5) * 7, -1); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
+        if (hit > 6.5) { this.damageCar(car, (hit - 6.5) * 7, -1, true); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
       }
     }
     if (sp0 > 0.3) this.carProps(car);
@@ -897,16 +904,54 @@ export class Sim {
     if (!drv && !car.npc && Math.hypot(car.vx, car.vy) < 0.02 && car.grounded) { car.vx = 0; car.vy = 0; car.sleeping = true; }
   }
 
-  damageCar(car: Car, dmg: number, by: number) {
+  /** ram: the damage comes from a collision or crash, not a weapon. speed is the closing speed of that collision. */
+  damageCar(car: Car, dmg: number, by: number, ram = false, speed = 99) {
     if (car.dead || car.fireT >= 0) return;
     if (by >= 0) {
       car.lastBy = by; car.lastByT = this.time;
-      if (car.cop || car.type === CAR_COP || car.type === CAR_SWAT) this.players[by].heat += dmg * 0.25;
+      const police = car.cop || car.type === CAR_COP || car.type === CAR_SWAT;
+      // Ramming a car that is chasing you is how stars are shed, so it is not a new crime;
+      // slow bumps against any police car are forgiven.
+      const forgiven = ram && (speed < 3 || (car.cop !== null && car.cop.target === by));
+      if (police && !forgiven) this.players[by].heat += dmg * 0.25;
+      // a wanted driver's ram hits a pursuer harder
+      if (ram && car.cop && this.players[by].wanted > 0) dmg *= RAM_BONUS;
       if (car.drive) car.drive.panicT = 6;
     }
     car.hp -= dmg;
     car.sleeping = false;
-    if (car.hp <= 0) { car.hp = 0; car.fireT = 1.7; }
+    if (car.hp <= 0) { car.hp = 0; car.fireT = 1.7; car.rammed = ram; }
+  }
+
+  /**
+   * A pursuing police car has been wrecked by a collision. It counts for the player who
+   * hit it, or for the nearest wanted player within 8 blocks if it crashed by itself.
+   * At N stars, N wrecks shed one star.
+   */
+  private creditWreck(car: Car, by: number): Player | null {
+    let p: Player | null = by >= 0 && this.players[by].wanted > 0 ? this.players[by] : null;
+    if (!p) {
+      let bd = 8;
+      for (const q of this.players) {
+        const c = this.playerChar(q);
+        if (!c || q.wanted <= 0) continue;
+        const d = Math.hypot(c.x - car.x, c.y - car.y);
+        if (d < bd) { bd = d; p = q; }
+      }
+    }
+    if (!p) return null;
+    p.wrecks++;
+    this.events.push({ t: 'wreck', x: car.x, y: car.y, z: car.z, player: p.idx });
+    return p;
+  }
+
+  /** Shed a star once enough pursuers are wrecked; the star stays on probation for a while. */
+  private shedStar(p: Player) {
+    if (p.wanted <= 0 || p.wrecks < p.wanted) return;
+    p.wanted--; p.wrecks = 0;
+    p.heat = p.wanted > 0 ? WANTED_AT[p.wanted - 1] + 13 : 0;
+    p.probT = PROBATION; p.probHeat = p.heat;
+    this.events.push({ t: 'msg', text: p.wanted > 0 ? 'STAR LOST' : 'POLICE LOST', player: p.idx });
   }
 
   explodeCar(car: Car) {
@@ -917,8 +962,12 @@ export class Sim {
     car.driver = -1;
     if (drv && !drv.dead) { drv.car = -1; drv.invulnT = 0; this.hurt(drv, 999, by, 'carexp'); }
     if (by >= 0) this.addPoints(this.players[by], car.cop ? 600 : 300);
+    const credit = car.cop && car.rammed ? this.creditWreck(car, by) : null;
     car.npc = false; car.drive = null; car.cop = null;
+    // the blast of a fairly wrecked pursuer is not a fresh crime for the player who wrecked it
+    const h0 = credit ? credit.heat : 0;
     this.explode(car.x, car.y, car.z + 0.3, 2.6, 125, by, 'carexp', car.id);
+    if (credit && this.playerChar(credit)) { credit.heat = h0; this.shedStar(credit); }
   }
 
   explode(x: number, y: number, z: number, r: number, dmg: number, by: number, cause: string, srcCar = -1) {
@@ -1004,8 +1053,11 @@ export class Sim {
           const hit = -vn;
           if (hit > 2.2) {
             const pa = this.driverPlayer(a), pb = this.driverPlayer(b);
-            this.damageCar(a, (hit - 2.2) * 7 * tb * 2 * (ma > 8 ? 0.1 : 1), pb);
-            this.damageCar(b, (hit - 2.2) * 7 * ta * 2 * (mb > 8 ? 0.1 : 1), pa);
+            // a wanted driver ramming a pursuer comes off better than the police car does
+            const ka = b.cop && pa >= 0 && this.players[pa].wanted > 0 ? RAM_SELF : 1;
+            const kb = a.cop && pb >= 0 && this.players[pb].wanted > 0 ? RAM_SELF : 1;
+            this.damageCar(a, (hit - 2.2) * 7 * tb * 2 * (ma > 8 ? 0.1 : 1) * ka, pb, true, hit);
+            this.damageCar(b, (hit - 2.2) * 7 * ta * 2 * (mb > 8 ? 0.1 : 1) * kb, pa, true, hit);
             this.events.push({ t: 'crash', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: a.z, v: hit });
           }
         }
@@ -1098,7 +1150,7 @@ export class Sim {
     this.events.push({ t: 'kill', killer: kp ? kp.idx : by === -2 ? -2 : -1, victim: vp.idx, cause });
     vp.deaths++;
     vp.respawnT = 3;
-    vp.heat = 0; vp.wanted = 0;
+    vp.heat = 0; vp.wanted = 0; vp.wrecks = 0; vp.probT = 0;
     vp.streak = 0;
     if (c.wp !== Wp.Pistol && c.ammo[c.wp] >= 1 && cause !== 'water') {
       this.pickups.push({ id: this.nextId++, x: c.x, y: c.y, z: c.z, type: c.wp, active: true, at: this.time + 20, temp: true, amount: Math.ceil(c.ammo[c.wp]) });
@@ -1379,7 +1431,7 @@ export class Sim {
         if ((pd.cls === PC_BREAK || p.type === PropT.Crate) && sp >= pd.breakAt) {
           this.breakProp(p, by);
           car.vx *= 1 - pd.slow; car.vy *= 1 - pd.slow;
-          this.damageCar(car, pd.dmg, -1);
+          this.damageCar(car, pd.dmg, -1, true);
           this.events.push({ t: 'crash', x: p.x, y: p.y, z: p.z, v: 3 });
           return;
         }
@@ -1396,7 +1448,7 @@ export class Sim {
         if (this.carFits(car, px, py, car.h, car.z)) { car.x = px; car.y = py; }
         if (vn > 0) {
           car.vx -= nx * vn * 1.25; car.vy -= ny * vn * 1.25;
-          if (vn > 2.8) { this.damageCar(car, Math.pow(vn - 2.8, 1.3) * 3.5, -1); this.events.push({ t: 'crash', x: p.x, y: p.y, z: p.z, v: vn }); }
+          if (vn > 2.8) { this.damageCar(car, Math.pow(vn - 2.8, 1.3) * 3.5, -1, true); this.events.push({ t: 'crash', x: p.x, y: p.y, z: p.z, v: vn }); }
         }
         return;
       }
@@ -1498,11 +1550,24 @@ export class Sim {
       let near = false;
       for (const o of this.chars) if (o.kind === KIND_COP && !o.dead && Math.hypot(o.x - c.x, o.y - c.y) < 10) { near = true; break; }
       if (!near) for (const car of this.cars) if (car.cop && !car.dead && Math.hypot(car.x - c.x, car.y - c.y) < 10) { near = true; break; }
-      if (!near) p.heat = Math.max(0, p.heat - 3.2 * DT * 10);
+      // Hiding only works at one star. Above that the heat cannot fall below the current
+      // star's threshold: the only way down is to wreck the cars that are chasing you.
+      const floor = p.wanted >= 2 ? WANTED_AT[p.wanted - 1] : 0;
+      if (!near) p.heat = Math.max(floor, p.heat - 3.2 * DT * 10);
+      // a star shed by wrecking is on probation: any new crime brings it straight back
+      if (p.probT > 0) {
+        p.probT -= DT * 10;
+        if (p.heat > p.probHeat + 1 && p.wanted < cap) {
+          p.wanted++; p.wrecks = 0; p.probT = 0;
+          p.heat = Math.max(p.heat, WANTED_AT[p.wanted - 1] + 5);
+          this.events.push({ t: 'msg', text: 'STAR RESTORED', player: p.idx });
+        } else p.probHeat = Math.min(p.probHeat, p.heat);
+      }
       let wl = 0;
       for (let i = 0; i < cap; i++) if (p.heat >= WANTED_AT[i]) wl = i + 1;
       // dropping a level needs heat to fall clearly below the threshold
-      if (wl < p.wanted && p.heat > WANTED_AT[p.wanted - 1] - 12) wl = p.wanted;
+      if (wl < p.wanted && (p.wanted >= 2 || p.heat > WANTED_AT[p.wanted - 1] - 12)) wl = p.wanted;
+      if (wl !== p.wanted) p.wrecks = 0;
       p.wanted = wl;
     }
   }

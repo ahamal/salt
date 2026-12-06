@@ -93,6 +93,8 @@ export class Hud {
         else this.addFeed(`${name(e.victim)} ${SELF[e.cause] ?? 'died'}`);
         if (e.victim === sim.human) this.say(e.cause === 'busted' ? 'BUSTED' : 'WASTED', e.killer >= 0 ? `by ${sim.players[e.killer].name}` : '', 2.6, 3);
         else if (e.killer === sim.human) this.say('FRAG', sim.players[e.victim].name, 1.2, 1);
+      } else if (e.t === 'wreck') {
+        if (e.player === sim.human) this.pendingMarks.push({ x: e.x, y: e.y, z: e.z + 0.6 });
       } else if (e.t === 'msg') {
         if (e.player < 0 || e.player === sim.human) { if (e.text !== 'BUSTED') this.say(e.text, '', 1.8, 2); }
       } else if (e.t === 'pickup' && e.player === sim.human) {
@@ -121,7 +123,10 @@ export class Hud {
     this.timer.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     if (cfg.copCap > 0 && me) {
       let s = '';
-      for (let i = 0; i < cfg.copCap; i++) s += i < me.wanted ? '★' : '<span class="off">★</span>';
+      // lit stars, then a grey probation star for one just shed, then the empty ones
+      for (let i = 0; i < cfg.copCap; i++) s += i < me.wanted ? '★' : i === me.wanted && me.probT > 0 ? '<span class="prob">★</span>' : '<span class="off">★</span>';
+      // wrecked pursuers out of the number needed to shed the next star
+      if (me.wanted > 0) s += `<span class="wrecks">${'✕'.repeat(me.wrecks)}${'<i>✕</i>'.repeat(Math.max(0, me.wanted - me.wrecks))}</span>`;
       if (this.wanted.innerHTML !== s) this.wanted.innerHTML = s;
     } else this.wanted.textContent = '';
 
@@ -283,8 +288,9 @@ export class Hud {
       const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect((x - sx) * k - size / 2, (y - sy) * k - size / 2, size, size); };
       for (const pk of sim.pickups) if (pk.active) dot(pk.x, pk.y, pk.type < WP_COUNT ? '#ffe066' : pk.type <= PT.Armor ? '#ff6b6b' : pk.type <= PT.Double ? '#ff7ad9' : '#7fe0d0', 3);
       if (me && me.wanted > 0) {
-        for (const car of sim.cars) if (car.cop && !car.dead) dot(car.x, car.y, Math.floor(sim.time * 4) % 2 ? '#4d7dff' : '#ff4d4d', 5);
-        for (const o of sim.chars) if (o.kind === KIND_COP && !o.dead) dot(o.x, o.y, '#4d7dff', 3);
+        // police chasing you are not shown: watch the road, not the map
+        for (const car of sim.cars) if (car.cop && !car.dead && car.cop.target !== me.idx) dot(car.x, car.y, Math.floor(sim.time * 4) % 2 ? '#4d7dff' : '#ff4d4d', 5);
+        for (const o of sim.chars) if (o.kind === KIND_COP && !o.dead && o.ai && o.ai.target !== me.idx) dot(o.x, o.y, '#4d7dff', 3);
       }
       for (const p of sim.players) {
         const o = sim.playerChar(p);

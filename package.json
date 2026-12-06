@@ -10,7 +10,8 @@
     "simtest": "tsx tools/simtest.ts",
     "v2test": "tsx tools/v2test.ts",
     "maps": "tsx tools/mapc.ts",
-    "maptest": "tsx tools/maptest.ts"
+    "maptest": "tsx tools/maptest.ts",
+    "wantedtest": "tsx tools/wantedtest.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

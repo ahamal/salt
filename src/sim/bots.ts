@@ -279,6 +279,15 @@ function carControl(sim: Sim, p: Player, c: Char, b: Brain, car: Car) {
   let tx = b.wx, ty = b.wy, tz = b.wz, has = false;
   if (b.goal === 'pickup' && b.pk) { tx = b.pk.x; ty = b.pk.y; tz = b.pk.z; has = true; }
   else if (b.goal === 'hunt' && tc) { tx = tc.x + tc.vx * 0.35; ty = tc.y + tc.vy * 0.35; tz = tc.z; has = true; }
+  // at two stars or more the only way down is to wreck the cars chasing us, so ram the nearest one
+  if (p.wanted >= 2 && car.hp > 35) {
+    let bd = 22;
+    for (const o of sim.cars) {
+      if (o.dead || o.fireT >= 0 || !o.cop || o.cop.target !== p.idx || Math.abs(o.z - car.z) > 0.8) continue;
+      const dd = Math.hypot(o.x - car.x, o.y - car.y);
+      if (dd < bd) { bd = dd; tx = o.x + o.vx * 0.3; ty = o.y + o.vy * 0.3; tz = o.z; has = true; }
+    }
+  }
   if (has) {
     const dist = Math.hypot(tx - car.x, ty - car.y);
     const direct = dist < 12 && Math.abs(tz - car.z) < 0.7 && clearWalk(sim, car.x, car.y, car.z, tx, ty);

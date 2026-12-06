@@ -110,6 +110,8 @@ export interface Car {
   hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null;
   thr: number; steer: number; hb: boolean;
   fireT: number; sinkT: number; dead: boolean; deadT: number; lastBy: number; lastByT: number;
+  /** True when the blow that finished the car was a collision rather than a weapon. */
+  rammed: boolean;
   mg: number; mines: number; oil: number; cwp: number; cd: number; slipT: number;
   spot: number; idleT: number; sleeping: boolean; siren: boolean; horn: number; skid: number;
 }
@@ -133,7 +135,10 @@ export interface Pickup {
 export interface Player {
   idx: number; name: string; color: number; bot: boolean; char: number;
   frags: number; points: number; tagT: number; kills: number; deaths: number;
-  heat: number; wanted: number; respawnT: number; streak: number; streakT: number;
+  heat: number; wanted: number;
+  /** Pursuing police cars wrecked towards shedding the current star; probation seconds left on the last shed star, and the heat it was shed at. */
+  wrecks: number; probT: number; probHeat: number;
+  respawnT: number; streak: number; streakT: number;
   brain: any;
 }
 
@@ -186,6 +191,7 @@ export type Ev =
   | { t: 'boom'; x: number; y: number; z: number; r: number }
   | { t: 'kill'; killer: number; victim: number; cause: string }
   | { t: 'msg'; text: string; player: number }
+  | { t: 'wreck'; x: number; y: number; z: number; player: number }
   | { t: 'pickup'; x: number; y: number; z: number; pt: number; player: number }
   | { t: 'arc'; pts: number[] }
   | { t: 'hit'; x: number; y: number; z: number; kind: number; by: number }

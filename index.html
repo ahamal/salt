@@ -24,6 +24,10 @@
   #timer { font-size: 20px; font-weight: 700; text-shadow: 0 2px 0 #000; font-variant-numeric: tabular-nums; }
   #wanted { margin-top: 2px; font-size: 20px; letter-spacing: 3px; color: #ffcf33; text-shadow: 0 2px 0 #000; min-height: 24px; }
   #wanted .off { color: rgba(255, 255, 255, 0.18); }
+  #wanted .prob { color: #9aa3ad; animation: prob 0.5s steps(2) infinite; }
+  #wanted .wrecks { margin-left: 10px; font-size: 14px; letter-spacing: 2px; color: #ff5a4d; vertical-align: 3px; }
+  #wanted .wrecks i { font-style: normal; color: rgba(255, 255, 255, 0.22); }
+  @keyframes prob { 50% { opacity: 0.45; } }
   #feed { top: 12px; right: 12px; text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
   #feed .f { background: var(--panel); border-radius: 4px; padding: 3px 8px; font-size: 12px; white-space: nowrap; }
   #status { left: 12px; bottom: 12px; min-width: 230px; }

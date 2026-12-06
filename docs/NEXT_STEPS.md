@@ -307,7 +307,7 @@ All eight packages were built. Every one is a local commit; nothing was pushed.
 | Measure | Before packages 6 and 7 | Now | Target |
 |---|---|---|---|
 | Time between deaths | 7.3 s | 7.7 s | 12 s or faster |
-| Bots stuck over 12 s, per match | 11.3 | 6.3 | as low as possible |
+| Bots stuck over 12 s, per match | 11.3 | 6.3 | none |
 | Kills that involve height | 8% | 5% | 20% |
 | Busts across the four matches | 9 | 8 | no higher than before |
 | Traffic moving | 68% | 68% | 75% |
@@ -334,6 +334,7 @@ Test suites that pass: `v2test` (now with a bot course over stairs, a gap and a 
 
 - **Height kills are 5%, target 20%.** Bots can now reach and cross roofs but rarely choose to
   fight from them. This needs a bot tactic (seek high ground with a ranged weapon), not more routes.
+- **Bots still get stuck: 6.3 events per match, target none.** Roughly halved by the new routes; the remaining cases have not been traced.
 - **Traffic is 68% moving, target 75%.** No car is stopped for over 12 s at the end of the test, but the cause of the shortfall has not been investigated.
 - **The wrecked-cruiser cross** is shown as a hit marker at the wreck, not a lasting icon on the car.
 - **Not checkable without a person:** how the wanted chase, sprint and roll feel in the hand, and

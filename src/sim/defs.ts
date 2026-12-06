@@ -143,9 +143,11 @@ export interface MatchCfg {
   bots: number; copCap: number; difficulty: number; seed: number; playerName: string; human: boolean; aimAssist: number;
   /** How far the human can see along the ground; traffic and pedestrians appear beyond it. */
   viewRange: number;
+  /** Ease a human driver's car onto its lane when they are not steering. */
+  steerAssist: boolean;
 }
 export function defaultCfg(): MatchCfg {
-  return { mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true, aimAssist: 0.16, viewRange: 19 };
+  return { mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true, aimAssist: 0.16, viewRange: 19, steerAssist: true };
 }
 
 export type Ev =

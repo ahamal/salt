@@ -111,6 +111,8 @@ export class Renderer {
   mode: 'top' | 'chase' = 'top';
   private recentreT = 0;
   private coverK = 0;
+  /** Player-adjustable multipliers for camera turn speed, distance and shake. */
+  tune = { turn: 1, dist: 1, shake: 1 };
   private yawRate = 0;
   private lookX = 0;
   private lookY = 0;
@@ -375,7 +377,7 @@ export class Renderer {
       this.cam.y = lerp(this.cam.y, focus.y + focus.vy * lead + this.lookY, k);
       this.cam.z = lerp(this.cam.z, focus.z, 1 - Math.exp(-4 * dt));
       // close on foot, pulling back with speed in a car (the signature top-down zoom)
-      const th = focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) : 12.8;
+      const th = (focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) : 12.8) * this.tune.dist;
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
       if (chase) {
         // The camera has its own heading. It is not locked to the character: it eases
@@ -404,15 +406,15 @@ export class Renderer {
         let err = lerpAngle(0, want - this.cam.yaw, 1);
         if (Math.abs(err) < 0.06) err = 0; // do not hunt around the target
         // ease in and out: the turn rate itself is smoothed, so the swing starts and stops gently
-        const maxRate = focus.inCar ? 2.0 : 1.1;
-        const wantRate = Math.max(-maxRate, Math.min(maxRate, err * pull));
+        const maxRate = (focus.inCar ? 2.0 : 1.1) * this.tune.turn;
+        const wantRate = Math.max(-maxRate, Math.min(maxRate, err * pull * this.tune.turn));
         // ease in gently, but settle quickly once the player stops so the view does not drift
         this.yawRate += (wantRate - this.yawRate) * (1 - Math.exp(-(pull > 0 ? 2.8 : 14) * dt));
         this.cam.yaw += this.yawRate * dt;
       } else { this.cam.yaw = -Math.PI / 2; this.yawRate = 0; }
     }
     this.cam.shake = Math.max(0, this.cam.shake - dt * 1.6);
-    const sx = (Math.random() - 0.5) * this.cam.shake, sy = (Math.random() - 0.5) * this.cam.shake;
+    const sx = (Math.random() - 0.5) * this.cam.shake * this.tune.shake, sy = (Math.random() - 0.5) * this.cam.shake * this.tune.shake;
     if (chase) {
       const tilt = 0.7; // radians away from straight down
       const dist = this.cam.h * 1.15;

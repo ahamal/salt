@@ -8,12 +8,14 @@ import { Hud } from './render/hud';
 import { Sound } from './render/audio';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
-interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; camera: 'top' | 'chase'; name: string; muted: boolean }
+interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; camera: 'top' | 'chase'; name: string; muted: boolean;
+  /** Feel settings: mouse sensitivity, camera turn speed, lean and distance multipliers, steering aid, screen shake. */
+  sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number }
 type Scheme = 'direct' | 'classic' | 'mouse';
 
 const LS = 'bcb-settings-v3';
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', camera: 'chase', name: 'You', muted: false } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', camera: 'chase', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1 } as Settings,
   JSON.parse(localStorage.getItem(LS) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
@@ -49,13 +51,15 @@ function makeCfg(human: boolean): MatchCfg {
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
     fragLimit: [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
-    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: settings.camera === 'chase' ? 28 : 19,
+    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: settings.camera === 'chase' ? 28 : 19, steerAssist: settings.assist,
   };
 }
 
 let sim = new Sim(map, makeCfg(false));
 const renderer = new Renderer(canvas, sim);
 renderer.mode = settings.camera;
+const applyTune = () => { renderer.tune.turn = settings.camTurn; renderer.tune.dist = settings.camDist; renderer.tune.shake = settings.shake; sim.cfg.steerAssist = settings.assist; };
+applyTune();
 let state: State = 'menu';
 let endT = 0;
 let watch = 0, watchT = 0;
@@ -81,7 +85,7 @@ window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (st
 canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; sound.init(); if (state === 'play') capture(); });
 window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
 window.addEventListener('mousemove', e => {
-  if (captured()) { aimDX += e.movementX; aimDY += e.movementY; }
+  if (captured()) { aimDX += e.movementX * settings.sens; aimDY += e.movementY * settings.sens; }
   else { mouse.x = e.clientX; mouse.y = e.clientY; }
 });
 
@@ -225,6 +229,34 @@ function seg<T>(label: string, opts: [T, string][], get: () => T, set: (v: T) =>
   return row;
 }
 
+function slider(label: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'opt';
+  const l = document.createElement('label'); l.textContent = label; row.appendChild(l);
+  const wrap = document.createElement('div'); wrap.className = 'seg'; wrap.style.alignItems = 'center'; row.appendChild(wrap);
+  const inp = document.createElement('input');
+  inp.type = 'range'; inp.min = String(min); inp.max = String(max); inp.step = String(step); inp.value = String(get());
+  inp.style.width = '220px';
+  const val = document.createElement('span'); val.style.minWidth = '44px'; val.textContent = get().toFixed(2);
+  inp.oninput = () => { set(Number(inp.value)); val.textContent = Number(inp.value).toFixed(2); save(); applyTune(); };
+  wrap.append(inp, val);
+  return row;
+}
+
+/** Sliders for how the camera, mouse and driving aid feel; shown in the menu and on the pause screen. */
+function feelSettings(): HTMLDetailsElement {
+  const box = document.createElement('details');
+  box.className = 'feel';
+  const sum = document.createElement('summary'); sum.textContent = 'Camera and feel settings'; box.appendChild(sum);
+  box.appendChild(slider('Mouse speed', 0.4, 2.5, 0.05, () => settings.sens, v => (settings.sens = v)));
+  box.appendChild(slider('Camera turn', 0.4, 2, 0.05, () => settings.camTurn, v => (settings.camTurn = v)));
+  box.appendChild(slider('Camera lean', 0, 2, 0.05, () => settings.camLean, v => (settings.camLean = v)));
+  box.appendChild(slider('Camera distance', 0.8, 1.4, 0.02, () => settings.camDist, v => (settings.camDist = v)));
+  box.appendChild(slider('Screen shake', 0, 1, 0.05, () => settings.shake, v => (settings.shake = v)));
+  box.appendChild(seg('Steering aid', [[true, 'On'], [false, 'Off']], () => settings.assist, v => (settings.assist = v), applyTune));
+  return box;
+}
+
 function buildMenu() {
   menuEl.innerHTML = '';
   const card = document.createElement('div'); card.className = 'card'; menuEl.appendChild(card);
@@ -239,6 +271,7 @@ function buildMenu() {
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
   card.appendChild(seg<'top' | 'chase'>('Camera', [['chase', 'Chase (eases behind you)'], ['top', 'Top-down (fixed)']], () => settings.camera, v => (settings.camera = v), () => { renderer.mode = settings.camera; buildKeys(); }));
   card.appendChild(seg<Scheme>('Controls', [['mouse', 'Mouse aim'], ['direct', 'Keys only (push a direction)'], ['classic', 'Classic (turn + walk)']], () => settings.scheme, v => (settings.scheme = v), buildKeys));
+  card.appendChild(feelSettings());
   const keysEl = document.createElement('div'); keysEl.className = 'keys'; card.appendChild(keysEl);
   function buildKeys() {
     const sc = scheme();
@@ -284,6 +317,7 @@ function buildPause() {
   mk('Restart', () => startMatch());
   mk('Menu', () => toMenu());
   mk(settings.muted ? 'Unmute' : 'Mute', () => { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); buildPause(); });
+  const feel = feelSettings(); feel.open = true; card.appendChild(feel);
 }
 
 function setState(s: State) {
@@ -304,6 +338,7 @@ function startMatch() {
   sound.setMuted(settings.muted);
   sim = new Sim(map, makeCfg(true));
   renderer.reset(sim);
+  applyTune();
   endT = 0; faceChar = -1;
   setState('play');
   hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
@@ -357,7 +392,7 @@ function frame(now: number) {
     focus.always = fc.player !== sim.human; // the menu's bot camera keeps turning
     // lean the view towards the reticle while aiming on foot with a captured mouse
     // (a fifth of the way, at most 1.6 blocks, so the character never slides to the edge of the screen)
-    const lean = fc.player === sim.human && !car && captured() && settings.camera === 'chase' ? Math.min(1.6, aim.dist * 0.2) : 0;
+    const lean = fc.player === sim.human && !car && captured() && settings.camera === 'chase' ? Math.min(1.6, aim.dist * 0.2) * settings.camLean : 0;
     focus.lookX = Math.cos(aim.ang) * lean; focus.lookY = Math.sin(aim.ang) * lean;
     if (state === 'play') {
       sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0);

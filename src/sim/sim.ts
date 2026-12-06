@@ -1,6 +1,6 @@
 // Core simulation: characters, vehicles, combat, pickups, wanted level and match
 // rules. Pure logic with no rendering, so it can later run on a server.
-import { World, Mat, Shape, Edge, gripOf, MOVER_CHAR, MOVER_CAR, MOVER_SHOT } from './world';
+import { World, Mat, Shape, Edge, gripOf, DIRH, MOVER_CHAR, MOVER_CAR, MOVER_SHOT } from './world';
 import { Nav, STEP } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
@@ -757,6 +757,20 @@ export class Sim {
     const drv = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
     if (drv && !drv.dead) {
       thr = drv.input.throttle; steer = drv.input.steer; hb = drv.input.handbrake;
+      // steering assist for human drivers: with hands off the wheel and the car roughly
+      // following a lane, ease it onto the lane line. Any steering input cancels it.
+      if (steer === 0 && !hb && this.cfg.steerAssist && drv.player >= 0 && !this.players[drv.player].bot && car.grounded && Math.hypot(car.vx, car.vy) > 2) {
+        const lanes = this.map.lanes;
+        const sg = lanes.segAt(car.x, car.y, car.z);
+        if (sg) {
+          const err = angDiff(DIRH[sg.dir], car.h);
+          if (Math.abs(err) < 0.25) {
+            const lat = lanes.lateral(sg, car.x, car.y);
+            const toCentre = clamp(lat * 0.35, -0.15, 0.15) * (sg.dir <= 1 ? -1 : 1);
+            steer = clamp((err + toCentre) * 2.2, -0.45, 0.45);
+          }
+        }
+      }
       if (drv.input.horn && car.horn <= 0) { car.horn = 0.5; this.events.push({ t: 'horn', x: car.x, y: car.y, z: car.z }); }
       car.sleeping = false; empty = false;
       if (this.cfg.mode === 'tag' && drv.player === this.it) this.damageCar(car, 3.5 * DT, -1);

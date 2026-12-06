@@ -489,6 +489,11 @@ export function generateMap(seed = 11): GameMap {
 
   // legacy heights -> world v2 heights
   for (const p of parking) p.z += 1;
+  // drop parking sockets that random scenery landed on (the map validator found one)
+  for (let i = parking.length - 1; i >= 0; i--) {
+    const n = nav.nodeAt(parking[i].x, parking[i].y, parking[i].z);
+    if (n < 0 || !nav.reach[n]) parking.splice(i, 1);
+  }
   for (const p of spots) p.z += 1;
   for (const p of spawns) p.z += 1;
   // a first zone so the zone system has real data: the whole island is one district

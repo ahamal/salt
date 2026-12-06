@@ -4,11 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev": "tsx tools/mapc.ts && vite",
+    "build": "tsc --noEmit && tsx tools/mapc.ts && vite build",
     "typecheck": "tsc --noEmit",
     "simtest": "tsx tools/simtest.ts",
-    "v2test": "tsx tools/v2test.ts"
+    "v2test": "tsx tools/v2test.ts",
+    "maps": "tsx tools/mapc.ts",
+    "maptest": "tsx tools/maptest.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

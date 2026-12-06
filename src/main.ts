@@ -1,5 +1,5 @@
 // Entry point: menus, input, the fixed-step loop, and wiring sim -> renderer/HUD/sound.
-import { generateMap } from './sim/mapgen';
+import { decodeMap, LoadedMap } from './map/format';
 import { Sim } from './sim/sim';
 import { DT, MatchCfg, Mode, defaultCfg, Char, CARS } from './sim/defs';
 import { Renderer } from './render/renderer';
@@ -17,7 +17,21 @@ const settings: Settings = Object.assign(
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
 
-const map = generateMap();
+/** Fetch and decode a compiled map (built by `npm run maps`). */
+async function loadMap(id: string): Promise<LoadedMap> {
+  const res = await fetch(`${import.meta.env.BASE_URL}maps/${id}.map`);
+  if (!res.ok) throw new Error(`map "${id}" not found (${res.status}); run "npm run maps"`);
+  return decodeMap(new Uint8Array(await res.arrayBuffer()));
+}
+const menuHost = document.getElementById('menu')!;
+menuHost.innerHTML = '<div class="card" style="width:auto"><p class="sub" style="margin:0">Loading city…</p></div>';
+let map: LoadedMap;
+try {
+  map = await loadMap('legacy');
+} catch (err) {
+  menuHost.innerHTML = `<div class="card"><h1>Could not load the map</h1><p class="sub">${String((err as Error).message)}</p></div>`;
+  throw err;
+}
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const mapImg = minimapCanvas(map.world);
 const hud = new Hud(mapImg);
@@ -264,7 +278,7 @@ setState('menu');
 requestAnimationFrame(frame);
 // Debug hook used for automated playtesting: step the match by hand and snap the camera.
 (window as any).__game = {
-  get sim() { return sim; }, renderer, settings, startMatch, get state() { return state; },
+  get sim() { return sim; }, renderer, settings, startMatch, get state() { return state; }, map,
   advance(secs: number) {
     const n = Math.round(secs / DT);
     for (let i = 0; i < n; i++) {

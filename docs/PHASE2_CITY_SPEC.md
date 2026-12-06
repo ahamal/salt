@@ -1398,3 +1398,14 @@ Filled by `tools/feeltest.ts` in M2.11.
   (open for people, shut for cars); (d) characters step up 0.55 instead of 0.32 so slabs work,
   which also lets them step onto the low end of half ramps from the side. The legacy island
   now carries rails on two bridges, 23 ladders and glass shelters so the features are in play.
+- 2026-12-06: **M2.2 done in part** (compiler, format, loader). The game now boots from
+  `public/maps/legacy.map`, written by `npm run maps` (also run by `dev` and `build`). The file
+  is chunked and checksummed (HEAD, COLS, EDGE, LANE, PAVE, ZONE, INTR, SOCK, CSUM): 223 kB raw,
+  14 kB gzipped for the legacy island. `npm run maptest` proves builds are byte-stable, files
+  read back identical, corruption is rejected, and two loads of a file play a 90 s bot match
+  identically. A first validator (socket reachability, dead-end lanes, intersection exits)
+  runs in the compiler and already caught a blocked parking socket. **Not done yet:** the
+  drawing library (terrain, strokes, parcels, stamps) — the only recipe so far wraps the legacy
+  generator; the library is built alongside M2.3 (road strokes), M2.6 (stamps) and M2.8
+  (terrain). NAVL, PROP, RAIL, WATR and MINI chunks arrive with their milestones. Watch mode
+  only reports changes; it does not hot-reload.

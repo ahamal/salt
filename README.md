@@ -23,6 +23,8 @@ Other scripts:
 
 - `npm run build` typechecks and makes a production build in `dist/`.
 - `npm run simtest` runs bot-only matches headless in all three modes and prints stats.
+- `npm run maps` compiles map recipes in `maps/` into `public/maps/*.map` (done automatically by `dev` and `build`).
+- `npm run v2test` and `npm run maptest` check the block world and the map pipeline.
 
 ## Controls
 
@@ -58,5 +60,7 @@ The menu also offers a mouse-aim scheme (`WASD` moves, the mouse aims).
 - `src/sim/` is the whole game with no rendering: block world, map generator, navigation, characters, vehicles, combat, AI and match rules. It runs at a fixed 60 ticks per second from a seeded random generator, and it is what would move to a server for online play.
 - `src/render/` is the Three.js view, HUD, and synthesised sound.
 - `src/main.ts` holds menus, input and the game loop.
-- `tools/` has headless test scripts.
+- `src/map/` is the compiled map format; `maps/` holds the recipes that build maps.
+- `tools/` has the map compiler and headless test scripts.
+- `docs/` has the roadmap and the Phase 2 city specification.
 - `reports/` and `research_notes/` hold the reference research on the game that inspired the mechanics.

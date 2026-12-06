@@ -1452,3 +1452,8 @@ Filled by `tools/feeltest.ts` in M2.11.
   and pedestrians now appear beyond a view range of 28 blocks under the chase camera (19
   top-down). Consequence for the city design: sections 8.4 and 8.6 assumed a north-up view;
   building heights and street widths should now be judged from the chase camera.
+- 2026-12-07: owner's refinements. The chase camera turns **only while the player is moving**,
+  easing toward the character's facing, and settles quickly on stopping (about 0.1 rad of
+  ease-out). No mouse-look mode. Under the fixed top-down camera, mouse-aim movement is
+  relative to the character: up runs toward the cursor, down backs away, left and right
+  sidestep around it.

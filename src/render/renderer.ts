@@ -354,7 +354,7 @@ export class Renderer {
   }
 
   // -------------------------------------------------------------- frame
-  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; h: number; turnWithFacing: boolean; firing: boolean; aimDriven: boolean } | null) {
+  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; h: number; turnWithFacing: boolean; firing: boolean; aimDriven: boolean; always: boolean } | null) {
     const sim = this.sim;
     const time = sim.time;
     this.handleEvents(sim.events);
@@ -380,13 +380,13 @@ export class Renderer {
         else if (focus.inCar) {
           const vf = focus.vx * Math.cos(focus.h) + focus.vy * Math.sin(focus.h);
           if (vf > -0.5) { want = focus.h; pull = 0.5 + Math.min(3.2, sp * 0.4); }
-        } else if (focus.turnWithFacing) { want = focus.h; pull = 2.6; }
+        } else if (focus.turnWithFacing) { want = focus.h; pull = focus.always || sp > 0.3 ? 2.6 : 0; }
         else if (focus.aimDriven) {
-          // mouse aim: ease round to where the player is aiming. Gentle while standing, so you
-          // can look and shoot in any direction; firmer on the move, so the view follows your
-          // run like a shooter. Strafing and backing up do not turn the camera by themselves.
+          // mouse aim: the camera only turns while the player is moving, and then it eases
+          // round to the way the character is facing, more firmly the faster they go. Standing
+          // still, you can look and shoot in any direction and the view stays put.
           want = focus.h;
-          pull = 0.35 + 1.5 * Math.min(1, sp / 2.5);
+          pull = sp > 0.3 ? 0.5 + 1.5 * Math.min(1, sp / 2.5) : 0;
         } else if (sp > 0.4) {
           // keys only: ease round to the direction of travel. Running forwards or diagonally
           // turns the camera; a pure sidestep turns it only a little; backing up not at all.
@@ -399,7 +399,8 @@ export class Renderer {
         if (Math.abs(err) < 0.06) err = 0; // do not hunt around the target
         // ease in and out: the turn rate itself is smoothed, so the swing starts and stops gently
         const wantRate = Math.max(-2.6, Math.min(2.6, err * pull));
-        this.yawRate += (wantRate - this.yawRate) * (1 - Math.exp(-5 * dt));
+        // ease in gently, but settle quickly once the player stops so the view does not drift
+        this.yawRate += (wantRate - this.yawRate) * (1 - Math.exp(-(pull > 0 ? 5 : 14) * dt));
         this.cam.yaw += this.yawRate * dt;
       } else { this.cam.yaw = -Math.PI / 2; this.yawRate = 0; }
     }

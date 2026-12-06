@@ -125,12 +125,14 @@ function applyInput(c: Char) {
     face = c.h;
   } else {
     // move relative to the camera, aim at the point on the ground under the cursor
-    const yaw = renderer.cam.yaw;
-    const f = up - down, r = right - left;
-    inp.mx = Math.cos(yaw) * f - Math.sin(yaw) * r;
-    inp.my = Math.sin(yaw) * f + Math.cos(yaw) * r;
     face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5);
     inp.face = face;
+    // Chase camera: keys are relative to the view. Fixed top-down camera: keys are relative
+    // to the character, so "up" runs towards the cursor and left/right sidestep around it.
+    const ref = settings.camera === 'chase' ? renderer.cam.yaw : face;
+    const f = up - down, r = right - left;
+    inp.mx = Math.cos(ref) * f - Math.sin(ref) * r;
+    inp.my = Math.sin(ref) * f + Math.cos(ref) * r;
   }
 }
 
@@ -178,7 +180,7 @@ function buildMenu() {
   function buildKeys() {
     const sc = scheme();
     keysEl.innerHTML = [
-      sc === 'classic' ? '<b>W / S or ↑ ↓</b> walk forward / back' : sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : '<b>W A S D</b> move',
+      sc === 'classic' ? '<b>W / S or ↑ ↓</b> walk forward / back' : sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : settings.camera === 'top' ? '<b>W</b> run towards the cursor · <b>S</b> back away · <b>A / D</b> sidestep' : '<b>W A S D</b> move',
       sc === 'classic' ? '<b>A / D or ← →</b> turn' : sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim at the ground under the cursor',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
@@ -249,7 +251,7 @@ function toMenu() {
 
 // ------------------------------------------------------------------ loop
 let last = performance.now(), acc = 0;
-const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, h: -Math.PI / 2, turnWithFacing: false, firing: false, aimDriven: false };
+const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, h: -Math.PI / 2, turnWithFacing: false, firing: false, aimDriven: false, always: false };
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -286,6 +288,7 @@ function frame(now: number) {
     focus.turnWithFacing = fc.player !== sim.human || scheme() === 'classic';
     focus.firing = fc.player === sim.human && fc.input.fire;
     focus.aimDriven = fc.player === sim.human && scheme() === 'mouse';
+    focus.always = fc.player !== sim.human; // the menu's bot camera keeps turning
     if (state === 'play') {
       sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0);
       let sv = 0;

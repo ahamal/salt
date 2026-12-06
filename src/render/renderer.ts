@@ -139,6 +139,7 @@ export class Renderer {
     this.sun.shadow.bias = -0.0015;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
+    this.cam.x = sim.world.w / 2; this.cam.y = sim.world.h / 2;
     this.world = buildWorld(sim.map);
     this.scene.add(this.world.group);
     this.fx = new Particles(this.scene, 900, true);

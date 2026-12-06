@@ -60,6 +60,7 @@ export class Hud {
     this.mini.imageSmoothingEnabled = false;
     this.hurt = el('div', '', root); this.hurt.id = 'hurt';
     for (let i = 0; i < 5; i++) { const m = el('div', 'hitmark', root); m.textContent = '✕'; m.style.display = 'none'; this.marks.push({ e: m, t: 0 }); }
+    this.zone = el('div', '', root); this.zone.id = 'zone';
     this.big = el('div', '', root); this.big.id = 'big';
     this.hint = el('div', '', root); this.hint.id = 'hint';
   }
@@ -101,6 +102,7 @@ export class Hud {
     }
   }
   private hintT = 0;
+  private zone!: HTMLElement; private zoneKey = ''; private zoneT = 0;
   private stamBar!: HTMLElement; private stamWrap!: HTMLElement;
   private hurt!: HTMLElement; private hurtA = 0; private lastHp = -1;
   private marks: { e: HTMLElement; t: number }[] = [];
@@ -201,6 +203,18 @@ export class Hud {
     if (this.bigT > 0) { this.bigT -= dt; if (this.bigT <= 0) { this.big.textContent = ''; this.bigPri = 0; } }
     for (const f of this.feedItems) { f.t -= dt; if (f.t < 1) f.e.style.opacity = String(Math.max(0, f.t)); }
     while (this.feedItems.length && this.feedItems[0].t <= 0) this.feedItems.shift()!.e.remove();
+
+    // name the district (and neighbourhood) when the player crosses into it
+    if (c && this.frame % 20 === 0) {
+      const d = sim.world.zoneAt(c.x, c.y, c.z, 'district'), n = sim.world.zoneAt(c.x, c.y, c.z, 'neighbourhood');
+      const key = (d ? d.name : '') + '|' + (n ? n.name : '');
+      if (key !== this.zoneKey) {
+        const first = this.zoneKey === '';
+        this.zoneKey = key;
+        if (d && !first) { this.zone.innerHTML = ''; this.zone.textContent = n ? n.name : d.name; if (n) { const sm = document.createElement('small'); sm.textContent = d.name; this.zone.appendChild(sm); } this.zoneT = 2.4; this.zone.style.opacity = '1'; }
+      }
+    }
+    if (this.zoneT > 0) { this.zoneT -= dt; if (this.zoneT < 0.6) this.zone.style.opacity = String(Math.max(0, this.zoneT / 0.6)); }
 
     // contextual hint
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hint.textContent = ''; }

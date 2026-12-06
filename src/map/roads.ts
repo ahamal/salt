@@ -23,17 +23,37 @@ export class RoadNet {
 
   private k(x: number, y: number, z: number) { return `${x},${y},${Math.round(z * 2)}`; }
 
-  /** Mark one block of lane, turning it into junction area if a crossing lane is already there. */
-  private mark(x: number, y: number, z: number, dir: number, prio: number, flat: boolean) {
+  /** Axis (0 north-south, 1 east-west) of the road that owns each level carriageway cell, medians included. */
+  private axis = new Map<string, number>();
+  private foot = new Set<number>();
+
+  /** The lane cells painted so far (for kerbside parking and similar passes). */
+  laneCells(): LaneCell[] { return [...this.lane.values()]; }
+
+  /** Every ground cell that carries a road, ramp or deck at any height. */
+  footprint(): Set<number> { return this.foot; }
+
+  /**
+   * Mark one block of carriageway (dir -1 for a median strip). Where a road
+   * crosses one running the other way on the same level, the cell becomes junction area.
+   */
+  private mark(x: number, y: number, z: number, dir: number, prio: number, flat: boolean, vert: boolean) {
     const key = this.k(x, y, z);
-    if (flat && this.junc.has(key)) return;
-    const old = this.lane.get(key);
-    if (flat && old && (old.dir & 1) !== (dir & 1)) {
-      this.lane.delete(key);
-      this.junc.set(key, { x, y, z });
-      return;
+    this.foot.add(y * this.world.w + x);
+    if (flat) {
+      if (this.junc.has(key)) return;
+      const ax = vert ? 0 : 1;
+      const old = this.axis.get(key);
+      if (old !== undefined && old !== ax) {
+        this.lane.delete(key);
+        this.junc.set(key, { x, y, z });
+        return;
+      }
+      this.axis.set(key, ax);
     }
-    this.lane.set(key, { x, y, z, dir, prio: old ? Math.max(old.prio, prio) : prio });
+    if (dir < 0) return;
+    const prev = this.lane.get(key);
+    this.lane.set(key, { x, y, z, dir, prio: prev ? Math.max(prev.prio, prio) : prio });
   }
 
   /**
@@ -52,14 +72,16 @@ export class RoadNet {
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         const across = vert ? x - x0 : y - y0;
-        w.set(x, y, z - 1, Shape.Cube, across === median ? Mat.Plaza : Mat.Road);
+        // a median is paved differently, except where another road already crosses it
+        const crossed = this.axis.get(this.k(x, y, z)) === (vert ? 1 : 0) || this.junc.has(this.k(x, y, z));
+        w.set(x, y, z - 1, Shape.Cube, across === median && !crossed ? Mat.Plaza : Mat.Road);
         for (let l = z; l < w.lv && l < z + 2; l++) if (w.getShape(x, y, l) && z === w.ground) w.set(x, y, l, Shape.Empty, 0);
-        if (across === median) continue;
         let dir: number;
-        if (oneWay) dir = opts.dir ?? (vert ? 2 : 1);
+        if (across === median) dir = -1;
+        else if (oneWay) dir = opts.dir ?? (vert ? 2 : 1);
         else if (vert) dir = across < half ? 2 : 0;
         else dir = across < half ? 3 : 1;
-        this.mark(x, y, z, dir, PRIO[kind], true);
+        this.mark(x, y, z, dir, PRIO[kind], true, vert);
       }
     // piers under an elevated deck, kept clear of any lane below
     const every = opts.piers ?? 8;
@@ -97,7 +119,7 @@ export class RoadNet {
         w.set(x, y, lvl, shape, Mat.Road);
         for (let l = lvl + 1; l < w.lv && l < lvl + 3; l++) w.set(x, y, l, Shape.Empty, 0);
         const dir = vert ? (a < half ? 2 : 0) : a < half ? 3 : 1;
-        this.mark(x, y, lvl + (i % 2 ? 0.75 : 0.25), dir, PRIO[kind], false);
+        this.mark(x, y, lvl + (i % 2 ? 0.75 : 0.25), dir, PRIO[kind], false, vert);
         // solid parapets down both sides, so nothing slides off the edge of the ramp
         if (a === 0) w.setEdge(x, y, lvl, vert ? 3 : 0, Edge.IronFence);
         if (a === width - 1) w.setEdge(x, y, lvl, vert ? 1 : 2, Edge.IronFence);

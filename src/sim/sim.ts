@@ -68,8 +68,7 @@ export class Sim {
       this.pickups.push({ id: this.nextId++, x: s.x, y: s.y, z: s.z, type: t[k % t.length], active: true, at: 0, temp: false, amount: 0 });
     }
     // parked cars
-    const tankSpot = map.parking.findIndex(p => p.x > 104 && p.y > 96);
-    for (let i = 0; i < map.parking.length; i++) this.spawnParked(i, i === tankSpot ? CAR_TANK : -1);
+    for (let i = 0; i < map.parking.length; i++) this.spawnParked(i, map.parking[i].type ?? -1);
     for (const p of this.players) this.spawnPlayer(p);
     aiInit(this);
     if (cfg.mode === 'tag') this.setIt(0);
@@ -104,7 +103,7 @@ export class Sim {
     return car;
   }
 
-  spawnParked(i: number, forceType = -1) {
+  spawnParked(i: number, forceType = this.map.parking[i].type ?? -1) {
     const s = this.map.parking[i];
     let type = forceType;
     if (type < 0) {

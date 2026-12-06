@@ -119,7 +119,7 @@ export function encodeMap(name: string, map: GameMap): Uint8Array {
     juncs: g.juncs.map(j => ({ ...j, phase: q(j.phase) })),
   });
   out.json('SOCK', {
-    parking: map.parking.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z), h: q(p.h) })),
+    parking: map.parking.map(p => (p.type === undefined ? { x: q(p.x), y: q(p.y), z: q(p.z), h: q(p.h) } : { x: q(p.x), y: q(p.y), z: q(p.z), h: q(p.h), type: p.type })),
     spawns: map.spawns.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z) })),
     spots: map.spots.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z), cat: p.cat })),
   });

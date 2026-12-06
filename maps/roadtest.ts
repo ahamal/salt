@@ -9,6 +9,7 @@ export const roadtest: Recipe = {
   id: 'roadtest',
   title: 'Road Test',
   players: [1, 6],
+  hidden: true,
   build: () => {
     const G = 3;
     const w = new World(96, 96, 10, G);

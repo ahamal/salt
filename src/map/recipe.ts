@@ -9,5 +9,7 @@ export interface Recipe {
   title: string;
   /** Suggested player range, shown in the map picker. */
   players: [number, number];
+  /** Test maps are compiled but not offered in the menu. */
+  hidden?: boolean;
   build(): GameMap;
 }

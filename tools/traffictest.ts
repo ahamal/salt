@@ -1,8 +1,10 @@
-import { generateMap } from '../src/sim/mapgen';
+import { RECIPES } from '../maps/index';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK, CARS } from '../src/sim/defs';
-const map = generateMap();
-const sim = new Sim(map, { ...defaultCfg(), mode: 'dm', human: false, bots: 6, timeLimit: 1e9, fragLimit: 999, copCap: 0 });
+const mapId = process.argv[2] ?? 'legacy';
+const map = RECIPES.find(r => r.id === mapId)!.build();
+const sim = new Sim(map, { ...defaultCfg(), mode: 'dm', human: false, bots: Number(process.argv[3] ?? 6), timeLimit: 1e9, fragLimit: 999, copCap: 0 });
+sim.over = true; // bots stand still; this measures traffic alone
 const still = new Map<number, number>();
 let samples = 0, slow = 0, total = 0, sumSp = 0;
 for (let i = 0; i < 240 * TICK; i++) {

@@ -13,7 +13,7 @@ import { LaneGraph, LaneCell, JuncCell, buildLaneData } from './lanes';
 import { Rng } from './rng';
 
 export interface Spot extends P3 { cat: 'street' | 'roof' | 'high' | 'car' }
-export interface ParkSpot { x: number; y: number; z: number; h: number }
+export interface ParkSpot { x: number; y: number; z: number; h: number; /** Vehicle type to park here; random if absent. */ type?: number }
 export interface GameMap {
   world: World; nav: Nav; lanes: LaneGraph; parking: ParkSpot[]; spawns: P3[]; spots: Spot[];
   /** Pavement cells (y * width + x) where pedestrians may appear. */
@@ -458,6 +458,7 @@ export function generateMap(seed = 11): GameMap {
 
   // legacy heights -> world v2 heights
   for (const p of parking) p.z += 1;
+  { const t = parking.find(p => p.x > 104 && p.y > 96); if (t) t.type = 11; } // a tank at the docks
   // drop parking sockets that random scenery landed on (the map validator found one)
   for (let i = parking.length - 1; i >= 0; i--) {
     const n = nav.nodeAt(parking[i].x, parking[i].y, parking[i].z);

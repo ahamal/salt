@@ -10,12 +10,14 @@ import { Sound } from './render/audio';
 type State = 'menu' | 'play' | 'paused' | 'end';
 interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; camera: 'top' | 'chase'; name: string; muted: boolean;
   /** Feel settings: mouse sensitivity, camera turn speed, lean and distance multipliers, steering aid, screen shake. */
-  sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number }
+  sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number;
+  /** Id of the map to play. */
+  map: string }
 type Scheme = 'direct' | 'classic' | 'mouse';
 
 const LS = 'bcb-settings-v3';
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', camera: 'chase', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1 } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', camera: 'chase', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, map: 'saltmarsh' } as Settings,
   JSON.parse(localStorage.getItem(LS) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
@@ -28,10 +30,13 @@ async function loadMap(id: string): Promise<LoadedMap> {
 }
 const menuHost = document.getElementById('menu')!;
 menuHost.innerHTML = '<div class="card" style="width:auto"><p class="sub" style="margin:0">Loading city…</p></div>';
+interface MapEntry { id: string; title: string; players: [number, number]; hidden: boolean }
+let mapList: MapEntry[] = [];
+try { mapList = await (await fetch(`${import.meta.env.BASE_URL}maps/index.json`)).json(); } catch { /* the picker is simply empty */ }
 let map: LoadedMap;
 try {
   // ?map=<id> picks a compiled map (for example the road test map); the picker UI comes later
-  map = await loadMap(new URLSearchParams(location.search).get('map') ?? 'legacy');
+  map = await loadMap(new URLSearchParams(location.search).get('map') ?? settings.map);
 } catch (err) {
   menuHost.innerHTML = `<div class="card"><h1>Could not load the map</h1><p class="sub">${String((err as Error).message)}</p></div>`;
   throw err;
@@ -265,7 +270,9 @@ function buildMenu() {
   const setInfo = () => { info.textContent = MODE_INFO[settings.mode]; };
   card.appendChild(seg<Mode>('Mode', [['dm', 'Deathmatch'], ['points', 'Points'], ['tag', 'Tag']], () => settings.mode, v => (settings.mode = v), setInfo));
   card.appendChild(info); setInfo();
-  card.appendChild(seg('Bots', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], () => settings.bots, v => (settings.bots = v)));
+  const shown = mapList.filter(m => !m.hidden);
+  if (shown.length > 1) card.appendChild(seg('Map', shown.map(m => [m.id, `${m.title} (${m.players[0]}–${m.players[1]})`] as [string, string]), () => settings.map, v => { settings.map = v; save(); const u = new URL(location.href); u.searchParams.delete('map'); location.href = u.toString(); }));
+  card.appendChild(seg('Bots', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], () => settings.bots, v => (settings.bots = v)));
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));

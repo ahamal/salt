@@ -12,7 +12,7 @@ const OUT = new URL('../public/maps/', import.meta.url).pathname;
 
 function compileAll(): boolean {
   mkdirSync(OUT, { recursive: true });
-  const index: { id: string; title: string; players: [number, number]; checksum: number; bytes: number; size: [number, number, number] }[] = [];
+  const index: { id: string; title: string; players: [number, number]; hidden: boolean; checksum: number; bytes: number; size: [number, number, number] }[] = [];
   let ok = true;
   for (const r of RECIPES) {
     const t0 = Date.now();
@@ -29,7 +29,7 @@ function compileAll(): boolean {
     if (errs.length) { ok = false; for (const e of errs.slice(0, 20)) console.log(`  ERROR ${e}`); if (errs.length > 20) console.log(`  ... and ${errs.length - 20} more`); }
     else console.log('  validator: no errors');
     writeFileSync(OUT + r.id + '.map', bytes);
-    index.push({ id: r.id, title: r.title, players: r.players, checksum: back.info.checksum, bytes: bytes.length, size: [w.w, w.h, w.lv] });
+    index.push({ id: r.id, title: r.title, players: r.players, hidden: !!r.hidden, checksum: back.info.checksum, bytes: bytes.length, size: [w.w, w.h, w.lv] });
   }
   writeFileSync(OUT + 'index.json', JSON.stringify(index, null, 2) + '\n');
   return ok;

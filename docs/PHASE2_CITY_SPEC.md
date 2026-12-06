@@ -1466,3 +1466,8 @@ Filled by `tools/feeltest.ts` in M2.11.
   running the camera eased round and the reticle drifted back to 17 px from centre in 2.4 s
   with the aim angle unchanged. Esc releases the mouse and pauses. If capture is refused, the
   free-cursor aim still works. Top-down keeps the free cursor.
+- 2026-12-07: owner found the chase camera too fast. Turn rate is now capped at 1.1 rad/s on
+  foot (2.0 in vehicles) with a slower ease-in; measured about 0.4 rad/s in the first half
+  second of a run against 1.6 before. The view also leans up to 1.6 blocks toward the reticle
+  so the camera follows the aim position as well as its angle (my reading of the owner's
+  "not following position"; to be confirmed).

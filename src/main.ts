@@ -304,7 +304,7 @@ function toMenu() {
 
 // ------------------------------------------------------------------ loop
 let last = performance.now(), acc = 0;
-const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, h: -Math.PI / 2, turnWithFacing: false, firing: false, aimDriven: false, always: false };
+const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, h: -Math.PI / 2, turnWithFacing: false, firing: false, aimDriven: false, always: false, lookX: 0, lookY: 0 };
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -342,13 +342,17 @@ function frame(now: number) {
     focus.firing = fc.player === sim.human && fc.input.fire;
     focus.aimDriven = fc.player === sim.human && scheme() === 'mouse';
     focus.always = fc.player !== sim.human; // the menu's bot camera keeps turning
+    // lean the view towards the reticle while aiming on foot with a captured mouse
+    // (a fifth of the way, at most 1.6 blocks, so the character never slides to the edge of the screen)
+    const lean = fc.player === sim.human && !car && captured() && settings.camera === 'chase' ? Math.min(1.6, aim.dist * 0.2) : 0;
+    focus.lookX = Math.cos(aim.ang) * lean; focus.lookY = Math.sin(aim.ang) * lean;
     if (state === 'play') {
       sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0);
       let sv = 0;
       for (const c of sim.cars) if (c.siren && !c.dead) sv = Math.max(sv, 1 - Math.hypot(c.x - fc.x, c.y - fc.y) / 26);
       sound.siren(Math.max(0, sv), sim.time);
     }
-  } else { focus.vx = 0; focus.vy = 0; if (state === 'play') { sound.engine(false, 0); sound.siren(0, 0); } }
+  } else { focus.vx = 0; focus.vy = 0; focus.lookX = 0; focus.lookY = 0; if (state === 'play') { sound.engine(false, 0); sound.siren(0, 0); } }
   if (state !== 'menu') { hud.onEvents(sim, sim.events); }
   if (state === 'play') sound.handle(sim.events, focus.x, focus.y, sim.human);
   renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);

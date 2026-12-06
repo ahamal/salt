@@ -112,6 +112,8 @@ export class Renderer {
   private recentreT = 0;
   private coverK = 0;
   private yawRate = 0;
+  private lookX = 0;
+  private lookY = 0;
   private ray = new THREE.Vector3();
   private xray = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthFunc: THREE.GreaterDepth, depthWrite: false });
   private xrays = new Map<number, THREE.MeshBasicMaterial>();
@@ -354,7 +356,7 @@ export class Renderer {
   }
 
   // -------------------------------------------------------------- frame
-  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; h: number; turnWithFacing: boolean; firing: boolean; aimDriven: boolean; always: boolean } | null) {
+  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; h: number; turnWithFacing: boolean; firing: boolean; aimDriven: boolean; always: boolean; lookX: number; lookY: number } | null) {
     const sim = this.sim;
     const time = sim.time;
     this.handleEvents(sim.events);
@@ -365,8 +367,12 @@ export class Renderer {
       const sp = Math.hypot(focus.vx, focus.vy);
       const lead = focus.inCar ? 0.32 : 0.12;
       const k = 1 - Math.exp(-7 * dt);
-      this.cam.x = lerp(this.cam.x, focus.x + focus.vx * lead, k);
-      this.cam.y = lerp(this.cam.y, focus.y + focus.vy * lead, k);
+      // the view also leans towards where the player is aiming, slowly, so there is more
+      // screen in front of the reticle than behind the character
+      const lk = 1 - Math.exp(-2.2 * dt);
+      this.lookX = lerp(this.lookX, focus.lookX, lk); this.lookY = lerp(this.lookY, focus.lookY, lk);
+      this.cam.x = lerp(this.cam.x, focus.x + focus.vx * lead + this.lookX, k);
+      this.cam.y = lerp(this.cam.y, focus.y + focus.vy * lead + this.lookY, k);
       this.cam.z = lerp(this.cam.z, focus.z, 1 - Math.exp(-4 * dt));
       // close on foot, pulling back with speed in a car (the signature top-down zoom)
       const th = focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) : 12.8;
@@ -379,28 +385,29 @@ export class Renderer {
         if (this.recentreT > 0) { this.recentreT -= dt; want = focus.h; pull = 9; }
         else if (focus.inCar) {
           const vf = focus.vx * Math.cos(focus.h) + focus.vy * Math.sin(focus.h);
-          if (vf > -0.5) { want = focus.h; pull = 0.5 + Math.min(3.2, sp * 0.4); }
-        } else if (focus.turnWithFacing) { want = focus.h; pull = focus.always || sp > 0.3 ? 2.6 : 0; }
+          if (vf > -0.5) { want = focus.h; pull = 0.35 + Math.min(1.9, sp * 0.24); }
+        } else if (focus.turnWithFacing) { want = focus.h; pull = focus.always || sp > 0.3 ? 1.4 : 0; }
         else if (focus.aimDriven) {
           // mouse aim: the camera only turns while the player is moving, and then it eases
           // round to the way the character is facing, more firmly the faster they go. Standing
           // still, you can look and shoot in any direction and the view stays put.
           want = focus.h;
-          pull = sp > 0.3 ? 0.5 + 1.5 * Math.min(1, sp / 2.5) : 0;
+          pull = sp > 0.3 ? 0.25 + 0.6 * Math.min(1, sp / 2.5) : 0;
         } else if (sp > 0.4) {
           // keys only: ease round to the direction of travel. Running forwards or diagonally
           // turns the camera; a pure sidestep turns it only a little; backing up not at all.
           want = Math.atan2(focus.vy, focus.vx);
           const off = Math.abs(lerpAngle(0, want - this.cam.yaw, 1));
           const side = off < 1.2 ? 1 : off > 2.4 ? 0 : 1 - ((off - 1.2) / 1.2) * 0.85;
-          pull = 1.5 * Math.min(1, sp / 2.5) * side * (focus.firing ? 0.25 : 1);
+          pull = 0.85 * Math.min(1, sp / 2.5) * side * (focus.firing ? 0.25 : 1);
         }
         let err = lerpAngle(0, want - this.cam.yaw, 1);
         if (Math.abs(err) < 0.06) err = 0; // do not hunt around the target
         // ease in and out: the turn rate itself is smoothed, so the swing starts and stops gently
-        const wantRate = Math.max(-2.6, Math.min(2.6, err * pull));
+        const maxRate = focus.inCar ? 2.0 : 1.1;
+        const wantRate = Math.max(-maxRate, Math.min(maxRate, err * pull));
         // ease in gently, but settle quickly once the player stops so the view does not drift
-        this.yawRate += (wantRate - this.yawRate) * (1 - Math.exp(-(pull > 0 ? 5 : 14) * dt));
+        this.yawRate += (wantRate - this.yawRate) * (1 - Math.exp(-(pull > 0 ? 2.8 : 14) * dt));
         this.cam.yaw += this.yawRate * dt;
       } else { this.cam.yaw = -Math.PI / 2; this.yawRate = 0; }
     }

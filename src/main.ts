@@ -27,7 +27,8 @@ const menuHost = document.getElementById('menu')!;
 menuHost.innerHTML = '<div class="card" style="width:auto"><p class="sub" style="margin:0">Loading city…</p></div>';
 let map: LoadedMap;
 try {
-  map = await loadMap('legacy');
+  // ?map=<id> picks a compiled map (for example the road test map); the picker UI comes later
+  map = await loadMap(new URLSearchParams(location.search).get('map') ?? 'legacy');
 } catch (err) {
   menuHost.innerHTML = `<div class="card"><h1>Could not load the map</h1><p class="sub">${String((err as Error).message)}</p></div>`;
   throw err;

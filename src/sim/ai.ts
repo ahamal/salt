@@ -95,7 +95,7 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
 
   // where are we on the graph?
   let seg: LaneSeg | null = d.seg >= 0 ? g.segs[d.seg] : null;
-  if (d.conn < 0 && (!seg || !g.onSeg(seg, car.x, car.y, car.z, 1.4))) {
+  if (d.conn < 0 && (!seg || !g.onSeg(seg, car.x, car.y, car.z, 2.2))) {
     seg = g.segAt(car.x, car.y, car.z);
     d.seg = seg ? seg.id : -1;
     d.next = -1;
@@ -118,8 +118,11 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
       d.mode = 'turn';
       const p = c.pts[d.ci];
       tx = p.x; ty = p.y;
-      if (c.turn !== TURN_STRAIGHT) vt = Math.min(vt, 4.4);
-      if (Math.abs(angDiff(Math.atan2(ty - car.y, tx - car.x), car.h)) > 0.5) vt = Math.min(vt, 2.6);
+      // tight junctions (a one-lane ring, a narrow corner) need a slower turn
+      const cj = c.junc >= 0 ? g.juncs[c.junc] : null;
+      const tight = cj !== null && Math.min(cj.x1 - cj.x0, cj.y1 - cj.y0) < 2;
+      if (c.turn !== TURN_STRAIGHT) vt = Math.min(vt, tight ? 2.8 : 4.4);
+      if (Math.abs(angDiff(Math.atan2(ty - car.y, tx - car.x), car.h)) > 0.5) vt = Math.min(vt, tight ? 2.2 : 2.6);
     }
   }
   if (d.conn < 0 && seg) {
@@ -133,7 +136,7 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
       if (d.next >= 0) {
         const c = g.conns[d.next];
         const j = c.junc >= 0 ? g.juncs[c.junc] : null;
-        if (c.turn !== TURN_STRAIGHT && rem < 3) vt = Math.min(vt, 5);
+        if (c.turn !== TURN_STRAIGHT && rem < 3) vt = Math.min(vt, j && Math.min(j.x1 - j.x0, j.y1 - j.y0) < 2 ? 3 : 5);
         if (j && careful && d.panicT <= 0) {
           const dist = rem - def.len / 2;
           const need = (sp * sp) / (2 * def.brake * 0.6) + 0.5;
@@ -323,7 +326,8 @@ function spawnPed(sim: Sim, initial: boolean): boolean {
 /** City population scales with the number of players, since it only exists around them. */
 function caps(sim: Sim): [number, number] {
   const n = Math.max(1, Math.min(7, sim.players.length));
-  return [[16, 16, 28, 38, 46, 52, 58, 62][n], 14 + n * 11];
+  // never more than one car per 45 blocks of lane, so a small map is not gridlocked by a full lobby
+  return [Math.min([16, 16, 28, 38, 46, 52, 58, 62][n], Math.floor(sim.map.lanes.totalLen / 45)), 14 + n * 11];
 }
 
 export function aiInit(sim: Sim) {
@@ -589,8 +593,8 @@ export function aiStep(sim: Sim) {
     if (car.cop) copCarAI(sim, car);
     else {
       const def = CARS[car.type];
-      if (car.hp < def.hp * 0.3 || car.fireT >= 0) {
-        // driver bails out of a wrecked car
+      if (car.hp < def.hp * 0.3 || car.fireT >= 0 || car.drive.fails > 5) {
+        // driver bails out of a wrecked car, or gives up on one that is hopelessly stuck
         car.npc = false; car.drive = null;
         const ped = sim.addChar(KIND_PED, car.x, car.y, car.z);
         sim.placeBeside(ped, car);

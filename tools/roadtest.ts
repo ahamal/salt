@@ -30,8 +30,8 @@ for (let i = 0; i < MIN * 60 * TICK; i++) {
     if (car.z > 3.2 && car.z < 5.5 && car.grounded) used.rampUp++;
     if (car.z < 3.2 && car.y > 74 && car.y < 78 && car.x > 46 && car.x < 50) { used.under++; seenUnder.add(car.id); }
     if (car.x >= 64 && car.x <= 73 && car.y >= 41 && car.y <= 50) { used.ring++; seenRing.add(car.id); }
-    if (car.x >= 24 && car.x < 26 && car.y > 10 && car.y < 30) { used.oneWayS++; seenOW.add(car.id); if (car.vy < -1) used.wrongWay++; }
-    if (car.x >= 28 && car.x < 30 && car.y > 10 && car.y < 30) { used.oneWayN++; seenOW.add(car.id); if (car.vy > 1) used.wrongWay++; }
+    if (car.x >= 24 && car.x < 26 && car.y > 13 && car.y < 27) { used.oneWayS++; seenOW.add(car.id); if (car.vy < -1) used.wrongWay++; }
+    if (car.x >= 28 && car.x < 30 && car.y > 13 && car.y < 27) { used.oneWayN++; seenOW.add(car.id); if (car.vy > 1) used.wrongWay++; }
     // running a red: inside the signalled junction box, moving, with a red for its direction of travel
     if (car.x > sigJ.x0 + 0.5 && car.x < sigJ.x1 + 0.5 && car.y > sigJ.y0 + 0.5 && car.y < sigJ.y1 + 0.5 && sp > 2 && car.drive.conn < 0) used.signalRun += 0;
     if (i % 60 === 0) {

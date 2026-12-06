@@ -1,7 +1,7 @@
 // Road-drawing library for map recipes. Roads are painted as rectangles of
 // carriageway; where two roads on the same level cross, a junction appears.
 // build() turns everything into a lane graph.
-import { World, Shape, Mat, DIRX, DIRY } from '../sim/world';
+import { World, Shape, Mat, Edge, DIRX, DIRY } from '../sim/world';
 import { LaneCell, JuncCell, LaneGraph, buildLaneData } from '../sim/lanes';
 
 export type RoadKind = 'expressway' | 'avenue' | 'street' | 'oneway' | 'service' | 'ring';
@@ -98,6 +98,9 @@ export class RoadNet {
         for (let l = lvl + 1; l < w.lv && l < lvl + 3; l++) w.set(x, y, l, Shape.Empty, 0);
         const dir = vert ? (a < half ? 2 : 0) : a < half ? 3 : 1;
         this.mark(x, y, lvl + (i % 2 ? 0.75 : 0.25), dir, PRIO[kind], false);
+        // solid parapets down both sides, so nothing slides off the edge of the ramp
+        if (a === 0) w.setEdge(x, y, lvl, vert ? 3 : 0, Edge.IronFence);
+        if (a === width - 1) w.setEdge(x, y, lvl, vert ? 1 : 2, Edge.IronFence);
       }
     }
   }

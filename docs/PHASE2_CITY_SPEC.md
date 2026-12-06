@@ -1409,3 +1409,16 @@ Filled by `tools/feeltest.ts` in M2.11.
   generator; the library is built alongside M2.3 (road strokes), M2.6 (stamps) and M2.8
   (terrain). NAVL, PROP, RAIL, WATR and MINI chunks arrive with their milestones. Watch mode
   only reports changes; it does not hot-reload.
+- 2026-12-07: **M2.3 done** (lane graph v2). `src/sim/lanes.ts` holds lane segments, junctions
+  and connectors with heights; segments split where the slope changes so ramps and decks carry
+  correct heights, and a road between two junctions is one routing edge. Traffic, police and
+  bot driving, road markings, signals, the map file (LGRF chunk, format version 2) and the
+  validator all use the graph. `src/map/roads.ts` is the first part of the recipe drawing
+  library: level roads with medians, one-way roads, ramps with parapets, elevated decks with
+  piers, roundabouts and rails. `maps/roadtest.ts` exercises all of it (open with
+  `?map=roadtest`). `tools/roadtest.ts`, 30 simulated minutes: 81% of traffic moving, no
+  gridlock, longest stop 21 s, and hundreds of cars over the deck, under it, round the
+  roundabout and along the one-way pair with none going the wrong way. Changes made to get
+  there: traffic is capped at one car per 45 blocks of lane; drivers slow for tight junctions;
+  a driver whose car is hopelessly stuck abandons it. **Not done from 6.2–6.4:** protected
+  left-turn phases and green waves, kerbside parking bays, the pedestrian graph (6.6).

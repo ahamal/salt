@@ -231,7 +231,8 @@ export class LaneGraph {
   }
   onSeg(s: LaneSeg, x: number, y: number, z: number, tol: number): boolean {
     const a = this.along(s, x, y);
-    return a > -0.7 && a < s.len + 0.7 && Math.abs(this.lateral(s, x, y)) < tol && Math.abs(this.zAt(s, a) - z) < 0.9;
+    // a car may still be finishing its turn in the junction behind the segment's start
+    return a > -6 && a < s.len + 0.7 && Math.abs(this.lateral(s, x, y)) < tol && Math.abs(this.zAt(s, a) - z) < 0.6;
   }
 
   /** Lane segment under a position, or null. */

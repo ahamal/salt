@@ -1,11 +1,11 @@
 // City life: lane-following traffic, pedestrians, police response, and the
 // shared driving / walking helpers that bots also use.
 import type { Sim } from './sim';
-import { Mat, Shape, DIRX, DIRY, DIRH } from './world';
+import { Mat, Shape, Edge, DIRX, DIRY, DIRH } from './world';
 import { STEP } from './nav';
 import { LaneSeg, Junction, lightGreen, TURN_STRAIGHT, TURN_U } from './lanes';
 import { angDiff, clamp } from './rng';
-import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, Wp, P3 } from './defs';
+import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3 } from './defs';
 
 export function newDrive(seg = -1): Drive {
   return { mode: 'lane', seg, conn: -1, ci: 0, next: -1, wp: [], wpi: 0, stuckT: 0, revT: 0, revSteer: 0, blockT: 0, creepT: 0, panicT: 0, turnT: 0, fails: 0, route: null, routeJ: -1 };
@@ -254,15 +254,36 @@ export function walkTo(sim: Sim, c: Char, st: WalkState, tx: number, ty: number,
   }
   st.rp -= DT;
   if (!st.path || st.rp <= 0 || Math.hypot(st.gx - tx, st.gy - ty) > 2.5) {
+    sim.nav.jumps = c.kind === KIND_PLAYER; // only players and bots can jump gaps or roll over rails
     st.path = sim.nav.findPath(c.x, c.y, c.z, tx, ty, tz, 2500);
+    sim.nav.jumps = true;
     st.pi = 0; st.rp = 0.7 + sim.rng.next() * 0.5; st.gx = tx; st.gy = ty;
   }
   const path = st.path;
   if (!path) { inp.mx = 0; inp.my = 0; return; }
   while (st.pi < path.length && Math.hypot(path[st.pi].x - c.x, path[st.pi].y - c.y) < 0.3) st.pi++;
-  const p = st.pi < path.length ? path[st.pi] : { x: tx, y: ty };
+  // cut corners: head for a later point when there is a clear straight walk to it
+  if (st.pi + 1 < path.length && sim.tick % 4 === c.id % 4) {
+    for (let k = Math.min(path.length - 1, st.pi + 3); k > st.pi; k--) {
+      const q = path[k];
+      if (Math.abs(q.z - c.z) < 0.3 && clearWalk(sim, c.x, c.y, c.z, q.x, q.y)) { st.pi = k; break; }
+    }
+  }
+  const p = st.pi < path.length ? path[st.pi] : { x: tx, y: ty, z: tz };
   const pd = Math.hypot(p.x - c.x, p.y - c.y);
   if (pd > 0.01) { inp.mx = (p.x - c.x) / pd; inp.my = (p.y - c.y) / pd; }
+  if (c.kind === KIND_PLAYER && c.grounded) {
+    // a running jump when the next point is across a one-block gap at our own height
+    const prev = st.pi > 0 ? path[st.pi - 1] : null;
+    const gap = prev && Math.abs(p.z - prev.z) < 0.3 && Math.abs(Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y) - 2) < 0.1 && (p.x === prev.x || p.y === prev.y);
+    if (gap && Math.abs(p.z - c.z) < 0.3 && pd < 1.8 && pd > 1.2 && Math.hypot(c.vx, c.vy) > 1.8) {
+      // only if we are lined up with the gap, not cutting across it
+      const along = Math.abs(p.x - prev!.x) > 0.5 ? Math.abs(c.y - p.y) : Math.abs(c.x - p.x);
+      if (along < 0.3) inp.jump = true;
+    }
+    // roll over a rail that is in the way
+    if (c.rollCd <= 0 && sim.world.edgeBlocks(c.x, c.y, c.x + inp.mx * 0.45, c.y + inp.my * 0.45, c.z, 0) === Edge.Rail) inp.roll = true;
+  }
 }
 
 // ---------------------------------------------------------------- spawning

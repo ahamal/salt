@@ -23,6 +23,8 @@ export class Nav {
   private nb = new Int32Array(8);
   private nbCost = new Float32Array(8);
   private W: number; private H: number; private LV: number;
+  /** Allow running jumps across one-block gaps (off for anything that cannot jump). */
+  jumps = true;
 
   constructor(public world: World) {
     this.W = world.w; this.H = world.h; this.LV = world.lv;
@@ -93,23 +95,36 @@ export class Nav {
         continue;
       }
       if (et === Edge.Fence || et === Edge.IronFence || et === Edge.Wall) continue;
+      let cost = -1, nid = -1;
       const hB = w.surface(nx + EFX[od], ny + EFY[od], hA + STEP);
-      if (hB > hA + STEP || w.hitL < 0) continue;
-      const nid = w.idx(nx, ny, w.hitL);
-      if (!this.ok[nid]) continue;
-      const drop = hA - hB;
-      let cost: number;
-      if (drop <= STEP + 0.02) cost = (s === Shape.Cube ? 1 : 1.2) + (et === Edge.Rail ? 1.5 : 0);
-      else if (et === Edge.Rail) continue;
-      else if (drop <= 1.45) cost = 2.5;
-      else {
-        // a ladder on the face below lets us climb down
-        const bl = Math.floor(hB + 0.05);
-        if (w.edgeAt(nx, ny, Math.floor(hA - 0.5), od) === Edge.Ladder && w.edgeAt(nx, ny, bl, od) === Edge.Ladder) cost = 1 + drop * 1.5;
-        else continue;
+      if (hB <= hA + STEP && w.hitL >= 0) {
+        nid = w.idx(nx, ny, w.hitL);
+        const drop = hA - hB;
+        if (!this.ok[nid]) nid = -1;
+        else if (drop <= STEP + 0.02) cost = et === Edge.Rail && !this.jumps ? -1 : (s === Shape.Cube ? 1 : 1.2) + (et === Edge.Rail ? 1.5 : 0); // a rail is rolled over
+        else if (et === Edge.Rail) cost = -1;
+        else if (drop <= 1.45) cost = 2.5;
+        else {
+          // a ladder on the face below lets us climb down
+          const bl = Math.floor(hB + 0.05);
+          if (w.edgeAt(nx, ny, Math.floor(hA - 0.5), od) === Edge.Ladder && w.edgeAt(nx, ny, bl, od) === Edge.Ladder) cost = 1 + drop * 1.5;
+        }
+        // jump link: the next cell is a real gap (a drop that would hurt, or water) but the
+        // one beyond it is a surface at our own height, with clear air between
+        if (cost < 0 && this.jumps && s !== Shape.Empty && drop > 1.45) {
+          const fx = x + DIRX[d] * 2, fy = y + DIRY[d] * 2;
+          if (fx >= 0 && fy >= 0 && fx < W && fy < H) {
+            const hC = w.surface(fx + 0.5, fy + 0.5, hA + STEP);
+            const far = w.hitL >= 0 ? w.idx(fx, fy, w.hitL) : -1;
+            const fe = w.edgeAt(fx, fy, Math.floor(hC + 0.05), od);
+            if (far >= 0 && this.ok[far] && Math.abs(hC - hA) <= 0.3 && fe !== Edge.Fence && fe !== Edge.IronFence && fe !== Edge.Wall && w.ceiling(nx + 0.5, ny + 0.5, hA) > hA + 1) {
+              nid = far; cost = 3.4;
+            }
+          }
+        }
       }
-      const m = w.mat[nid];
-      if (m === Mat.Road) cost += 0.6; // prefer pavements
+      if (cost < 0 || nid < 0) continue;
+      if (w.mat[nid] === Mat.Road) cost += 0.6; // prefer pavements
       this.nb[n] = nid;
       this.nbCost[n] = cost;
       n++;

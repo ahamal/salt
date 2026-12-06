@@ -6,6 +6,7 @@ import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, Char, Wp, CARS, PropT, PropPlace } from '../src/sim/defs';
 import type { GameMap } from '../src/sim/mapgen';
+import { walkTo, newWalk } from '../src/sim/ai';
 
 const G = 3;
 function room(build: (w: World) => void, props: PropPlace[] = []): Sim {
@@ -196,6 +197,34 @@ const f = (n: number) => n.toFixed(2);
   const sim = room(() => {}, [P(PropT.Planter, 13.5, 20.5)]);
   const c = put(sim, 11.5, 20.5); walk(sim, 1, 0, 1.4);
   check('a character cannot walk through a planter', c.x < 13.3 || Math.abs(c.y - 20.5) > 0.4, `x ${f(c.x)} y ${f(c.y)}`);
+}
+
+// ---- bot traversal course: stairs, a one-block gap, a rail
+{
+  const sim = room(w => {
+    // roof A (2 storeys) with a staircase up its west side; roof B across a one-block gap; a rail across roof B
+    for (let y = 10; y < 14; y++) { for (let x = 8; x < 12; x++) for (let l = G; l < G + 2; l++) w.set(x, y, l, Shape.Cube, Mat.Wall, 1); for (let x = 13; x < 20; x++) for (let l = G; l < G + 2; l++) w.set(x, y, l, Shape.Cube, Mat.Wall, 2); }
+    w.set(6, 11, G, Shape.StairE, Mat.Stairs); w.set(7, 11, G, Shape.Cube, Mat.Stairs); w.set(7, 11, G + 1, Shape.StairE, Mat.Stairs);
+    for (let y = 10; y < 14; y++) w.setEdge(15, y, G + 2, 1, Edge.Rail);
+  });
+  const c = put(sim, 3.5, 11.5);
+  const st = newWalk();
+  let jumped = false, rolled = false, t = 0, minZ = 99;
+  const goal = { x: 18.5, y: 12.5, z: G + 2 }; // on the far roof, past the rail: the only way is over
+  for (; t < 40 * 60; t++) {
+    c.input.jump = false; c.input.roll = false; c.input.face = null;
+    walkTo(sim, c, st, goal.x, goal.y, goal.z);
+    if (c.input.jump) jumped = true;
+    if (c.input.roll) rolled = true;
+    sim.step(); sim.events.length = 0;
+    if (c.x > 12 && c.x < 13) minZ = Math.min(minZ, c.z);
+    if (Math.hypot(c.x - goal.x, c.y - goal.y) < 0.6) break;
+  }
+  const path = sim.nav.findPath(3.5, 11.5, G, goal.x, goal.y, goal.z)!;
+  check('the route goes over the roofs (stairs, gap, rail)', path.some(p => p.z === G + 2 && p.x > 13), `steps ${path.length}`);
+  check('a bot completes the course', Math.hypot(c.x - goal.x, c.y - goal.y) < 0.6 && c.hp === 100, `reached in ${(t / 60).toFixed(1)}s at ${f(c.x)},${f(c.y)},${f(c.z)} hp ${c.hp}`);
+  check('it jumped the gap without falling in', jumped && minZ > G + 1.5, `lowest height over the gap ${f(minZ)}`);
+  check('it rolled over the rail', rolled);
 }
 
 // ---- grate, ceiling, zones, grip

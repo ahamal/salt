@@ -148,6 +148,8 @@ export class Renderer {
     for (const d of this.decals) this.scene.remove(d.mesh);
     this.carMeshes.clear(); this.charMeshes.clear(); this.pickupMeshes.clear();
     this.decals = [];
+    for (const sk of this.skids) this.scene.remove(sk.mesh);
+    this.skids = [];
     this.fx.list = []; this.smoke.list = [];
   }
 
@@ -248,6 +250,7 @@ export class Renderer {
     for (const e of events) {
       switch (e.t) {
         case 'shot':
+          if (Math.hypot(e.x - this.cam.x, e.y - this.cam.y) < 1.2) this.cam.shake = Math.max(this.cam.shake, e.wp === Wp.Rocket ? 0.22 : e.wp === Wp.Shotgun ? 0.16 : e.wp === Wp.SMG ? 0.05 : e.wp === Wp.Pistol ? 0.06 : 0);
           if (e.wp === Wp.Flame || e.wp === Wp.Electro) break;
           for (let i = 0; i < 3; i++) this.fx.add({ x: e.x + Math.cos(e.h) * 0.15, y: e.y + Math.sin(e.h) * 0.15, z: e.z, vx: Math.cos(e.h) * 2 + (r() - 0.5), vy: Math.sin(e.h) * 2 + (r() - 0.5), vz: 0, life: 0.07, max: 0.07, size: 0.35, color: 0xffe08a, grow: 0, grav: 0 });
           break;
@@ -280,6 +283,7 @@ export class Renderer {
           for (let i = 0; i < 12; i++) { const a = r() * 6.283; this.smoke.add({ x: e.x, y: e.y, z: 1.1, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5, vz: 2 + r() * 2, life: 0.6, max: 0.6, size: 0.3, color: 0xd6efff, grow: 0.5, grav: 8 }); }
           break;
         case 'crash':
+          if (Math.hypot(e.x - this.cam.x, e.y - this.cam.y) < 2.5) this.cam.shake = Math.max(this.cam.shake, Math.min(0.4, e.v * 0.035));
           for (let i = 0; i < 4; i++) this.fx.add({ x: e.x, y: e.y, z: e.z + 0.3, vx: (r() - 0.5) * 4, vy: (r() - 0.5) * 4, vz: 1 + r() * 2, life: 0.2, max: 0.2, size: 0.12, color: 0xffd27a, grow: 0, grav: 8 });
           break;
         case 'pickup':
@@ -290,6 +294,23 @@ export class Renderer {
           break;
       }
     }
+  }
+
+  private skids: { mesh: THREE.Mesh; life: number }[] = [];
+  private skidMat = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  private skid(x: number, y: number, z: number) {
+    let s = this.skids.length >= 260 ? this.skids.shift()! : null;
+    if (!s) { s = { mesh: new THREE.Mesh(this.discGeo, this.skidMat), life: 0 }; this.scene.add(s.mesh); }
+    s.mesh.visible = true;
+    s.mesh.scale.set(0.09, 1, 0.09);
+    s.mesh.position.set(x, z + 0.018, y);
+    s.life = 9;
+    this.skids.push(s);
+  }
+
+  /** Extra camera shake requested from outside (for example when the player is hurt). */
+  shake(amount: number) {
+    this.cam.shake = Math.max(this.cam.shake, amount);
   }
 
   private decal(x: number, y: number, z: number, radius: number, color: number, life: number) {
@@ -315,7 +336,8 @@ export class Renderer {
       this.cam.x = lerp(this.cam.x, focus.x + focus.vx * lead, k);
       this.cam.y = lerp(this.cam.y, focus.y + focus.vy * lead, k);
       this.cam.z = lerp(this.cam.z, focus.z, 1 - Math.exp(-4 * dt));
-      const th = focus.inCar ? 14.5 + Math.min(9, sp * 0.75) : 12.5;
+      // close on foot, pulling back with speed in a car (the signature top-down zoom)
+      const th = focus.inCar ? 11.5 + Math.min(8.5, sp * 0.7) : 10;
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
     }
     this.cam.shake = Math.max(0, this.cam.shake - dt * 1.6);
@@ -357,6 +379,11 @@ export class Renderer {
       // damage smoke and fire
       if (!car.dead && car.hp < def.hp * 0.4 && Math.random() < 0.25) this.smoke.add({ x: x + Math.cos(car.h) * def.len * 0.35, y: y + Math.sin(car.h) * def.len * 0.35, z: z + 0.6, vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4, vz: 1.2, life: 0.9, max: 0.9, size: 0.35, color: car.hp < def.hp * 0.2 ? 0x222222 : 0x8a8a8a, grow: 1.5, grav: 0 });
       if ((car.fireT >= 0 || (car.dead && car.deadT < 5)) && Math.random() < 0.7) this.fx.add({ x: x + (Math.random() - 0.5) * def.len * 0.7, y: y + (Math.random() - 0.5) * def.wid, z: z + 0.6, vx: 0, vy: 0, vz: 1.8, life: 0.35, max: 0.35, size: 0.5, color: Math.random() < 0.5 ? 0xff8a1f : 0xffc247, grow: 0.3, grav: 0 });
+      if (car.skid && car.grounded && Math.hypot(car.vx, car.vy) > 2) {
+        const bx = x - Math.cos(car.h) * def.len * 0.32, by = y - Math.sin(car.h) * def.len * 0.32;
+        const ox = -Math.sin(car.h) * def.wid * 0.38, oy = Math.cos(car.h) * def.wid * 0.38;
+        this.skid(bx + ox, by + oy, z); this.skid(bx - ox, by - oy, z);
+      }
       if (car.skid && car.grounded && Math.random() < 0.5) this.smoke.add({ x: x - Math.cos(car.h) * def.len * 0.4, y: y - Math.sin(car.h) * def.len * 0.4, z: z + 0.1, vx: 0, vy: 0, vz: 0.4, life: 0.5, max: 0.5, size: 0.3, color: 0xd0d0d0, grow: 1.2, grav: 0 });
     }
     for (const [id, g] of this.carMeshes) if (!seenCars.has(id)) { this.drop(g); this.carMeshes.delete(id); }
@@ -457,6 +484,7 @@ export class Renderer {
     for (const o of sim.oils) if (near(o.x, o.y)) haz(o.x, o.y, o.z, 1.0, 0x0a0a0a, 0.75);
     for (let i = hi; i < this.hazard.length; i++) this.hazard[i].visible = false;
 
+    for (const sk of this.skids) { sk.life -= dt; if (sk.life <= 0) sk.mesh.visible = false; }
     // decals fade
     for (const d of this.decals) { d.life -= dt; if (d.life < 4) (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / 4) * 0.8; }
     while (this.decals.length && this.decals[0].life <= 0) this.scene.remove(this.decals.shift()!.mesh);

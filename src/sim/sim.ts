@@ -599,7 +599,8 @@ export class Sim {
     return n;
   }
   carFits(car: Car, x: number, y: number, h: number, z: number): boolean {
-    const w = this.world, zt = z + CAR_STEP;
+    // a little above the step height, so the nose of a long car can ride up a half ramp
+    const w = this.world, zt = z + CAR_STEP + 0.1;
     const r = CARS[car.type].wid / 2 - 0.04;
     const n = this.carCircles(car, x, y, h, this.circ);
     for (let i = 0; i < n; i++) {
@@ -694,13 +695,18 @@ export class Sim {
     // ground following, ramps and falling
     const w = this.world, zt = car.z + CAR_STEP;
     const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
+    // The car rides on the ground under its middle: when the middle runs off a
+    // ramp or ledge it is airborne and keeps its climb rate, which is what makes jumps work.
     let gz = -1, gFront = 0, gRear = 0, waterN = 0;
+    const midA = (n - 1) >> 1, midB = n >> 1;
     for (let i = 0; i < n; i++) {
       const g = w.surface(this.circ[i * 2], this.circ[i * 2 + 1], zt);
       if (w.hitMat === Mat.Water) waterN++;
-      if (g <= zt && g > gz) gz = g;
+      if ((i === midA || i === midB) && g <= zt && g > gz) gz = g;
       if (i === 0) gRear = g; else if (i === n - 1) gFront = g;
     }
+    // landing: let the nose or tail catch a bank that the middle has not reached yet
+    if (!car.grounded && car.vz < 0) { if (gFront <= zt && gFront > gz) gz = gFront; if (gRear <= zt && gRear > gz) gz = gRear; }
     if (car.grounded) {
       if (gz >= car.z - 0.2) {
         const nvz = clamp((gz - car.z) / DT, -9, 9);
@@ -717,7 +723,7 @@ export class Sim {
       if (car.z <= gz) {
         const hit = -car.vz;
         car.z = gz; car.grounded = true; car.vz = 0;
-        if (hit > 5.5) { this.damageCar(car, (hit - 5.5) * 9, -1); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
+        if (hit > 6.5) { this.damageCar(car, (hit - 6.5) * 7, -1); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
       }
     }
     if (car.grounded && waterN === n) {
@@ -959,7 +965,7 @@ export class Sim {
   private projHit(p: Proj): boolean {
     const w = this.world;
     if (w.solidAt(p.x, p.y, p.z)) {
-      if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0 });
+      if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0, by: p.by });
       return true;
     }
     for (const c of this.chars) {
@@ -978,7 +984,7 @@ export class Sim {
       if (p.k === PK_BULLET) {
         this.hurt(c, p.dmg, p.by, 'shot');
         c.vx += p.vx * 0.03; c.vy += p.vy * 0.03;
-        this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 1 });
+        this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 1, by: p.by });
       } else this.hurt(c, p.dmg, p.by, 'rocket');
       return true;
     }
@@ -995,7 +1001,7 @@ export class Sim {
       }
       if (p.k === PK_BULLET) {
         this.damageCar(car, p.dmg * 0.55, p.by);
-        this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0 });
+        this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0, by: p.by });
       } else this.damageCar(car, p.dmg * 0.7, p.by);
       return true;
     }

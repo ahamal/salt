@@ -92,7 +92,7 @@ export class Sound {
           break;
         case 'boom': this.burst(v * (e.r > 1.5 ? 1.4 : 0.6), e.r > 1.5 ? 0.9 : 0.4, 320); if (e.r > 1.5) this.tone(v * 0.5, 0.5, 110, 30, 'sine'); break;
         case 'crash': this.burst(v * Math.min(0.8, e.v * 0.1), 0.16, 1200, 0.8, 'bandpass'); break;
-        case 'hit': this.burst(v * 0.15, 0.04, 3200, 2, 'bandpass'); break;
+        case 'hit': if (e.kind === 1 && e.by === me) this.tone(0.16, 0.05, 1500, 1100, 'square'); else this.burst(v * 0.15, 0.04, 3200, 2, 'bandpass'); break;
         case 'splash': this.burst(v * 0.6, 0.5, 1500, 0.5, 'bandpass'); break;
         case 'blood': this.tone(v * 0.25, 0.18, 300, 110, 'sawtooth'); break;
         case 'pickup': if (e.player === me) { this.tone(0.22, 0.09, 700, 1100, 'triangle'); setTimeout(() => this.tone(0.22, 0.12, 1000, 1500, 'triangle'), 70); } break;

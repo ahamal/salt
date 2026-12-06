@@ -135,7 +135,7 @@ export type Ev =
   | { t: 'msg'; text: string; player: number }
   | { t: 'pickup'; x: number; y: number; z: number; pt: number; player: number }
   | { t: 'arc'; pts: number[] }
-  | { t: 'hit'; x: number; y: number; z: number; kind: number }
+  | { t: 'hit'; x: number; y: number; z: number; kind: number; by: number }
   | { t: 'crash'; x: number; y: number; z: number; v: number }
   | { t: 'splash'; x: number; y: number; z: number }
   | { t: 'blood'; x: number; y: number; z: number }

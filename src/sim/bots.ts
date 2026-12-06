@@ -117,6 +117,11 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     b.carStuck = sp < 0.6 || b.drive.mode === 'free' ? b.carStuck + 0.27 : 0;
     if (car.fireT >= 0 || car.hp < 16 || b.carStuck > 5) b.exit = true;
     else if (b.goal === 'hunt' && tc && dd < 4 && sp < 2.5 && tc.car >= 0 && hasGun(c) && !tag) b.exit = true;
+    else if (b.goal === 'hunt' && tc && tc.car < 0 && dd < 15 && b.drive.routeInter >= 0) {
+      // the road only gets us to the nearest junction; finish the hunt on foot
+      const it = sim.map.inters[b.drive.routeInter];
+      if (Math.hypot(it.cx - car.x, it.cy - car.y) < 4.5 && !clearWalk(sim, car.x, car.y, car.z, tc.x, tc.y)) b.exit = true;
+    }
     else if (b.goal === 'pickup' && b.pk!.type < PT.CarMG && dd < 4.5) b.exit = true;
     else if (b.goal === 'hunt' && tc && !tag) {
       if (dd < 7 && tc.z - car.z > 0.8) b.exit = true;

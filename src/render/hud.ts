@@ -58,6 +58,8 @@ export class Hud {
     mc.width = 176; mc.height = 176;
     this.mini = mc.getContext('2d')!;
     this.mini.imageSmoothingEnabled = false;
+    this.hurt = el('div', '', root); this.hurt.id = 'hurt';
+    for (let i = 0; i < 5; i++) { const m = el('div', 'hitmark', root); m.textContent = '✕'; m.style.display = 'none'; this.marks.push({ e: m, t: 0 }); }
     this.big = el('div', '', root); this.big.id = 'big';
     this.hint = el('div', '', root); this.hint.id = 'hint';
   }
@@ -84,6 +86,7 @@ export class Hud {
   onEvents(sim: Sim, events: Ev[]) {
     const name = (i: number) => { const p = sim.players[i]; return `<b style="color:${hex(p.color)}">${p.name}</b>`; };
     for (const e of events) {
+      if (e.t === 'hit' && e.kind === 1 && e.by === sim.human && sim.human >= 0) { this.pendingMarks.push({ x: e.x, y: e.y, z: e.z }); continue; }
       if (e.t === 'kill') {
         if (e.killer >= 0) this.addFeed(`${name(e.killer)} ${VERB[e.cause] ?? 'killed'} ${name(e.victim)}`);
         else this.addFeed(`${name(e.victim)} ${SELF[e.cause] ?? 'died'}`);
@@ -98,6 +101,11 @@ export class Hud {
     }
   }
   private hintT = 0;
+  private hurt!: HTMLElement; private hurtA = 0; private lastHp = -1;
+  private marks: { e: HTMLElement; t: number }[] = [];
+  private pendingMarks: { x: number; y: number; z: number }[] = [];
+  /** How hard the player was just hit (0..1); read and cleared by the game loop for camera shake. */
+  jolt = 0;
 
   update(sim: Sim, r: Renderer, dt: number) {
     this.frame++;
@@ -129,6 +137,27 @@ export class Hud {
         this.scores.innerHTML = h;
       }
     }
+
+    // damage flash and hit markers
+    const hpNow = c ? c.hp + c.armor : 0;
+    if (c && this.lastHp >= 0 && hpNow < this.lastHp - 0.5) {
+      const drop = this.lastHp - hpNow;
+      this.hurtA = Math.min(0.7, this.hurtA + drop / 55);
+      this.jolt = Math.max(this.jolt, Math.min(1, drop / 40));
+    }
+    this.lastHp = c ? hpNow : -1;
+    if (this.hurtA > 0 || (c && c.hp < 30)) {
+      this.hurtA = Math.max(0, this.hurtA - dt * 1.4);
+      const low = c && c.hp < 30 ? 0.18 + Math.sin(sim.time * 7) * 0.08 : 0;
+      this.hurt.style.opacity = String(Math.max(this.hurtA, low));
+    } else if (this.hurt.style.opacity !== '0') this.hurt.style.opacity = '0';
+    for (const pm of this.pendingMarks) {
+      const m = this.marks.reduce((a, b) => (a.t <= b.t ? a : b));
+      r.project(pm.x, pm.y, pm.z, this.pt);
+      m.e.style.left = this.pt.x + 'px'; m.e.style.top = this.pt.y + 'px'; m.e.style.display = ''; m.t = 0.18;
+    }
+    this.pendingMarks.length = 0;
+    for (const m of this.marks) if (m.t > 0) { m.t -= dt; if (m.t <= 0) m.e.style.display = 'none'; }
 
     // status panel
     if (c) {

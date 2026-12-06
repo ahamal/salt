@@ -43,7 +43,7 @@ let watch = 0, watchT = 0;
 const keys = new Set<string>();
 const mouse = { x: 0, y: 0, down: false };
 let wheel = 0, lastNext = 0;
-let face = 0, faceChar = -1;
+let face = 0, faceChar = -1, turnHeld = 0;
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Enter', 'ControlLeft', 'ShiftLeft']);
 window.addEventListener('keydown', e => {
   if (state === 'play' && GAME_KEYS.has(e.code)) e.preventDefault();
@@ -84,7 +84,10 @@ function applyInput(c: Char) {
   inp.steer = right - left;
   if (c.car >= 0) { face = c.h; return; }
   if (settings.scheme === 'classic') {
-    face += (right - left) * 4.6 * DT;
+    // turning ramps up over a moment, so a tap makes a fine correction and a hold spins fast
+    const turn = right - left;
+    turnHeld = turn !== 0 ? Math.min(1, turnHeld + DT / 0.16) : 0;
+    face += turn * (2.6 + 3.2 * turnHeld) * DT;
     const f = up - down;
     inp.mx = Math.cos(face) * f; inp.my = Math.sin(face) * f;
     inp.face = face;
@@ -252,6 +255,7 @@ function frame(now: number) {
   if (state === 'play') sound.handle(sim.events, focus.x, focus.y, sim.human);
   renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);
   if (state !== 'menu') hud.update(sim, renderer, dt);
+  if (hud.jolt > 0) { renderer.shake(hud.jolt * 0.45); hud.jolt = 0; }
   sim.events.length = 0;
 }
 

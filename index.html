@@ -41,6 +41,8 @@
   #big { left: 50%; top: 27%; transform: translate(-50%, -50%); text-align: center; font-size: 44px; font-weight: 800; letter-spacing: 0.04em; text-shadow: 0 3px 0 #000, 0 0 18px rgba(0, 0, 0, 0.6); white-space: nowrap; }
   #big small { display: block; font-size: 15px; font-weight: 600; color: var(--dim); letter-spacing: 0.08em; margin-top: 4px; }
   #hint { left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 12px; color: var(--dim); text-shadow: 0 1px 0 #000; text-align: center; }
+  #hurt { inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(200, 0, 0, 0) 58%, rgba(200, 0, 0, 0.6) 100%); }
+  .hitmark { position: absolute; transform: translate(-50%, -50%); font-size: 20px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 0 6px #f33; }
   .arrow { position: absolute; width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 20px solid #fff; margin: -10px 0 0 -9px; filter: drop-shadow(0 1px 1px #000); }
   .ntag { position: absolute; transform: translate(-50%, -100%); font-size: 11px; font-weight: 700; text-shadow: 0 1px 0 #000, 0 0 4px #000; white-space: nowrap; }
   .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 14, 0.72); backdrop-filter: blur(3px); z-index: 10; }

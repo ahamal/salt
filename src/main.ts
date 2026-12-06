@@ -62,7 +62,7 @@ let watch = 0, watchT = 0;
 
 // ------------------------------------------------------------------ input
 const keys = new Set<string>();
-const mouse = { x: 0, y: 0, down: false };
+const mouse = { x: 0, y: 0, down: false, right: false };
 let wheel = 0, lastNext = 0;
 let face = 0, faceChar = -1, turnHeld = 0;
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Enter', 'ControlLeft', 'ShiftLeft']);
@@ -78,8 +78,8 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play') setState('paused'); });
-canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; sound.init(); if (state === 'play') capture(); });
-window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
+canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; sound.init(); if (state === 'play') capture(); });
+window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
 window.addEventListener('mousemove', e => {
   if (captured()) { aimDX += e.movementX; aimDY += e.movementY; }
   else { mouse.x = e.clientX; mouse.y = e.clientY; }
@@ -158,8 +158,10 @@ function applyInput(c: Char) {
   inp.handbrake = k('Space');
   inp.enter = k('KeyE', 'Enter', 'KeyF');
   inp.special = k('ShiftLeft', 'ShiftRight', 'KeyK');
+  inp.sprint = k('ShiftLeft', 'ShiftRight');
+  inp.roll = k('KeyQ') || mouse.right;
   inp.horn = k('KeyH');
-  let next = k('KeyX', 'KeyQ') ? 1 : k('KeyZ') ? -1 : 0;
+  let next = k('KeyX') ? 1 : k('KeyZ') ? -1 : 0;
   if (!next && wheel && !lastNext) { next = wheel; }
   wheel = 0;
   inp.wnext = next; lastNext = next;
@@ -244,6 +246,7 @@ function buildMenu() {
       sc === 'classic' ? '<b>W / S or ↑ ↓</b> walk forward / back' : sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : settings.camera === 'top' ? '<b>W</b> run towards the cursor · <b>S</b> back away · <b>A / D</b> sidestep' : '<b>W A S D</b> move',
       sc === 'classic' ? '<b>A / D or ← →</b> turn' : sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim at the ground under the cursor',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
+      '<b>Shift</b> sprint (uses stamina)', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
       '<b>V</b> switch camera · <b>C</b> swing camera behind you',
@@ -293,7 +296,7 @@ function setState(s: State) {
   if (s === 'end') buildEnd();
   if (s !== 'play') { sound.engine(false, 0); sound.siren(0, 0); release(); }
   else capture();
-  keys.clear(); mouse.down = false;
+  keys.clear(); mouse.down = false; mouse.right = false;
 }
 
 function startMatch() {

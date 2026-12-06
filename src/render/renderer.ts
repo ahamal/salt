@@ -515,6 +515,9 @@ export class Renderer {
         const sw = Math.sin(c.walk * 9) * 0.5 * Math.min(1, Math.hypot(c.vx, c.vy));
         (ud.l1 as THREE.Mesh).position.x = sw * 0.16;
         (ud.l2 as THREE.Mesh).position.x = -sw * 0.16;
+        // a roll tumbles the body forwards; otherwise it stands upright
+        inner.rotation.z = c.rollT > 0 ? -(1 - c.rollT / 0.35) * Math.PI * 2 : 0;
+        inner.position.y = c.rollT > 0 ? 0.18 : 0;
         inner.visible = !(c.invulnT > 0 && Math.floor(time * 12) % 2 === 0);
         if (c.invisT > 0) inner.visible = Math.floor(time * 8) % 2 === 0;
       }

@@ -12,6 +12,7 @@ interface Brain {
   walk: WalkState; drive: Drive; aimErr: number; react: number; hadLos: boolean;
   strafe: number; strafeT: number; lx: number; ly: number; stuckT: number; dodgeT: number; dodgeA: number;
   wx: number; wy: number; wz: number; wT: number; bad: Map<number, number>; pkId: number; pkT: number; carStuck: number;
+  lastHp: number;
 }
 
 const SKILL = [
@@ -25,7 +26,7 @@ function newBrain(): Brain {
   return {
     think: 0, goal: 'wander', tgt: -1, pk: null, carId: -1, carT: 0, exit: false, walk: newWalk(), drive: newDrive(),
     aimErr: 0, react: 0, hadLos: false, strafe: 1, strafeT: 0, lx: 0, ly: 0, stuckT: 0, dodgeT: 0, dodgeA: 0,
-    wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0,
+    wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0, lastHp: 100,
   };
 }
 
@@ -318,7 +319,21 @@ export function botsStep(sim: Sim) {
     b.think -= DT;
     if (b.think <= 0) decide(sim, p, c, b);
     const car = sim.charCar(c);
+    inp.sprint = false; inp.roll = false;
     if (car) carControl(sim, p, c, b, car);
-    else footControl(sim, p, c, b);
+    else {
+      footControl(sim, p, c, b);
+      // sprint to close distance or get away; never while lining up a shot
+      const tc2 = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
+      const far = tc2 ? Math.hypot(tc2.x - c.x, tc2.y - c.y) > 6 : true;
+      inp.sprint = !inp.fire && (b.goal === 'flee' || b.carId >= 0 || (far && c.stamina > 0.3));
+      // roll out of fire, or sideways when hit by something we can see
+      const hpNow = c.hp + c.armor;
+      if (c.rollCd <= 0 && c.grounded && (c.burnT > 0.3 || (hpNow < b.lastHp - 8 && b.hadLos && sim.rng.chance(0.5)))) {
+        const side = c.h + (sim.rng.chance(0.5) ? 1.57 : -1.57);
+        if (safeStep(sim, c, side)) { inp.mx = Math.cos(side); inp.my = Math.sin(side); inp.roll = true; }
+      }
+      b.lastHp = hpNow;
+    }
   }
 }

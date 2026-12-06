@@ -2,7 +2,7 @@
 // jumps on foot, the canal stunt jump, and weapon time-to-kill.
 import { generateMap } from '../src/sim/mapgen';
 import { Sim } from '../src/sim/sim';
-import { defaultCfg, TICK, DT, CARS, WDEF, Wp, KIND_PLAYER } from '../src/sim/defs';
+import { defaultCfg, TICK, DT, CARS, WDEF, Wp, KIND_PLAYER, MOVE } from '../src/sim/defs';
 const map = generateMap();
 const mk = () => new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 });
 
@@ -48,6 +48,31 @@ for (let t = 0; t < CARS.length; t++) {
   c.input.jump = true; sim.step(); c.input.jump = false;
   while (!c.grounded && air < 200) { sim.chars = [c]; sim.cars = []; sim.step(); peak = Math.max(peak, c.z - 3); air++; }
   console.log(`\nJUMP running: distance ${(c.x - x0).toFixed(2)} blocks, peak ${peak.toFixed(2)}, air ${(air * DT).toFixed(2)}s, run speed ${c.speed}`);
+}
+
+// sprint, stamina, sprint jump, roll
+{
+  const sim = mk(); const c = sim.humanChar()!; c.invulnT = 1e9;
+  const only = () => { sim.chars = [c]; sim.cars = []; };
+  c.x = 14; c.y = 10.5; c.z = 3; c.h = 0; only();
+  let t = 0, top = 0;
+  while (!c.winded && t < 20) { c.input.mx = 1; c.input.face = 0; c.input.sprint = true; only(); sim.step(); t += DT; top = Math.max(top, Math.hypot(c.vx, c.vy)); }
+  const sprintSecs = t;
+  c.input.sprint = false; c.input.mx = 0; t = 0;
+  while (c.stamina < 1 && t < 20) { only(); sim.step(); t += DT; }
+  console.log(`SPRINT: top speed ${top.toFixed(2)} (run ${MOVE.run}), lasts ${sprintSecs.toFixed(1)}s, full refill ${t.toFixed(1)}s after stopping`);
+  c.x = 14; c.y = 10.5; c.vx = c.vy = 0;
+  for (let i = 0; i < 40; i++) { c.input.mx = 1; c.input.face = 0; c.input.sprint = true; only(); sim.step(); }
+  const x0 = c.x; let air = 0, peak = 0;
+  c.input.jump = true; sim.step(); c.input.jump = false;
+  while (!c.grounded && air < 200) { only(); sim.step(); peak = Math.max(peak, c.z - 3); air++; }
+  console.log(`SPRINT JUMP: distance ${(c.x - x0).toFixed(2)} blocks, peak ${peak.toFixed(2)}, air ${(air * DT).toFixed(2)}s`);
+  c.input.sprint = false; c.input.mx = 0;
+  for (let i = 0; i < 240; i++) { only(); sim.step(); }
+  const r0 = c.x; c.h = 0; c.input.face = 0; c.input.roll = true; sim.step(); c.input.roll = false;
+  let rt = 0; while (c.rollT > 0) { only(); sim.step(); rt += DT; }
+  for (let i = 0; i < 20; i++) { only(); sim.step(); }
+  console.log(`ROLL: distance ${(c.x - r0).toFixed(2)} blocks in ${rt.toFixed(2)}s, bullets pass for the first ${MOVE.rollImmune}s, cooldown ${MOVE.rollCooldown}s, costs ${MOVE.rollCost * 100}% stamina`);
 }
 
 // canal stunt jump with each car (ramp at x=98..99, rows 82-83, heading east; canal x=100..103)

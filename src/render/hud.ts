@@ -47,6 +47,7 @@ export class Hud {
     this.hpBar = el('i', '', el('div', 'bar', st));
     el('div', 'lbl', st).textContent = 'Armor';
     this.arBar = el('i', '', el('div', 'bar armor', st));
+    this.stamBar = el('i', '', (this.stamWrap = el('div', 'bar stam', st)));
     this.weapon = el('div', '', st); this.weapon.id = 'weapon';
     this.buffs = el('div', '', st); this.buffs.id = 'buffs';
     this.carinfo = el('div', '', st); this.carinfo.id = 'carinfo';
@@ -100,6 +101,7 @@ export class Hud {
     }
   }
   private hintT = 0;
+  private stamBar!: HTMLElement; private stamWrap!: HTMLElement;
   private hurt!: HTMLElement; private hurtA = 0; private lastHp = -1;
   private marks: { e: HTMLElement; t: number }[] = [];
   private pendingMarks: { x: number; y: number; z: number }[] = [];
@@ -163,6 +165,9 @@ export class Hud {
       this.hpLbl.innerHTML = `<span>Health</span><span>${Math.ceil(c.hp)}</span>`;
       this.hpBar.style.width = `${Math.max(0, c.hp)}%`;
       this.arBar.style.width = `${Math.max(0, c.armor)}%`;
+      this.stamWrap.style.visibility = c.stamina < 0.995 ? 'visible' : 'hidden';
+      this.stamBar.style.width = `${Math.max(0, c.stamina) * 100}%`;
+      this.stamBar.style.background = c.winded ? '#a35c2a' : '#e0c341';
       const car = sim.charCar(c);
       const isIt = cfg.mode === 'tag' && sim.it === sim.human;
       if (car) {

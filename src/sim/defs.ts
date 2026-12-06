@@ -1,6 +1,13 @@
 // Shared constants, tuning tables and entity types for the simulation.
 import type { P3 } from './nav';
 
+/** Movement tuning (blocks, seconds). */
+export const MOVE = {
+  run: 2.5, sprint: 3.6, sprintSecs: 5, refillSecs: 3.5, refillDelay: 0.8, windedUntil: 0.25,
+  jumpVz: 3.5, sprintJumpVz: 4.3, sprintJumpSpeed: 3.9,
+  rollSecs: 0.35, rollDist: 3, rollImmune: 0.2, rollCooldown: 1.2, rollCost: 0.2,
+};
+
 export const TICK = 60;
 export const DT = 1 / TICK;
 
@@ -56,9 +63,11 @@ export interface Input {
   mx: number; my: number; face: number | null;
   fire: boolean; jump: boolean; enter: boolean; wnext: number; special: boolean;
   throttle: number; steer: number; handbrake: boolean; horn: boolean;
+  /** Hold to sprint on foot (uses stamina); tap roll to dodge, vault a rail, or put out fire. */
+  sprint: boolean; roll: boolean;
 }
 export function emptyInput(): Input {
-  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false };
+  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false };
 }
 
 export const KIND_PLAYER = 0, KIND_PED = 1, KIND_COP = 2;
@@ -75,6 +84,10 @@ export interface Char {
   color: number; walk: number; swat: boolean;
   /** 1 climbing a ladder, -1 climbing down, 0 not on one. */
   climb: number;
+  /** Stamina 0..1, whether it ran out (must recover to 25%), and the pause before it refills. */
+  stamina: number; winded: boolean; stamDelay: number; sprinting: boolean;
+  /** Time left in a roll, its cooldown, and its direction. */
+  rollT: number; rollCd: number; rollA: number; pRoll: boolean;
   ai: any;
 }
 

@@ -5,7 +5,7 @@ import { Nav, STEP } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
 import {
-  DT, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, Input, emptyInput, Char, Car, Proj,
+  DT, MOVE, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, Input, emptyInput, Char, Car, Proj,
   FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, KIND_PLAYER, KIND_PED, KIND_COP,
   PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL,
 } from './defs';
@@ -84,6 +84,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -247,9 +248,11 @@ export class Sim {
     if (w.surface(nx - r, ny, zt) > zt && !(nx >= c.x && w.surface(c.x - r, c.y, zt) > zt)) return false;
     if (w.surface(nx, ny + r, zt) > zt && !(ny <= c.y && w.surface(c.x, c.y + r, zt) > zt)) return false;
     if (w.surface(nx, ny - r, zt) > zt && !(ny >= c.y && w.surface(c.x, c.y - r, zt) > zt)) return false;
-    if (w.edgeBlocks(c.x, c.y, nx, ny, z, MOVER_CHAR)) return false;
-    if (w.edgeBlocks(c.x + r, c.y, nx + r, ny, z, MOVER_CHAR) || w.edgeBlocks(c.x - r, c.y, nx - r, ny, z, MOVER_CHAR)) return false;
-    if (w.edgeBlocks(c.x, c.y + r, nx, ny + r, z, MOVER_CHAR) || w.edgeBlocks(c.x, c.y - r, nx, ny - r, z, MOVER_CHAR)) return false;
+    // a roll carries the character over a rail (a vault); nothing else is passable
+    const stops = (t: number) => t !== 0 && !(t === Edge.Rail && c.rollT > 0);
+    if (stops(w.edgeBlocks(c.x, c.y, nx, ny, z, MOVER_CHAR))) return false;
+    if (stops(w.edgeBlocks(c.x + r, c.y, nx + r, ny, z, MOVER_CHAR)) || stops(w.edgeBlocks(c.x - r, c.y, nx - r, ny, z, MOVER_CHAR))) return false;
+    if (stops(w.edgeBlocks(c.x, c.y + r, nx, ny + r, z, MOVER_CHAR)) || stops(w.edgeBlocks(c.x, c.y - r, nx, ny - r, z, MOVER_CHAR))) return false;
     return true;
   }
 
@@ -284,7 +287,9 @@ export class Sim {
     const nextEdge = inp.wnext !== 0 && c.pNext === 0;
     const specEdge = inp.special && !c.pSpecial;
     const jumpEdge = inp.jump && !c.pJump;
-    c.pEnter = inp.enter; c.pNext = inp.wnext; c.pSpecial = inp.special; c.pJump = inp.jump;
+    const rollEdge = inp.roll && !c.pRoll;
+    c.pEnter = inp.enter; c.pNext = inp.wnext; c.pSpecial = inp.special; c.pJump = inp.jump; c.pRoll = inp.roll;
+    if (c.rollCd > 0) c.rollCd -= DT;
 
     if (c.car >= 0) {
       const car = this.carMap.get(c.car);
@@ -311,15 +316,43 @@ export class Sim {
       }
     } else { mx = 0; my = 0; }
     let sp = c.speed;
+    // sprint and stamina (players and bots; other characters set their own speed)
+    c.sprinting = false;
+    if (c.kind === KIND_PLAYER) {
+      if (inp.sprint && ml > 0.1 && !c.winded && c.grounded && c.rollT <= 0 && c.stunT <= 0) {
+        c.sprinting = true;
+        sp = MOVE.sprint;
+        c.stamina -= DT / MOVE.sprintSecs;
+        c.stamDelay = MOVE.refillDelay;
+        if (c.stamina <= 0) { c.stamina = 0; c.winded = true; }
+      } else if (c.stamDelay > 0) c.stamDelay -= DT;
+      else if (c.stamina < 1) {
+        c.stamina = Math.min(1, c.stamina + DT / MOVE.refillSecs);
+        if (c.winded && c.stamina >= MOVE.windedUntil) c.winded = false;
+      }
+    }
     if (ml > 0.1 && Math.cos(Math.atan2(my, mx) - c.h) < -0.3) sp *= 0.6;
-    if (c.grounded) {
+    // roll: a quick dodge that also carries you over a rail and puts out fire
+    if (rollEdge && c.kind === KIND_PLAYER && c.rollT <= 0 && c.rollCd <= 0 && c.grounded && c.stunT <= 0 && c.climb === 0 && c.stamina >= MOVE.rollCost * 0.5) {
+      c.rollT = MOVE.rollSecs; c.rollCd = MOVE.rollCooldown;
+      c.rollA = ml > 0.1 ? Math.atan2(my, mx) : c.h;
+      c.stamina = Math.max(0, c.stamina - MOVE.rollCost); c.stamDelay = MOVE.refillDelay;
+      c.burnT = 0;
+    }
+    if (c.rollT > 0) {
+      c.rollT -= DT;
+      const rs = MOVE.rollDist / MOVE.rollSecs;
+      c.vx = Math.cos(c.rollA) * rs; c.vy = Math.sin(c.rollA) * rs;
+      if (c.rollT <= 0) { c.vx *= 0.35; c.vy *= 0.35; }
+    } else if (c.grounded) {
       const a = 1 - Math.exp(-16 * DT);
       c.vx += (mx * sp - c.vx) * a;
       c.vy += (my * sp - c.vy) * a;
       if (jumpEdge && c.stunT <= 0) {
-        c.vz = 3.5; c.grounded = false; c.fallFrom = c.z; c.climb = 0;
-        const f = Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
-        c.vx = Math.cos(c.h) * f; c.vy = Math.sin(c.h) * f;
+        c.vz = c.sprinting ? MOVE.sprintJumpVz : MOVE.jumpVz; c.grounded = false; c.fallFrom = c.z; c.climb = 0;
+        const f = c.sprinting ? MOVE.sprintJumpSpeed : Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
+        const ja = c.sprinting && ml > 0.1 ? Math.atan2(my, mx) : c.h;
+        c.vx = Math.cos(ja) * f; c.vy = Math.sin(ja) * f;
       }
     } else {
       c.vx += mx * sp * 1.5 * DT;
@@ -378,7 +411,8 @@ export class Sim {
     }
 
     if (nextEdge) this.cycleWeapon(c, inp.wnext);
-    if (inp.fire && c.stunT <= 0 && c.climb === 0 && this.canAttack(c)) {
+    const heavy = c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov;
+    if (inp.fire && c.stunT <= 0 && c.climb === 0 && c.rollT <= 0 && !(c.sprinting && heavy) && this.canAttack(c)) {
       if (c.wp === Wp.Electro) this.fireElectro(c);
       else if (c.cd <= 0) this.fireChar(c);
     }
@@ -447,7 +481,7 @@ export class Sim {
     const aim = this.assist(c, d.range);
     if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
       for (let i = 0; i < d.pellets; i++)
-        this.addProj(PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread, d.speed * r.range(0.9, 1.1), d.life, d.dmg * mul, by, c.id, -1);
+        this.addProj(PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * (c.sprinting ? 2 : 1), d.speed * r.range(0.9, 1.1), d.life, d.dmg * mul, by, c.id, -1);
     } else if (wp === Wp.Rocket) {
       this.addProj(PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1);
     } else if (wp === Wp.Flame) {
@@ -1087,6 +1121,7 @@ export class Sim {
       if (Math.abs(c.z + 0.45 - p.z) > 0.75) continue;
       const rr = p.k === PK_FLAME ? 0.5 : 0.3;
       if (Math.hypot(c.x - p.x, c.y - p.y) > rr) continue;
+      if (p.k === PK_BULLET && c.rollT > MOVE.rollSecs - MOVE.rollImmune) continue; // dodged
       if (p.k === PK_FLAME) {
         if (p.hit!.includes(c.id)) continue;
         p.hit!.push(c.id);

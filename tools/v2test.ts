@@ -125,6 +125,39 @@ const f = (n: number) => n.toFixed(2);
   check('an explosion breaks nearby glass', sim.world.getShape(12, 20, G) === Shape.Empty && sim.world.getShape(12, 26, G) === Shape.Glass);
 }
 
+// ---- sprint, roll, vault
+{
+  const sim = room(w => { for (let y = 4; y < 28; y++) w.setEdge(14, y, G, 1, Edge.Rail); });
+  const c = put(sim, 12.5, 9.5);
+  // vault: roll at a rail from either side
+  c.input.mx = 1; c.input.my = 0; c.input.face = 0; c.input.roll = true; sim.step(); c.input.roll = false;
+  for (let i = 0; i < 40; i++) sim.step();
+  check('a roll vaults a rail', c.x > 15.2, `x ${f(c.x)}`);
+  for (let i = 0; i < 90; i++) { c.input.mx = 0; sim.step(); }
+  c.input.mx = -1; c.input.face = Math.PI; c.input.roll = true; sim.step(); c.input.roll = false;
+  for (let i = 0; i < 40; i++) sim.step();
+  check('and back again from the other side', c.x < 14.8, `x ${f(c.x)}`);
+  c.input.mx = 0;
+  // extinguish
+  put(sim, 6.5, 20.5); c.burnT = 2.5; c.rollCd = 0; c.stamina = 1;
+  c.input.roll = true; sim.step(); c.input.roll = false;
+  check('a roll puts out fire', c.burnT === 0);
+  // dodge: a burst fired at a character who rolls sideways part-way through
+  const run = (roll: boolean) => {
+    const s2 = room(() => {});
+    const me = put(s2, 10.5, 16.5); me.rollCd = 0; me.stamina = 1;
+    const foe = s2.addChar(0, 5.5, 16.5, G); foe.h = 0; foe.input.face = 0; foe.wp = Wp.SMG; foe.ammo[Wp.SMG] = 90; foe.cd = 0;
+    for (let i = 0; i < 60; i++) {
+      foe.input.fire = true;
+      me.input.mx = 0; me.input.my = roll ? 1 : 0; me.input.roll = roll && i === 12;
+      s2.step();
+    }
+    return me.hp;
+  };
+  const stand = run(false), dodge = run(true);
+  check('rolling out of a burst takes less damage than standing in it', dodge > stand + 15, `hp standing ${f(stand)}, rolling ${f(dodge)}`);
+}
+
 // ---- grate, ceiling, zones, grip
 {
   const sim = room(w => {

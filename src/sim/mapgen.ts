@@ -371,7 +371,7 @@ export function generateMap(seed = 11): GameMap {
       while (y1 + 1 < H && interMark[w.i2(x, y1 + 1)]) y1++;
       const id = inters.length;
       for (let yy = y; yy <= y1; yy++) for (let xx = x; xx <= x1; xx++) w.interId[w.i2(xx, yy)] = id;
-      inters.push({ id, x0: x, y0: y, x1, y1, cx: (x + x1 + 1) / 2, cy: (y + y1 + 1) / 2, exits: [null, null, null, null], light: false, phase: rng.range(0, 14) });
+      inters.push({ id, x0: x, y0: y, x1, y1, cx: (x + x1 + 1) / 2, cy: (y + y1 + 1) / 2, exits: [null, null, null, null], light: false, phase: rng.range(0, 18) });
     }
   for (const it of inters) {
     let n = 0;
@@ -396,7 +396,8 @@ export function generateMap(seed = 11): GameMap {
       it.exits[d] = { dir: d, cells, to, dist };
       n++;
     }
-    it.light = n >= 3;
+    // only the big avenue crossings get signals; smaller junctions flow freely
+    it.light = n >= 3 && (it.x1 - it.x0 + 1) * (it.y1 - it.y0 + 1) >= 16;
   }
 
   // --- navigation, pickup spots, spawns ---------------------------------------------------

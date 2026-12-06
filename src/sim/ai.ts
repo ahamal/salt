@@ -12,8 +12,8 @@ export function newDrive(dir = 0): Drive {
 
 export function lightGreen(time: number, it: Inter, dir: number): boolean {
   if (!it.light) return true;
-  const t = (time + it.phase) % 14;
-  return dir === 0 || dir === 2 ? t < 6 : t >= 7 && t < 13;
+  const t = (time + it.phase) % 18;
+  return dir === 0 || dir === 2 ? t < 8 : t >= 9 && t < 17;
 }
 
 export function nearestInter(sim: Sim, x: number, y: number): number {

@@ -1457,3 +1457,12 @@ Filled by `tools/feeltest.ts` in M2.11.
   ease-out). No mouse-look mode. Under the fixed top-down camera, mouse-aim movement is
   relative to the character: up runs toward the cursor, down backs away, left and right
   sidestep around it.
+- 2026-12-07: **Captured-mouse reticle** for mouse aim under the chase camera. A free cursor is
+  a screen position, so when the camera eased toward the aim the aim moved away again and the
+  two never settled. Now the mouse is captured (pointer lock) and the game draws a reticle that
+  is stored as a direction and distance from the character in the world (1.5 to 11 blocks).
+  Mouse travel moves it in screen space; camera rotation does not. Measured with simulated
+  mouse input: reticle pushed 273 px right of centre, no change while standing, then while
+  running the camera eased round and the reticle drifted back to 17 px from centre in 2.4 s
+  with the aim angle unchanged. Esc releases the mouse and pauses. If capture is refused, the
+  free-cursor aim still works. Top-down keeps the free cursor.

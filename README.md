@@ -41,7 +41,7 @@ Other scripts:
 
 The table shows the keys shared by all schemes. Three control schemes are in the menu:
 
-- **Mouse aim** (default): you aim at the ground under the cursor. With the chase camera `WASD` moves relative to the view; with the top-down camera `W` runs toward the cursor, `S` backs away and `A`/`D` sidestep.
+- **Mouse aim** (default): you aim at the ground under the cursor. With the chase camera the mouse is captured and steers a reticle that stays put in the world as the view turns (`Esc` releases it), and `WASD` moves relative to the view; with the top-down camera `W` runs toward the cursor, `S` backs away and `A`/`D` sidestep.
 - **Keys only**: push a direction and you run that way; hold fire to keep facing and strafe.
 - **Classic**: turn with `A`/`D`, walk with `W`/`S`.
 

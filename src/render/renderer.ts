@@ -626,6 +626,17 @@ export class Renderer {
     return Math.atan2(cp.z + dz * t - fromY, cp.x + dx * t - fromX);
   }
 
+  /** Where a screen position falls on the ground at a given height. False if it misses (above the horizon). */
+  groundPoint(px: number, py: number, height: number, out: { x: number; y: number }): boolean {
+    const v = this.ray.set((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1, 0.5).unproject(this.camera);
+    const cp = this.camera.position;
+    const dy = v.y - cp.y;
+    if (dy > -1e-4) return false;
+    const t = (height - cp.y) / dy;
+    out.x = cp.x + (v.x - cp.x) * t; out.y = cp.z + (v.z - cp.z) * t;
+    return true;
+  }
+
   /** Project a sim position to screen pixels. Returns false if the point is behind the camera. */
   project(x: number, y: number, z: number, out: { x: number; y: number }): boolean {
     const v = this.dummy.position.set(x, z, y).project(this.camera);

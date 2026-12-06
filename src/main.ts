@@ -74,13 +74,63 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape') { if (state === 'play') setState('paused'); else if (state === 'paused') setState('play'); }
   if (e.code === 'KeyM') { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); }
   if (e.code === 'KeyC' && state === 'play') renderer.recentre();
-  if (e.code === 'KeyV' && state === 'play') { settings.camera = settings.camera === 'top' ? 'chase' : 'top'; renderer.mode = settings.camera; save(); }
+  if (e.code === 'KeyV' && state === 'play') { settings.camera = settings.camera === 'top' ? 'chase' : 'top'; renderer.mode = settings.camera; save(); if (wantsCapture()) capture(); else release(); }
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play') setState('paused'); });
-canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; sound.init(); });
+canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; sound.init(); if (state === 'play') capture(); });
 window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
-window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+window.addEventListener('mousemove', e => {
+  if (captured()) { aimDX += e.movementX; aimDY += e.movementY; }
+  else { mouse.x = e.clientX; mouse.y = e.clientY; }
+});
+
+// ---- captured-mouse aiming (chase camera) ---------------------------------------------
+// The system cursor cannot be moved by a web page, so under the chase camera the mouse is
+// captured and the game draws its own reticle. The reticle is remembered as a direction and
+// distance from the character in the world, not as a place on the screen: when the camera
+// eases round behind the player, the reticle stays put in the world and so drifts back to
+// "straight ahead" on screen, the way stick aiming settles on a console.
+const aim = { ang: 0, dist: 5 };
+let aimDX = 0, aimDY = 0;
+let debugCapture = false;
+const AIM_MIN = 1.5, AIM_MAX = 11;
+const reticle = document.createElement('div');
+reticle.id = 'reticle';
+document.body.appendChild(reticle);
+const captured = () => document.pointerLockElement === canvas || debugCapture;
+const wantsCapture = () => settings.scheme === 'mouse' && settings.camera === 'chase';
+function capture() {
+  if (wantsCapture() && document.pointerLockElement !== canvas) {
+    try { const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(() => {}); } catch { /* not available: the free cursor still works */ }
+  }
+}
+function release() {
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+}
+document.addEventListener('pointerlockchange', () => {
+  // Esc releases the mouse; treat that as a pause, as players expect
+  if (document.pointerLockElement !== canvas && state === 'play' && wantsCapture() && !debugCapture) setState('paused');
+});
+const pt2 = { x: 0, y: 0 }, gp = { x: 0, y: 0 };
+/** Move the reticle by the mouse travel since last tick, in screen space, and store it back in world terms. */
+function steerReticle(c: Char) {
+  const hgt = c.z + 0.5;
+  if (aimDX !== 0 || aimDY !== 0) {
+    const wx = c.x + Math.cos(aim.ang) * aim.dist, wy = c.y + Math.sin(aim.ang) * aim.dist;
+    const vis = renderer.project(wx, wy, hgt, pt2);
+    const m = 24;
+    const sx = Math.max(m, Math.min(window.innerWidth - m, (vis ? pt2.x : window.innerWidth / 2) + aimDX));
+    const sy = Math.max(m, Math.min(window.innerHeight - m, (vis ? pt2.y : window.innerHeight / 2) + aimDY));
+    if (renderer.groundPoint(sx, sy, hgt, gp)) {
+      const dx = gp.x - c.x, dy = gp.y - c.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.2) aim.ang = Math.atan2(dy, dx);
+      aim.dist = Math.max(AIM_MIN, Math.min(AIM_MAX, d));
+    }
+    aimDX = 0; aimDY = 0;
+  }
+}
 window.addEventListener('wheel', e => { if (state === 'play') wheel = Math.sign(e.deltaY); }, { passive: true });
 window.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('resize', () => renderer.resize());
@@ -92,7 +142,7 @@ function applyInput(c: Char) {
   const inp = c.input;
   const up = k('ArrowUp', 'KeyW') ? 1 : 0, down = k('ArrowDown', 'KeyS') ? 1 : 0;
   const left = k('ArrowLeft', 'KeyA') ? 1 : 0, right = k('ArrowRight', 'KeyD') ? 1 : 0;
-  if (faceChar !== c.id) { faceChar = c.id; face = c.h; }
+  if (faceChar !== c.id) { faceChar = c.id; face = c.h; aim.ang = c.h; aim.dist = 5; }
   inp.fire = k('KeyJ', 'ControlLeft', 'ControlRight') || mouse.down;
   inp.jump = k('Space');
   inp.handbrake = k('Space');
@@ -105,7 +155,7 @@ function applyInput(c: Char) {
   inp.wnext = next; lastNext = next;
   inp.throttle = up - down;
   inp.steer = right - left;
-  if (c.car >= 0) { face = c.h; return; }
+  if (c.car >= 0) { face = c.h; aim.ang = c.h; aimDX = 0; aimDY = 0; return; }
   const sc = scheme();
   if (sc === 'classic') {
     // turning ramps up over a moment, so a tap makes a fine correction and a hold spins fast
@@ -125,7 +175,8 @@ function applyInput(c: Char) {
     face = c.h;
   } else {
     // move relative to the camera, aim at the point on the ground under the cursor
-    face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5);
+    if (captured() && settings.camera === 'chase') { steerReticle(c); face = aim.ang; }
+    else { face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); aim.ang = face; }
     inp.face = face;
     // Chase camera: keys are relative to the view. Fixed top-down camera: keys are relative
     // to the character, so "up" runs towards the cursor and left/right sidestep around it.
@@ -186,6 +237,7 @@ function buildMenu() {
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
       '<b>V</b> switch camera · <b>C</b> swing camera behind you',
+      wantsCapture() ? 'The mouse is captured while you play: it steers a reticle on the ground. <b>Esc</b> releases it and pauses.' : '',
     ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
   }
   buildKeys();
@@ -229,7 +281,8 @@ function setState(s: State) {
   hud.setVisible(s !== 'menu');
   if (s === 'paused') buildPause();
   if (s === 'end') buildEnd();
-  if (s !== 'play') { sound.engine(false, 0); sound.siren(0, 0); }
+  if (s !== 'play') { sound.engine(false, 0); sound.siren(0, 0); release(); }
+  else capture();
   keys.clear(); mouse.down = false;
 }
 
@@ -301,6 +354,12 @@ function frame(now: number) {
   renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);
   if (state !== 'menu') hud.update(sim, renderer, dt);
   if (hud.jolt > 0) { renderer.shake(hud.jolt * 0.45); hud.jolt = 0; }
+  // the game-drawn reticle, only while the mouse is captured and the player is on foot
+  const rc = state === 'play' && captured() && settings.camera === 'chase' ? sim.humanChar() : null;
+  if (rc && rc.car < 0 && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
+    reticle.style.display = 'block';
+    reticle.style.transform = `translate(${pt2.x}px, ${pt2.y}px)`;
+  } else reticle.style.display = 'none';
   sim.events.length = 0;
 }
 
@@ -309,7 +368,9 @@ setState('menu');
 requestAnimationFrame(frame);
 // Debug hook used for automated playtesting: step the match by hand and snap the camera.
 (window as any).__game = {
-  get sim() { return sim; }, renderer, settings, startMatch, get state() { return state; }, map,
+  get sim() { return sim; }, renderer, settings, startMatch, get state() { return state; }, map, aim,
+  /** Testing aid: behave as if the mouse were captured and feed it movement. */
+  fakeMouse(dx: number, dy: number) { debugCapture = true; aimDX += dx; aimDY += dy; },
   advance(secs: number) {
     const n = Math.round(secs / DT);
     for (let i = 0; i < n; i++) {

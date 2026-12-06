@@ -43,6 +43,9 @@
   #hint { left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 12px; color: var(--dim); text-shadow: 0 1px 0 #000; text-align: center; }
   #hurt { inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(200, 0, 0, 0) 58%, rgba(200, 0, 0, 0.6) 100%); }
   .hitmark { position: absolute; transform: translate(-50%, -50%); font-size: 20px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 0 6px #f33; }
+  #reticle { position: fixed; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; z-index: 5; }
+  #reticle::before { content: ''; position: absolute; left: -11px; top: -11px; width: 18px; height: 18px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; }
+  #reticle::after { content: ''; position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; background: #ff3b3b; border-radius: 50%; box-shadow: 0 0 0 1px #000; }
   .arrow { position: absolute; width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 20px solid #fff; margin: -10px 0 0 -9px; filter: drop-shadow(0 1px 1px #000); }
   .ntag { position: absolute; transform: translate(-50%, -100%); font-size: 11px; font-weight: 700; text-shadow: 0 1px 0 #000, 0 0 4px #000; white-space: nowrap; }
   .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 14, 0.72); backdrop-filter: blur(3px); z-index: 10; }

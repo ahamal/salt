@@ -1,0 +1,303 @@
+// Bot players: they use exactly the same inputs as a human player.
+import type { Sim } from './sim';
+import { Mat } from './world';
+import { angDiff, clamp } from './rng';
+import { DT, CARS, CAR_TANK, Car, Char, Player, Pickup, Drive, Wp, WDEF, WP_COUNT, PT } from './defs';
+import { newDrive, driveStep, chaseStep, setRoute, walkTo, newWalk, clearWalk, WalkState } from './ai';
+
+interface Brain {
+  think: number; goal: 'hunt' | 'pickup' | 'flee' | 'wander';
+  tgt: number; pk: Pickup | null; carId: number; carT: number; exit: boolean;
+  walk: WalkState; drive: Drive; aimErr: number; react: number; hadLos: boolean;
+  strafe: number; strafeT: number; lx: number; ly: number; stuckT: number; dodgeT: number; dodgeA: number;
+  wx: number; wy: number; wz: number; wT: number; bad: Map<number, number>; pkId: number; pkT: number; carStuck: number;
+}
+
+const SKILL = [
+  { err: 0.2, react: 0.6 },
+  { err: 0.11, react: 0.35 },
+  { err: 0.05, react: 0.18 },
+];
+const PK_VALUE = [0, 32, 30, 62, 46, 20, 26, 52];
+
+function newBrain(): Brain {
+  return {
+    think: 0, goal: 'wander', tgt: -1, pk: null, carId: -1, carT: 0, exit: false, walk: newWalk(), drive: newDrive(),
+    aimErr: 0, react: 0, hadLos: false, strafe: 1, strafeT: 0, lx: 0, ly: 0, stuckT: 0, dodgeT: 0, dodgeA: 0,
+    wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0,
+  };
+}
+
+function hasGun(c: Char): boolean {
+  for (let i = 1; i < WP_COUNT; i++) if (c.ammo[i] > 0) return true;
+  return false;
+}
+
+function decide(sim: Sim, p: Player, c: Char, b: Brain) {
+  b.think = 0.22 + sim.rng.next() * 0.1;
+  const tag = sim.cfg.mode === 'tag';
+  const isIt = tag && sim.it === p.idx;
+  const inCar = c.car >= 0;
+  // nearest enemy
+  let tgt = -1, bd = 1e9;
+  for (const q of sim.players) {
+    if (q === p) continue;
+    const qc = sim.playerChar(q);
+    if (!qc) continue;
+    let d = Math.hypot(qc.x - c.x, qc.y - c.y);
+    if (qc.invisT > 0 && d > 4) continue;
+    if (tag && !isIt) { if (q.idx !== sim.it) continue; }
+    else if (qc.invulnT > 0) d += 14;
+    if (d < bd) { bd = d; tgt = q.idx; }
+  }
+  b.tgt = tgt;
+  const tc = tgt >= 0 ? sim.playerChar(sim.players[tgt]) : null;
+
+  // pickups worth a detour
+  b.pk = null;
+  if (!isIt) {
+    const armed = hasGun(c);
+    const fighting = tc && bd < 10 && armed;
+    if (!fighting) {
+      let best = tag ? 12 : 0;
+      const car = sim.charCar(c);
+      for (const pk of sim.pickups) {
+        if (!pk.active) continue;
+        const t = pk.type;
+        let v = 0;
+        if (t >= PT.CarMG) {
+          if (!car) continue;
+          v = t === PT.CarMG ? (car.mg < 40 ? 26 : 0) : t === PT.CarMines ? (car.mines < 2 ? 14 : 0) : 6;
+        } else {
+          if (inCar && bd < 14) continue;
+          if (t < WP_COUNT) v = c.ammo[t] < WDEF[t].pickup * 0.5 ? PK_VALUE[t] * (armed ? 0.6 : 1) + (armed ? 0 : 26) : 0;
+          else if (t === PT.Health) v = c.hp < 70 ? (100 - c.hp) * 0.9 : 0;
+          else if (t === PT.Armor) v = c.armor < 50 ? 34 : 0;
+          else v = 44;
+        }
+        if (v <= 0) continue;
+        if ((b.bad.get(pk.id) ?? 0) > sim.time) continue;
+        const d = Math.hypot(pk.x - c.x, pk.y - c.y);
+        const s = v - d * (armed ? 2.4 : 1.6) - Math.abs(pk.z - c.z) * 5;
+        if (s > best) { best = s; b.pk = pk; }
+      }
+    }
+  }
+  if (b.pk && b.pk.id === b.pkId) {
+    b.pkT += 0.27;
+    if (b.pkT > 14) { b.bad.set(b.pk.id, sim.time + 40); b.pk = null; b.pkT = 0; }
+  } else { b.pkId = b.pk ? b.pk.id : -1; b.pkT = 0; }
+  b.goal = isIt ? 'flee' : b.pk ? 'pickup' : tc ? 'hunt' : 'wander';
+
+  // destination distance
+  let dx = b.wx, dy = b.wy, dz = b.wz;
+  if (b.goal === 'pickup') { dx = b.pk!.x; dy = b.pk!.y; dz = b.pk!.z; }
+  else if (b.goal === 'hunt') { dx = tc!.x; dy = tc!.y; dz = tc!.z; }
+  const dd = Math.hypot(dx - c.x, dy - c.y);
+
+  if (!inCar) {
+    b.exit = false;
+    // look for a ride when the goal is far away (or when being hunted)
+    if (b.carId < 0 && (dd > 12 || isIt || (tag && dd > 8))) {
+      let best: Car | null = null, bc = 12;
+      for (const car of sim.cars) {
+        if (car.dead || car.fireT >= 0 || car.sinkT > 0 || Math.abs(car.z - c.z) > 0.6) continue;
+        if (car.hp < CARS[car.type].hp * 0.35) continue;
+        if (car.driver >= 0) continue;
+        if (car.npc && (car.cop || Math.hypot(car.vx, car.vy) > 3.5)) continue;
+        const d = Math.hypot(car.x - c.x, car.y - c.y);
+        if (d < bc) { bc = d; best = car; }
+      }
+      if (best) { b.carId = best.id; b.carT = 5; }
+    }
+  } else {
+    const car = sim.charCar(c)!;
+    const sp = Math.hypot(car.vx, car.vy);
+    b.exit = false;
+    b.carStuck = sp < 0.6 || b.drive.mode === 'free' ? b.carStuck + 0.27 : 0;
+    if (car.fireT >= 0 || car.hp < 16 || b.carStuck > 5) b.exit = true;
+    else if (b.goal === 'hunt' && tc && dd < 4 && sp < 2.5 && tc.car >= 0 && hasGun(c) && !tag) b.exit = true;
+    else if (b.goal === 'pickup' && b.pk!.type < PT.CarMG && dd < 4.5) b.exit = true;
+    else if (b.goal === 'hunt' && tc && !tag) {
+      if (dd < 7 && tc.z - car.z > 0.8) b.exit = true;
+      else if (dd < 6 && sp < 3 && hasGun(c) && tc.car < 0 && car.type !== CAR_TANK && car.mg <= 0) b.exit = true;
+    } else if (b.goal === 'hunt' && tc && tag && dd < 6 && tc.z - car.z > 0.8) b.exit = true;
+  }
+}
+
+function pickWeapon(c: Char, d: number, targetInCar: boolean) {
+  const a = c.ammo;
+  let w = Wp.Pistol;
+  if (d < 2.8 && a[Wp.Flame] > 0) w = Wp.Flame;
+  else if (d < 3.8 && a[Wp.Electro] > 0) w = Wp.Electro;
+  else if (d < 4 && a[Wp.Shotgun] > 0) w = Wp.Shotgun;
+  else if (d > 3.4 && a[Wp.Rocket] > 0) w = Wp.Rocket;
+  else if (a[Wp.SMG] > 0) w = Wp.SMG;
+  else if (d > 3 && d < 6.5 && a[Wp.Grenade] > 0 && targetInCar) w = Wp.Grenade;
+  else if (d > 3 && d < 6 && a[Wp.Molotov] > 0) w = Wp.Molotov;
+  else if (a[Wp.Shotgun] > 0 && d < 5) w = Wp.Shotgun;
+  c.wp = w;
+}
+
+/** Aim and fire at an enemy if there is a clear shot. Returns true when engaged. */
+function engage(sim: Sim, c: Char, b: Brain, tc: Char, skill: { err: number; react: number }): boolean {
+  const inp = c.input;
+  const d = Math.hypot(tc.x - c.x, tc.y - c.y);
+  const visible = d < 11 && Math.abs(tc.z - c.z) < 0.9 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z) && !(tc.invisT > 0 && d > 4);
+  if (!visible || !sim.canAttack(c)) { b.hadLos = false; return false; }
+  if (!b.hadLos) { b.hadLos = true; b.react = skill.react; }
+  pickWeapon(c, d, tc.car >= 0);
+  const def = WDEF[c.wp];
+  if (d > def.range + 0.5) { inp.face = Math.atan2(tc.y - c.y, tc.x - c.x); return true; }
+  const t = def.speed > 0 ? d / def.speed : 0;
+  const ax = tc.x + tc.vx * t * 0.8, ay = tc.y + tc.vy * t * 0.8;
+  if (sim.tick % 12 === c.id % 12) b.aimErr = sim.rng.range(-skill.err, skill.err);
+  const ang = Math.atan2(ay - c.y, ax - c.x) + b.aimErr * (c.wp === Wp.Shotgun || c.wp === Wp.Flame ? 0.4 : 1);
+  inp.face = ang;
+  if (b.react > 0) { b.react -= DT; return true; }
+  if (c.wp === Wp.Rocket && d < 2.6) c.wp = Wp.Pistol;
+  inp.fire = true;
+  return true;
+}
+
+function safeStep(sim: Sim, c: Char, ang: number): boolean {
+  const x = c.x + Math.cos(ang) * 0.7, y = c.y + Math.sin(ang) * 0.7;
+  const h = sim.world.surface(x, y, c.z + 0.35);
+  return h <= c.z + 0.35 && h >= c.z - 0.4 && sim.world.hitMat !== Mat.Water;
+}
+
+function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
+  const inp = c.input;
+  const skill = SKILL[clamp(sim.cfg.difficulty, 0, 2)];
+  const tc = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
+  const engaged = tc ? engage(sim, c, b, tc, skill) : false;
+
+  // stuck detection
+  if (sim.tick % 30 === p.idx) {
+    const moved = Math.hypot(c.x - b.lx, c.y - b.ly);
+    b.lx = c.x; b.ly = c.y;
+    const wants = Math.hypot(inp.mx, inp.my) > 0.3;
+    if (moved < 0.15 && wants && !engaged) { b.stuckT += 0.5; } else b.stuckT = 0;
+    if (b.stuckT >= 1) { b.dodgeT = 0.5; b.dodgeA = sim.rng.range(-Math.PI, Math.PI); b.walk.path = null; b.stuckT = 0; b.carId = -1; }
+  }
+  if (b.dodgeT > 0) {
+    b.dodgeT -= DT;
+    inp.mx = Math.cos(b.dodgeA); inp.my = Math.sin(b.dodgeA);
+    inp.jump = b.dodgeT < 0.4 && b.dodgeT > 0.3;
+    return;
+  }
+
+  // heading for a car
+  if (b.carId >= 0) {
+    const car = sim.carMap.get(b.carId);
+    b.carT -= DT;
+    if (!car || car.dead || car.fireT >= 0 || b.carT <= 0 || (car.driver >= 0 && car.driver !== c.id)) b.carId = -1;
+    else {
+      walkTo(sim, c, b.walk, car.x, car.y, car.z);
+      if (sim.distToCar(car, c.x, c.y) < 0.7) inp.enter = sim.tick % 6 < 3;
+      return;
+    }
+  }
+
+  if (b.goal === 'pickup' && b.pk) { walkTo(sim, c, b.walk, b.pk.x, b.pk.y, b.pk.z); return; }
+  if (b.goal === 'hunt' && tc) {
+    const d = Math.hypot(tc.x - c.x, tc.y - c.y);
+    if (!engaged) {
+      const tcar = sim.charCar(tc);
+      walkTo(sim, c, b.walk, tc.x, tc.y, tcar ? tcar.z : tc.z);
+      // dodge an incoming car
+      if (tcar && d < 5 && Math.hypot(tcar.vx, tcar.vy) > 4) {
+        const side = Math.atan2(tcar.vy, tcar.vx) + (b.strafe > 0 ? 1.57 : -1.57);
+        if (safeStep(sim, c, side)) { inp.mx = Math.cos(side); inp.my = Math.sin(side); }
+      }
+      return;
+    }
+    const ideal = c.wp === Wp.Flame ? 2 : c.wp === Wp.Shotgun ? 2.6 : c.wp === Wp.Electro ? 3 : c.wp === Wp.Rocket ? 6 : 4.5;
+    const to = Math.atan2(tc.y - c.y, tc.x - c.x);
+    b.strafeT -= DT;
+    if (b.strafeT <= 0) { b.strafeT = sim.rng.range(0.6, 1.5); b.strafe = sim.rng.chance(0.5) ? 1 : -1; }
+    let mv = to + b.strafe * 1.45;
+    if (d > ideal + 1.2) mv = to + b.strafe * 0.5;
+    else if (d < ideal * 0.55) mv = to + Math.PI + b.strafe * 0.6;
+    if (!safeStep(sim, c, mv)) { b.strafe = -b.strafe; mv = to + b.strafe * 1.45; if (!safeStep(sim, c, mv)) { inp.mx = 0; inp.my = 0; return; } }
+    inp.mx = Math.cos(mv); inp.my = Math.sin(mv);
+    return;
+  }
+  // flee or wander: head for a far spawn point
+  b.wT -= DT;
+  if (b.wT <= 0 || Math.hypot(b.wx - c.x, b.wy - c.y) < 2) {
+    b.wT = 6;
+    let best = sim.map.spawns[0], bs = -1e9;
+    for (const s of sim.map.spawns) {
+      let sc = sim.rng.range(0, 20);
+      if (b.goal === 'flee') {
+        for (const q of sim.players) { if (q === p) continue; const qc = sim.playerChar(q); if (qc) sc += Math.min(40, Math.hypot(qc.x - s.x, qc.y - s.y)) * 0.5; }
+        sc -= Math.hypot(s.x - c.x, s.y - c.y) * 0.3;
+      }
+      if (sc > bs) { bs = sc; best = s; }
+    }
+    b.wx = best.x; b.wy = best.y; b.wz = best.z;
+  }
+  walkTo(sim, c, b.walk, b.wx, b.wy, b.wz);
+}
+
+function carControl(sim: Sim, p: Player, c: Char, b: Brain, car: Car) {
+  const inp = c.input;
+  const def = CARS[car.type];
+  const d = b.drive;
+  const sp = Math.hypot(car.vx, car.vy);
+  b.carId = -1;
+  if (b.exit) {
+    const vf = car.vx * Math.cos(car.h) + car.vy * Math.sin(car.h);
+    inp.throttle = vf > 0.5 ? -1 : 0; inp.handbrake = true; inp.steer = 0;
+    if (sp < 3.5) inp.enter = sim.tick % 6 < 3;
+    return;
+  }
+  const tc = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
+  let tx = b.wx, ty = b.wy, tz = b.wz, has = false;
+  if (b.goal === 'pickup' && b.pk) { tx = b.pk.x; ty = b.pk.y; tz = b.pk.z; has = true; }
+  else if (b.goal === 'hunt' && tc) { tx = tc.x + tc.vx * 0.35; ty = tc.y + tc.vy * 0.35; tz = tc.z; has = true; }
+  if (has) {
+    const dist = Math.hypot(tx - car.x, ty - car.y);
+    const direct = dist < 12 && Math.abs(tz - car.z) < 0.7 && clearWalk(sim, car.x, car.y, car.z, tx, ty);
+    if (direct) chaseStep(sim, car, d, tx, ty, def.max);
+    else {
+      if (sim.tick % 40 === p.idx * 5 || !d.route) setRoute(sim, d, tx, ty);
+      driveStep(sim, car, d, def.max * 0.92, false);
+    }
+  } else {
+    // fleeing or roaming: just keep moving fast along the roads
+    d.route = null;
+    driveStep(sim, car, d, def.max * (b.goal === 'flee' ? 0.95 : 0.7), false);
+  }
+  inp.throttle = car.thr; inp.steer = car.steer; inp.handbrake = car.hb;
+  // weapons
+  if (tc && sim.canAttack(c)) {
+    const ex = tc.x - car.x, ey = tc.y - car.y;
+    const ed = Math.hypot(ex, ey);
+    const rel = angDiff(Math.atan2(ey, ex), car.h);
+    if ((car.mg > 0 || car.type === CAR_TANK) && ed < (car.type === CAR_TANK ? 12 : 9) && ed > 2 && Math.abs(rel) < 0.14 && Math.abs(tc.z - car.z) < 0.8) {
+      car.cwp = 0;
+      inp.fire = true;
+    }
+    if ((car.mines > 0 || car.oil > 0) && ed < 5 && Math.abs(rel) > 2.4 && tc.car >= 0) inp.special = sim.tick % 20 < 3;
+  }
+}
+
+export function botsStep(sim: Sim) {
+  for (const p of sim.players) {
+    if (!p.bot) continue;
+    const c = sim.playerChar(p);
+    if (!c) { if (p.brain) { p.brain.carId = -1; p.brain.walk.path = null; p.brain.hadLos = false; } continue; }
+    const b: Brain = (p.brain ??= newBrain());
+    const inp = c.input;
+    inp.mx = 0; inp.my = 0; inp.face = null; inp.fire = false; inp.jump = false; inp.enter = false; inp.special = false;
+    inp.throttle = 0; inp.steer = 0; inp.handbrake = false;
+    if (sim.over) continue;
+    b.think -= DT;
+    if (b.think <= 0) decide(sim, p, c, b);
+    const car = sim.charCar(c);
+    if (car) carControl(sim, p, c, b, car);
+    else footControl(sim, p, c, b);
+  }
+}

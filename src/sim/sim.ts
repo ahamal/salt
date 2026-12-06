@@ -1,0 +1,1185 @@
+// Core simulation: characters, vehicles, combat, pickups, wanted level and match
+// rules. Pure logic with no rendering, so it can later run on a server.
+import { World, Mat, GROUND } from './world';
+import { Nav } from './nav';
+import { GameMap } from './mapgen';
+import { Rng, angDiff, clamp } from './rng';
+import {
+  DT, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, Input, emptyInput, Char, Car, Proj,
+  FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, KIND_PLAYER, KIND_PED, KIND_COP,
+  PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL,
+} from './defs';
+import { aiStep, aiInit, scarePeds, copDeploy } from './ai';
+import { botsStep } from './bots';
+
+const CHAR_R = 0.2;
+const STEP = 0.32;
+const CAR_STEP = 0.5;
+const WANTED_AT = [20, 70, 150];
+
+export class Sim {
+  world: World;
+  nav: Nav;
+  rng: Rng;
+  tick = 0;
+  time = 0;
+  chars: Char[] = [];
+  cars: Car[] = [];
+  projs: Proj[] = [];
+  fires: FirePatch[] = [];
+  mines: Mine[] = [];
+  oils: Oil[] = [];
+  pickups: Pickup[] = [];
+  players: Player[] = [];
+  events: Ev[] = [];
+  charMap = new Map<number, Char>();
+  carMap = new Map<number, Car>();
+  nextId = 1;
+  over = false;
+  winner = -1;
+  it = -1;
+  human = -1;
+  private circ = new Float32Array(8);
+  private circ2 = new Float32Array(8);
+
+  constructor(public map: GameMap, public cfg: MatchCfg) {
+    this.world = map.world;
+    this.nav = map.nav;
+    this.rng = new Rng(cfg.seed);
+    const names = ['Vex', 'Rook', 'Jinx', 'Moss', 'Dax', 'Kira', 'Bolt'];
+    const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa];
+    const mk = (name: string, bot: boolean) => {
+      const idx = this.players.length;
+      this.players.push({ idx, name, color: colors[idx % colors.length], bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, respawnT: 0, streak: 0, streakT: 0, brain: null });
+    };
+    if (cfg.human) { mk(cfg.playerName, false); this.human = 0; }
+    for (let i = 0; i < cfg.bots; i++) mk(names[i % names.length], true);
+
+    // pickups by category
+    const tables: Record<string, number[]> = {
+      street: [Wp.SMG, Wp.Shotgun, PT.Health, Wp.SMG, PT.Armor, Wp.Molotov, Wp.Grenade, Wp.Shotgun, PT.Health, Wp.SMG],
+      roof: [Wp.Rocket, Wp.Flame, Wp.Electro, PT.Armor, Wp.Rocket, Wp.Grenade, Wp.Flame, PT.Health, Wp.Electro, Wp.Molotov, Wp.Rocket, PT.Double],
+      high: [PT.Invuln, PT.Invis, PT.Double, Wp.Rocket, Wp.Electro, PT.Invis, PT.Double, Wp.Flame],
+      car: [PT.CarMG, PT.CarMines, PT.CarOil, PT.CarMG, PT.CarMines, PT.CarMG, PT.CarOil, PT.CarMG, PT.CarMines, PT.CarOil],
+    };
+    const count: Record<string, number> = {};
+    for (const s of map.spots) {
+      const t = tables[s.cat];
+      const k = (count[s.cat] = (count[s.cat] ?? -1) + 1);
+      this.pickups.push({ id: this.nextId++, x: s.x, y: s.y, z: s.z, type: t[k % t.length], active: true, at: 0, temp: false, amount: 0 });
+    }
+    // parked cars
+    const tankSpot = map.parking.findIndex(p => p.x > 104 && p.y > 96);
+    for (let i = 0; i < map.parking.length; i++) this.spawnParked(i, i === tankSpot ? CAR_TANK : -1);
+    for (const p of this.players) this.spawnPlayer(p);
+    aiInit(this);
+    if (cfg.mode === 'tag') this.setIt(0);
+  }
+
+  // ---------------------------------------------------------------- entities
+  addChar(kind: number, x: number, y: number, z: number): Char {
+    const c: Char = {
+      id: this.nextId++, kind, player: -1, x, y, z, px: x, py: y, pz: z, h: 0, vx: 0, vy: 0, vz: 0, grounded: true, fallFrom: z,
+      hp: kind === KIND_PED ? 40 : 100, armor: 0, dead: false, deadT: 0, car: -1,
+      ammo: new Array(WP_COUNT).fill(0), wp: Wp.Pistol, cd: 0, speed: kind === KIND_PED ? 0.9 : 2.5,
+      burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
+      input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
+      color: 0xffffff, walk: 0, swat: false, ai: null,
+    };
+    this.chars.push(c);
+    this.charMap.set(c.id, c);
+    return c;
+  }
+
+  addCar(type: number, x: number, y: number, z: number, h: number): Car {
+    const def = CARS[type];
+    const car: Car = {
+      id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
+      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
+      thr: 0, steer: 0, hb: false, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99,
+      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
+    };
+    this.cars.push(car);
+    this.carMap.set(car.id, car);
+    return car;
+  }
+
+  spawnParked(i: number, forceType = -1) {
+    const s = this.map.parking[i];
+    let type = forceType;
+    if (type < 0) {
+      const r = this.rng.next();
+      type = r < 0.25 ? 0 : r < 0.5 ? 1 : r < 0.62 ? 3 : r < 0.76 ? 4 : r < 0.9 ? 5 : 6;
+    }
+    const car = this.addCar(type, s.x, s.y, s.z, s.h);
+    if (!this.carFits(car, car.x, car.y, car.h, car.z)) { this.cars.pop(); this.carMap.delete(car.id); return; }
+    car.spot = i;
+    car.sleeping = true;
+  }
+
+  playerChar(p: Player): Char | null {
+    const c = this.charMap.get(p.char);
+    return c && !c.dead ? c : null;
+  }
+  charCar(c: Char): Car | null {
+    return c.car >= 0 ? this.carMap.get(c.car) ?? null : null;
+  }
+  /** Position of every living player (used to keep the city alive around them). */
+  anchors(): Char[] {
+    const out: Char[] = [];
+    for (const p of this.players) { const c = this.playerChar(p); if (c) out.push(c); }
+    return out;
+  }
+  nearestAnchorDist(x: number, y: number): number {
+    let best = 1e9;
+    for (const p of this.players) {
+      const c = this.playerChar(p);
+      if (!c) continue;
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+  humanChar(): Char | null {
+    return this.human >= 0 ? this.playerChar(this.players[this.human]) : null;
+  }
+
+  spawnPlayer(p: Player) {
+    let best = this.map.spawns[0], bestD = -1;
+    for (const s of this.map.spawns) {
+      let d = 1e9;
+      for (const q of this.players) {
+        if (q === p) continue;
+        const c = this.playerChar(q);
+        if (c) d = Math.min(d, Math.hypot(c.x - s.x, c.y - s.y));
+      }
+      d += this.rng.range(0, 14);
+      if (d > bestD) { bestD = d; best = s; }
+    }
+    const c = this.addChar(KIND_PLAYER, best.x, best.y, best.z);
+    c.player = p.idx;
+    c.color = p.color;
+    c.h = this.rng.range(-Math.PI, Math.PI);
+    c.invulnT = 2.5;
+    p.char = c.id;
+    p.heat = 0;
+    p.wanted = 0;
+  }
+
+  setIt(idx: number) {
+    this.it = idx;
+    const p = this.players[idx];
+    if (!p) return;
+    const c = this.playerChar(p);
+    if (c) { for (let i = 1; i < WP_COUNT; i++) c.ammo[i] = 0; c.wp = Wp.Pistol; }
+    this.events.push({ t: 'msg', text: `${p.name} is IT`, player: -1 });
+  }
+
+  // ---------------------------------------------------------------- main step
+  step() {
+    this.tick++;
+    this.time += DT;
+    if (!this.over) {
+      for (const p of this.players) {
+        if (this.playerChar(p)) continue;
+        p.respawnT -= DT;
+        if (p.respawnT <= 0) this.spawnPlayer(p);
+      }
+    }
+    botsStep(this);
+    aiStep(this);
+    for (let i = 0; i < this.chars.length; i++) this.updateChar(this.chars[i]);
+    for (let i = 0; i < this.cars.length; i++) this.updateCar(this.cars[i]);
+    this.collideCars();
+    this.collideCarChars();
+    this.updateProjs();
+    this.updateHazards();
+    this.updatePickups();
+    this.updateWanted();
+    this.updateMatch();
+    if (this.tick % 30 === 0) this.cleanup();
+  }
+
+  private cleanup() {
+    const live = new Set<number>();
+    for (const p of this.players) live.add(p.char);
+    this.chars = this.chars.filter(c => {
+      const keep = !(c.dead && c.deadT > (live.has(c.id) ? 9 : 5)) && !(c.ai && c.ai.gone);
+      if (!keep) this.charMap.delete(c.id);
+      return keep;
+    });
+    this.cars = this.cars.filter(c => {
+      const keep = !(c.dead && c.deadT > 8);
+      if (!keep) this.carMap.delete(c.id);
+      return keep;
+    });
+  }
+
+  removeCar(car: Car) {
+    car.dead = true;
+    car.deadT = 99;
+  }
+  removeChar(c: Char) {
+    c.dead = true;
+    c.deadT = 99;
+  }
+
+  // ---------------------------------------------------------------- characters
+  canStand(x: number, y: number, z: number): boolean {
+    const w = this.world, zt = z + STEP;
+    if (w.surface(x, y, zt) > zt) return false;
+    if (w.surface(x + CHAR_R, y, zt) > zt) return false;
+    if (w.surface(x - CHAR_R, y, zt) > zt) return false;
+    if (w.surface(x, y + CHAR_R, zt) > zt) return false;
+    if (w.surface(x, y - CHAR_R, zt) > zt) return false;
+    return true;
+  }
+
+  private updateChar(c: Char) {
+    c.px = c.x; c.py = c.y; c.pz = c.z;
+    if (c.dead) { c.deadT += DT; return; }
+    if (c.cd > 0) c.cd -= DT;
+    if (c.invulnT > 0) c.invulnT -= DT;
+    if (c.invisT > 0) c.invisT -= DT;
+    if (c.ddT > 0) c.ddT -= DT;
+    if (c.stunT > 0) c.stunT -= DT;
+    if (c.hitCd > 0) c.hitCd -= DT;
+    if (c.burnT > 0) {
+      c.burnT -= DT;
+      this.hurt(c, 26 * DT, c.burnBy, 'fire');
+      if (c.dead) return;
+    }
+    const inp = c.input;
+    const enterEdge = inp.enter && !c.pEnter;
+    const nextEdge = inp.wnext !== 0 && c.pNext === 0;
+    const specEdge = inp.special && !c.pSpecial;
+    const jumpEdge = inp.jump && !c.pJump;
+    c.pEnter = inp.enter; c.pNext = inp.wnext; c.pSpecial = inp.special; c.pJump = inp.jump;
+
+    if (c.car >= 0) {
+      const car = this.carMap.get(c.car);
+      if (!car || car.dead) { c.car = -1; }
+      else {
+        c.x = car.x; c.y = car.y; c.z = car.z; c.h = car.h; c.vx = car.vx; c.vy = car.vy;
+        if (nextEdge) this.cycleCarWeapon(car);
+        if (inp.fire && this.canAttack(c)) this.fireCar(c, car);
+        if (specEdge) this.dropCarItem(c, car);
+        if (enterEdge) this.exitCar(c, car);
+        return;
+      }
+    }
+
+    // facing and desired velocity
+    let mx = inp.mx, my = inp.my;
+    const ml = Math.hypot(mx, my);
+    if (ml > 1) { mx /= ml; my /= ml; }
+    if (c.stunT <= 0) {
+      if (inp.face != null) c.h = inp.face;
+      else if (ml > 0.1) {
+        const want = Math.atan2(my, mx);
+        c.h += clamp(angDiff(want, c.h), -12 * DT, 12 * DT);
+      }
+    } else { mx = 0; my = 0; }
+    let sp = c.speed;
+    if (ml > 0.1 && Math.cos(Math.atan2(my, mx) - c.h) < -0.3) sp *= 0.6;
+    if (c.grounded) {
+      const a = 1 - Math.exp(-16 * DT);
+      c.vx += (mx * sp - c.vx) * a;
+      c.vy += (my * sp - c.vy) * a;
+      if (jumpEdge && c.stunT <= 0) {
+        c.vz = 3.5; c.grounded = false; c.fallFrom = c.z;
+        const f = Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
+        c.vx = Math.cos(c.h) * f; c.vy = Math.sin(c.h) * f;
+      }
+    } else {
+      c.vx += mx * sp * 1.5 * DT;
+      c.vy += my * sp * 1.5 * DT;
+    }
+    const dx = c.vx * DT, dy = c.vy * DT;
+    if (dx !== 0 || dy !== 0) {
+      if (this.canStand(c.x + dx, c.y + dy, c.z)) { c.x += dx; c.y += dy; }
+      else if (this.canStand(c.x + dx, c.y, c.z)) { c.x += dx; c.vy = 0; }
+      else if (this.canStand(c.x, c.y + dy, c.z)) { c.y += dy; c.vx = 0; }
+      else { c.vx = 0; c.vy = 0; }
+      c.walk += Math.hypot(dx, dy);
+    }
+    const w = this.world;
+    const g = w.surface(c.x, c.y, c.z + STEP);
+    const gm = w.hitMat;
+    if (c.grounded) {
+      if (g >= c.z - 0.36) { if (g <= c.z + STEP) c.z = g; }
+      else { c.grounded = false; c.vz = 0; c.fallFrom = c.z; }
+    } else {
+      c.vz -= 15 * DT;
+      c.z += c.vz * DT;
+      if (c.z > c.fallFrom) c.fallFrom = c.z;
+      if (c.z <= g) {
+        c.z = g; c.grounded = true;
+        const fall = c.fallFrom - g;
+        c.vz = 0;
+        if (fall > 1.6 && gm !== Mat.Water) {
+          this.hurt(c, fall > 3.2 ? 999 : 15 + (fall - 1.6) * 40, -1, 'fall');
+          c.stunT = Math.max(c.stunT, 0.4);
+          if (c.dead) return;
+        }
+      }
+    }
+    if (c.grounded && gm === Mat.Water) {
+      if (c.drownT === 0) this.events.push({ t: 'splash', x: c.x, y: c.y, z: c.z });
+      c.drownT += DT;
+      c.vx *= 0.8; c.vy *= 0.8;
+      if (c.drownT > 0.3) { c.invulnT = 0; this.hurt(c, 999, -1, 'water'); return; }
+    }
+
+    if (nextEdge) this.cycleWeapon(c, inp.wnext);
+    if (inp.fire && c.stunT <= 0 && this.canAttack(c)) {
+      if (c.wp === Wp.Electro) this.fireElectro(c);
+      else if (c.cd <= 0) this.fireChar(c);
+    }
+    if (enterEdge && c.stunT <= 0) this.tryEnter(c);
+  }
+
+  canAttack(c: Char): boolean {
+    return !(this.cfg.mode === 'tag' && c.player >= 0 && c.player === this.it);
+  }
+
+  cycleWeapon(c: Char, dir: number) {
+    for (let i = 1; i <= WP_COUNT; i++) {
+      const k = (c.wp + dir * i + WP_COUNT * 4) % WP_COUNT;
+      if (k === Wp.Pistol || c.ammo[k] > 0) { c.wp = k; return; }
+    }
+  }
+  bestWeapon(c: Char) {
+    const order = [Wp.Rocket, Wp.Electro, Wp.Flame, Wp.SMG, Wp.Shotgun, Wp.Grenade, Wp.Molotov];
+    for (const k of order) if (c.ammo[k] > 0) { c.wp = k; return; }
+    c.wp = Wp.Pistol;
+  }
+
+  private muzzle(c: Char): [number, number, number] {
+    let ox = c.x + Math.cos(c.h) * 0.32, oy = c.y + Math.sin(c.h) * 0.32;
+    const oz = c.z + 0.5;
+    if (this.world.solidAt(ox, oy, oz)) { ox = c.x; oy = c.y; }
+    return [ox, oy, oz];
+  }
+
+  addProj(k: number, x: number, y: number, z: number, ang: number, speed: number, life: number, dmg: number, by: number, src: number, srcCar: number, vz = 0): Proj {
+    const p: Proj = { k, x, y, z, px: x, py: y, pz: z, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, vz, life, by, src, srcCar, dmg, hit: k === PK_FLAME ? [] : null, rest: false };
+    this.projs.push(p);
+    return p;
+  }
+
+  private fireChar(c: Char) {
+    const wp = c.wp, d = WDEF[wp];
+    const mul = c.ddT > 0 ? 2 : 1;
+    const by = c.kind === KIND_COP ? -2 : c.player;
+    const [ox, oy, oz] = this.muzzle(c);
+    c.cd = d.cd;
+    if (c.kind === KIND_PLAYER && wp !== Wp.Pistol) {
+      c.ammo[wp]--;
+      if (c.ammo[wp] <= 0) { c.ammo[wp] = 0; this.bestWeapon(c); }
+    }
+    const r = this.rng;
+    if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
+      for (let i = 0; i < d.pellets; i++)
+        this.addProj(PK_BULLET, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed * r.range(0.9, 1.1), d.life, d.dmg * mul, by, c.id, -1);
+    } else if (wp === Wp.Rocket) {
+      this.addProj(PK_ROCKET, ox, oy, oz, c.h, d.speed, d.life, d.dmg * mul, by, c.id, -1);
+    } else if (wp === Wp.Flame) {
+      const p = this.addProj(PK_FLAME, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed, d.life, d.dmg * mul, by, c.id, -1);
+      p.vx += c.vx * 0.5; p.vy += c.vy * 0.5;
+    } else {
+      const p = this.addProj(wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, c.h, d.speed, d.life, d.dmg * mul, by, c.id, -1, 4.2);
+      p.vx += c.vx * 0.6; p.vy += c.vy * 0.6;
+    }
+    if (wp !== Wp.Flame || this.tick % 6 === 0) {
+      this.events.push({ t: 'shot', x: ox, y: oy, z: oz, wp, h: c.h });
+      scarePeds(this, c.x, c.y, d.noise);
+    }
+  }
+
+  private fireElectro(c: Char) {
+    if (c.kind === KIND_PLAYER) {
+      if (c.ammo[Wp.Electro] <= 0) { this.bestWeapon(c); return; }
+      c.ammo[Wp.Electro] -= 0.5;
+      if (c.ammo[Wp.Electro] <= 0) { c.ammo[Wp.Electro] = 0; this.bestWeapon(c); }
+    }
+    const d = WDEF[Wp.Electro];
+    const mul = c.ddT > 0 ? 2 : 1;
+    const pts: number[] = [c.x + Math.cos(c.h) * 0.3, c.y + Math.sin(c.h) * 0.3, c.z + 0.5];
+    let fx = c.x, fy = c.y, fz = c.z, range = d.range, cone = 0.75;
+    const used = new Set<number>([c.id]);
+    for (let hop = 0; hop < 3; hop++) {
+      let best: Char | Car | null = null, bd = range, isCar = false;
+      for (const o of this.chars) {
+        if (o.dead || o.car >= 0 || used.has(o.id)) continue;
+        const dd = Math.hypot(o.x - fx, o.y - fy);
+        if (dd >= bd || Math.abs(o.z - fz) > 0.9) continue;
+        if (hop === 0 && Math.abs(angDiff(Math.atan2(o.y - fy, o.x - fx), c.h)) > cone) continue;
+        if (!this.world.los(fx, fy, fz, o.x, o.y, o.z)) continue;
+        best = o; bd = dd; isCar = false;
+      }
+      for (const o of this.cars) {
+        if (o.dead || used.has(o.id) || o.id === c.car) continue;
+        const dd = Math.hypot(o.x - fx, o.y - fy) - 0.5;
+        if (dd >= bd || Math.abs(o.z - fz) > 0.9) continue;
+        if (hop === 0 && Math.abs(angDiff(Math.atan2(o.y - fy, o.x - fx), c.h)) > cone) continue;
+        best = o; bd = dd; isCar = true;
+      }
+      if (!best) break;
+      used.add(best.id);
+      const scale = hop === 0 ? 1 : 0.6;
+      if (isCar) this.damageCar(best as Car, 60 * mul * scale * DT, c.player);
+      else { const o = best as Char; this.hurt(o, d.dmg * mul * scale * DT, c.player, 'electro'); o.stunT = Math.max(o.stunT, 0.15); }
+      pts.push(best.x, best.y, best.z + 0.45);
+      fx = best.x; fy = best.y; fz = best.z; range = 2.5;
+    }
+    if (pts.length === 3) pts.push(c.x + Math.cos(c.h) * 1.6 + this.rng.range(-0.3, 0.3), c.y + Math.sin(c.h) * 1.6 + this.rng.range(-0.3, 0.3), c.z + 0.5);
+    if (this.tick % 2 === 0) this.events.push({ t: 'arc', pts });
+    if (this.tick % 8 === 0) { this.events.push({ t: 'shot', x: c.x, y: c.y, z: c.z, wp: Wp.Electro, h: c.h }); scarePeds(this, c.x, c.y, 5); }
+  }
+
+  private cycleCarWeapon(car: Car) {
+    const has = [car.mg > 0 || car.type === CAR_TANK, car.mines > 0, car.oil > 0];
+    for (let i = 1; i <= 3; i++) { const k = (car.cwp + i) % 3; if (has[k]) { car.cwp = k; return; } }
+  }
+  private fireCar(c: Char, car: Car) {
+    if (car.cd > 0) return;
+    const def = CARS[car.type];
+    const fx = Math.cos(car.h), fy = Math.sin(car.h);
+    if (car.type === CAR_TANK) {
+      car.cd = 1.3;
+      this.addProj(PK_SHELL, car.x + fx * (def.len / 2 + 0.3), car.y + fy * (def.len / 2 + 0.3), car.z + 0.6, car.h, 15, 1.1, 160, c.player, c.id, car.id);
+      this.events.push({ t: 'shot', x: car.x, y: car.y, z: car.z, wp: Wp.Rocket, h: car.h });
+      scarePeds(this, car.x, car.y, 12);
+      return;
+    }
+    if (car.cwp === 0 && car.mg <= 0) this.cycleCarWeapon(car);
+    if (car.cwp === 0 && car.mg > 0) {
+      car.cd = 0.1; car.mg--;
+      const side = (car.mg & 1) ? 0.3 : -0.3;
+      const ox = car.x + fx * (def.len / 2 + 0.15) - fy * side, oy = car.y + fy * (def.len / 2 + 0.15) + fx * side;
+      const p = this.addProj(PK_BULLET, ox, oy, car.z + 0.45, car.h + (this.rng.next() - 0.5) * 0.06, 26, 0.45, 12, c.player, c.id, car.id);
+      p.vx += car.vx * 0.5; p.vy += car.vy * 0.5;
+      if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.45, wp: Wp.SMG, h: car.h }); scarePeds(this, car.x, car.y, 8); }
+    } else if (car.cwp > 0) this.dropCarItem(c, car);
+  }
+  private dropCarItem(c: Char, car: Car) {
+    if (car.cd > 0) return;
+    const def = CARS[car.type];
+    const bx = car.x - Math.cos(car.h) * (def.len / 2 + 0.45), by = car.y - Math.sin(car.h) * (def.len / 2 + 0.45);
+    const useMine = car.mines > 0 && (car.cwp === 1 || car.oil <= 0);
+    if (useMine) { car.mines--; car.cd = 0.5; this.mines.push({ x: bx, y: by, z: car.z, by: c.player, arm: 0.8, srcCar: car.id }); this.events.push({ t: 'door', x: bx, y: by, z: car.z }); }
+    else if (car.oil > 0) { car.oil--; car.cd = 0.5; this.oils.push({ x: bx, y: by, z: car.z, life: 25 }); this.events.push({ t: 'door', x: bx, y: by, z: car.z }); }
+  }
+
+  // ---------------------------------------------------------------- cars: enter / exit
+  distToCar(car: Car, x: number, y: number): number {
+    const def = CARS[car.type];
+    const dx = x - car.x, dy = y - car.y;
+    const c = Math.cos(car.h), s = Math.sin(car.h);
+    const lx = Math.abs(dx * c + dy * s) - def.len / 2, ly = Math.abs(-dx * s + dy * c) - def.wid / 2;
+    return Math.hypot(Math.max(lx, 0), Math.max(ly, 0));
+  }
+  pointInCar(car: Car, x: number, y: number, m: number): boolean {
+    const def = CARS[car.type];
+    const dx = x - car.x, dy = y - car.y;
+    const c = Math.cos(car.h), s = Math.sin(car.h);
+    return Math.abs(dx * c + dy * s) < def.len / 2 + m && Math.abs(-dx * s + dy * c) < def.wid / 2 + m;
+  }
+
+  placeBeside(c: Char, car: Car): boolean {
+    const def = CARS[car.type];
+    const fx = Math.cos(car.h), fy = Math.sin(car.h);
+    const side = def.wid / 2 + 0.36, end = def.len / 2 + 0.36;
+    const opts = [[fy * side, -fx * side], [-fy * side, fx * side], [-fx * end, -fy * end], [fx * end, fy * end]];
+    for (const o of opts) {
+      const x = car.x + o[0], y = car.y + o[1];
+      if (this.canStand(x, y, car.z)) { c.x = x; c.y = y; c.z = car.z; c.grounded = false; c.vz = 0; c.fallFrom = car.z; return true; }
+    }
+    c.x = car.x; c.y = car.y; c.z = car.z + def.hgt; c.grounded = false; c.vz = 0; c.fallFrom = c.z;
+    return true;
+  }
+
+  exitCar(c: Char, car: Car) {
+    const sp = Math.hypot(car.vx, car.vy);
+    this.placeBeside(c, car);
+    c.car = -1;
+    if (car.driver === c.id) car.driver = -1;
+    c.vx = car.vx * 0.5; c.vy = car.vy * 0.5;
+    c.px = c.x; c.py = c.y; c.pz = c.z;
+    if (sp > 4.5) { this.hurt(c, (sp - 4.5) * 4, -1, 'fall'); c.stunT = 0.5; }
+    this.events.push({ t: 'door', x: c.x, y: c.y, z: c.z });
+  }
+
+  private tryEnter(c: Char) {
+    let best: Car | null = null, bd = 0.8;
+    for (const car of this.cars) {
+      if (car.dead || car.sinkT > 0) continue;
+      if (Math.abs(car.z - c.z) > 0.8) continue;
+      const d = this.distToCar(car, c.x, c.y);
+      if (d < bd) { bd = d; best = car; }
+    }
+    if (!best) return;
+    this.enterCar(c, best);
+  }
+
+  enterCar(c: Char, car: Car): boolean {
+    const sp = Math.hypot(car.vx, car.vy);
+    if (car.driver >= 0) {
+      const o = this.charMap.get(car.driver);
+      if (o && !o.dead) {
+        if (sp > 2.2) return false;
+        this.exitCar(o, car);
+        o.stunT = 0.7;
+      }
+      car.driver = -1;
+    }
+    if (car.npc) {
+      if (sp > 5) return false;
+      if (car.cop && car.cop.crew > 0) {
+        copDeploy(this, car);
+        if (c.player >= 0) this.players[c.player].heat += 45;
+      } else {
+        const ped = this.addChar(KIND_PED, car.x, car.y, car.z);
+        this.placeBeside(ped, car);
+        ped.color = 0x9aa5b1;
+        ped.ai = { mode: 'flee', fx: car.x, fy: car.y, t: 6, dir: 0, off: 0 };
+        ped.speed = 2.4;
+        if (c.player >= 0) this.players[c.player].heat += 6;
+      }
+      car.npc = false;
+    }
+    car.drive = null;
+    car.cop = null;
+    car.siren = false;
+    car.driver = c.id;
+    car.sleeping = false;
+    car.spot = -1;
+    c.car = car.id;
+    c.vx = 0; c.vy = 0;
+    this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- car physics
+  private carCircles(car: Car, x: number, y: number, h: number, out: Float32Array): number {
+    const def = CARS[car.type];
+    const r = def.wid / 2;
+    const span = def.len / 2 - r;
+    const n = def.len > 2.4 ? 4 : 3;
+    const fx = Math.cos(h), fy = Math.sin(h);
+    for (let i = 0; i < n; i++) {
+      const o = -span + (2 * span * i) / (n - 1);
+      out[i * 2] = x + fx * o;
+      out[i * 2 + 1] = y + fy * o;
+    }
+    return n;
+  }
+  carFits(car: Car, x: number, y: number, h: number, z: number): boolean {
+    const w = this.world, zt = z + CAR_STEP;
+    const r = CARS[car.type].wid / 2 - 0.04;
+    const n = this.carCircles(car, x, y, h, this.circ);
+    for (let i = 0; i < n; i++) {
+      const cx = this.circ[i * 2], cy = this.circ[i * 2 + 1];
+      if (w.surface(cx + r, cy, zt) > zt || w.surface(cx - r, cy, zt) > zt || w.surface(cx, cy + r, zt) > zt || w.surface(cx, cy - r, zt) > zt) return false;
+    }
+    return true;
+  }
+
+  private updateCar(car: Car) {
+    car.px = car.x; car.py = car.y; car.pz = car.z; car.ph = car.h;
+    if (car.dead) { car.deadT += DT; return; }
+    const def = CARS[car.type];
+    if (car.cd > 0) car.cd -= DT;
+    if (car.slipT > 0) car.slipT -= DT;
+    if (car.horn > 0) car.horn -= DT;
+    let thr = 0, steer = 0, hb = true;
+    const drv = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
+    if (drv && !drv.dead) {
+      thr = drv.input.throttle; steer = drv.input.steer; hb = drv.input.handbrake;
+      if (drv.input.horn && car.horn <= 0) { car.horn = 0.5; this.events.push({ t: 'horn', x: car.x, y: car.y, z: car.z }); }
+      car.sleeping = false;
+      if (this.cfg.mode === 'tag' && drv.player === this.it) this.damageCar(car, 3.5 * DT, -1);
+    } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; }
+    else if (car.driver >= 0) car.driver = -1;
+
+    if (car.fireT >= 0) {
+      car.fireT -= DT;
+      if (car.fireT <= 0) { this.explodeCar(car); return; }
+    }
+    if (car.sinkT > 0) {
+      car.sinkT += DT;
+      car.vx *= 0.9; car.vy *= 0.9;
+      car.x += car.vx * DT; car.y += car.vy * DT;
+      car.z -= 0.5 * DT;
+      if (car.sinkT > 1.3) {
+        if (drv && !drv.dead) { drv.car = -1; drv.invulnT = 0; this.hurt(drv, 999, car.lastBy >= 0 && this.time - car.lastByT < 5 ? car.lastBy : -1, 'water'); drv.deadT = 99; }
+        this.removeCar(car);
+      }
+      return;
+    }
+    const sp0 = Math.hypot(car.vx, car.vy);
+    if (car.sleeping && sp0 < 0.01 && car.grounded) return;
+
+    const fx = Math.cos(car.h), fy = Math.sin(car.h);
+    let vf = car.vx * fx + car.vy * fy;
+    let vl = -car.vx * fy + car.vy * fx;
+    let nh = car.h;
+    if (car.grounded) {
+      const max = def.max * (car.hp < def.hp * 0.3 ? 0.7 : 1);
+      if (thr > 0) {
+        if (vf < -0.3) vf += def.brake * DT;
+        else vf += def.accel * thr * DT * Math.max(0, 1 - vf / max);
+      } else if (thr < 0) {
+        if (vf > 0.3) vf -= def.brake * -thr * DT;
+        else vf += def.accel * 0.7 * thr * DT * Math.max(0, 1 + vf / (max * 0.45));
+      } else {
+        vf -= vf * 0.6 * DT;
+        if (Math.abs(vf) < 0.05) vf = 0;
+      }
+      if (hb) { const b = def.brake * 0.75 * DT; vf = Math.abs(vf) <= b ? 0 : vf - Math.sign(vf) * b; }
+      const m = this.world.matAt(car.x, car.y, car.z);
+      let grip = def.grip * (m === Mat.Grass || m === Mat.Dirt || m === Mat.Sand ? 0.6 : 1);
+      if (hb && Math.abs(vf) > 2) grip *= 0.22;
+      if (car.slipT > 0) grip *= 0.04;
+      const k = Math.exp(-grip * DT);
+      car.skid = Math.abs(vl) > 1.6 ? 1 : 0;
+      vl *= k;
+      const s = Math.abs(vf);
+      let rate = def.turn * clamp(s / 2.2, 0, 1) * (1 - 0.3 * clamp((s - 6) / 7, 0, 1));
+      if (hb && s > 3) rate *= 1.4;
+      if (car.slipT > 0) steer += Math.sin(this.time * 9 + car.id) * 0.8;
+      nh = car.h + clamp(steer, -1, 1) * rate * DT * (vf >= 0 ? 1 : -1);
+      car.vx = fx * vf - fy * vl;
+      car.vy = fy * vf + fx * vl;
+    }
+    // horizontal move with wall collision
+    const dx = car.vx * DT, dy = car.vy * DT;
+    let impact = 0;
+    if (this.carFits(car, car.x + dx, car.y + dy, nh, car.z)) { car.x += dx; car.y += dy; car.h = nh; }
+    else if (this.carFits(car, car.x + dx, car.y + dy, car.h, car.z)) { car.x += dx; car.y += dy; }
+    else if (this.carFits(car, car.x + dx, car.y, car.h, car.z)) { car.x += dx; impact = Math.abs(car.vy); car.vy *= -0.25; }
+    else if (this.carFits(car, car.x, car.y + dy, car.h, car.z)) { car.y += dy; impact = Math.abs(car.vx); car.vx *= -0.25; }
+    else {
+      impact = sp0; car.vx *= -0.3; car.vy *= -0.3;
+      if (this.carFits(car, car.x, car.y, nh, car.z)) car.h = nh;
+    }
+    if (impact > 2.8) {
+      this.damageCar(car, Math.pow(impact - 2.8, 1.3) * 3.5, -1);
+      this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: impact });
+    }
+    // ground following, ramps and falling
+    const w = this.world, zt = car.z + CAR_STEP;
+    const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
+    let gz = -1, gFront = 0, gRear = 0, waterN = 0;
+    for (let i = 0; i < n; i++) {
+      const g = w.surface(this.circ[i * 2], this.circ[i * 2 + 1], zt);
+      if (w.hitMat === Mat.Water) waterN++;
+      if (g <= zt && g > gz) gz = g;
+      if (i === 0) gRear = g; else if (i === n - 1) gFront = g;
+    }
+    if (car.grounded) {
+      if (gz >= car.z - 0.2) {
+        const nvz = clamp((gz - car.z) / DT, -9, 9);
+        car.vz = car.vz * 0.75 + nvz * 0.25;
+        car.z = gz;
+        const span = def.len - def.wid;
+        const tp = Math.abs(gFront - gRear) < 1.2 ? Math.atan2(gFront - gRear, span) : 0;
+        car.pitch += (tp - car.pitch) * 0.3;
+      } else { car.grounded = false; car.vz = clamp(car.vz, 0, 9); }
+    } else {
+      car.vz -= 15 * DT;
+      car.z += car.vz * DT;
+      car.pitch += (clamp(car.vz * 0.05, -0.5, 0.4) - car.pitch) * 0.1;
+      if (car.z <= gz) {
+        const hit = -car.vz;
+        car.z = gz; car.grounded = true; car.vz = 0;
+        if (hit > 5.5) { this.damageCar(car, (hit - 5.5) * 9, -1); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
+      }
+    }
+    if (car.grounded && waterN === n) {
+      car.sinkT = 0.01;
+      this.events.push({ t: 'splash', x: car.x, y: car.y, z: car.z });
+    }
+    if (!drv && !car.npc && Math.hypot(car.vx, car.vy) < 0.02 && car.grounded) { car.vx = 0; car.vy = 0; car.sleeping = true; }
+  }
+
+  damageCar(car: Car, dmg: number, by: number) {
+    if (car.dead || car.fireT >= 0) return;
+    if (by >= 0) {
+      car.lastBy = by; car.lastByT = this.time;
+      if (car.cop || car.type === CAR_COP || car.type === CAR_SWAT) this.players[by].heat += dmg * 0.25;
+      if (car.drive) car.drive.panicT = 6;
+    }
+    car.hp -= dmg;
+    car.sleeping = false;
+    if (car.hp <= 0) { car.hp = 0; car.fireT = 1.7; }
+  }
+
+  explodeCar(car: Car) {
+    if (car.dead) return;
+    car.dead = true; car.deadT = 0; car.fireT = -1;
+    const by = this.time - car.lastByT < 8 ? car.lastBy : -1;
+    const drv = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
+    car.driver = -1;
+    if (drv && !drv.dead) { drv.car = -1; drv.invulnT = 0; this.hurt(drv, 999, by, 'carexp'); }
+    if (by >= 0) this.addPoints(this.players[by], car.cop ? 600 : 300);
+    car.npc = false; car.drive = null; car.cop = null;
+    this.explode(car.x, car.y, car.z + 0.3, 2.6, 125, by, 'carexp', car.id);
+  }
+
+  explode(x: number, y: number, z: number, r: number, dmg: number, by: number, cause: string, srcCar = -1) {
+    this.events.push({ t: 'boom', x, y, z, r });
+    scarePeds(this, x, y, 12);
+    for (const c of this.chars) {
+      if (c.dead || c.car >= 0) continue;
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d > r || Math.abs(c.z - z) > 1.7) continue;
+      if (d > 1 && this.world.raycast(x, y, c.x, c.y, Math.max(z, c.z + 0.5)) < 1) continue;
+      const f = Math.max(0.25, 1 - d / r);
+      const a = Math.atan2(c.y - y, c.x - x);
+      c.vx += Math.cos(a) * 5 * f; c.vy += Math.sin(a) * 5 * f;
+      c.stunT = Math.max(c.stunT, 0.5);
+      this.hurt(c, dmg * f, by, cause);
+    }
+    for (const car of this.cars) {
+      if (car.dead || car.id === srcCar) continue;
+      const d = Math.hypot(car.x - x, car.y - y);
+      const rr = r + 0.7;
+      if (d > rr || Math.abs(car.z - z) > 1.7) continue;
+      const f = 1 - d / rr;
+      const a = Math.atan2(car.y - y, car.x - x);
+      const m = CARS[car.type].mass;
+      car.vx += (Math.cos(a) * 6 * f) / m; car.vy += (Math.sin(a) * 6 * f) / m;
+      const wasAlive = car.fireT < 0;
+      this.damageCar(car, dmg * 0.95 * f, by);
+      if (wasAlive && car.fireT >= 0) car.fireT = this.rng.range(0.25, 0.7);
+    }
+  }
+
+  private collideCars() {
+    const cars = this.cars;
+    const a8 = this.circ, b8 = this.circ2;
+    for (let i = 0; i < cars.length; i++) {
+      const a = cars[i];
+      if (a.dead || a.sinkT > 0) continue;
+      const da = CARS[a.type];
+      for (let j = i + 1; j < cars.length; j++) {
+        const b = cars[j];
+        if (b.dead || b.sinkT > 0) continue;
+        if (a.sleeping && b.sleeping) continue;
+        const db = CARS[b.type];
+        const reach = (da.len + db.len) / 2 + 0.2;
+        const ddx = a.x - b.x, ddy = a.y - b.y;
+        if (Math.abs(ddx) > reach || Math.abs(ddy) > reach || Math.abs(a.z - b.z) > 0.9) continue;
+        const na = this.carCircles(a, a.x, a.y, a.h, a8), nb = this.carCircles(b, b.x, b.y, b.h, b8);
+        const ra = da.wid / 2, rb = db.wid / 2;
+        let bestO = 0, nx = 0, ny = 0;
+        for (let p = 0; p < na; p++)
+          for (let q = 0; q < nb; q++) {
+            const ex = a8[p * 2] - b8[q * 2], ey = a8[p * 2 + 1] - b8[q * 2 + 1];
+            const d = Math.hypot(ex, ey);
+            const o = ra + rb - d;
+            if (o > bestO) { bestO = o; if (d > 1e-4) { nx = ex / d; ny = ey / d; } else { nx = 1; ny = 0; } }
+          }
+        if (bestO <= 0) continue;
+        const ma = da.mass, mb = db.mass;
+        const ta = mb / (ma + mb), tb = ma / (ma + mb);
+        const ax = a.x + nx * bestO * ta, ay = a.y + ny * bestO * ta;
+        if (this.carFits(a, ax, ay, a.h, a.z)) { a.x = ax; a.y = ay; }
+        const bx = b.x - nx * bestO * tb, by = b.y - ny * bestO * tb;
+        if (this.carFits(b, bx, by, b.h, b.z)) { b.x = bx; b.y = by; }
+        const vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+        if (vn < 0) {
+          const jimp = (-(1 + 0.3) * vn) / (1 / ma + 1 / mb);
+          a.vx += (jimp / ma) * nx; a.vy += (jimp / ma) * ny;
+          b.vx -= (jimp / mb) * nx; b.vy -= (jimp / mb) * ny;
+          a.sleeping = false; b.sleeping = false;
+          const hit = -vn;
+          if (hit > 2.2) {
+            const pa = this.driverPlayer(a), pb = this.driverPlayer(b);
+            this.damageCar(a, (hit - 2.2) * 7 * tb * 2 * (ma > 8 ? 0.1 : 1), pb);
+            this.damageCar(b, (hit - 2.2) * 7 * ta * 2 * (mb > 8 ? 0.1 : 1), pa);
+            this.events.push({ t: 'crash', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: a.z, v: hit });
+          }
+        }
+      }
+    }
+  }
+
+  driverPlayer(car: Car): number {
+    if (car.driver < 0) return -1;
+    const c = this.charMap.get(car.driver);
+    return c ? c.player : -1;
+  }
+
+  private collideCarChars() {
+    const a8 = this.circ;
+    for (const car of this.cars) {
+      if (car.dead || car.sinkT > 0) continue;
+      const def = CARS[car.type];
+      const sp = Math.hypot(car.vx, car.vy);
+      const reach = def.len / 2 + 0.5;
+      let n = 0;
+      for (const c of this.chars) {
+        if (c.dead || c.car >= 0) continue;
+        if (Math.abs(c.x - car.x) > reach || Math.abs(c.y - car.y) > reach) continue;
+        if (c.z - car.z > 0.9 || car.z - c.z > 0.7) continue;
+        if (!n) n = this.carCircles(car, car.x, car.y, car.h, a8);
+        const r = def.wid / 2 + CHAR_R;
+        for (let i = 0; i < n; i++) {
+          const ex = c.x - a8[i * 2], ey = c.y - a8[i * 2 + 1];
+          const d = Math.hypot(ex, ey);
+          if (d >= r) continue;
+          const nx = d > 1e-4 ? ex / d : 1, ny = d > 1e-4 ? ey / d : 0;
+          const appr = (car.vx - c.vx) * nx + (car.vy - c.vy) * ny;
+          if (sp > 3 && appr > 2.4 && c.hitCd <= 0 && c.grounded) {
+            c.hitCd = 0.5;
+            const heavy = def.mass >= 3;
+            const by = this.driverPlayer(car);
+            c.vx = car.vx * 1.15; c.vy = car.vy * 1.15; c.stunT = 0.9;
+            this.events.push({ t: 'crash', x: c.x, y: c.y, z: c.z, v: 3 });
+            this.hurt(c, heavy ? 999 : appr * 24, by, 'roadkill');
+            if (car.npc && car.drive) car.drive.panicT = 5;
+          } else {
+            const px = a8[i * 2] + nx * r, py = a8[i * 2 + 1] + ny * r;
+            if (this.canStand(px, py, c.z)) { c.x = px; c.y = py; }
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- damage & death
+  hurt(c: Char, dmg: number, by: number, cause: string) {
+    if (c.dead || c.invulnT > 0) return;
+    if (by >= 0 && by !== c.player) { c.lastBy = by; c.lastByT = this.time; }
+    if (by >= 0 && c.kind !== KIND_PLAYER) this.players[by].heat += c.kind === KIND_COP ? dmg * 0.5 : dmg * 0.12;
+    if (c.kind === KIND_PED && c.ai && c.ai.mode !== 'flee') { c.ai.mode = 'flee'; c.ai.fx = c.x - Math.cos(c.h); c.ai.fy = c.y - Math.sin(c.h); c.ai.t = 6; }
+    if (c.armor > 0 && cause !== 'fall' && cause !== 'water') { const a = Math.min(c.armor, dmg); c.armor -= a; dmg -= a; }
+    c.hp -= dmg;
+    if (c.hp <= 0) this.kill(c, by, cause);
+  }
+
+  kill(c: Char, by: number, cause: string) {
+    if (c.dead) return;
+    c.dead = true; c.deadT = 0; c.hp = 0; c.burnT = 0;
+    if (c.car >= 0) { const car = this.carMap.get(c.car); if (car && car.driver === c.id) car.driver = -1; c.car = -1; }
+    this.events.push({ t: 'blood', x: c.x, y: c.y, z: c.z });
+    if ((by === -1 || by === c.player) && c.lastBy >= 0 && c.lastBy !== c.player && this.time - c.lastByT < 4) by = c.lastBy;
+    scarePeds(this, c.x, c.y, 6);
+    if (c.kind === KIND_PLAYER && c.player >= 0) this.onPlayerKilled(this.players[c.player], c, by, cause);
+    else if (by >= 0) {
+      const kp = this.players[by];
+      if (c.kind === KIND_COP) { kp.heat += 70; this.addPoints(kp, 500); }
+      else { kp.heat += 14; this.addPoints(kp, cause === 'roadkill' ? 150 : 100); }
+    }
+  }
+
+  addPoints(p: Player, base: number) {
+    if (this.cfg.mode !== 'points' || this.over) return;
+    const before = 1 + Math.min(4, Math.floor(p.streak / 4));
+    p.streak++;
+    p.streakT = 5;
+    const mult = 1 + Math.min(4, Math.floor(p.streak / 4));
+    p.points += base * mult;
+    if (mult > before) this.events.push({ t: 'msg', text: `x${mult} MULTIPLIER`, player: p.idx });
+  }
+
+  private onPlayerKilled(vp: Player, c: Char, by: number, cause: string) {
+    const kp = by >= 0 && by !== vp.idx ? this.players[by] : null;
+    this.events.push({ t: 'kill', killer: kp ? kp.idx : by === -2 ? -2 : -1, victim: vp.idx, cause });
+    vp.deaths++;
+    vp.respawnT = 3;
+    vp.heat = 0; vp.wanted = 0;
+    vp.streak = 0;
+    if (c.wp !== Wp.Pistol && c.ammo[c.wp] >= 1 && cause !== 'water') {
+      this.pickups.push({ id: this.nextId++, x: c.x, y: c.y, z: c.z, type: c.wp, active: true, at: this.time + 20, temp: true, amount: Math.ceil(c.ammo[c.wp]) });
+    }
+    if (this.over) return;
+    if (kp) {
+      kp.kills++;
+      kp.heat += 25;
+      if (this.cfg.mode === 'dm') {
+        kp.frags++;
+        kp.streak = kp.streakT > 0 ? kp.streak + 1 : 1;
+        kp.streakT = 4;
+        if (kp.streak === 2) this.events.push({ t: 'msg', text: 'DOUBLE KILL', player: kp.idx });
+        else if (kp.streak === 3) this.events.push({ t: 'msg', text: 'TRIPLE KILL', player: kp.idx });
+        else if (kp.streak >= 4) this.events.push({ t: 'msg', text: 'RAMPAGE', player: kp.idx });
+      } else if (this.cfg.mode === 'points') {
+        this.addPoints(kp, cause === 'roadkill' ? 1000 : cause === 'carexp' || cause === 'mine' ? 3000 : 2000);
+      }
+    } else if (this.cfg.mode === 'dm') vp.frags = Math.max(0, vp.frags - 1);
+    if (this.cfg.mode === 'tag' && vp.idx === this.it) {
+      if (kp) this.setIt(kp.idx);
+      else {
+        const others = this.players.filter(q => q !== vp);
+        if (others.length) this.setIt(this.rng.pick(others).idx);
+      }
+    }
+  }
+
+  /** Arrested by police: counts as a death with no killer. */
+  bust(p: Player) {
+    const c = this.playerChar(p);
+    if (!c) return;
+    const car = this.charCar(c);
+    if (car) { if (car.driver === c.id) car.driver = -1; c.car = -1; }
+    c.dead = true; c.deadT = 99;
+    this.events.push({ t: 'msg', text: 'BUSTED', player: p.idx });
+    this.onPlayerKilled(p, c, -2, 'busted');
+  }
+
+  // ---------------------------------------------------------------- projectiles & hazards
+  private projHit(p: Proj): boolean {
+    const w = this.world;
+    if (w.solidAt(p.x, p.y, p.z)) {
+      if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0 });
+      return true;
+    }
+    for (const c of this.chars) {
+      if (c.dead || c.car >= 0 || c.id === p.src) continue;
+      if (Math.abs(c.x - p.x) > 0.6 || Math.abs(c.y - p.y) > 0.6) continue;
+      if (Math.abs(c.z + 0.45 - p.z) > 0.75) continue;
+      const rr = p.k === PK_FLAME ? 0.5 : 0.3;
+      if (Math.hypot(c.x - p.x, c.y - p.y) > rr) continue;
+      if (p.k === PK_FLAME) {
+        if (p.hit!.includes(c.id)) continue;
+        p.hit!.push(c.id);
+        this.hurt(c, p.dmg, p.by, 'fire');
+        if (c.invulnT <= 0) { c.burnT = 2.5; c.burnBy = p.by; }
+        continue;
+      }
+      if (p.k === PK_BULLET) {
+        this.hurt(c, p.dmg, p.by, 'shot');
+        c.vx += p.vx * 0.03; c.vy += p.vy * 0.03;
+        this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 1 });
+      }
+      return true;
+    }
+    for (const car of this.cars) {
+      if (car.dead || car.id === p.srcCar) continue;
+      if (Math.abs(car.x - p.x) > 2 || Math.abs(car.y - p.y) > 2) continue;
+      if (p.z < car.z - 0.2 || p.z > car.z + 1.1) continue;
+      if (!this.pointInCar(car, p.x, p.y, p.k === PK_FLAME ? 0.3 : 0.05)) continue;
+      if (p.k === PK_FLAME) {
+        if (p.hit!.includes(car.id)) continue;
+        p.hit!.push(car.id);
+        this.damageCar(car, 2.4, p.by);
+        continue;
+      }
+      if (p.k === PK_BULLET) {
+        this.damageCar(car, p.dmg * 0.55, p.by);
+        this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0 });
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private updateProjs() {
+    const w = this.world;
+    const out: Proj[] = [];
+    for (const p of this.projs) {
+      p.px = p.x; p.py = p.y; p.pz = p.z;
+      p.life -= DT;
+      let dead = false;
+      if (p.k === PK_GRENADE || p.k === PK_MOLOTOV) {
+        if (!p.rest) {
+          p.vz -= 14 * DT;
+          let nx = p.x + p.vx * DT, ny = p.y + p.vy * DT;
+          let bumped = false;
+          if (w.solidAt(nx, p.y, p.z)) { p.vx *= -0.45; nx = p.x; bumped = true; }
+          if (w.solidAt(nx, ny, p.z)) { p.vy *= -0.45; ny = p.y; bumped = true; }
+          p.x = nx; p.y = ny;
+          p.z += p.vz * DT;
+          const g = w.surface(p.x, p.y, p.z + 0.3);
+          if (p.z <= g + 0.05 && p.vz < 0) {
+            p.z = g + 0.05;
+            bumped = true;
+            if (Math.abs(p.vz) < 1.5) { p.rest = true; p.vx = 0; p.vy = 0; p.vz = 0; }
+            else { p.vz *= -0.42; p.vx *= 0.6; p.vy *= 0.6; }
+          }
+          if (p.k === PK_MOLOTOV) {
+            let hitC = false;
+            for (const c of this.chars) if (!c.dead && c.car < 0 && c.id !== p.src && Math.hypot(c.x - p.x, c.y - p.y) < 0.35 && Math.abs(c.z + 0.4 - p.z) < 0.7) hitC = true;
+            if (bumped || hitC) { this.ignite(p.x, p.y, w.surface(p.x, p.y, p.z + 0.3), p.by); dead = true; }
+          }
+        }
+        if (!dead && p.life <= 0) {
+          if (p.k === PK_GRENADE) this.explode(p.x, p.y, p.z + 0.2, 2.5, p.dmg, p.by, 'grenade');
+          else this.ignite(p.x, p.y, p.z, p.by);
+          dead = true;
+        }
+      } else {
+        if (p.k === PK_FLAME) { p.vx *= 0.955; p.vy *= 0.955; }
+        const dist = Math.hypot(p.vx, p.vy) * DT;
+        const n = Math.max(1, Math.ceil(dist / 0.22));
+        for (let i = 0; i < n && !dead; i++) {
+          p.x += (p.vx * DT) / n; p.y += (p.vy * DT) / n;
+          if (this.projHit(p)) dead = true;
+        }
+        if (dead && (p.k === PK_ROCKET || p.k === PK_SHELL)) {
+          this.explode(p.x - p.vx * 0.012, p.y - p.vy * 0.012, p.z, p.k === PK_SHELL ? 2.8 : 2.4, p.dmg, p.by, 'rocket', p.srcCar);
+        } else if (!dead && p.life <= 0) {
+          if (p.k === PK_ROCKET || p.k === PK_SHELL) this.explode(p.x, p.y, p.z, 2.4, p.dmg, p.by, 'rocket', p.srcCar);
+          dead = true;
+        }
+      }
+      if (!dead) out.push(p);
+    }
+    this.projs = out;
+  }
+
+  ignite(x: number, y: number, z: number, by: number) {
+    this.fires.push({ x, y, z, r: 1.15, life: 5.5, by });
+    this.events.push({ t: 'boom', x, y, z, r: 1 });
+    scarePeds(this, x, y, 7);
+  }
+
+  private updateHazards() {
+    // fire patches
+    for (const f of this.fires) {
+      f.life -= DT;
+      if (this.tick % 6 !== 0) continue;
+      for (const c of this.chars) {
+        if (c.dead || c.car >= 0 || c.invulnT > 0) continue;
+        if (Math.abs(c.z - f.z) > 0.8 || Math.hypot(c.x - f.x, c.y - f.y) > f.r) continue;
+        c.burnT = 2.5; c.burnBy = f.by;
+        if (c.player !== f.by) { c.lastBy = f.by; c.lastByT = this.time; }
+      }
+      for (const car of this.cars) {
+        if (car.dead || Math.abs(car.z - f.z) > 0.8 || Math.hypot(car.x - f.x, car.y - f.y) > f.r + 0.5) continue;
+        this.damageCar(car, 1.6, f.by);
+      }
+    }
+    this.fires = this.fires.filter(f => f.life > 0);
+    // mines
+    const keep: Mine[] = [];
+    for (const m of this.mines) {
+      m.arm -= DT;
+      let boom = false;
+      if (m.arm <= 0) {
+        for (const car of this.cars) if (!car.dead && Math.abs(car.z - m.z) < 0.8 && this.pointInCar(car, m.x, m.y, 0.25) && (car.id !== m.srcCar || m.arm < -1.5)) boom = true;
+        if (!boom) for (const c of this.chars) if (!c.dead && c.car < 0 && Math.abs(c.z - m.z) < 0.7 && Math.hypot(c.x - m.x, c.y - m.y) < 0.4) boom = true;
+      }
+      if (boom) this.explode(m.x, m.y, m.z + 0.2, 2.3, 130, m.by, 'mine');
+      else if (m.arm > -90) keep.push(m);
+    }
+    this.mines = keep;
+    // oil
+    for (const o of this.oils) {
+      o.life -= DT;
+      for (const car of this.cars) {
+        if (car.dead || !car.grounded || Math.abs(car.z - o.z) > 0.6) continue;
+        if (Math.hypot(car.x - o.x, car.y - o.y) < 1.0 && Math.hypot(car.vx, car.vy) > 2) car.slipT = 1.4;
+      }
+    }
+    this.oils = this.oils.filter(o => o.life > 0);
+  }
+
+  // ---------------------------------------------------------------- pickups
+  private updatePickups() {
+    if (this.tick % 3 !== 0) return;
+    let anyGone = false;
+    for (const pk of this.pickups) {
+      if (!pk.active) {
+        if (!pk.temp && this.time >= pk.at) pk.active = true;
+        continue;
+      }
+      if (pk.temp && this.time >= pk.at) { pk.active = false; anyGone = true; continue; }
+      const carOnly = pk.type >= PT.CarMG;
+      for (const p of this.players) {
+        const c = this.playerChar(p);
+        if (!c) continue;
+        if (this.cfg.mode === 'tag' && p.idx === this.it) continue;
+        const inCar = c.car >= 0;
+        if (carOnly !== inCar) continue;
+        if (Math.abs(c.z - pk.z) > 0.8 || Math.hypot(c.x - pk.x, c.y - pk.y) > (inCar ? 1.0 : 0.6)) continue;
+        if (!this.collect(p, c, pk)) continue;
+        pk.active = false;
+        if (pk.temp) anyGone = true;
+        else pk.at = this.time + (pk.type < WP_COUNT ? 20 : pk.type <= PT.Armor ? 25 : pk.type <= PT.Double ? 50 : 30);
+        this.events.push({ t: 'pickup', x: pk.x, y: pk.y, z: pk.z, pt: pk.type, player: p.idx });
+        break;
+      }
+    }
+    if (anyGone) this.pickups = this.pickups.filter(pk => !(pk.temp && !pk.active));
+  }
+
+  private collect(p: Player, c: Char, pk: Pickup): boolean {
+    const t = pk.type;
+    if (t < WP_COUNT) {
+      const d = WDEF[t];
+      if (c.ammo[t] >= d.max) return false;
+      const had = c.ammo[t] > 0;
+      c.ammo[t] = Math.min(d.max, c.ammo[t] + (pk.temp ? pk.amount : d.pickup));
+      if (!had) c.wp = t;
+      return true;
+    }
+    switch (t) {
+      case PT.Health: if (c.hp >= 100) return false; c.hp = 100; c.burnT = 0; return true;
+      case PT.Armor: if (c.armor >= 100) return false; c.armor = 100; return true;
+      case PT.Invuln: c.invulnT = 12; c.burnT = 0; return true;
+      case PT.Invis: c.invisT = 20; return true;
+      case PT.Double: c.ddT = 20; return true;
+    }
+    const car = this.charCar(c);
+    if (!car) return false;
+    if (t === PT.CarMG) { car.mg = Math.min(400, car.mg + 150); car.cwp = 0; }
+    else if (t === PT.CarMines) { car.mines = Math.min(10, car.mines + 5); if (car.mg <= 0) car.cwp = 1; }
+    else { car.oil = Math.min(10, car.oil + 5); if (car.mg <= 0 && car.mines <= 0) car.cwp = 2; }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- wanted level
+  private updateWanted() {
+    if (this.tick % 10 !== 0) return;
+    const cap = this.cfg.copCap;
+    for (const p of this.players) {
+      const c = this.playerChar(p);
+      if (!c || cap <= 0) { p.heat = 0; p.wanted = 0; continue; }
+      p.heat = Math.min(p.heat, WANTED_AT[cap - 1] + 45);
+      let near = false;
+      for (const o of this.chars) if (o.kind === KIND_COP && !o.dead && Math.hypot(o.x - c.x, o.y - c.y) < 10) { near = true; break; }
+      if (!near) for (const car of this.cars) if (car.cop && !car.dead && Math.hypot(car.x - c.x, car.y - c.y) < 10) { near = true; break; }
+      if (!near) p.heat = Math.max(0, p.heat - 3.2 * DT * 10);
+      let wl = 0;
+      for (let i = 0; i < cap; i++) if (p.heat >= WANTED_AT[i]) wl = i + 1;
+      // dropping a level needs heat to fall clearly below the threshold
+      if (wl < p.wanted && p.heat > WANTED_AT[p.wanted - 1] - 12) wl = p.wanted;
+      p.wanted = wl;
+    }
+  }
+
+  // ---------------------------------------------------------------- match rules
+  score(p: Player): number {
+    return this.cfg.mode === 'dm' ? p.frags : this.cfg.mode === 'points' ? p.points : p.tagT;
+  }
+  limit(): number {
+    return this.cfg.mode === 'dm' ? this.cfg.fragLimit : this.cfg.mode === 'points' ? this.cfg.pointLimit : this.cfg.tagLimit;
+  }
+
+  private updateMatch() {
+    if (this.over) return;
+    for (const p of this.players) {
+      if (p.streakT > 0) { p.streakT -= DT; if (p.streakT <= 0) p.streak = 0; }
+    }
+    if (this.cfg.mode === 'tag' && this.it >= 0) {
+      const p = this.players[this.it];
+      if (this.playerChar(p)) p.tagT += DT;
+    }
+    let best: Player | null = null;
+    for (const p of this.players) if (!best || this.score(p) > this.score(best)) best = p;
+    if (!best) return;
+    if (this.score(best) >= this.limit() || this.time >= this.cfg.timeLimit) {
+      this.over = true;
+      this.winner = best.idx;
+      this.events.push({ t: 'over', winner: best.idx });
+    }
+  }
+}
+
+export { GROUND, ptName };

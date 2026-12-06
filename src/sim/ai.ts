@@ -1,0 +1,606 @@
+// City life: lane-following traffic, pedestrians, police response, and the
+// shared driving / walking helpers that bots also use.
+import type { Sim } from './sim';
+import { W, H, Mat, Shape, DIRX, DIRY, DIRH, GROUND } from './world';
+import { Inter, routeDist } from './mapgen';
+import { angDiff, clamp } from './rng';
+import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, Wp, P3 } from './defs';
+
+export function newDrive(dir = 0): Drive {
+  return { mode: 'lane', dir, wp: [], wpi: 0, exitDir: dir, planInter: -1, stuckT: 0, revT: 0, blockT: 0, creepT: 0, panicT: 0, turnT: 0, route: null, routeInter: -1 };
+}
+
+export function lightGreen(time: number, it: Inter, dir: number): boolean {
+  if (!it.light) return true;
+  const t = (time + it.phase) % 14;
+  return dir === 0 || dir === 2 ? t < 6 : t >= 7 && t < 13;
+}
+
+export function nearestInter(sim: Sim, x: number, y: number): number {
+  let best = 0, bd = 1e9;
+  for (const it of sim.map.inters) {
+    const d = Math.abs(it.cx - x) + Math.abs(it.cy - y);
+    if (d < bd) { bd = d; best = it.id; }
+  }
+  return best;
+}
+
+export function setRoute(sim: Sim, d: Drive, x: number, y: number) {
+  const ti = nearestInter(sim, x, y);
+  if (ti !== d.routeInter || !d.route) { d.route = routeDist(sim.map.inters, ti); d.routeInter = ti; }
+}
+
+function headingDir(h: number): number {
+  let best = 0, bd = 9;
+  for (let d = 0; d < 4; d++) { const e = Math.abs(angDiff(h, DIRH[d])); if (e < bd) { bd = e; best = d; } }
+  return best;
+}
+
+function planTurn(sim: Sim, car: Car, d: Drive, it: Inter, entryDir: number) {
+  const back = (entryDir + 2) & 3;
+  let opts = it.exits.filter(e => e && e.dir !== back) as NonNullable<Inter['exits'][0]>[];
+  if (!opts.length && it.exits[back]) opts = [it.exits[back]!];
+  if (!opts.length) return;
+  let e = opts[0];
+  if (d.route) {
+    let bc = 1e9;
+    for (const o of opts) { const c = d.route[o.to] + o.dist + sim.rng.next() * 0.5; if (c < bc) { bc = c; e = o; } }
+  } else {
+    const ws = opts.map(o => (o.dir === entryDir ? 3 : 1));
+    let r = sim.rng.next() * ws.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < opts.length; i++) { r -= ws[i]; if (r <= 0) { e = opts[i]; break; } }
+  }
+  let cell = e.cells[0], bd = 1e9;
+  for (const c of e.cells) { const dd = Math.hypot(c.x + 0.5 - car.x, c.y + 0.5 - car.y); if (dd < bd) { bd = dd; cell = c; } }
+  const ex = cell.x + 0.5, ey = cell.y + 0.5;
+  const wp: { x: number; y: number }[] = [];
+  if (e.dir !== entryDir && e.dir !== back) {
+    if (entryDir === 0 || entryDir === 2) wp.push({ x: Math.floor(car.x) + 0.5, y: ey });
+    else wp.push({ x: ex, y: Math.floor(car.y) + 0.5 });
+  }
+  wp.push({ x: ex, y: ey });
+  wp.push({ x: ex + DIRX[e.dir] * 1.2, y: ey + DIRY[e.dir] * 1.2 });
+  d.wp = wp; d.wpi = 0; d.exitDir = e.dir; d.planInter = it.id;
+}
+
+/** Steer a car straight at a point (used for pursuit and the last stretch to a goal). */
+export function chaseStep(sim: Sim, car: Car, d: Drive, tx: number, ty: number, max: number) {
+  const sp = Math.hypot(car.vx, car.vy);
+  if (d.revT > 0) {
+    d.revT -= DT;
+    car.thr = -1; car.steer = (d as any).revSteer ?? 0; car.hb = false;
+    return;
+  }
+  const err = angDiff(Math.atan2(ty - car.y, tx - car.x), car.h);
+  const vf = car.vx * Math.cos(car.h) + car.vy * Math.sin(car.h);
+  car.hb = false;
+  if (Math.abs(err) > 2.0 && Math.hypot(tx - car.x, ty - car.y) < 6) {
+    car.thr = -1; car.steer = -Math.sign(err);
+  } else {
+    car.steer = clamp(err * 2.6, -1, 1);
+    const vt = Math.abs(err) > 0.9 ? Math.min(max, 4) : max;
+    car.thr = vf < vt - 0.2 ? 1 : vf > vt + 0.8 ? -0.6 : 0;
+    if (Math.abs(err) > 1.1 && sp > 5) car.hb = true;
+  }
+  if (sp < 0.35) {
+    d.stuckT += DT;
+    if (d.stuckT > 0.8) { d.stuckT = 0; d.revT = 0.8; (d as any).revSteer = -Math.sign(err) || 1; if (vf < -0.1) { d.revT = 0; } }
+  } else d.stuckT = 0;
+}
+
+/** Follow lanes and make turns at intersections. Sets car.thr / steer / hb. */
+export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: boolean) {
+  const w = sim.world;
+  const def = CARS[car.type];
+  const sp = Math.hypot(car.vx, car.vy);
+  if (d.revT > 0) {
+    d.revT -= DT;
+    car.thr = -1; car.steer = (d as any).revSteer ?? 0; car.hb = false;
+    return;
+  }
+  const cx = Math.floor(car.x), cy = Math.floor(car.y);
+  if (!w.inb(cx, cy)) { car.thr = 0; car.hb = true; return; }
+  const ci = w.i2(cx, cy);
+  const ld = w.laneDir[ci], ii = w.interId[ci];
+  let tx = car.x, ty = car.y, vt = max;
+
+  if (ii >= 0 && d.mode !== 'turn') {
+    if (d.planInter !== ii) planTurn(sim, car, d, sim.map.inters[ii], d.mode === 'lane' ? d.dir : headingDir(car.h));
+    d.mode = 'turn';
+    d.turnT = 0;
+  }
+  if (d.mode === 'turn') {
+    const hx = Math.cos(car.h), hy = Math.sin(car.h);
+    while (d.wpi < d.wp.length) {
+      const ex = d.wp[d.wpi].x - car.x, ey = d.wp[d.wpi].y - car.y;
+      const dd = Math.hypot(ex, ey);
+      if (dd < 0.9 || (dd < 2.4 && ex * hx + ey * hy < 0)) d.wpi++;
+      else break;
+    }
+    d.turnT += DT;
+    if (d.wpi >= d.wp.length || d.turnT > 7 || (ld >= 0 && ld === d.exitDir && d.wpi >= d.wp.length - 1)) { d.mode = 'lane'; d.dir = d.exitDir; d.planInter = -1; }
+  }
+  if (d.mode === 'turn') {
+    const p = d.wp[d.wpi];
+    tx = p.x; ty = p.y;
+    if (d.exitDir !== d.dir) vt = Math.min(vt, 4.4);
+    const te = Math.abs(angDiff(Math.atan2(ty - car.y, tx - car.x), car.h));
+    if (te > 0.5) vt = Math.min(vt, 2.6);
+  } else if (ld >= 0) {
+    d.mode = 'lane';
+    d.dir = ld;
+    const look = 1.3 + sp * 0.3;
+    if (ld === 0 || ld === 2) { tx = cx + 0.5; ty = car.y + DIRY[ld] * look; }
+    else { ty = cy + 0.5; tx = car.x + DIRX[ld] * look; }
+    const scan = Math.ceil(2 + sp * 0.9);
+    for (let k = 1; k <= scan; k++) {
+      const nx = cx + DIRX[ld] * k, ny = cy + DIRY[ld] * k;
+      if (!w.inb(nx, ny)) break;
+      const ni = w.interId[w.i2(nx, ny)];
+      if (ni >= 0) {
+        const it = sim.map.inters[ni];
+        if (d.planInter !== ni) planTurn(sim, car, d, it, ld);
+        if (d.exitDir !== ld && k <= 3) vt = Math.min(vt, 5);
+        if (careful && d.panicT <= 0 && !lightGreen(sim.time, it, ld)) {
+          const dist = (ld === 0 ? car.y - (it.y1 + 1) : ld === 2 ? it.y0 - car.y : ld === 1 ? it.x0 - car.x : car.x - (it.x1 + 1)) - def.len / 2;
+          const need = (sp * sp) / (2 * def.brake * 0.6) + 0.5;
+          if (dist > -0.2 && dist < need + 0.4) vt = 0;
+        }
+        break;
+      }
+      if (w.laneDir[w.i2(nx, ny)] < 0) break;
+    }
+  } else {
+    // off the road: head for the nearest lane cell
+    d.mode = 'free';
+    if (sim.tick % 30 === car.id % 30 || !d.wp.length) {
+      const cand: { x: number; y: number; d: number }[] = [];
+      for (let yy = cy - 9; yy <= cy + 9; yy++)
+        for (let xx = cx - 9; xx <= cx + 9; xx++) {
+          if (!w.inb(xx, yy) || w.laneDir[w.i2(xx, yy)] < 0) continue;
+          cand.push({ x: xx + 0.5, y: yy + 0.5, d: Math.hypot(xx + 0.5 - car.x, yy + 0.5 - car.y) });
+        }
+      cand.sort((a, b) => a.d - b.d);
+      d.wp = [];
+      for (let k = 0; k < cand.length && k < 40; k += 3)
+        if (clearWalk(sim, car.x, car.y, car.z, cand[k].x, cand[k].y)) { d.wp = [cand[k]]; break; }
+      if (!d.wp.length && cand.length) {
+        // boxed in: follow a ground path out through the alleys
+        const path = sim.nav.findPath(car.x, car.y, car.z, cand[0].x, cand[0].y, GROUND, 1500);
+        d.wp = path && path.length ? path : [cand[0]];
+      }
+      d.wpi = 0;
+    }
+    while (d.wpi < d.wp.length - 1 && Math.hypot(d.wp[d.wpi].x - car.x, d.wp[d.wpi].y - car.y) < 1.0) d.wpi++;
+    if (d.wp.length) { const p = d.wp[Math.min(d.wpi, d.wp.length - 1)]; tx = p.x; ty = p.y; vt = Math.min(vt, 3.6); }
+    else vt = 0;
+  }
+  if (d.panicT > 0) d.panicT -= DT;
+
+  const fx = Math.cos(car.h), fy = Math.sin(car.h);
+  const vf = car.vx * fx + car.vy * fy;
+  const err = angDiff(Math.atan2(ty - car.y, tx - car.x), car.h);
+  let steer = clamp(err * 2.6, -1, 1);
+  if (Math.abs(err) > 0.7) vt = Math.min(vt, 3.2);
+
+  // obstacle probe
+  const probe = def.len / 2 + 0.5 + sp * (careful ? 0.5 : 0.22);
+  let blocked = false;
+  for (const o of sim.cars) {
+    if (o === car || o.dead || Math.abs(o.z - car.z) > 0.8) continue;
+    const dx = o.x - car.x, dy = o.y - car.y;
+    const od = CARS[o.type];
+    const ahead = dx * fx + dy * fy;
+    if (ahead < 0.3 || ahead > probe + od.len / 2) continue;
+    if (Math.abs(-dx * fy + dy * fx) < (def.wid + od.wid) / 2 + 0.05) { blocked = true; break; }
+  }
+  if (careful && !blocked && d.panicT <= 0) {
+    for (const o of sim.chars) {
+      if (o.dead || o.car >= 0 || Math.abs(o.z - car.z) > 0.8) continue;
+      const dx = o.x - car.x, dy = o.y - car.y;
+      const ahead = dx * fx + dy * fy;
+      if (ahead < 0.3 || ahead > probe) continue;
+      if (Math.abs(-dx * fy + dy * fx) < def.wid / 2 + 0.3) { blocked = true; break; }
+    }
+  }
+  if (blocked) {
+    d.blockT += DT;
+    if (d.creepT > 0) { d.creepT -= DT; vt = Math.min(vt, 1.6); }
+    else vt = careful ? 0 : Math.min(vt, 2.5);
+    if (d.blockT > (careful ? 6 : 1.2)) { d.creepT = 1.6; d.blockT = 0; steer = clamp(steer + 0.6, -1, 1); }
+  } else d.blockT = Math.max(0, d.blockT - DT * 2);
+
+  car.hb = false;
+  if (vt <= 0) {
+    car.thr = vf > 0.5 ? -1 : 0;
+    car.hb = vf <= 0.5;
+  } else if (Math.abs(err) > 2.3 && d.mode !== 'turn') {
+    car.thr = -0.7; steer = -Math.sign(err);
+  } else {
+    car.thr = vf < vt - 0.2 ? (careful ? 0.75 : 1) : vf > vt + 0.7 ? -0.7 : 0;
+  }
+  car.steer = steer;
+  if (vt > 0 && sp < 0.3) {
+    d.stuckT += DT;
+    if (d.stuckT > (careful ? 2.2 : 0.9)) {
+      d.stuckT = 0; d.revT = 0.9; (d as any).revSteer = -Math.sign(err) || 1;
+      (d as any).fails = ((d as any).fails ?? 0) + 1;
+    }
+  } else if (sp > 1) { d.stuckT = 0; (d as any).fails = 0; }
+}
+
+// ---------------------------------------------------------------- walking helper
+export interface WalkState { path: P3[] | null; pi: number; rp: number; gx: number; gy: number }
+export function newWalk(): WalkState { return { path: null, pi: 0, rp: 0, gx: 0, gy: 0 }; }
+
+/** True if a character can walk straight between two points without walls, drops or water. */
+export function clearWalk(sim: Sim, x0: number, y0: number, z: number, x1: number, y1: number): boolean {
+  const w = sim.world;
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.ceil(d / 0.4);
+  let cz = z;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const h = w.surface(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, cz + 0.35);
+    if (h > cz + 0.35 || h < cz - 0.4 || w.hitMat === Mat.Water) return false;
+    cz = h;
+  }
+  return true;
+}
+
+export function walkTo(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz: number): void {
+  const inp = c.input;
+  const d = Math.hypot(tx - c.x, ty - c.y);
+  if (d < 0.15) { inp.mx = 0; inp.my = 0; return; }
+  if (d < 7 && Math.abs(tz - c.z) < 0.5 && clearWalk(sim, c.x, c.y, c.z, tx, ty)) {
+    inp.mx = (tx - c.x) / d; inp.my = (ty - c.y) / d;
+    st.path = null;
+    return;
+  }
+  st.rp -= DT;
+  if (!st.path || st.rp <= 0 || Math.hypot(st.gx - tx, st.gy - ty) > 2.5) {
+    st.path = sim.nav.findPath(c.x, c.y, c.z, tx, ty, tz, 2500);
+    st.pi = 0; st.rp = 0.7 + sim.rng.next() * 0.5; st.gx = tx; st.gy = ty;
+  }
+  const path = st.path;
+  if (!path) { inp.mx = 0; inp.my = 0; return; }
+  while (st.pi < path.length && Math.hypot(path[st.pi].x - c.x, path[st.pi].y - c.y) < 0.3) st.pi++;
+  const p = st.pi < path.length ? path[st.pi] : { x: tx, y: ty };
+  const pd = Math.hypot(p.x - c.x, p.y - c.y);
+  if (pd > 0.01) { inp.mx = (p.x - c.x) / pd; inp.my = (p.y - c.y) / pd; }
+}
+
+// ---------------------------------------------------------------- spawning
+let weightSum = 0;
+for (const c of CARS) weightSum += c.weight;
+
+function spawnTraffic(sim: Sim, initial: boolean): boolean {
+  const w = sim.world, lc = sim.map.laneCells;
+  const hc = sim.humanChar();
+  for (let tries = 0; tries < 10; tries++) {
+    const i = lc[sim.rng.int(0, lc.length - 1)];
+    const x = (i % W) + 0.5, y = Math.floor(i / W) + 0.5;
+    const d = sim.nearestAnchorDist(x, y);
+    if (initial ? d < 6 : d < 19 || d > 34) continue;
+    if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < 19) continue;
+    let ok = true;
+    for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3.5 && Math.abs(o.y - y) < 3.5) { ok = false; break; }
+    if (!ok) continue;
+    let r = sim.rng.next() * weightSum, type = 0;
+    for (let k = 0; k < CARS.length; k++) { r -= CARS[k].weight; if (r <= 0) { type = k; break; } }
+    const dir = w.laneDir[i];
+    const car = sim.addCar(type, x, y, GROUND, DIRH[dir]);
+    car.npc = true;
+    car.drive = newDrive(dir);
+    car.vx = DIRX[dir] * 3; car.vy = DIRY[dir] * 3;
+    return true;
+  }
+  return false;
+}
+
+const PED_COLORS = [0xe8b796, 0xc98f6b, 0x8d5b3f, 0xf2d0b5, 0x6b4a34];
+const SHIRTS = [0xe74c3c, 0x3498db, 0x2ecc71, 0xf1c40f, 0x9b59b6, 0xecf0f1, 0x34495e, 0xe67e22, 0x1abc9c, 0x7f8c8d];
+
+function pedWalkable(sim: Sim, x: number, y: number): boolean {
+  const w = sim.world;
+  if (!w.inb(x, y)) return false;
+  if (w.shape[w.idx(x, y, 2)] !== Shape.Empty) return false;
+  if (w.shape[w.idx(x, y, 1)] !== Shape.Cube) return false;
+  const m = w.mat[w.idx(x, y, 1)];
+  return m === Mat.Pavement || m === Mat.Plaza || m === Mat.Alley || m === Mat.Wood || m === Mat.Sand;
+}
+
+function spawnPed(sim: Sim, initial: boolean): boolean {
+  const pc = sim.map.paveCells;
+  const hc = sim.humanChar();
+  for (let tries = 0; tries < 8; tries++) {
+    const i = pc[sim.rng.int(0, pc.length - 1)];
+    const x = (i % W) + 0.5, y = Math.floor(i / W) + 0.5;
+    const d = sim.nearestAnchorDist(x, y);
+    if (initial ? d < 4 || d > 30 : d < 16 || d > 28) continue;
+    if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < 16) continue;
+    const c = sim.addChar(KIND_PED, x, y, GROUND);
+    c.color = SHIRTS[sim.rng.int(0, SHIRTS.length - 1)];
+    c.ai = { mode: 'walk', dir: sim.rng.int(0, 3), tx: x, ty: y, t: 0, fx: 0, fy: 0, off: sim.rng.range(-0.3, 0.3), skin: PED_COLORS[sim.rng.int(0, 4)], cross: 0 };
+    c.h = DIRH[c.ai.dir];
+    return true;
+  }
+  return false;
+}
+
+export function aiInit(sim: Sim) {
+  for (let i = 0; i < 26; i++) spawnTraffic(sim, true);
+  for (let i = 0; i < 44; i++) spawnPed(sim, true);
+}
+
+function populate(sim: Sim) {
+  let traffic = 0, peds = 0;
+  for (const car of sim.cars) {
+    if (car.dead) continue;
+    const d = sim.nearestAnchorDist(car.x, car.y);
+    if (car.npc && !(car.cop && car.cop.target >= 0)) {
+      if (d > 38 || ((car.drive as any)?.fails > 3 && d > 15)) { sim.removeCar(car); continue; }
+      traffic++;
+    } else if (car.driver < 0 && car.spot < 0 && !car.npc) {
+      car.idleT += 20 * DT;
+      if (d > 40 || (car.idleT > 45 && d > 18)) sim.removeCar(car);
+    }
+  }
+  for (const c of sim.chars) {
+    if (c.dead || c.kind !== KIND_PED) continue;
+    if (sim.nearestAnchorDist(c.x, c.y) > 34) { sim.removeChar(c); continue; }
+    peds++;
+  }
+  for (let i = 0; i < 2 && traffic + i < 26; i++) spawnTraffic(sim, false);
+  for (let i = 0; i < 3 && peds + i < 44; i++) spawnPed(sim, false);
+  // refill parking spots that are out of sight
+  if (sim.tick % 300 === 0) {
+    const used = new Set<number>();
+    for (const car of sim.cars) if (!car.dead && car.spot >= 0) used.add(car.spot);
+    for (let i = 0; i < sim.map.parking.length; i++) {
+      if (used.has(i)) continue;
+      const s = sim.map.parking[i];
+      if (sim.nearestAnchorDist(s.x, s.y) < 24) continue;
+      let clear = true;
+      for (const car of sim.cars) if (!car.dead && Math.hypot(car.x - s.x, car.y - s.y) < 2.5) { clear = false; break; }
+      if (clear) sim.spawnParked(i);
+    }
+  }
+}
+
+export function scarePeds(sim: Sim, x: number, y: number, r: number) {
+  for (const c of sim.chars) {
+    if (c.dead || c.kind !== KIND_PED || !c.ai) continue;
+    if (Math.abs(c.x - x) > r || Math.abs(c.y - y) > r) continue;
+    c.ai.mode = 'flee'; c.ai.fx = x; c.ai.fy = y; c.ai.t = sim.rng.range(4, 7);
+  }
+  for (const car of sim.cars) {
+    if (!car.npc || !car.drive || car.cop) continue;
+    if (Math.abs(car.x - x) > r * 0.8 || Math.abs(car.y - y) > r * 0.8) continue;
+    car.drive.panicT = 5;
+  }
+}
+
+// ---------------------------------------------------------------- pedestrians
+function pedAI(sim: Sim, c: Char) {
+  const a = c.ai, inp = c.input;
+  if (c.car >= 0) return;
+  if (c.burnT > 0) {
+    if (sim.tick % 20 === c.id % 20) a.bh = sim.rng.range(-Math.PI, Math.PI);
+    c.speed = 2.6;
+    inp.mx = Math.cos(a.bh ?? 0); inp.my = Math.sin(a.bh ?? 0);
+    return;
+  }
+  if (a.mode === 'flee') {
+    a.t -= DT;
+    c.speed = 2.4;
+    let ang = Math.atan2(c.y - a.fy, c.x - a.fx) + (a.turn ?? 0);
+    if (Math.hypot(c.vx, c.vy) < 0.5 && sim.tick % 15 === c.id % 15) a.turn = (a.turn ?? 0) + (sim.rng.chance(0.5) ? 1.1 : -1.1);
+    // do not run into water
+    const nx = c.x + Math.cos(ang) * 0.7, ny = c.y + Math.sin(ang) * 0.7;
+    if (sim.world.matAt(nx, ny, c.z) === Mat.Water) { a.turn = (a.turn ?? 0) + 1.2; ang += 1.2; }
+    inp.mx = Math.cos(ang); inp.my = Math.sin(ang);
+    if (a.t <= 0) { a.mode = 'walk'; a.turn = 0; a.tx = Math.floor(c.x) + 0.5; a.ty = Math.floor(c.y) + 0.5; a.cross = 0; }
+    return;
+  }
+  c.speed = 0.9;
+  const dx = a.tx - c.x, dy = a.ty - c.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 0.25 || (a.stall = (a.stall ?? 0) + (Math.hypot(c.vx, c.vy) < 0.2 ? DT : -a.stall)) > 1.5) {
+    a.stall = 0;
+    const cx = Math.floor(c.x), cy = Math.floor(c.y);
+    if (a.cross > 0) a.cross--;
+    const tryDir = (dir: number) => pedWalkable(sim, cx + DIRX[dir], cy + DIRY[dir]);
+    let dir = a.dir;
+    if (a.cross > 0) { /* keep going straight across the road */ }
+    else if (!tryDir(dir) || sim.rng.chance(0.06)) {
+      const opts: number[] = [];
+      for (const k of [(dir + 1) & 3, (dir + 3) & 3]) if (tryDir(k)) opts.push(k);
+      // sometimes cross a road if there is pavement on the far side
+      let crossed = false;
+      if (!tryDir(dir) && sim.rng.chance(0.35)) {
+        for (let k = 1; k <= 6; k++) {
+          const xx = cx + DIRX[dir] * k, yy = cy + DIRY[dir] * k;
+          if (!sim.world.inb(xx, yy)) break;
+          if (pedWalkable(sim, xx, yy)) { if (k > 1) { a.cross = k; crossed = true; } break; }
+          if (sim.world.mat[sim.world.idx(xx, yy, 1)] !== Mat.Road || sim.world.shape[sim.world.idx(xx, yy, 2)]) break;
+        }
+      }
+      if (!crossed) {
+        if (opts.length) dir = sim.rng.pick(opts);
+        else if (tryDir((dir + 2) & 3)) dir = (dir + 2) & 3;
+        else { inp.mx = 0; inp.my = 0; return; }
+      }
+    }
+    a.dir = dir;
+    const px = dir === 0 || dir === 2 ? a.off : 0, py = dir === 1 || dir === 3 ? a.off : 0;
+    a.tx = cx + DIRX[dir] + 0.5 + px; a.ty = cy + DIRY[dir] + 0.5 + py;
+    return;
+  }
+  inp.mx = dx / d; inp.my = dy / d;
+}
+
+// ---------------------------------------------------------------- police
+function spawnCopCar(sim: Sim, target: Char, swat: boolean): boolean {
+  const w = sim.world, lc = sim.map.laneCells;
+  const hc = sim.humanChar();
+  for (let tries = 0; tries < 30; tries++) {
+    const i = lc[sim.rng.int(0, lc.length - 1)];
+    const x = (i % W) + 0.5, y = Math.floor(i / W) + 0.5;
+    const d = Math.hypot(target.x - x, target.y - y);
+    if (d < 16 || d > 30) continue;
+    if (hc && Math.hypot(hc.x - x, hc.y - y) < 17) continue;
+    let ok = true;
+    for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3 && Math.abs(o.y - y) < 3) { ok = false; break; }
+    if (!ok) continue;
+    const dir = w.laneDir[i];
+    const car = sim.addCar(swat ? CAR_SWAT : CAR_COP, x, y, GROUND, DIRH[dir]);
+    car.npc = true; car.drive = newDrive(dir); car.siren = true;
+    car.cop = { target: target.player, state: 'drive', crew: swat ? 4 : 2, out: [], t: 0 };
+    return true;
+  }
+  return false;
+}
+
+function copManager(sim: Sim) {
+  let total = 0;
+  for (const car of sim.cars) if (!car.dead && car.cop) total++;
+  for (const p of sim.players) {
+    const c = sim.playerChar(p);
+    if (!c || p.wanted <= 0) continue;
+    let units = 0, swat = 0;
+    for (const car of sim.cars) if (!car.dead && car.cop && car.cop.target === p.idx) { units++; if (car.type === CAR_SWAT) swat++; }
+    if (units >= p.wanted) continue;
+    // recruit a patrol car that is already nearby
+    let rec: Car | null = null;
+    for (const car of sim.cars) {
+      if (car.dead || car.type !== CAR_COP || !car.npc || car.cop || !car.drive) continue;
+      if (Math.hypot(car.x - c.x, car.y - c.y) < 28) { rec = car; break; }
+    }
+    if (rec) { rec.cop = { target: p.idx, state: 'drive', crew: 2, out: [], t: 0 }; rec.siren = true; total++; }
+    else if (total < 6) { if (spawnCopCar(sim, c, p.wanted >= 3 && swat === 0)) total++; }
+  }
+}
+
+export function copDeploy(sim: Sim, car: Car) {
+  const cs = car.cop;
+  if (!cs) return;
+  const def = CARS[car.type];
+  const fx = Math.cos(car.h), fy = Math.sin(car.h);
+  const side = def.wid / 2 + 0.4;
+  const spots = [[fy * side, -fx * side], [-fy * side, fx * side], [fy * side - fx * 0.7, -fx * side - fy * 0.7], [-fy * side - fx * 0.7, fx * side - fy * 0.7]];
+  for (let i = 0; i < cs.crew; i++) {
+    const s = spots[i % 4];
+    let x = car.x + s[0], y = car.y + s[1];
+    if (!sim.canStand(x, y, car.z)) { x = car.x; y = car.y; }
+    const c = sim.addChar(KIND_COP, x, y, car.z);
+    c.swat = car.type === CAR_SWAT;
+    c.color = c.swat ? 0x1c2833 : 0x1f4fd8;
+    c.speed = 2.65;
+    c.grounded = false; c.fallFrom = car.z;
+    if (c.swat) { c.armor = 100; c.wp = Wp.SMG; }
+    c.ai = { car: car.id, target: cs.target, walk: newWalk(), err: 0, ret: false, bustT: 0 };
+    cs.out.push(c.id);
+  }
+  cs.crew = 0; cs.state = 'wait'; cs.t = 0;
+}
+
+function copCarAI(sim: Sim, car: Car) {
+  const cs = car.cop!, d = car.drive!;
+  const def = CARS[car.type];
+  const tp = cs.target >= 0 ? sim.players[cs.target] : null;
+  const tc = tp && tp.wanted > 0 ? sim.playerChar(tp) : null;
+  const sp = Math.hypot(car.vx, car.vy);
+  if (cs.state === 'drive') {
+    if (!tc) { car.cop = null; car.siren = false; d.route = null; return; }
+    const dist = Math.hypot(tc.x - car.x, tc.y - car.y);
+    const tcar = sim.charCar(tc);
+    const tsp = tcar ? Math.hypot(tcar.vx, tcar.vy) : 0;
+    if (sim.tick % 45 === car.id % 45 || !d.route) setRoute(sim, d, tc.x, tc.y);
+    if (dist < 4.5 && tsp < 3 && Math.abs(tc.z - car.z) < 1.5) { cs.state = 'stop'; return; }
+    if (dist < 10 && Math.abs(tc.z - car.z) < 0.6 && clearWalk(sim, car.x, car.y, car.z, tc.x, tc.y))
+      chaseStep(sim, car, d, tc.x + tc.vx * 0.3, tc.y + tc.vy * 0.3, def.max);
+    else driveStep(sim, car, d, def.max * 0.95, false);
+    if (dist < 5 && Math.abs(tc.z - car.z) > 1.4 && sp < 2) cs.state = 'stop';
+  } else if (cs.state === 'stop') {
+    const vf = car.vx * Math.cos(car.h) + car.vy * Math.sin(car.h);
+    car.thr = vf > 0.5 ? -1 : 0; car.hb = vf <= 0.5; car.steer = 0;
+    if (sp < 1) copDeploy(sim, car);
+  } else {
+    car.thr = 0; car.hb = true; car.steer = 0;
+    cs.t += DT;
+    cs.out = cs.out.filter(id => { const o = sim.charMap.get(id); return o && !o.dead; });
+    const far = tc ? Math.hypot(tc.x - car.x, tc.y - car.y) > 18 : true;
+    for (const id of cs.out) { const o = sim.charMap.get(id)!; o.ai.ret = far; }
+    if (!cs.out.length) {
+      if (cs.crew > 0) {
+        if (tc) { cs.state = 'drive'; d.mode = 'lane'; d.planInter = -1; }
+        else { car.cop = null; car.siren = false; d.route = null; }
+      } else if (cs.t > 6) { car.npc = false; car.cop = null; car.drive = null; car.siren = false; }
+    }
+  }
+}
+
+function copAI(sim: Sim, c: Char) {
+  const a = c.ai, inp = c.input;
+  inp.mx = 0; inp.my = 0; inp.fire = false; inp.face = null;
+  if (c.burnT > 0) { inp.mx = Math.cos(sim.time * 3 + c.id); inp.my = Math.sin(sim.time * 3 + c.id); return; }
+  const car = sim.carMap.get(a.car);
+  const cs = car && !car.dead ? car.cop : null;
+  const tp = a.target >= 0 ? sim.players[a.target] : null;
+  const tc = tp && tp.wanted > 0 ? sim.playerChar(tp) : null;
+  if (a.ret || !tc) {
+    if (car && cs && cs.state === 'wait') {
+      if (sim.distToCar(car, c.x, c.y) < 0.7) { cs.crew++; cs.out = cs.out.filter(id => id !== c.id); a.gone = true; sim.removeChar(c); return; }
+      walkTo(sim, c, a.walk, car.x, car.y, car.z);
+    } else if (sim.nearestAnchorDist(c.x, c.y) > 22 || (a.idle = (a.idle ?? 0) + DT) > 20) { a.gone = true; sim.removeChar(c); }
+    return;
+  }
+  const d = Math.hypot(tc.x - c.x, tc.y - c.y);
+  const tcar = sim.charCar(tc);
+  if (tcar) {
+    if (Math.hypot(tcar.vx, tcar.vy) < 2 && sim.distToCar(tcar, c.x, c.y) < 0.6 && Math.abs(tcar.z - c.z) < 0.7) { sim.bust(tp!); return; }
+    walkTo(sim, c, a.walk, tcar.x, tcar.y, tcar.z);
+    return;
+  }
+  if (d < 0.7 && Math.abs(tc.z - c.z) < 0.6) {
+    a.bustT += DT;
+    if (a.bustT > 0.4) { sim.bust(tp!); return; }
+  } else a.bustT = Math.max(0, a.bustT - DT);
+  const shoot = tp!.wanted >= 2 && d < 8 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z);
+  if (shoot) {
+    if (sim.tick % 20 === c.id % 20) a.err = sim.rng.range(-0.16, 0.16);
+    inp.face = Math.atan2(tc.y - c.y, tc.x - c.x) + a.err;
+    const cyc = (sim.tick + c.id * 7) % (c.swat ? 50 : 55);
+    inp.fire = c.swat ? cyc < 16 : cyc < 2;
+    if (d > 3.5) walkTo(sim, c, a.walk, tc.x, tc.y, tc.z);
+  } else walkTo(sim, c, a.walk, tc.x, tc.y, tc.z);
+}
+
+// ---------------------------------------------------------------- main AI step
+export function aiStep(sim: Sim) {
+  if (sim.tick % 20 === 0) populate(sim);
+  if (sim.tick % 30 === 7 && sim.cfg.copCap > 0) copManager(sim);
+  for (const car of sim.cars) {
+    if (car.dead || !car.npc || !car.drive || car.sinkT > 0) continue;
+    if (car.cop) copCarAI(sim, car);
+    else {
+      const def = CARS[car.type];
+      if (car.hp < def.hp * 0.3 || car.fireT >= 0) {
+        // driver bails out of a wrecked car
+        car.npc = false; car.drive = null;
+        const ped = sim.addChar(KIND_PED, car.x, car.y, car.z);
+        sim.placeBeside(ped, car);
+        ped.color = 0x9aa5b1; ped.speed = 2.4;
+        ped.ai = { mode: 'flee', fx: car.x, fy: car.y, t: 6, dir: 0, off: 0, tx: car.x, ty: car.y, cross: 0 };
+        continue;
+      }
+      driveStep(sim, car, car.drive, car.drive.panicT > 0 ? def.max * 0.85 : Math.min(def.max * 0.62, 5.6), true);
+    }
+  }
+  for (const c of sim.chars) {
+    if (c.dead) continue;
+    if (c.kind === KIND_PED) pedAI(sim, c);
+    else if (c.kind === KIND_COP) copAI(sim, c);
+  }
+}

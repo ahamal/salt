@@ -1,0 +1,146 @@
+// Shared constants, tuning tables and entity types for the simulation.
+import type { P3 } from './nav';
+
+export const TICK = 60;
+export const DT = 1 / TICK;
+
+// ---- weapons ------------------------------------------------------------------
+export enum Wp { Pistol, SMG, Shotgun, Rocket, Flame, Molotov, Grenade, Electro }
+export const WP_COUNT = 8;
+export interface WDef {
+  name: string; cd: number; dmg: number; speed: number; life: number; spread: number;
+  pellets: number; pickup: number; max: number; range: number; noise: number;
+}
+export const WDEF: WDef[] = [
+  { name: 'Pistol', cd: 0.3, dmg: 20, speed: 24, life: 0.42, spread: 0.02, pellets: 1, pickup: 0, max: 0, range: 9, noise: 7 },
+  { name: 'SMG', cd: 0.085, dmg: 9, speed: 24, life: 0.4, spread: 0.07, pellets: 1, pickup: 90, max: 300, range: 8.5, noise: 8 },
+  { name: 'Shotgun', cd: 0.85, dmg: 14, speed: 22, life: 0.22, spread: 0.24, pellets: 6, pickup: 12, max: 48, range: 4.5, noise: 9 },
+  { name: 'Rocket', cd: 1.0, dmg: 130, speed: 13, life: 1.3, spread: 0, pellets: 1, pickup: 5, max: 15, range: 14, noise: 10 },
+  { name: 'Flamer', cd: 0.033, dmg: 4, speed: 7.5, life: 0.45, spread: 0.16, pellets: 1, pickup: 200, max: 400, range: 3, noise: 5 },
+  { name: 'Molotov', cd: 0.8, dmg: 0, speed: 7, life: 3, spread: 0, pellets: 1, pickup: 5, max: 15, range: 6, noise: 4 },
+  { name: 'Grenade', cd: 0.8, dmg: 120, speed: 7, life: 1.5, spread: 0, pellets: 1, pickup: 5, max: 15, range: 6, noise: 4 },
+  { name: 'Electro', cd: 0, dmg: 85, speed: 0, life: 0, spread: 0, pellets: 1, pickup: 150, max: 300, range: 4.2, noise: 5 },
+];
+
+// ---- pickups --------------------------------------------------------------------
+export enum PT { Health = 10, Armor, Invuln, Invis, Double, CarMG = 20, CarMines, CarOil }
+export function ptName(t: number): string {
+  if (t < WP_COUNT) return WDEF[t].name;
+  return ({ 10: 'Health', 11: 'Armor', 12: 'Invulnerable', 13: 'Invisible', 14: 'Double Damage', 20: 'Car Guns', 21: 'Car Mines', 22: 'Oil Slicks' } as Record<number, string>)[t] ?? '?';
+}
+
+// ---- vehicles ---------------------------------------------------------------------
+export interface CarDef {
+  name: string; len: number; wid: number; hgt: number; max: number; accel: number; brake: number;
+  turn: number; grip: number; mass: number; hp: number; colors: number[]; weight: number;
+}
+const CIV = [0xc0392b, 0x2980b9, 0x27ae60, 0x8e44ad, 0xd35400, 0x7f8c8d, 0xecf0f1, 0x2c3e50, 0x16a085, 0xb7950b];
+export const CARS: CarDef[] = [
+  { name: 'Compact', len: 1.5, wid: 0.78, hgt: 0.5, max: 8.5, accel: 6.5, brake: 14, turn: 2.7, grip: 9, mass: 1, hp: 100, colors: CIV, weight: 20 },
+  { name: 'Sedan', len: 1.75, wid: 0.82, hgt: 0.5, max: 9.2, accel: 6, brake: 14, turn: 2.5, grip: 9, mass: 1.2, hp: 110, colors: CIV, weight: 22 },
+  { name: 'Taxi', len: 1.75, wid: 0.82, hgt: 0.52, max: 9.6, accel: 6.5, brake: 14, turn: 2.5, grip: 9, mass: 1.2, hp: 110, colors: [0xf1c40f], weight: 8 },
+  { name: 'Sports', len: 1.7, wid: 0.8, hgt: 0.42, max: 12.5, accel: 9.5, brake: 17, turn: 2.8, grip: 10, mass: 1, hp: 90, colors: [0xe74c3c, 0xf39c12, 0x1abc9c, 0xffffff], weight: 6 },
+  { name: 'Muscle', len: 1.8, wid: 0.85, hgt: 0.46, max: 11.2, accel: 8.5, brake: 14, turn: 2.4, grip: 6.5, mass: 1.3, hp: 110, colors: [0x111111, 0x922b21, 0x1f618d], weight: 7 },
+  { name: 'Pickup', len: 1.85, wid: 0.85, hgt: 0.55, max: 8.6, accel: 5.6, brake: 13, turn: 2.3, grip: 8, mass: 1.5, hp: 130, colors: CIV, weight: 10 },
+  { name: 'Van', len: 1.95, wid: 0.9, hgt: 0.72, max: 7.8, accel: 4.6, brake: 12, turn: 2.1, grip: 8, mass: 1.8, hp: 150, colors: [0xecf0f1, 0x95a5a6, 0x5d6d7e], weight: 9 },
+  { name: 'Bus', len: 3.2, wid: 1.0, hgt: 0.85, max: 6.6, accel: 3.2, brake: 10, turn: 1.5, grip: 8, mass: 4, hp: 250, colors: [0x2e86c1, 0xcb4335], weight: 4 },
+  { name: 'Truck', len: 2.6, wid: 1.0, hgt: 0.8, max: 7.0, accel: 3.6, brake: 10, turn: 1.6, grip: 8, mass: 3.5, hp: 220, colors: [0x784212, 0x4d5656], weight: 5 },
+  { name: 'Cop Car', len: 1.8, wid: 0.84, hgt: 0.5, max: 11.6, accel: 8.8, brake: 16, turn: 2.7, grip: 9.5, mass: 1.3, hp: 130, colors: [0x1b2631], weight: 4 },
+  { name: 'SWAT Van', len: 2.1, wid: 0.95, hgt: 0.75, max: 9.2, accel: 5.8, brake: 13, turn: 2.1, grip: 8.5, mass: 2.5, hp: 240, colors: [0x17202a], weight: 0 },
+  { name: 'Tank', len: 2.3, wid: 1.2, hgt: 0.7, max: 4.6, accel: 4.5, brake: 12, turn: 1.7, grip: 14, mass: 12, hp: 480, colors: [0x4b5320], weight: 0 },
+];
+export const CAR_COP = 9, CAR_SWAT = 10, CAR_TANK = 11;
+
+// ---- inputs & entities ----------------------------------------------------------------
+export interface Input {
+  mx: number; my: number; face: number | null;
+  fire: boolean; jump: boolean; enter: boolean; wnext: number; special: boolean;
+  throttle: number; steer: number; handbrake: boolean; horn: boolean;
+}
+export function emptyInput(): Input {
+  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false };
+}
+
+export const KIND_PLAYER = 0, KIND_PED = 1, KIND_COP = 2;
+
+export interface Char {
+  id: number; kind: number; player: number;
+  x: number; y: number; z: number; px: number; py: number; pz: number; h: number;
+  vx: number; vy: number; vz: number; grounded: boolean; fallFrom: number;
+  hp: number; armor: number; dead: boolean; deadT: number; car: number;
+  ammo: number[]; wp: number; cd: number; speed: number;
+  burnT: number; burnBy: number; invulnT: number; invisT: number; ddT: number; stunT: number; hitCd: number;
+  lastBy: number; lastByT: number; drownT: number;
+  input: Input; pEnter: boolean; pJump: boolean; pNext: number; pSpecial: boolean;
+  color: number; walk: number; swat: boolean;
+  ai: any;
+}
+
+export interface Drive {
+  mode: 'lane' | 'turn' | 'free';
+  dir: number; wp: { x: number; y: number }[]; wpi: number; exitDir: number; planInter: number;
+  stuckT: number; revT: number; blockT: number; creepT: number; panicT: number; turnT: number;
+  route: Float32Array | null; routeInter: number;
+}
+
+export interface CopState { target: number; state: 'drive' | 'stop' | 'wait' | 'idle'; crew: number; out: number[]; t: number }
+
+export interface Car {
+  id: number; type: number; color: number;
+  x: number; y: number; z: number; h: number; px: number; py: number; pz: number; ph: number;
+  vx: number; vy: number; vz: number; grounded: boolean; pitch: number;
+  hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null;
+  thr: number; steer: number; hb: boolean;
+  fireT: number; sinkT: number; dead: boolean; deadT: number; lastBy: number; lastByT: number;
+  mg: number; mines: number; oil: number; cwp: number; cd: number; slipT: number;
+  spot: number; idleT: number; sleeping: boolean; siren: boolean; horn: number; skid: number;
+}
+
+export interface Proj {
+  k: number; x: number; y: number; z: number; px: number; py: number; pz: number;
+  vx: number; vy: number; vz: number; life: number;
+  by: number; src: number; srcCar: number; dmg: number; hit: number[] | null; rest: boolean;
+}
+export const PK_BULLET = 0, PK_ROCKET = 1, PK_FLAME = 2, PK_GRENADE = 3, PK_MOLOTOV = 4, PK_SHELL = 5;
+
+export interface FirePatch { x: number; y: number; z: number; r: number; life: number; by: number }
+export interface Mine { x: number; y: number; z: number; by: number; arm: number; srcCar: number }
+export interface Oil { x: number; y: number; z: number; life: number }
+
+export interface Pickup {
+  id: number; x: number; y: number; z: number; type: number; active: boolean; at: number;
+  temp: boolean; amount: number;
+}
+
+export interface Player {
+  idx: number; name: string; color: number; bot: boolean; char: number;
+  frags: number; points: number; tagT: number; kills: number; deaths: number;
+  heat: number; wanted: number; respawnT: number; streak: number; streakT: number;
+  brain: any;
+}
+
+export type Mode = 'dm' | 'points' | 'tag';
+export interface MatchCfg {
+  mode: Mode; fragLimit: number; pointLimit: number; tagLimit: number; timeLimit: number;
+  bots: number; copCap: number; difficulty: number; seed: number; playerName: string; human: boolean;
+}
+export function defaultCfg(): MatchCfg {
+  return { mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true };
+}
+
+export type Ev =
+  | { t: 'shot'; x: number; y: number; z: number; wp: number; h: number }
+  | { t: 'boom'; x: number; y: number; z: number; r: number }
+  | { t: 'kill'; killer: number; victim: number; cause: string }
+  | { t: 'msg'; text: string; player: number }
+  | { t: 'pickup'; x: number; y: number; z: number; pt: number; player: number }
+  | { t: 'arc'; pts: number[] }
+  | { t: 'hit'; x: number; y: number; z: number; kind: number }
+  | { t: 'crash'; x: number; y: number; z: number; v: number }
+  | { t: 'splash'; x: number; y: number; z: number }
+  | { t: 'blood'; x: number; y: number; z: number }
+  | { t: 'horn'; x: number; y: number; z: number }
+  | { t: 'door'; x: number; y: number; z: number }
+  | { t: 'over'; winner: number };
+
+export type { P3 };

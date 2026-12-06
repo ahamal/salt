@@ -130,6 +130,16 @@ function steerReticle(c: Char) {
     }
     aimDX = 0; aimDY = 0;
   }
+  // The camera turning or leaning can carry the reticle off the screen (most easily when
+  // aiming back towards the camera). Reel it in towards the character until it is visible.
+  // (not while the camera is still travelling to the character, for example just after a respawn)
+  const m = 30;
+  const settled = Math.hypot(renderer.cam.x - c.x, renderer.cam.y - c.y) < 4;
+  for (let i = 0; settled && i < 4 && aim.dist > AIM_MIN; i++) {
+    const vis = renderer.project(c.x + Math.cos(aim.ang) * aim.dist, c.y + Math.sin(aim.ang) * aim.dist, hgt, pt2);
+    if (vis && pt2.x > m && pt2.x < window.innerWidth - m && pt2.y > m && pt2.y < window.innerHeight - m) break;
+    aim.dist = Math.max(AIM_MIN, aim.dist * 0.94);
+  }
 }
 window.addEventListener('wheel', e => { if (state === 'play') wheel = Math.sign(e.deltaY); }, { passive: true });
 window.addEventListener('contextmenu', e => e.preventDefault());

@@ -1432,3 +1432,12 @@ Filled by `tools/feeltest.ts` in M2.11.
   them (8.3, done for both cameras). Particles face the camera. **Still to do from M2.5b:** the
   wall cutaway between camera and player (needs M2.5), frustum-based culling and population
   for the longer forward view, the visible-area fairness measurement, and separate tuning sets.
+- 2026-12-07: **M2.5 done in part** (occlusion and camera). A cutaway shader on all world
+  materials dissolves, with a dither, (a) a disc of everything overhead when the player is
+  under a roof or deck, sized by interior zones, and (b) under the chase camera, a tube of
+  wall between the camera and the player. Things standing on a dissolved roof are hidden;
+  buildings get a plain floor so an opened wall shows ground. Field of view is 40 degrees from
+  a higher camera, which shortens wall lean. Checked by eye under the road test map's deck in
+  both cameras and behind a tall building with the chase camera. **Not done:** chunked and
+  greedy meshing, baked ambient occlusion, outlines (instead of hiding) for things above the
+  cut, the hidden-player arrow, and the roof-edge camera bias.

@@ -91,7 +91,54 @@ const SIDE = [
   { dx: -1, dy: 0, a: [0, 0], b: [0, 1] },
 ];
 
+/** Shared shader inputs for the cutaway: geometry that hides the player is dissolved. */
+export interface CutUniforms {
+  uFocus: { value: THREE.Vector3 }; uCam: { value: THREE.Vector3 };
+  /** Height above which geometry may be cut (just over the player's head). */
+  uCutH: { value: number };
+  /** 1 when the player is under a roof or deck: dissolve a disc of everything overhead. */
+  uCover: { value: number }; uOverR: { value: number };
+  /** Radius of the tube cleared between camera and player (0 = off; used by the chase camera). */
+  uLineR: { value: number };
+}
+
+/** Patch a standard material so it honours the cutaway uniforms. */
+function cutaway<T extends THREE.Material>(mat: T, u: CutUniforms): T {
+  mat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vWp = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+          vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWp;
+        uniform vec3 uFocus; uniform vec3 uCam;
+        uniform float uCutH; uniform float uCover; uniform float uOverR; uniform float uLineR;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (vWp.y > uCutH) {
+          float keep = 1.0;
+          if (uCover > 0.5) keep = min(keep, smoothstep(uOverR - 2.0, uOverR, distance(vWp.xz, uFocus.xz)));
+          if (uLineR > 0.0) {
+            vec3 ab = uFocus - uCam;
+            float t = clamp(dot(vWp - uCam, ab) / dot(ab, ab), 0.0, 1.0);
+            if (t < 0.985) keep = min(keep, smoothstep(uLineR * 0.55, uLineR, distance(vWp, uCam + ab * t)));
+          }
+          if (keep < 1.0) {
+            float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            if (n >= keep) discard;
+          }
+        }`);
+  };
+  return mat;
+}
+
 export interface WorldMeshes {
+  cut: CutUniforms;
   group: THREE.Group; water: THREE.Mesh; lights: THREE.InstancedMesh; lightInfo: { inter: number; dir: number }[];
   update(time: number): void;
   /** Hide a glass block or thin edge that the simulation just broke. */
@@ -102,6 +149,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const w = map.world;
   const W = w.w, H = w.h, LV = w.lv, G = w.ground;
   const flat = new Builder(), walls = new Builder(), marks = new Builder();
+  const cut: CutUniforms = { uFocus: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uCutH: { value: 1e6 }, uCover: { value: 0 }, uOverR: { value: 7 }, uLineR: { value: 0 } };
   const glass: { x: number; y: number; l: number }[] = [];
   const edges: { x: number; y: number; l: number; d: number; t: number }[] = [];
   const trees: { x: number; y: number; z: number }[] = [];
@@ -164,6 +212,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
             }
             flat.quad([[x, y, l + 1], [x, y + 1, l + 1], [x + 1, y + 1, l + 1], [x + 1, y, l + 1]], col);
           }
+          // a plain floor under buildings, seen only when the cutaway opens them up
+          if (l === G - 1 && cube(x, y, l + 1)) flat.quad([[x, y, l + 1], [x, y + 1, l + 1], [x + 1, y + 1, l + 1], [x + 1, y, l + 1]], 0x2b2d31);
           if (l === 0) continue; // nothing looks at the sides of the sea floor
           for (const sd of SIDE) {
             if (cube(x + sd.dx, y + sd.dy, l)) continue;
@@ -211,11 +261,11 @@ export function buildWorld(map: GameMap): WorldMeshes {
   }
 
   const group = new THREE.Group();
-  const flatMesh = flat.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const flatMesh = flat.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut));
   flatMesh.receiveShadow = true; flatMesh.castShadow = true;
-  const wallMesh = walls.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: windowTexture() }));
+  const wallMesh = walls.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, map: windowTexture() }), cut));
   wallMesh.receiveShadow = true; wallMesh.castShadow = true;
-  const markMesh = marks.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const markMesh = marks.mesh(cutaway(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cut));
   group.add(flatMesh, wallMesh, markMesh);
 
   // water surface
@@ -279,7 +329,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
   group.add(lights, poles);
 
   // glass blocks: instanced so a broken pane can be hidden
-  const glassMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: TOP[Mat.GlassPane], transparent: true, opacity: 0.45 }), Math.max(1, glass.length));
+  const glassMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cutaway(new THREE.MeshLambertMaterial({ color: TOP[Mat.GlassPane], transparent: true, opacity: 0.45 }), cut), Math.max(1, glass.length));
   const glassAt = new Map<number, number>();
   glass.forEach((g, i) => { m4.makeTranslation(g.x + 0.5, g.l + 0.5, g.y + 0.5); glassMesh.setMatrixAt(i, m4); glassAt.set(w.idx(g.x, g.y, g.l), i); });
   glassMesh.count = glass.length;
@@ -294,7 +344,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
         if (!mask) continue;
         for (let d = 0; d < 4; d++) if (mask & (1 << d)) edges.push({ x, y, l, d, t: w.edgeType[i] });
       }
-  const edgeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), Math.max(1, edges.length));
+  const edgeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cutaway(new THREE.MeshLambertMaterial(), cut), Math.max(1, edges.length));
   const edgeAt = new Map<number, number>();
   const ecol = new THREE.Color();
   const scl = new THREE.Vector3(), pos = new THREE.Vector3(), quat = new THREE.Quaternion();
@@ -339,7 +389,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
   };
   update(0);
-  return { group, water, lights, lightInfo, update, onBreak };
+  return { cut, group, water, lights, lightInfo, update, onBreak };
 }
 
 /** Top-down colour image of the map for the minimap. */

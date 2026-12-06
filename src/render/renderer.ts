@@ -106,10 +106,11 @@ export class Renderer {
   private arcLife = 0;
   private flash: THREE.PointLight;
   private flashT = 0;
-  cam = { x: 64, y: 64, z: 3, h: 14, shake: 0, yaw: -Math.PI / 2 };
+  cam = { x: 64, y: 64, z: 3, h: 16, shake: 0, yaw: -Math.PI / 2 };
   /** 'top' is the fixed north-up view; 'chase' is tilted and swings round behind the player. */
   mode: 'top' | 'chase' = 'top';
   private recentreT = 0;
+  private coverK = 0;
   private xray = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthFunc: THREE.GreaterDepth, depthWrite: false });
   private xrays = new Map<number, THREE.MeshBasicMaterial>();
   private dummy = new THREE.Object3D();
@@ -121,7 +122,8 @@ export class Renderer {
     this.three.shadowMap.enabled = true;
     this.three.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(0x1d6fa5);
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 200);
+    // a narrow field of view from higher up: walls lean over the streets less
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 260);
     this.scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x5a5348, 1.15));
     this.sun = new THREE.DirectionalLight(0xfff1d6, 1.9);
     this.sun.castShadow = true;
@@ -365,7 +367,7 @@ export class Renderer {
       this.cam.y = lerp(this.cam.y, focus.y + focus.vy * lead, k);
       this.cam.z = lerp(this.cam.z, focus.z, 1 - Math.exp(-4 * dt));
       // close on foot, pulling back with speed in a car (the signature top-down zoom)
-      const th = focus.inCar ? 11.5 + Math.min(8.5, sp * 0.7) : 10;
+      const th = focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) : 12.8;
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
       if (chase) {
         // swing round behind the direction of travel; walking towards the camera does not spin it
@@ -389,7 +391,7 @@ export class Renderer {
     const sx = (Math.random() - 0.5) * this.cam.shake, sy = (Math.random() - 0.5) * this.cam.shake;
     if (chase) {
       const tilt = 0.7; // radians away from straight down
-      const dist = this.cam.h * 1.22;
+      const dist = this.cam.h * 1.15;
       const fx = Math.cos(this.cam.yaw), fy = Math.sin(this.cam.yaw);
       // look a little ahead of the player so more of the road in front is on screen
       const ax = this.cam.x + fx * dist * 0.22 + sx, ay = this.cam.y + fy * dist * 0.22 + sy;
@@ -402,17 +404,34 @@ export class Renderer {
       this.camera.lookAt(this.cam.x + sx, this.cam.z, this.cam.y + sy);
     }
     this.viewW = 2 * this.cam.h * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+    // cutaway: dissolve whatever is over the player's head or between the camera and the player
+    {
+      const cu = this.world.cut, w = sim.world;
+      const fx = focus ? focus.x : this.cam.x, fy = focus ? focus.y : this.cam.y, fz = this.cam.z;
+      cu.uFocus.value.set(fx, fz + 0.5, fy);
+      cu.uCam.value.copy(this.camera.position);
+      cu.uCutH.value = fz + 0.95;
+      const ceil = w.ceiling(fx, fy, fz);
+      const zone = w.zoneAt(fx, fy, fz, 'interior');
+      this.coverK = lerp(this.coverK, ceil - fz < 9 ? 1 : 0, 1 - Math.exp(-10 * dt));
+      cu.uCover.value = this.coverK > 0.5 ? 1 : 0;
+      cu.uOverR.value = zone && typeof zone.params?.radius === 'number' ? zone.params.radius : 7;
+      cu.uLineR.value = chase ? 1.9 : 0;
+    }
     this.sun.position.set(this.cam.x - 14, this.cam.z + 34, this.cam.y - 20);
     this.sun.target.position.set(this.cam.x, this.cam.z, this.cam.y);
     this.world.update(time);
     const viewR = this.viewW * (chase ? 1.5 : 0.75) + (chase ? 14 : 6);
     const near = (x: number, y: number) => Math.abs(x - this.cam.x) < viewR && Math.abs(y - this.cam.y) < viewR;
+    // while the roof overhead is dissolved, things standing on it would float over the player: hide them
+    const cu = this.world.cut;
+    const overhead = (x: number, y: number, z: number) => cu.uCover.value > 0.5 && z > this.cam.z + 1.4 && Math.hypot(x - cu.uFocus.value.x, y - cu.uFocus.value.z) < cu.uOverR.value;
     const humanIdx = sim.human;
 
     // cars
     const seenCars = new Set<number>();
     for (const car of sim.cars) {
-      if (!near(car.x, car.y)) continue;
+      if (!near(car.x, car.y) || overhead(car.x, car.y, car.z)) continue;
       seenCars.add(car.id);
       let g = this.carMeshes.get(car.id);
       if (!g) { g = this.makeCar(car); this.carMeshes.set(car.id, g); }
@@ -452,7 +471,7 @@ export class Renderer {
     // characters
     const seenChars = new Set<number>();
     for (const c of sim.chars) {
-      if (c.car >= 0 || (c.dead && c.deadT > 90) || !near(c.x, c.y)) continue;
+      if (c.car >= 0 || (c.dead && c.deadT > 90) || !near(c.x, c.y) || overhead(c.x, c.y, c.z)) continue;
       const invisible = c.invisT > 0 && c.player !== humanIdx;
       if (invisible) continue;
       seenChars.add(c.id);

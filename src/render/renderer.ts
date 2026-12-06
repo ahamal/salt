@@ -417,8 +417,9 @@ export class Renderer {
       const tilt = 0.7; // radians away from straight down
       const dist = this.cam.h * 1.15;
       const fx = Math.cos(this.cam.yaw), fy = Math.sin(this.cam.yaw);
-      // look a little ahead of the player so more of the road in front is on screen
-      const ax = this.cam.x + fx * dist * 0.22 + sx, ay = this.cam.y + fy * dist * 0.22 + sy;
+      // keep the player close to the middle of the screen, with only a slight bias to the
+      // road ahead, so what is behind them is visible too
+      const ax = this.cam.x + fx * dist * 0.06 + sx, ay = this.cam.y + fy * dist * 0.06 + sy;
       this.camera.up.set(0, 1, 0);
       this.camera.position.set(ax - fx * dist * Math.sin(tilt), this.cam.z + dist * Math.cos(tilt), ay - fy * dist * Math.sin(tilt));
       this.camera.lookAt(ax, this.cam.z, ay);

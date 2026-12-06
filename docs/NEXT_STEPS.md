@@ -306,13 +306,13 @@ All eight packages were built. Every one is a local commit; nothing was pushed.
 
 | Measure | Before packages 6 and 7 | Now | Target |
 |---|---|---|---|
-| Time between deaths | 7.3 s | 7.7 s | under 10 s |
+| Time between deaths | 7.3 s | 7.7 s | 12 s or faster |
 | Bots stuck over 12 s, per match | 11.3 | 6.3 | as low as possible |
 | Kills that involve height | 8% | 5% | 20% |
 | Busts across the four matches | 9 | 8 | no higher than before |
 | Traffic moving | 68% | 68% | 75% |
 | Cars stopped over 12 s at the end | 0 | 0 | 0 |
-| Simulation cost per tick | 0.28 ms | 0.30 ms | under 1 ms |
+| Simulation cost per tick | 0.28 ms | 0.30 ms | under 0.5 ms |
 
 Test suites that pass: `v2test` (now with a bot course over stairs, a gap and a rail),
 `wantedtest` (15 checks), `maptest`, `simtest`.
@@ -334,7 +334,7 @@ Test suites that pass: `v2test` (now with a bot course over stairs, a gap and a 
 
 - **Height kills are 5%, target 20%.** Bots can now reach and cross roofs but rarely choose to
   fight from them. This needs a bot tactic (seek high ground with a ranged weapon), not more routes.
-- **Traffic is 68% moving, target 75%.** Nothing is jammed; cars wait at signals longer than intended.
+- **Traffic is 68% moving, target 75%.** No car is stopped for over 12 s at the end of the test, but the cause of the shortfall has not been investigated.
 - **The wrecked-cruiser cross** is shown as a hit marker at the wreck, not a lasting icon on the car.
 - **Not checkable without a person:** how the wanted chase, sprint and roll feel in the hand, and
   real mouse capture. Everything above was measured with scripted inputs and bots.

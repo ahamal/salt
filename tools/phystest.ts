@@ -169,6 +169,14 @@ function canLeave(sim: Sim, c: Char): boolean {
   put(c, 24, 23.5); step(sim, c, 1.5);
   check('standing beside a prop does not move you', Math.abs(c.x - 24) < 0.01 && Math.abs(c.y - 23.5) < 0.01);
 }
+// ---- falls
+{
+  const drop = (blocks: number) => { const { sim, c } = make(); put(c, 20.5, 20.5); c.z = G + blocks; c.grounded = false; c.fallFrom = c.z; step(sim, c, 2.5); return c; };
+  const hp = [2, 3, 4, 5, 6].map(b => drop(b).hp);
+  check('a two-block fall does no harm', hp[0] === 100, `hp ${hp[0]}`);
+  check('three to six blocks hurt more and more but are survivable', hp[1] < 100 && hp[1] > hp[2] && hp[2] > hp[3] && hp[3] > hp[4] && hp[4] > 0, `hp after 3, 4, 5, 6 blocks: ${hp.slice(1).map(h => h.toFixed(0)).join(', ')}`);
+  check('seven blocks is fatal', drop(7).dead);
+}
 // ---- vehicles: no target marker, and the tank's turret
 {
   const { sim, c } = make();

@@ -100,7 +100,7 @@ const f = (n: number) => n.toFixed(2);
   walk(sim, -1, 0, 2.2);
   check('stepping off above a ladder climbs down unhurt', c.z === G && c.hp === 100 && c.x < 12, `x ${f(c.x)} z ${f(c.z)} hp ${c.hp}`);
   c = put(sim, 13.5, 12.5, G + 2); walk(sim, 0, 1, 1.2);
-  check('stepping off a roof with no ladder is a damaging fall', c.z === G && c.hp < 100, `hp ${f(c.hp)}`);
+  check('stepping off a two-storey roof with no ladder lands unhurt', c.z === G && c.hp === 100, `hp ${f(c.hp)}`);
   const up = sim.nav.findPath(8.5, 11.5, G, 13.5, 11.5, G + 2);
   check('navigation routes up the ladder', !!up && up.length > 0 && up[up.length - 1].z === G + 2, `steps ${up?.length}`);
   const down = sim.nav.findPath(13.5, 11.5, G + 2, 8.5, 11.5, G);

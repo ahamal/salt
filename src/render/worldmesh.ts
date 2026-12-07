@@ -15,6 +15,7 @@ const TOP: Record<number, number> = {
   [Mat.Cobble]: 0x8b7d6b, [Mat.Gravel]: 0x9a958a, [Mat.MetalDeck]: 0x6f7b85, [Mat.RoofTar]: 0x3f4247, [Mat.RoofGravel]: 0x7d7a73,
   [Mat.Tile]: 0xa9573f, [Mat.Ballast]: 0x5e5a55, [Mat.GrateMesh]: 0x55606a, [Mat.GlassPane]: 0x9fd3e6,
 };
+const WHITE = new THREE.Color(0xffffff);
 const EDGE_COLOR = [0, 0xb8bec4, 0x8a6b45, 0x24282d, 0x8d8f92, 0xd9a514, 0x5b4630];
 
 export function matColor(m: number, tint: number, top: boolean): number {
@@ -212,6 +213,21 @@ export function buildWorld(map: GameMap): WorldMeshes {
               const c = new THREE.Color(col);
               c.multiplyScalar(0.96 + (((x * 7 + y * 13) % 5) / 5) * 0.08);
               col = c.getHex();
+            }
+            // Roofs get lighter the higher they are, and every roof edge with a drop beyond it
+            // carries a pale lip. Without these, a roof that happens to share its colour with the
+            // one below it reads as one flat surface from above.
+            const up = l + 1 - G;
+            if (up > 0 && m !== Mat.Road) {
+              const c = new THREE.Color(col);
+              c.multiplyScalar(Math.min(1.3, 0.9 + up * 0.05));
+              col = c.getHex();
+              const lip = c.clone().lerp(WHITE, 0.3).getHex();
+              const t = 0.09, z = l + 1.012;
+              if (!cube(x, y - 1, l)) flat.quad([[x, y, z], [x, y + t, z], [x + 1, y + t, z], [x + 1, y, z]], lip);
+              if (!cube(x, y + 1, l)) flat.quad([[x, y + 1 - t, z], [x, y + 1, z], [x + 1, y + 1, z], [x + 1, y + 1 - t, z]], lip);
+              if (!cube(x - 1, y, l)) flat.quad([[x, y, z], [x, y + 1, z], [x + t, y + 1, z], [x + t, y, z]], lip);
+              if (!cube(x + 1, y, l)) flat.quad([[x + 1 - t, y, z], [x + 1 - t, y + 1, z], [x + 1, y + 1, z], [x + 1, y, z]], lip);
             }
             flat.quad([[x, y, l + 1], [x, y + 1, l + 1], [x + 1, y + 1, l + 1], [x + 1, y, l + 1]], col);
           }

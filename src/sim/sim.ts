@@ -611,9 +611,9 @@ export class Sim {
         c.z = g; c.grounded = true;
         const fall = c.fallFrom - g;
         c.vz = 0;
-        if (fall > 1.6 && gm !== Mat.Water) {
-          this.hurt(c, fall > 3.2 ? 999 : 15 + (fall - 1.6) * 40, -1, 'fall');
-          c.stunT = Math.max(c.stunT, 0.4);
+        if (fall > MOVE.fallSafe && gm !== Mat.Water) {
+          this.hurt(c, fall > MOVE.fallFatal ? 999 : MOVE.fallBase + (fall - MOVE.fallSafe) * MOVE.fallPer, -1, 'fall');
+          c.stunT = Math.max(c.stunT, MOVE.fallStun);
           if (c.dead) return;
         }
       }

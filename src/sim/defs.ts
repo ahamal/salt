@@ -5,6 +5,8 @@ import type { P3 } from './nav';
 export const MOVE = {
   run: 3.2, sprint: 4.5, sprintSecs: 5, refillSecs: 3.5, refillDelay: 0.8, windedUntil: 0.25,
   jumpVz: 4.9, sprintJumpVz: 5.0, sprintJumpSpeed: 4.8,
+  // Falls: nothing below fallSafe blocks; then fallBase damage plus fallPer for each block more; fatal past fallFatal.
+  fallSafe: 2.2, fallBase: 8, fallPer: 22, fallFatal: 6, fallStun: 0.25,
   rollSecs: 0.35, rollDist: 3, rollImmune: 0.2, rollCooldown: 1.2, rollCost: 0.2,
 };
 

@@ -2,7 +2,7 @@
 import { RECIPES } from '../maps/index';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
-import { defaultCfg, CARS, Char, KIND_COP } from '../src/sim/defs';
+import { defaultCfg, CARS, Char, KIND_COP, KIND_PED, Wp, CAR_CONVERTIBLE, CAR_ARMOURED, CAR_TANKER, CAR_AMBULANCE, CAR_GUNTRUCK, CAR_FIRE, CAR_ICECREAM, CAR_POLICEBIKE } from '../src/sim/defs';
 let fails = 0;
 const f = (n: number) => n.toFixed(2);
 function check(name: string, ok: boolean, detail = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); if (!ok) fails++; }
@@ -89,6 +89,88 @@ const G = 3;
     for (let i = 0; i < 300 && done < 0; i++) { c.input.throttle = Math.hypot(car.vx, car.vy) < 2.2 ? 0.6 : 0; sim.step(); sim.events.length = 0; if (car.hp === CARS[1].hp) done = i; }
     check(`${zn.name} at ${zn.x0},${zn.y0}: a car driven at its door from the street goes in and is served`, done > 0, done > 0 ? `after ${f(done / 60)} s` : `car stopped at ${f(car.x)},${f(car.y)}`);
   }
+}
+// ---- vehicles that do something
+{
+  const flat = () => { const sim = mk(); const c = sim.humanChar()!; c.invulnT = 0; c.x = 30.5; c.y = 42.5; c.z = G; return { sim, c }; }; // the airport runway: flat and empty
+  const inert = () => ({ mode: 'walk', dir: 0, tx: 0, ty: 0, t: 0, fx: 0, fy: 0, off: 0, skin: 0, cross: 0 });
+  {
+    const { sim, c } = flat();
+    const conv = sim.addCar(CAR_CONVERTIBLE, 30, 44, G, 0); sim.enterCar(c, conv); c.hp = 100;
+    sim.damageCar(conv, 10, -1);
+    const open = 100 - c.hp;
+    sim.exitCar(c, conv); const sedan = sim.addCar(1, 36, 44, G, 0); sim.enterCar(c, sedan); c.hp = 100;
+    sim.damageCar(sedan, 10, -1);
+    check('a shot that hits a convertible hurts its driver; in a sedan it does not', open > 5 && c.hp === 100, `convertible driver lost ${f(open)}`);
+  }
+  {
+    const hit = (type: number) => { const { sim, c } = flat(); const car = sim.addCar(type, 36, 42.5, G, Math.PI / 2); c.wp = Wp.SMG; c.ammo[Wp.SMG] = 200; const hp = car.hp; run(sim, 1.5, () => { c.input.fire = true; c.input.face = 0; c.input.aimId = car.id; c.input.aimCar = true; }); return hp - car.hp; };
+    const van = hit(6), arm = hit(CAR_ARMOURED);
+    check('an armoured van lets a quarter of a bullet through', arm > 0 && arm < van * 0.35, `${f(arm)} damage against ${f(van)} to a plain van`);
+  }
+  {
+    const { sim } = flat(); const van = sim.addCar(CAR_ARMOURED, 36, 42.5, G, 0); const n0 = sim.pickups.length;
+    sim.explodeCar(van);
+    const loot = sim.pickups.slice(n0).filter(k => k.temp && Math.hypot(k.x - 36, k.y - 42.5) < 3);
+    check('wrecked, it spills what it was carrying', loot.length === 4, `${loot.length} pickups on the road`);
+  }
+  {
+    const { sim } = flat(); const t = sim.addCar(CAR_TANKER, 36, 42.5, G, 0); let r = 0;
+    sim.explodeCar(t); for (const e of sim.events) if (e.t === 'boom') r = Math.max(r, e.r);
+    check('a tanker goes up with a bigger blast and leaves the road burning', r > 4 && sim.fires.length >= 4, `blast radius ${f(r)}, ${sim.fires.length} fires`);
+  }
+  {
+    const { sim, c } = flat(); const amb = sim.addCar(CAR_AMBULANCE, 30, 44, G, 0);
+    c.hp = 30; sim.enterCar(c, amb); const first = c.hp;
+    sim.exitCar(c, amb); c.hp = 30; sim.enterCar(c, amb);
+    check('getting into an ambulance patches you up, the once', first === 70 && c.hp === 30, `30 -> ${first}, then 30 -> ${c.hp}`);
+  }
+  {
+    const { sim, c } = flat(); const gt = sim.addCar(CAR_GUNTRUCK, 30, 44, G, 0); sim.enterCar(c, gt); c.invulnT = 1e9;
+    const m0 = gt.mg; let ang = 9;
+    run(sim, 1.2, () => { c.input.fire = true; c.input.face = Math.PI / 2; const p = sim.projs[sim.projs.length - 1]; if (p) ang = Math.atan2(p.vy, p.vx); });
+    check('the gun truck\'s gun fires where it is aimed, not where the truck points, and uses its belt', Math.abs(ang - Math.PI / 2) < 0.15 && gt.mg < m0 && Math.abs(gt.h) < 0.01, `shots heading ${f(ang)}, ${m0 - gt.mg} rounds`);
+  }
+  {
+    const { sim, c } = flat(); const fe = sim.addCar(CAR_FIRE, 30, 44, G, 0); sim.enterCar(c, fe); c.invulnT = 1e9;
+    const ped = sim.addChar(KIND_PED, 34.5, 44, G); ped.ai = inert(); ped.hp = 40; ped.burnT = 5; ped.burnBy = -1;
+    const burning = sim.addCar(1, 30, 49, G, 0); burning.hp = 0; burning.fireT = 9;
+    const x0 = ped.x;
+    run(sim, 0.8, () => { c.input.fire = true; c.input.face = 0; ped.ai = inert(); });
+    const hpAfterHose = ped.hp, out = ped.burnT <= 0, pushed = ped.x - x0, down = ped.stunT > 0;
+    run(sim, 1.5, () => { c.input.fire = true; c.input.face = Math.PI / 2; });
+    check('the water cannon knocks a person down and along, and puts them out', out && pushed > 0.5 && down && !ped.dead, `pushed ${f(pushed)}, health ${f(hpAfterHose)} (was 40, less what the fire took first)`);
+    check('and puts out a burning car, which keeps a sliver of health', burning.fireT < 0 && !burning.dead && burning.hp > 0, `fire ${burning.fireT}, health ${burning.hp}`);
+  }
+  {
+    const { sim, c } = flat(); const van = sim.addCar(CAR_ICECREAM, 30, 44, G, 0); sim.enterCar(c, van); c.invulnT = 1e9;
+    const ped = sim.addChar(KIND_PED, 37.5, 44, G); ped.ai = inert(); ped.ai.tx = 37.5; ped.ai.ty = 44;
+    const d0 = Math.hypot(ped.x - van.x, ped.y - van.y);
+    run(sim, 3, () => { c.input.horn = true; });
+    const d1 = Math.hypot(ped.x - van.x, ped.y - van.y);
+    check('an ice-cream van\'s jingle brings people over', d1 < d0 - 1.5 && !ped.dead, `from ${f(d0)} away to ${f(d1)}`);
+  }
+}
+// ---- traffic says where you are, and the police sometimes come by bike
+{
+  const sim = mk({ human: false, bots: 6, copCap: 3 });
+  const seen = new Set<number>(); const by: Record<string, Record<string, number>> = {}; let bikes = 0;
+  const ids = new Set<number>();
+  for (let i = 0; i < 60 * 240; i++) {
+    sim.step(); sim.events.length = 0;
+    if (i % 30 === 0) for (const car of sim.cars) {
+      if (ids.has(car.id)) continue; ids.add(car.id);
+      if (car.cop && car.type === CAR_POLICEBIKE) bikes++;
+      if (!car.npc || car.cop) continue;
+      seen.add(car.type);
+      const cls = sim.districtClass(car.x, car.y) ?? 'none'; (by[cls] ??= {})[CARS[car.type].name] = ((by[cls] ??= {})[CARS[car.type].name] ?? 0) + 1;
+    }
+  }
+  const fresh = [...seen].filter(t => t >= 15).map(t => CARS[t].name);
+  check('the new vehicles turn up in traffic', fresh.length >= 8, `${fresh.length} of them in four minutes: ${fresh.join(', ')}`);
+  const share = (cls: string, name: string) => { const m = by[cls] ?? {}; let n = 0; for (const k in m) n += m[k]; return n ? (m[name] ?? 0) / n : 0; };
+  check('and differ by district: lorries where the work is, convertibles on the Beach', share('industrial', 'Box truck') + share('industrial', 'Truck') > share('beach', 'Box truck') + share('beach', 'Truck') && share('beach', 'Convertible') > share('industrial', 'Convertible'), `industrial lorries ${f(share('industrial', 'Box truck') + share('industrial', 'Truck'))} against ${f(share('beach', 'Box truck') + share('beach', 'Truck'))} on the Beach; convertibles ${f(share('beach', 'Convertible'))} against ${f(share('industrial', 'Convertible'))}`);
+  check('some of the police who come are on motorbikes', bikes > 0, `${bikes} police bikes in four minutes`);
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

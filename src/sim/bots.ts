@@ -324,7 +324,7 @@ function carControl(sim: Sim, p: Player, c: Char, b: Brain, car: Car) {
     const ed = Math.hypot(ex, ey);
     const rel = angDiff(Math.atan2(ey, ex), car.h);
     // a tank's gun is on a turret: point it at the target and fire when it has come round
-    const tank = car.type === CAR_TANK;
+    const tank = car.type === CAR_TANK || (!!CARS[car.type].mount && CARS[car.type].mount!.kind === 'gun');
     if (tank) inp.face = Math.atan2(ey + tc.vy * (ed / 15), ex + tc.vx * (ed / 15));
     const gunOff = tank ? Math.abs(angDiff(inp.face!, car.turret)) : Math.abs(rel);
     if ((car.mg > 0 || tank) && ed < (tank ? 12 : 9) && ed > 2 && gunOff < (tank ? 0.08 : 0.14) && Math.abs(tc.z - car.z) < 0.8) {

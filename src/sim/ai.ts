@@ -5,7 +5,7 @@ import { Mat, Shape, Edge, DIRX, DIRY, DIRH } from './world';
 import { STEP, CLIMB } from './nav';
 import { LaneSeg, Junction, lightGreen, TURN_STRAIGHT, TURN_U } from './lanes';
 import { angDiff, clamp } from './rng';
-import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3, PROPS, PropT, CAR_TANK } from './defs';
+import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3, PROPS, PropT, CAR_TANK, CAR_POLICEBIKE, TRAFFIC, pickMix } from './defs';
 
 export function newDrive(seg = -1): Drive {
   return { mode: 'lane', seg, conn: -1, ci: 0, next: -1, wp: [], wpi: 0, stuckT: 0, revT: 0, revSteer: 0, blockT: 0, creepT: 0, panicT: 0, haltT: 0, turnT: 0, fails: 0, route: null, routeJ: -1 };
@@ -181,7 +181,9 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
   // obstacle probe
   const probe = def.len / 2 + 0.5 + sp * (careful ? 0.5 : 0.22);
   let blocked = false;
-  for (const o of sim.cars) {
+  const nv = sim.carsNear(car.x, car.y, probe + 2.5, NEAR_V);
+  for (let q = 0; q < nv; q++) {
+    const o = NEAR_V[q];
     if (o === car || o.dead || Math.abs(o.z - car.z) > 0.8) continue;
     const dx = o.x - car.x, dy = o.y - car.y;
     const od = CARS[o.type];
@@ -196,7 +198,9 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
   if (careful && !blocked) {
     const panic = d.panicT > 0;
     const look = def.len / 2 + (panic ? 0.4 : 0.9) + sp * (panic ? 0.2 : 0.65);
-    for (const o of sim.chars) {
+    const nc = sim.charsNear(car.x, car.y, look + 1.5, NEAR_C);
+    for (let q = 0; q < nc; q++) {
+      const o = NEAR_C[q];
       if (o.dead || o.car >= 0 || Math.abs(o.z - car.z) > 0.8) continue;
       const dx = o.x - car.x, dy = o.y - car.y;
       if (Math.abs(dx) > look + 1 || Math.abs(dy) > look + 1) continue;
@@ -306,6 +310,8 @@ export function walkTo(sim: Sim, c: Char, st: WalkState, tx: number, ty: number,
   }
 }
 
+const NEAR_V: Car[] = [], NEAR_C: Char[] = [];
+
 // ---------------------------------------------------------------- spawning
 let weightSum = 0;
 for (const c of CARS) weightSum += c.weight;
@@ -327,6 +333,9 @@ function spawnTraffic(sim: Sim, initial: boolean): boolean {
     if (!ok) continue;
     let r = sim.rng.next() * weightSum, type = 0;
     for (let k = 0; k < CARS.length; k++) { r -= CARS[k].weight; if (r <= 0) { type = k; break; } }
+    // where the map names its districts, traffic is drawn from the mix for the kind of district this is
+    const cls = sim.districtClass(x, y);
+    if (cls) type = pickMix(TRAFFIC[cls], sim.rng.next());
     const dir = p.seg.dir;
     const car = sim.addCar(type, x, y, sim.world.surface(x, y, p.z + 0.6), DIRH[dir]);
     car.npc = true;
@@ -432,6 +441,15 @@ function populate(sim: Sim) {
       for (const o of sim.chars) if (!o.dead && o.car < 0 && Math.hypot(o.x - s.x, o.y - s.y) < 2.5) { clear = false; break; }
       if (clear) sim.spawnParked(i);
     }
+  }
+}
+
+/** An ice-cream van's jingle: pedestrians near who are going about their business walk over to it. */
+export function lurePeds(sim: Sim, x: number, y: number, r: number) {
+  for (const c of sim.chars) {
+    if (c.dead || c.kind !== KIND_PED || !c.ai || c.ai.mode !== 'walk') continue;
+    if (Math.abs(c.x - x) > r || Math.abs(c.y - y) > r || Math.abs(c.z - sim.world.ground) > 0.6) continue;
+    c.ai.lureT = 2.5; c.ai.lx = x; c.ai.ly = y;
   }
 }
 
@@ -560,6 +578,14 @@ function pedAI(sim: Sim, c: Char) {
     return;
   }
   c.speed = 0.9;
+  // called over by a jingle: walk to it and stand about a couple of paces off
+  if (a.lureT > 0) {
+    a.lureT -= DT;
+    const lx = a.lx - c.x, ly = a.ly - c.y, ld = Math.hypot(lx, ly);
+    if (ld > 2.2) { steerAround(sim, c, lx / ld, ly / ld, false, AVOID); inp.mx = AVOID.x; inp.my = AVOID.y; } else { inp.mx = 0; inp.my = 0; }
+    if (a.lureT <= 0) { a.tx = Math.floor(c.x) + 0.5; a.ty = Math.floor(c.y) + 0.5; a.cross = 0; }
+    return;
+  }
   const dx = a.tx - c.x, dy = a.ty - c.y;
   const d = Math.hypot(dx, dy);
   // Move on to the next pavement cell on arriving, on standing still too long, or after
@@ -632,9 +658,12 @@ function spawnCopCar(sim: Sim, target: Char, swat: boolean): boolean {
     let ok = true;
     for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3 && Math.abs(o.y - y) < 3 && Math.abs(o.z - p.z) < 1.5) { ok = false; break; }
     if (!ok) continue;
-    const car = sim.addCar(swat ? CAR_SWAT : CAR_COP, x, y, sim.world.surface(x, y, p.z + 0.6), DIRH[p.seg.dir]);
+    // at one and two stars, one response in three is an officer on a motorbike
+    const tp = sim.players[target.player];
+    const bike = !swat && tp && tp.wanted <= 2 && sim.rng.chance(0.33);
+    const car = sim.addCar(swat ? CAR_SWAT : bike ? CAR_POLICEBIKE : CAR_COP, x, y, sim.world.surface(x, y, p.z + 0.6), DIRH[p.seg.dir]);
     car.npc = true; car.drive = newDrive(p.seg.id); car.siren = true;
-    car.cop = { target: target.player, state: 'drive', crew: swat ? 4 : 2, out: [], t: 0 };
+    car.cop = { target: target.player, state: 'drive', crew: swat ? 4 : bike ? 1 : 2, out: [], t: 0 };
     return true;
   }
   return false;

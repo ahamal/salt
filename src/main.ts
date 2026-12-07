@@ -218,7 +218,7 @@ function applyInput(c: Char) {
   inp.steer = right - left;
   if (c.car >= 0) {
     const car = sim.charCar(c);
-    if (car && (car.type === CAR_TANK || CARS[car.type].bike || CARS[car.type].heli)) {
+    if (car && (car.type === CAR_TANK || CARS[car.type].bike || CARS[car.type].heli || CARS[car.type].mount)) {
       // A tank's turret follows the mouse, independent of where the hull is driving, in either
       // control mode: the cursor where it is free, the reticle where the mouse is captured.
       // A bike's rider aims their handgun the same way.
@@ -508,7 +508,7 @@ function frame(now: number) {
   // the game-drawn reticle, only while the mouse is captured and the player is on foot
   const rc = state === 'play' && captured() ? sim.humanChar() : null;
   const rcCar = rc && rc.car >= 0 ? sim.charCar(rc) : null;
-  if (rc && (rc.car < 0 || (rcCar && (rcCar.type === CAR_TANK || CARS[rcCar.type].bike || CARS[rcCar.type].heli))) && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
+  if (rc && (rc.car < 0 || (rcCar && (rcCar.type === CAR_TANK || CARS[rcCar.type].bike || CARS[rcCar.type].heli || CARS[rcCar.type].mount))) && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
     reticle.style.display = 'block';
     reticle.style.transform = `translate(${pt2.x}px, ${pt2.y}px)`;
   } else reticle.style.display = 'none';

@@ -6,11 +6,11 @@ import { Nav, STEP, CLIMB, AIR_CLIMB } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
 import {
-  DT, MOVE, ARREST_T, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, CAR_MOTO, CAR_BICYCLE, HELI, Input, emptyInput, Char, Car, Proj,
+  DT, MOVE, ARREST_T, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, CAR_MOTO, CAR_BICYCLE, CAR_ARMOURED, CAR_TANKER, CAR_AMBULANCE, CAR_ICECREAM, HELI, PK_WATER, DISTRICT_CLASS, PARKED, pickMix, Input, emptyInput, Char, Car, Proj,
   FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, PROPS, PropT, CarDef, PC_SOLID, PC_BREAK, PC_PUSH, PC_VOLATILE, KIND_PLAYER, KIND_PED, KIND_COP,
   PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL,
 } from './defs';
-import { aiStep, aiInit, scarePeds, copDeploy } from './ai';
+import { aiStep, aiInit, scarePeds, copDeploy, lurePeds } from './ai';
 import { botsStep } from './bots';
 import { Hit, newHit, roundBoxContact, boxVsRect, OPEN_N, OPEN_E, OPEN_S, OPEN_W } from './collide';
 
@@ -147,6 +147,8 @@ export class Sim {
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
+    // (so anything looking for neighbours later this tick finds them)
+    if (this.gW) this.charCells[Math.max(0, Math.min(this.gH - 1, y >> 3)) * this.gW + Math.max(0, Math.min(this.gW - 1, x >> 3))].push(c);
     return c;
   }
 
@@ -154,12 +156,13 @@ export class Sim {
     const def = CARS[type];
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
-      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
+      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, used: false, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
-      mg: def.heli ? HELI.rounds : 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, jam: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
+      mg: def.heli ? HELI.rounds : def.mount && def.mount.kind === 'gun' ? def.mount.rounds : 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, jam: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
     this.carMap.set(car.id, car);
+    if (this.gW) this.carCells[Math.max(0, Math.min(this.gH - 1, y >> 3)) * this.gW + Math.max(0, Math.min(this.gW - 1, x >> 3))].push(car);
     return car;
   }
 
@@ -168,7 +171,9 @@ export class Sim {
     let type = forceType;
     if (type < 0) {
       const r = this.rng.next();
-      type = r < 0.22 ? 0 : r < 0.44 ? 1 : r < 0.55 ? 3 : r < 0.67 ? 4 : r < 0.79 ? 5 : r < 0.87 ? 6 : r < 0.95 ? CAR_MOTO : CAR_BICYCLE;
+      const cls = this.districtClass(s.x, s.y);
+      // what is parked says where you are; maps with unnamed districts keep the old all-purpose mix
+      type = cls ? pickMix(PARKED[cls], r) : r < 0.22 ? 0 : r < 0.44 ? 1 : r < 0.55 ? 3 : r < 0.67 ? 4 : r < 0.79 ? 5 : r < 0.87 ? 6 : r < 0.95 ? CAR_MOTO : CAR_BICYCLE;
     }
     const car = this.addCar(type, s.x, s.y, s.z, s.h);
     // not where it does not fit, and not over a pickup: something lying under a parked car looks wrong and cannot be reached
@@ -221,6 +226,45 @@ export class Sim {
     let free = true;
     this.nearProps(x, y, 1.6, p => { if (p.st === 0 && p.type !== PropT.Cone && Math.abs(p.z - z) < 0.6 && Math.hypot(p.x - x, p.y - y) < PROPS[p.type].box[0] / 2 + r) free = false; });
     return free;
+  }
+
+  // ---------------------------------------------------------------- who is near whom
+  // People on foot and vehicles, sorted once a tick into squares eight blocks across, so that
+  // anything looking for its neighbours looks in a few squares and not at the whole city.
+  // (Positions are as they were at the start of the tick: ask for a little more reach than needed.)
+  private gW = 0; private gH = 0;
+  private charCells: Char[][] = []; private carCells: Car[][] = [];
+  private buildGrids() {
+    if (!this.gW) { this.gW = Math.ceil(this.world.w / 8); this.gH = Math.ceil(this.world.h / 8); for (let i = 0; i < this.gW * this.gH; i++) { this.charCells.push([]); this.carCells.push([]); } }
+    for (let i = 0; i < this.charCells.length; i++) { this.charCells[i].length = 0; this.carCells[i].length = 0; }
+    const gW = this.gW, gH = this.gH;
+    for (const c of this.chars) { if (c.dead || c.car >= 0) continue; const gx = Math.max(0, Math.min(gW - 1, c.x >> 3)), gy = Math.max(0, Math.min(gH - 1, c.y >> 3)); this.charCells[gy * gW + gx].push(c); }
+    for (const c of this.cars) { if (c.dead) continue; const gx = Math.max(0, Math.min(gW - 1, c.x >> 3)), gy = Math.max(0, Math.min(gH - 1, c.y >> 3)); this.carCells[gy * gW + gx].push(c); }
+  }
+  /** Fill `out` with the people on foot within about r of a spot (a square, generously); returns how many. */
+  charsNear(x: number, y: number, r: number, out: Char[]): number {
+    if (!this.gW) this.buildGrids();
+    const gW = this.gW, gH = this.gH;
+    const x0 = Math.max(0, (x - r) >> 3), x1 = Math.min(gW - 1, (x + r) >> 3), y0 = Math.max(0, (y - r) >> 3), y1 = Math.min(gH - 1, (y + r) >> 3);
+    let n = 0;
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) { const b = this.charCells[gy * gW + gx]; for (let i = 0; i < b.length; i++) out[n++] = b[i]; }
+    return n;
+  }
+  /** The same for vehicles. */
+  carsNear(x: number, y: number, r: number, out: Car[]): number {
+    if (!this.gW) this.buildGrids();
+    const gW = this.gW, gH = this.gH;
+    const x0 = Math.max(0, (x - r) >> 3), x1 = Math.min(gW - 1, (x + r) >> 3), y0 = Math.max(0, (y - r) >> 3), y1 = Math.min(gH - 1, (y + r) >> 3);
+    let n = 0;
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) { const b = this.carCells[gy * gW + gx]; for (let i = 0; i < b.length; i++) out[n++] = b[i]; }
+    return n;
+  }
+  private nearC: Char[] = []; private nearV: Car[] = [];
+
+  /** The kind of district a spot is in (centre, beach, old...), or null where the map names none. */
+  districtClass(x: number, y: number): import('./defs').DistrictClass | null {
+    const zn = this.world.zoneAt(x, y, this.world.ground, 'district');
+    return zn ? DISTRICT_CLASS[zn.name] ?? null : null;
   }
 
   /** Places of one kind on this map (hospitals, police stations, body shops...). See docs/CITY_LIFE.md part 4. */
@@ -307,6 +351,7 @@ export class Sim {
         if (p.respawnT <= 0) this.spawnPlayer(p);
       }
     }
+    this.buildGrids();
     botsStep(this);
     aiStep(this);
     for (let i = 0; i < this.chars.length; i++) this.updateChar(this.chars[i]);
@@ -1023,6 +1068,25 @@ export class Sim {
       return;
     }
     if (def.heli) { this.fireHeli(c, car, def); return; }
+    if (def.mount) {
+      const tx = Math.cos(car.turret), ty = Math.sin(car.turret);
+      if (def.mount.kind === 'gun') {
+        // a machine gun on the bed, fired where it points; when the belt is gone it is gone
+        if (car.mg <= 0) return;
+        car.cd = 0.1; car.mg--;
+        const ox = car.x - fx * def.len * 0.2 + tx * 0.5, oy = car.y - fy * def.len * 0.2 + ty * 0.5;
+        const p = this.addProj(PK_BULLET, ox, oy, car.z + 0.75, car.turret + (this.rng.next() - 0.5) * 0.05, 26, 0.5, 10, c.player, c.id, car.id);
+        p.vx += car.vx * 0.5; p.vy += car.vy * 0.5;
+        if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.75, wp: Wp.SMG, h: car.turret }); scarePeds(this, car.x, car.y, 8); }
+      } else if (Math.hypot(car.vx, car.vy) < def.max * 0.6) {
+        // the water cannon: a jet that never runs dry, but only while the engine is not flat out
+        car.cd = 0.05;
+        const ox = car.x + fx * def.len * 0.1 + tx * 0.6, oy = car.y + fy * def.len * 0.1 + ty * 0.6;
+        const p = this.addProj(PK_WATER, ox, oy, car.z + 0.7, car.turret + (this.rng.next() - 0.5) * 0.09, 13, 0.55, 0, c.player, c.id, car.id);
+        p.hit = [];
+      }
+      return;
+    }
     if (car.cwp === 0 && car.mg <= 0) this.cycleCarWeapon(car);
     if (car.cwp === 0 && car.mg > 0) {
       car.cd = 0.1; car.mg--;
@@ -1261,6 +1325,8 @@ export class Sim {
     car.sleeping = false;
     car.spot = -1;
     c.car = car.id; c.door = 0;
+    // an ambulance patches up whoever takes it, the once
+    if (car.type === CAR_AMBULANCE && !car.used && c.kind === KIND_PLAYER && c.hp < 100) { car.used = true; c.hp = Math.min(100, c.hp + 40); if (c.player >= 0) this.events.push({ t: 'msg', text: 'PATCHED UP', player: c.player }); }
     c.vx = 0; c.vy = 0;
     this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z });
     return true;
@@ -1498,11 +1564,12 @@ export class Sim {
       if (car.grounded && car.vx === 0 && car.vy === 0 && car.w === 0) return;
     }
     const def = CARS[car.type];
-    if (car.type === CAR_TANK) {
-      // the turret swings towards the driver's aim; with no aim (or nobody aboard) it settles along the hull
+    if (car.type === CAR_TANK || def.mount) {
+      // the turret (or a mounted gun, or a hose) swings towards the driver's aim; with no aim (or nobody aboard) it settles along the hull
       const drvC = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
       const want = drvC && drvC.input.face != null ? drvC.input.face : car.h;
-      car.turret += clamp(angDiff(want, car.turret), -TURRET_RATE * DT, TURRET_RATE * DT);
+      const rate = def.mount ? def.mount.rate : TURRET_RATE;
+      car.turret += clamp(angDiff(want, car.turret), -rate * DT, rate * DT);
     }
     if (car.cd > 0) car.cd -= DT;
     if (car.slipT > 0) car.slipT -= DT;
@@ -1527,7 +1594,11 @@ export class Sim {
         }
       }
       if (drv.player >= 0) this.bodyShop(car, drv);
-      if (drv.input.horn && car.horn <= 0) { car.horn = 0.5; this.events.push({ t: 'horn', x: car.x, y: car.y, z: car.z }); }
+      if (drv.input.horn && car.horn <= 0) {
+        car.horn = 0.5; this.events.push({ t: 'horn', x: car.x, y: car.y, z: car.z });
+        // an ice-cream van's horn is its jingle: anybody near who is not frightened comes to it
+        if (car.type === CAR_ICECREAM) lurePeds(this, car.x, car.y, 12);
+      }
       car.sleeping = false; empty = false;
       if (this.cfg.mode === 'tag' && drv.player === this.it) this.damageCar(car, 3.5 * DT, -1);
     } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; empty = false; }
@@ -1943,11 +2014,11 @@ export class Sim {
       if (car.drive) car.drive.panicT = 6;
     }
     const bike = CARS[car.type].bike;
-    if (bike && !ram) {
+    if ((bike || CARS[car.type].open) && !ram) {
       // the rider is in the open: what hits the bike hits them
       const drv = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
       if (drv && !drv.dead) {
-        this.hurt(drv, dmg * 1.5, by, 'shot');
+        this.hurt(drv, dmg * (bike ? 1.5 : 1), by, 'shot');
         if (drv.dead) { drv.car = -1; car.driver = -1; }
       }
     }
@@ -1974,6 +2045,8 @@ export class Sim {
       v.color = 0x9aa5b1; v.speed = 2.4;
       v.ai = { mode: 'flee', fx: car.x, fy: car.y, t: 6, dir: 0, off: 0, tx: car.x, ty: car.y, cross: 0 };
     }
+    // an officer knocked off a police bike gets up and carries on after you on foot
+    if (!v && car.cop && car.cop.crew > 0) { copDeploy(this, car); car.cop = null; car.siren = false; }
     car.npc = false; car.drive = null; car.driver = -1;
     if (!v) return;
     v.car = -1; v.door = 0;
@@ -2026,7 +2099,22 @@ export class Sim {
     car.npc = false; car.drive = null; car.cop = null;
     // the blast of a fairly wrecked pursuer is not a fresh crime for the player who wrecked it
     const h0 = credit ? credit.heat : 0;
-    this.explode(car.x, car.y, car.z + 0.3, 2.6, 125, by, 'carexp', car.id);
+    if (car.type === CAR_TANKER) {
+      // a tanker goes up with twice the blast and leaves the road burning along its length
+      this.explode(car.x, car.y, car.z + 0.3, 4.4, 180, by, 'carexp', car.id);
+      const c0 = Math.cos(car.h), s0 = Math.sin(car.h);
+      for (let k = -3; k <= 3; k++) { const fx2 = car.x + c0 * k * 1.1 + this.rng.range(-0.5, 0.5), fy2 = car.y + s0 * k * 1.1 + this.rng.range(-0.5, 0.5); const g = this.world.surface(fx2, fy2, car.z + 0.5); if (Math.abs(g - car.z) < 0.6 && this.world.hitMat !== Mat.Water) this.ignite(fx2, fy2, g, by); }
+    } else this.explode(car.x, car.y, car.z + 0.3, 2.6, 125, by, 'carexp', car.id);
+    if (car.type === CAR_ARMOURED) {
+      // what it was carrying is thrown out on to the road
+      const loot = [PT.Armor, PT.Double, Wp.Rocket, Wp.SMG];
+      for (let k = 0; k < loot.length; k++) {
+        const a = (k / loot.length) * Math.PI * 2 + 0.6, x = car.x + Math.cos(a) * 1.6, y = car.y + Math.sin(a) * 1.6, g = this.world.surface(x, y, car.z + 0.5);
+        if (Math.abs(g - car.z) > 0.6 || this.world.hitMat === Mat.Water) continue;
+        this.pickups.push({ id: this.nextId++, x, y, z: g, type: loot[k], active: true, at: this.time + 45, temp: true, amount: loot[k] === Wp.Rocket ? 5 : loot[k] === Wp.SMG ? 90 : 0 });
+      }
+      if (by >= 0) this.addPoints(this.players[by], 4000);
+    }
     // the wreck itself is kicked off the ground and sent turning by its own blast
     if (car.grounded && car.sinkT <= 0 && CARS[car.type].mass < 3) {
       car.grounded = false; car.airT = 0; car.vz = this.rng.range(2.6, 4.2);
@@ -2105,9 +2193,10 @@ export class Sim {
       const a = cars[i];
       if (a.dead || a.sinkT > 0) continue;
       const da = CARS[a.type];
-      for (let j = i + 1; j < cars.length; j++) {
-        const b = cars[j];
-        if (b.dead || b.sinkT > 0) continue;
+      const nb = this.carsNear(a.x, a.y, da.len / 2 + 2.6, this.nearV);
+      for (let j = 0; j < nb; j++) {
+        const b = this.nearV[j];
+        if (b.id <= a.id || b.dead || b.sinkT > 0) continue; // each pair once
         if (a.sleeping && b.sleeping) continue;
         const db = CARS[b.type];
         const reach = (da.len + db.len) / 2 + 0.2;
@@ -2172,7 +2261,9 @@ export class Sim {
       const sp = Math.hypot(car.vx, car.vy);
       const reach = def.len / 2 + 0.5;
       let n = 0;
-      for (const c of this.chars) {
+      const nn = this.charsNear(car.x, car.y, reach + 0.8, this.nearC);
+      for (let q = 0; q < nn; q++) {
+        const c = this.nearC[q];
         if (c.dead || c.car >= 0 || (c.door === 4 && c.doorCar === car.id)) continue;
         if (Math.abs(c.x - car.x) > reach || Math.abs(c.y - car.y) > reach) continue;
         // above the bonnet line the car passes underneath (and its roof may catch them)
@@ -2331,13 +2422,23 @@ export class Sim {
       if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0, by: p.by });
       return true;
     }
-    if (p.k !== PK_FLAME && this.projProps(p)) return true;
+    if (p.k !== PK_FLAME && p.k !== PK_WATER && this.projProps(p)) return true;
     for (const c of this.chars) {
       if (c.dead || c.car >= 0 || c.id === p.src) continue;
       if (Math.abs(c.x - p.x) > 0.6 || Math.abs(c.y - p.y) > 0.6) continue;
       if (Math.abs(c.z + 0.45 - p.z) > 0.75) continue;
       const rr = p.k === PK_FLAME ? 0.5 : 0.3;
       if (Math.hypot(c.x - p.x, c.y - p.y) > rr) continue;
+      if (p.k === PK_WATER) {
+        // knocked off their feet and pushed along, and put out if they were burning: no harm done
+        if (p.hit!.includes(c.id)) continue;
+        p.hit!.push(c.id);
+        const sp = Math.hypot(p.vx, p.vy) || 1;
+        c.vx += (p.vx / sp) * 5.5; c.vy += (p.vy / sp) * 5.5;
+        c.stunT = Math.max(c.stunT, 0.9); c.burnT = 0;
+        c.lastBy = p.by; c.lastByT = this.time; // someone washed into the water or off a roof is the hose's kill
+        continue;
+      }
       if (p.k === PK_BULLET && c.rollT > MOVE.rollSecs - MOVE.rollImmune) continue; // dodged
       if (p.k === PK_FLAME) {
         if (p.hit!.includes(c.id)) continue;
@@ -2357,7 +2458,17 @@ export class Sim {
       if (car.dead || car.id === p.srcCar) continue;
       if (Math.abs(car.x - p.x) > 2 || Math.abs(car.y - p.y) > 2) continue;
       if (p.z < car.z - 0.2 || p.z > car.z + 1.1) continue;
-      if (!this.pointInCar(car, p.x, p.y, p.k === PK_FLAME ? 0.3 : 0.05)) continue;
+      if (!this.pointInCar(car, p.x, p.y, p.k === PK_FLAME || p.k === PK_WATER ? 0.3 : 0.05)) continue;
+      if (p.k === PK_WATER) {
+        // shoved by the jet, and a car on fire is put out with a sliver of health left
+        if (p.hit!.includes(-car.id - 1)) continue;
+        p.hit!.push(-car.id - 1);
+        const m = CARS[car.type].mass, sp = Math.hypot(p.vx, p.vy) || 1;
+        car.vx += (p.vx / sp) * 0.9 / m; car.vy += (p.vy / sp) * 0.9 / m; car.sleeping = false;
+        if (car.fireT >= 0) { car.fireT = -1; car.hp = Math.max(car.hp, 6); car.over = 0; }
+        if (CARS[car.type].bike) this.spill(car, 0, p.by);
+        continue;
+      }
       if (p.k === PK_FLAME) {
         if (p.hit!.includes(car.id)) continue;
         p.hit!.push(car.id);
@@ -2365,7 +2476,8 @@ export class Sim {
         continue;
       }
       if (p.k === PK_BULLET) {
-        this.damageCar(car, p.dmg * 0.55, p.by);
+        // (armour plate lets only a share of a bullet through)
+        this.damageCar(car, p.dmg * 0.55 * (CARS[car.type].armor ?? 1), p.by);
         this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0, by: p.by });
       } else this.damageCar(car, p.dmg * 0.7, p.by);
       return true;
@@ -2409,12 +2521,18 @@ export class Sim {
         }
       } else {
         if (p.k === PK_FLAME) { p.vx *= 0.955; p.vy *= 0.955; p.vz *= 0.955; }
+        if (p.k === PK_WATER) {
+          // the jet falls to the ground as it goes, and puts out any fire it passes over
+          p.vz -= 6 * DT;
+          if (this.fires.length && this.tick % 3 === 0) this.fires = this.fires.filter(f => Math.hypot(f.x - p.x, f.y - p.y) > f.r + 0.4 || Math.abs(f.z - p.z) > 1.2);
+        }
         const dist = Math.hypot(p.vx, p.vy) * DT;
         const n = Math.max(1, Math.ceil(dist / 0.22));
         for (let i = 0; i < n && !dead; i++) {
           const ox = p.x, oy = p.y;
           p.x += (p.vx * DT) / n; p.y += (p.vy * DT) / n;
           if (p.k !== PK_SHELL) p.z += (p.vz * DT) / n; // shots aimed up or down
+          if (p.k === PK_WATER && p.z < this.world.surface(p.x, p.y, p.z + 0.6) + 0.1) { dead = true; break; }
           if (w.edgeBlocks(ox, oy, p.x, p.y, p.z, MOVER_SHOT)) { p.x = ox; p.y = oy; dead = true; if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: ox, y: oy, z: p.z, kind: 0, by: p.by }); }
           else if (this.projHit(p)) dead = true;
         }
@@ -2649,11 +2767,14 @@ export class Sim {
     const cs = this.chars, R = CHAR_R * 2;
     const solid = (c: Char) => !c.dead && c.car < 0 && c.rollT <= 0 && c.climb === 0 && c.door !== 4;
     const mass = (c: Char) => (c.kind === KIND_PLAYER ? 3 : c.kind === KIND_COP ? 2 : 1);
+    const near = this.nearC;
     for (let i = 0; i < cs.length; i++) {
       const a = cs[i];
       if (!solid(a)) continue;
-      for (let j = i + 1; j < cs.length; j++) {
-        const b = cs[j];
+      const n = this.charsNear(a.x, a.y, 1.2, near);
+      for (let j = 0; j < n; j++) {
+        const b = near[j];
+        if (b.id <= a.id) continue; // each pair once
         const ex = b.x - a.x, ey = b.y - a.y;
         if (ex > R || ex < -R || ey > R || ey < -R || Math.abs(b.z - a.z) > 0.7 || !solid(b)) continue;
         const d = Math.hypot(ex, ey);

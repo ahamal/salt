@@ -3,7 +3,8 @@
 import { World, Shape } from '../sim/world';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
-import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, Prop, PROPS, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from '../sim/defs';
+import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, Prop, PROPS, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL, PK_WATER } from '../sim/defs';
+import type { CarDef } from '../sim/defs';
 import { buildWorld, WorldMeshes } from './worldmesh';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -266,6 +267,147 @@ export class Renderer {
 
   // -------------------------------------------------------------- models
   private tmpV = new THREE.Vector3();
+
+  /**
+   * The vehicles that are not an ordinary car shape, each from a handful of boxes so that it
+   * can be told from above at a glance: what it carries on its back, on its roof, or instead
+   * of a roof. `body` already holds the lower body box (named 'body'), L long and Wd wide.
+   */
+  private makeBody(car: Car, def: CarDef, body: THREE.Group, L: number, Wd: number, Hh: number, base: number) {
+    const kind = def.body!, col = car.color, GLASS = 0x1b2733, top = base + Hh * 0.55;
+    const P = (sx: number, sy: number, sz: number, x: number, y: number, z: number, c: number, shadow = true) => this.part(body, sx, sy, sz, x, y, z, c, shadow);
+    const glow = (c: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, name = '') => { const m = new THREE.Mesh(this.box, this.glowMat(c)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); if (name) m.name = name; body.add(m); return m; };
+    const wheels = (xs: number[]) => { for (const x of xs) for (const sz of [-1, 1]) P(0.32, 0.28, 0.14, x, 0.14, sz * (Wd / 2 - 0.03), 0x111111, false); };
+    const lights = () => { for (const sz of [-1, 1]) { glow(0xfff3c4, 0.05, 0.1, 0.16, L / 2, base + Hh * 0.3, sz * (Wd / 2 - 0.14)); glow(0xc0392b, 0.05, 0.1, 0.16, -L / 2, base + Hh * 0.3, sz * (Wd / 2 - 0.14)); } };
+    const bar = (y: number, x = 0) => { glow(0xff2222, 0.14, 0.09, 0.26, x, y, -0.16, 'sirenR'); glow(0x2255ff, 0.14, 0.09, 0.26, x, y, 0.16, 'sirenB'); };
+    /** Somebody at the wheel, for vehicles with no roof: shown when it is being driven. */
+    const driver = (x: number, y: number) => {
+      const d = new THREE.Group(); d.name = 'driver'; d.visible = false;
+      this.part(d, 0.2, 0.3, 0.32, x, y + 0.15, 0, 0x9aa5b1).name = 'shirt';
+      this.part(d, 0.2, 0.2, 0.2, x + 0.01, y + 0.4, 0, 0xe8b796);
+      body.add(d);
+    };
+    const main = body.getObjectByName('body') as THREE.Mesh;
+    const front = L / 2 - 0.34, rear = -L / 2 + 0.34;
+    if (kind !== 'boat') { wheels(L > 2.3 ? [front, rear, rear + 0.4] : [front, rear]); lights(); }
+    switch (kind) {
+      case 'suv':
+        P(L * 0.72, Hh * 0.45, Wd * 0.9, -L * 0.06, top + Hh * 0.225, 0, GLASS).name = 'cab';
+        P(L * 0.5, 0.04, Wd * 0.7, -L * 0.08, top + Hh * 0.47, 0, 0x2b2b2b, false); // roof rack
+        break;
+      case 'convertible':
+        P(0.06, Hh * 0.5, Wd * 0.82, L * 0.14, top + Hh * 0.25, 0, GLASS, false);    // windscreen
+        P(L * 0.3, 0.1, Wd * 0.7, -L * 0.12, top + 0.02, 0, 0x3a2a1c, false);         // seats
+        P(L * 0.16, 0.12, Wd * 0.86, -L * 0.36, top + 0.06, 0, 0x1a1a1a, false);      // folded hood
+        driver(-L * 0.04, top - 0.12);
+        break;
+      case 'lowrider':
+        main.scale.y = Hh * 0.42; main.position.y = base + Hh * 0.21 - 0.03;
+        P(L * 0.36, Hh * 0.42, Wd * 0.84, -L * 0.14, base + Hh * 0.6, 0, GLASS).name = 'cab';
+        P(L * 1.0, 0.04, Wd + 0.04, 0, base + Hh * 0.2, 0, 0xe8e8e8, false);          // chrome strip
+        break;
+      case 'limo':
+        P(L * 0.74, Hh * 0.44, Wd * 0.86, -L * 0.03, top + Hh * 0.22, 0, GLASS).name = 'cab';
+        for (let k = -2; k <= 2; k++) P(0.07, Hh * 0.46, Wd * 0.88, -L * 0.03 + k * L * 0.15, top + Hh * 0.22, 0, col, false); // pillars between the windows
+        P(L * 0.74, 0.04, Wd * 0.88, -L * 0.03, top + Hh * 0.46, 0, col, false);
+        break;
+      case 'boxtruck':
+        P(L * 0.24, Hh * 0.42, Wd * 0.9, L * 0.36, top + Hh * 0.2, 0, GLASS).name = 'cab';
+        P(L * 0.68, Hh * 0.72, Wd, -L * 0.14, top + Hh * 0.36, 0, col);
+        (main.material as THREE.Material) = this.mat(0xdfe3e6);
+        break;
+      case 'tanker':
+        P(L * 0.22, Hh * 0.46, Wd * 0.9, L * 0.37, top + Hh * 0.22, 0, GLASS).name = 'cab';
+        P(L * 0.68, Hh * 0.5, Wd * 0.92, -L * 0.13, top + Hh * 0.25, 0, col);
+        P(L * 0.66, Hh * 0.2, Wd * 0.62, -L * 0.13, top + Hh * 0.6, 0, col);
+        P(0.1, 0.1, 0.1, -L * 0.13, top + Hh * 0.75, 0, 0x2b2b2b, false);             // hatch
+        P(L * 0.68, 0.05, Wd * 0.94, -L * 0.13, top + Hh * 0.2, 0, 0xcb4335, false);  // hazard stripe
+        break;
+      case 'garbage':
+        P(L * 0.22, Hh * 0.5, Wd * 0.9, L * 0.38, top + Hh * 0.25, 0, GLASS).name = 'cab';
+        P(L * 0.56, Hh * 0.8, Wd, -L * 0.06, top + Hh * 0.4, 0, col);
+        P(L * 0.16, Hh * 0.5, Wd * 0.94, -L * 0.42, top + Hh * 0.2, 0, 0x2b2f33);      // the hopper at the back
+        break;
+      case 'schoolbus':
+        P(L * 0.8, Hh * 0.5, Wd * 0.9, -L * 0.06, top + Hh * 0.25, 0, GLASS).name = 'cab';
+        P(L * 0.82, 0.06, Wd * 0.94, -L * 0.06, top + Hh * 0.52, 0, col, false);       // yellow roof
+        P(L * 1.0, 0.05, Wd + 0.04, 0, base + Hh * 0.3, 0, 0x111111, false);           // black stripe
+        break;
+      case 'icecream':
+        P(L * 0.7, Hh * 0.5, Wd * 0.92, -L * 0.1, top + Hh * 0.25, 0, col);
+        P(L * 0.2, Hh * 0.4, Wd * 0.86, L * 0.34, top + Hh * 0.2, 0, GLASS).name = 'cab';
+        P(L * 0.7, 0.07, Wd + 0.04, -L * 0.1, top + Hh * 0.2, 0, 0xf2a7b8, false);     // pink band
+        P(0.14, 0.2, 0.14, -L * 0.1, top + Hh * 0.6, 0, 0xd9b382);                      // the cone
+        P(0.22, 0.16, 0.22, -L * 0.1, top + Hh * 0.6 + 0.18, 0, 0xf2a7b8);              // and the scoop
+        break;
+      case 'news':
+        P(L * 0.72, Hh * 0.5, Wd * 0.92, -L * 0.1, top + Hh * 0.25, 0, col);
+        P(L * 0.2, Hh * 0.4, Wd * 0.86, L * 0.34, top + Hh * 0.2, 0, GLASS).name = 'cab';
+        P(0.05, 0.3, 0.05, -L * 0.15, top + Hh * 0.5 + 0.15, 0, 0x555555, false);       // mast
+        { const d = P(0.36, 0.04, 0.36, -L * 0.15, top + Hh * 0.5 + 0.32, 0, 0xe8e8e8); d.rotation.z = 0.5; d.name = 'dish'; }
+        break;
+      case 'armoured':
+        P(L * 0.9, Hh * 0.5, Wd * 0.96, -L * 0.02, top + Hh * 0.25, 0, col);
+        P(0.05, Hh * 0.16, Wd * 0.7, L * 0.44, top + Hh * 0.3, 0, GLASS, false);        // a slit of a windscreen
+        for (const sz of [-1, 1]) P(L * 0.2, Hh * 0.12, 0.03, L * 0.2, top + Hh * 0.32, sz * (Wd * 0.48 + 0.01), GLASS, false);
+        P(L * 0.9, 0.05, Wd + 0.04, -L * 0.02, base + Hh * 0.35, 0, 0x1e5631, false);   // green band
+        break;
+      case 'ambulance':
+        P(L * 0.68, Hh * 0.52, Wd * 0.94, -L * 0.12, top + Hh * 0.26, 0, col);
+        P(L * 0.2, Hh * 0.4, Wd * 0.86, L * 0.34, top + Hh * 0.2, 0, GLASS).name = 'cab';
+        P(L * 1.0, 0.08, Wd + 0.04, 0, base + Hh * 0.38, 0, 0xd22b2b, false);           // red band
+        P(0.3, 0.02, 0.1, -L * 0.12, top + Hh * 0.53, 0, 0xd22b2b, false); P(0.1, 0.02, 0.3, -L * 0.12, top + Hh * 0.53, 0, 0xd22b2b, false); // cross on the roof
+        bar(top + Hh * 0.5 + 0.02, L * 0.3);
+        break;
+      case 'fire': {
+        P(L * 0.22, Hh * 0.46, Wd * 0.9, L * 0.37, top + Hh * 0.23, 0, GLASS).name = 'cab';
+        P(L * 0.66, Hh * 0.4, Wd * 0.96, -L * 0.14, top + Hh * 0.2, 0, col);
+        for (const sz of [-1, 1]) P(L * 0.6, 0.04, 0.04, -L * 0.16, top + Hh * 0.46, sz * 0.14, 0xbfc5ca, false); // ladder rails
+        for (let k = 0; k < 5; k++) P(0.03, 0.03, 0.3, -L * 0.4 + k * L * 0.12, top + Hh * 0.46, 0, 0xbfc5ca, false);
+        P(L * 1.0, 0.06, Wd + 0.04, 0, base + Hh * 0.3, 0, 0xf0c419, false);            // yellow stripe
+        bar(top + Hh * 0.48, L * 0.37);
+        const t = new THREE.Group(); t.name = 'turret'; t.position.set(L * 0.1, 0, 0); body.add(t);
+        this.part(t, 0.2, 0.16, 0.2, 0, top + Hh * 0.5, 0, 0x8a8f94); this.part(t, 0.5, 0.07, 0.07, 0.3, top + Hh * 0.54, 0, 0x8a8f94, false);
+        break;
+      }
+      case 'guntruck': {
+        P(L * 0.34, Hh * 0.45, Wd * 0.88, L * 0.12, top + Hh * 0.22, 0, GLASS).name = 'cab';
+        for (const sz of [-1, 1]) P(L * 0.4, Hh * 0.2, 0.05, -L * 0.28, top + Hh * 0.1, sz * (Wd / 2 - 0.03), col, false); // bed sides
+        const t = new THREE.Group(); t.name = 'turret'; t.position.set(-L * 0.2, 0, 0); body.add(t);
+        this.part(t, 0.08, 0.3, 0.08, 0, top + 0.15, 0, 0x2b2b2b, false); this.part(t, 0.5, 0.08, 0.1, 0.22, top + 0.32, 0, 0x111111, false);
+        this.part(t, 0.14, 0.12, 0.18, -0.02, top + 0.32, 0, 0x2b2f17, false);
+        break;
+      }
+      case 'tow':
+        P(L * 0.3, Hh * 0.5, Wd * 0.9, L * 0.3, top + Hh * 0.25, 0, GLASS).name = 'cab';
+        { const b = P(L * 0.5, 0.07, 0.1, -L * 0.3, top + 0.22, 0, 0x2b2b2b, false); b.rotation.z = -0.5; } // the boom
+        P(0.1, 0.4, 0.1, -L * 0.14, top + 0.2, 0, 0x2b2b2b, false);
+        glow(0xffb020, 0.14, 0.08, 0.3, L * 0.3, top + Hh * 0.52, 0);
+        break;
+      case 'forklift':
+        for (const sz of [-1, 1]) { P(0.05, 0.9, 0.05, L * 0.42, 0.5, sz * 0.16, 0x2b2b2b, false); P(0.5, 0.04, 0.08, L * 0.7, 0.08, sz * 0.16, 0x9aa0a6, false); } // mast and forks
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(0.04, 0.5, 0.04, sx * L * 0.2 - 0.05, top + 0.25, sz * (Wd / 2 - 0.06), 0x2b2b2b, false);
+        P(L * 0.5, 0.04, Wd * 0.9, -0.05, top + 0.5, 0, 0x2b2b2b, false);                // cage roof
+        P(L * 0.3, 0.2, Wd * 0.9, -L * 0.34, top + 0.08, 0, 0x2b2b2b);                    // counterweight
+        driver(-0.05, top - 0.05);
+        break;
+      case 'golfcart':
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(0.04, 0.5, 0.04, sx * L * 0.28, top + 0.25, sz * (Wd / 2 - 0.05), 0xdddddd, false);
+        P(L * 0.8, 0.05, Wd, 0, top + 0.52, 0, 0xf5f1e6);                                  // canopy
+        P(L * 0.26, 0.12, Wd * 0.8, -L * 0.12, top + 0.04, 0, 0x3a2a1c, false);            // seat
+        driver(-L * 0.06, top - 0.1);
+        break;
+      case 'boat':
+        main.scale.set(L * 0.72, 0.22, Wd); main.position.set(-L * 0.14, 0.16, 0);
+        P(L * 0.2, 0.2, Wd * 0.72, L * 0.3, 0.16, 0, col); P(L * 0.12, 0.18, Wd * 0.4, L * 0.44, 0.16, 0, col); // the bow, narrowing
+        P(L * 0.7, 0.04, Wd * 0.8, -L * 0.14, 0.28, 0, 0xe8e2d0, false);                   // deck
+        P(0.05, 0.16, Wd * 0.7, L * 0.08, 0.36, 0, GLASS, false);                          // windscreen
+        P(0.16, 0.2, Wd * 0.5, -L * 0.48, 0.2, 0, 0x2b2b2b);                               // outboard
+        driver(-L * 0.08, 0.24);
+        break;
+    }
+  }
+
   private makeCar(car: Car): THREE.Group {
     const def = CARS[car.type];
     const g = new THREE.Group();
@@ -323,6 +465,8 @@ export class Renderer {
       this.part(rider, 0.3, 0.06, 0.4, L * 0.1, sy + 0.24, 0, 0x9aa5b1, false).name = 'arms';
       rider.rotation.z = -0.18; // leaning forward over the bars
       body.add(rider);
+    } else if (def.body) {
+      this.makeBody(car, def, body, L, Wd, Hh, base);
     } else if (car.type === CAR_TANK) {
       // turret and gun sit in their own group so they can swing round independently of the hull
       const turret = new THREE.Group(); turret.name = 'turret'; turret.position.x = -0.05; body.add(turret);
@@ -653,9 +797,10 @@ export class Renderer {
       g.position.set(x, z, y);
       g.rotation.set(0, -lerpAngle(car.ph, car.h, alpha), 0);
       const body = g.userData.body as THREE.Group;
+      const def0 = CARS[car.type];
       body.rotation.z = car.pitch;
       body.rotation.x = -car.roll;
-      if (car.type === CAR_TANK) { const t = body.getObjectByName('turret'); if (t) t.rotation.y = -angDiffR(car.turret, lerpAngle(car.ph, car.h, alpha)); }
+      if (car.type === CAR_TANK || def0.mount) { const t = body.getObjectByName('turret'); if (t) t.rotation.y = -angDiffR(car.turret, lerpAngle(car.ph, car.h, alpha)); }
       const door = body.getObjectByName('door');
       if (door) {
         door.visible = car.door > 0.03 && !car.dead;
@@ -673,6 +818,12 @@ export class Renderer {
         }
       }
       const dp = car.dead ? -1 : sim.driverPlayer(car);
+      // an open car shows who is driving it
+      const drvM = body.getObjectByName('driver');
+      if (drvM) {
+        drvM.visible = !car.dead && (car.driver >= 0 || car.npc);
+        if (drvM.visible) { const col = dp >= 0 ? sim.players[dp].color : 0x9aa5b1; if (drvM.userData.col !== col) { drvM.userData.col = col; (drvM.getObjectByName('shirt') as THREE.Mesh).material = this.mat(col); } }
+      }
       const rider = body.getObjectByName('rider');
       if (rider) {
         rider.visible = !car.dead && (car.driver >= 0 || car.npc);
@@ -790,6 +941,11 @@ export class Renderer {
     for (const p of sim.projs) {
       if (!near(p.x, p.y)) continue;
       const x = lerp(p.px, p.x, alpha), y = lerp(p.py, p.y, alpha), z = lerp(p.pz, p.z, alpha);
+      if (p.k === PK_WATER) {
+        // a fire engine's jet: a stream of pale droplets
+        this.fx.add({ x, y, z, vx: p.vx * 0.25, vy: p.vy * 0.25, vz: 0.2, life: 0.14, max: 0.14, size: 0.22 + (0.55 - p.life) * 0.35, color: p.life > 0.3 ? 0xdff3ff : 0x9fd3f0, grow: 0.6, grav: 2 });
+        continue;
+      }
       if (p.k === PK_FLAME) {
         if (Math.random() < 0.8) this.fx.add({ x, y, z, vx: p.vx * 0.3, vy: p.vy * 0.3, vz: 0.4, life: 0.16, max: 0.16, size: 0.3 + (0.45 - p.life) * 1.1, color: p.life > 0.3 ? 0xffe08a : p.life > 0.15 ? 0xff9a2a : 0xff5a1a, grow: 0.4, grav: 0 });
         continue;

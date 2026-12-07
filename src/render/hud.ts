@@ -214,8 +214,9 @@ export class Hud {
         const parts: string[] = [];
         if (car.type === CAR_TANK) parts.push('CANNON');
         if (def.heli) parts.push(`NOSE GUN ${car.mg}`);
+        if (def.mount) parts.push(def.mount.kind === 'gun' ? `GUN ${car.mg}` : 'WATER CANNON');
         if (def.bike) parts.push(c.wp === Wp.Pistol || c.wp === Wp.SMG ? WDEF[c.wp].name.toUpperCase() : 'PISTOL OR SMG ONLY');
-        if (car.mg > 0 && !def.heli) parts.push(`${car.cwp === 0 ? '▸' : ''}GUNS ${car.mg}`);
+        if (car.mg > 0 && !def.heli && !def.mount) parts.push(`${car.cwp === 0 ? '▸' : ''}GUNS ${car.mg}`);
         if (car.mines > 0) parts.push(`${car.cwp === 1 ? '▸' : ''}MINES ${car.mines}`);
         if (car.oil > 0) parts.push(`${car.cwp === 2 ? '▸' : ''}OIL ${car.oil}`);
         this.weapon.innerHTML = `<span>${isIt ? 'NO WEAPONS' : parts.join(' · ') || 'No car weapons'}</span><span></span>`;
@@ -323,8 +324,10 @@ export class Hud {
       const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect((x - sx) * k - size / 2, (y - sy) * k - size / 2, size, size); };
       for (const pk of sim.pickups) if (pk.active) dot(pk.x, pk.y, pk.type < WP_COUNT ? '#ffe066' : pk.type <= PT.Armor ? '#ff6b6b' : pk.type <= PT.Double ? '#ff7ad9' : '#7fe0d0', 3);
       if (me && me.wanted > 0) {
-        // police chasing you are not shown: watch the road, not the map
-        for (const car of sim.cars) if (car.cop && !car.dead && car.cop.target !== me.idx) dot(car.x, car.y, Math.floor(sim.time * 4) % 2 ? '#4d7dff' : '#ff4d4d', 5);
+        // police chasing you are not shown: watch the road, not the map. (Unless you are in a
+        // news van: its scanner picks up every unit, yours included.)
+        const mine = c ? sim.charCar(c) : null, scanner = !!mine && CARS[mine.type].body === 'news';
+        for (const car of sim.cars) if (car.cop && !car.dead && (scanner || car.cop.target !== me.idx)) dot(car.x, car.y, Math.floor(sim.time * 4) % 2 ? '#4d7dff' : '#ff4d4d', 5);
         for (const o of sim.chars) if (o.kind === KIND_COP && !o.dead && o.ai && o.ai.target !== me.idx) dot(o.x, o.y, '#4d7dff', 3);
       }
       for (const p of sim.players) {

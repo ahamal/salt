@@ -5,7 +5,7 @@ import { Mat, Shape, Edge, DIRX, DIRY, DIRH } from './world';
 import { STEP, CLIMB } from './nav';
 import { LaneSeg, Junction, lightGreen, TURN_STRAIGHT, TURN_U } from './lanes';
 import { angDiff, clamp } from './rng';
-import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3, PROPS, PropT, CAR_TANK, CAR_POLICEBIKE, TRAFFIC, pickMix } from './defs';
+import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3, PROPS, PropT, CAR_TANK, CAR_POLICEBIKE, CAR_AMBULANCE, CAR_FIRE, TRAFFIC, pickMix, PEOPLE, PEOPLE_MIX, STAFF, ROLE } from './defs';
 
 export function newDrive(seg = -1): Drive {
   return { mode: 'lane', seg, conn: -1, ci: 0, next: -1, wp: [], wpi: 0, stuckT: 0, revT: 0, revSteer: 0, blockT: 0, creepT: 0, panicT: 0, haltT: 0, turnT: 0, fails: 0, route: null, routeJ: -1 };
@@ -385,13 +385,109 @@ function spawnPed(sim: Sim, initial: boolean): boolean {
     if (initial ? d < 4 || d > 30 : d < 16 || d > 28 + (sim.cfg.viewRange - 19)) continue;
     if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange - 3) continue;
     if (!sim.spotClear(x, y, w.ground)) continue;
-    const c = sim.addChar(KIND_PED, x, y, w.ground);
-    c.color = SHIRTS[sim.rng.int(0, SHIRTS.length - 1)];
-    c.ai = { mode: 'walk', dir: sim.rng.int(0, 3), tx: x, ty: y, t: 0, fx: 0, fy: 0, off: sim.rng.range(-0.3, 0.3), skin: PED_COLORS[sim.rng.int(0, 4)], cross: 0 };
-    c.h = DIRH[c.ai.dir];
+    const cls = sim.districtClass(x, y);
+    const role = pickMix(cls ? PEOPLE_MIX[cls] : ANYWHERE, sim.rng.next());
+    const c = newPed(sim, x, y, role);
+    // some kinds go about in twos: the second keeps at the first one's shoulder
+    if (PEOPLE[role].pair && sim.rng.chance(0.65)) {
+      for (const [ox, oy] of [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) {
+        if (!sim.canStand(x + ox, y + oy, w.ground) || !sim.spotClear(x + ox, y + oy, w.ground)) continue;
+        const m = newPed(sim, x + ox, y + oy, role);
+        m.ai.follow = c.id; m.ai.dir = c.ai.dir; m.h = c.h;
+        break;
+      }
+    }
     return true;
   }
   return false;
+}
+
+/** Who walks the streets of a map that names no districts. */
+const ANYWHERE: [number, number][] = [[0, 66], [1, 6], [4, 6], [6, 6], [7, 8], [5, 4], [15, 2], [2, 2]];
+
+/** A pedestrian of one kind (see PEOPLE), standing at a spot and about to set off walking. */
+export function newPed(sim: Sim, x: number, y: number, role: number): Char {
+  const c = sim.addChar(KIND_PED, x, y, sim.world.surface(x, y, sim.world.ground + 0.6));
+  const d = PEOPLE[role];
+  c.color = d.shirts[sim.rng.int(0, d.shirts.length - 1)];
+  if (d.hp) c.hp = d.hp;
+  c.ai = { mode: 'walk', dir: sim.rng.int(0, 3), tx: x, ty: y, t: 0, fx: 0, fy: 0, off: sim.rng.range(-0.3, 0.3), skin: PED_COLORS[sim.rng.int(0, 4)], cross: 0, role, pace: d.pace };
+  c.h = DIRH[c.ai.dir];
+  return c;
+}
+
+/** Give a pedestrian a spot to keep to: they stand (or sit) there, and come back to it after a fright. */
+export function post(c: Char, x: number, y: number, face: number, sit: boolean, roam = 1.1) {
+  const a = c.ai;
+  a.mode = 'post'; a.post = true; a.hx = a.ox = x; a.hy = a.oy = y; a.face = face; a.sit = sit; a.roam = roam;
+  c.h = face;
+}
+
+/**
+ * The people who belong to places: officers on the beat round a police station, doctors at a
+ * hospital door, a guard at the bank, students outside the school, sunbathers on the sand.
+ * Who and how many is the STAFF table. They are put there while the place is out of sight,
+ * and somebody who is killed is not replaced for a while.
+ */
+function spawnStaff(sim: Sim, initial: boolean) {
+  const w = sim.world, G = w.ground, hc = sim.humanChar();
+  // (well beyond where ordinary people are put: somebody driving up fast must still find them there)
+  const reach = 42 + (sim.cfg.viewRange - 19);
+  for (const kind in STAFF) for (const zn of sim.places(kind)) {
+    const P = zn.params!;
+    let near = false;
+    for (const p of sim.players) { const o = sim.playerChar(p); if (o && Math.hypot(o.x - clamp(o.x, zn.x0, zn.x1 + 1), o.y - clamp(o.y, zn.y0, zn.y1 + 1)) < reach + 3) { near = true; break; } }
+    let st = sim.staff.get(zn);
+    if (!near) {
+      // nobody anywhere near: its people are put away, and it starts afresh when somebody comes back
+      if (st) { for (const id of st.ids) { const o = sim.charMap.get(id); if (o && !o.dead) { o.ai.gone = true; sim.removeChar(o); } } sim.staff.delete(zn); }
+      continue;
+    }
+    if (!st) sim.staff.set(zn, st = { ids: [], t: 0 });
+    if (!initial && sim.tick < st.t) continue;
+    st.ids = st.ids.filter(id => { const o = sim.charMap.get(id); return !!o && !o.dead; });
+    for (const [role, n, where] of STAFF[kind]) {
+      for (let k = 0; k < n; k++) {
+        let have = 0;
+        for (const id of st.ids) if (sim.charMap.get(id)!.ai.role === role) have++;
+        if (have >= n) break;
+        if (role === ROLE.beat && sim.cfg.copCap <= 0) break;
+        const bx = where === 'g' ? P.gx : where === 'p' ? P.px : where === 'r' ? P.rx : null;
+        if (where !== 'c' && typeof bx !== 'number') break;
+        const by = (where === 'g' ? P.gy : where === 'p' ? P.py : P.ry) as number;
+        if (where !== 'c' && (sim.nearestAnchorDist(bx as number, by) > reach || (!initial && hc && Math.hypot(hc.x - (bx as number), hc.y - by) < sim.cfg.viewRange + 3))) break;
+        for (let tries = 0; tries < 8; tries++) {
+          const x = where === 'c' ? sim.rng.range(zn.x0 + 0.3, zn.x1 + 0.7) : (bx as number) + sim.rng.range(-1.6, 1.6);
+          const y = where === 'c' ? sim.rng.range(zn.y0 + 0.3, zn.y1 + 0.7) : by + sim.rng.range(-1.6, 1.6);
+          if (where === 'c' && (sim.nearestAnchorDist(x, y) > reach || (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange + 1))) continue;
+          if (Math.abs(w.surface(x, y, G + 0.6) - G) > 0.05 || !sim.canStand(x, y, G) || !sim.spotClear(x, y, G, null, 0.45)) continue;
+          if (w.matAt(x, y, G) === Mat.Water || (w.matAt(x, y, G) === Mat.Road && kind !== 'fire')) continue;
+          if (kind === 'beach' && w.matAt(x, y, G) !== Mat.Sand) continue;
+          const d = PEOPLE[role];
+          let c: Char;
+          if (role === ROLE.beat) {
+            c = sim.addChar(KIND_COP, x, y, G);
+            c.color = 0x1f4fd8; c.speed = 0.9;
+            c.ai = { car: -1, target: -1, walk: newWalk(), err: 0, ret: false, bustT: 0, beat: true, role, hx: bx as number, hy: by, wx: x, wy: y, wt: 0, skin: PED_COLORS[sim.rng.int(0, 4)] };
+          } else {
+            c = newPed(sim, x, y, role);
+            // people at a place face one another's way, more or less: toward the spot they gather round
+            const face = where === 'c' ? sim.rng.range(-Math.PI, Math.PI) : Math.atan2(by - y, (bx as number) - x) + sim.rng.range(-0.6, 0.6);
+            post(c, x, y, kind === 'beach' ? Math.PI * sim.rng.range(-0.25, 0.25) : face, d.habit === 'sit', d.habit === 'jog' ? 3 : 1.1);
+            if (d.habit === 'sit' && role === ROLE.beach && w.matAt(x, y, G) === Mat.Sand) c.ai.towel = 1 + sim.rng.int(0, 3);
+            c.ai.staff = true;
+          }
+          st.ids.push(c.id);
+          break;
+        }
+      }
+    }
+    let want = 0; for (const [role, n] of STAFF[kind]) if (role !== ROLE.beat || sim.cfg.copCap > 0) want += n;
+    const lost = st.ids.length < want;
+    // once they have been set out, somebody lost is not replaced for a minute and a half
+    if (!initial && (st.full || !lost)) st.t = sim.tick + (lost ? 90 * 60 : 20 * 60);
+    if (!lost) st.full = true;
+  }
 }
 
 /** City population scales with the number of players, since it only exists around them. */
@@ -405,6 +501,7 @@ export function aiInit(sim: Sim) {
   const [tcap, pcap] = caps(sim);
   for (let i = 0; i < tcap; i++) spawnTraffic(sim, true);
   for (let i = 0; i < pcap; i++) spawnPed(sim, true);
+  spawnStaff(sim, true);
 }
 
 function populate(sim: Sim) {
@@ -412,7 +509,7 @@ function populate(sim: Sim) {
   for (const car of sim.cars) {
     if (car.dead) continue;
     const d = sim.nearestAnchorDist(car.x, car.y);
-    if (car.npc && !(car.cop && car.cop.target >= 0)) {
+    if (car.npc && !(car.cop && car.cop.target >= 0) && !car.svc) {
       if (d > 38 + (sim.cfg.viewRange - 19) || (car.drive && car.drive.fails > 3 && d > 15)) { sim.removeCar(car); continue; }
       traffic++;
     } else if (car.driver < 0 && car.spot < 0 && !car.npc) {
@@ -422,9 +519,12 @@ function populate(sim: Sim) {
   }
   for (const c of sim.chars) {
     if (c.dead || c.kind !== KIND_PED) continue;
-    if (sim.nearestAnchorDist(c.x, c.y) > 34 + (sim.cfg.viewRange - 19)) { sim.removeChar(c); continue; }
-    peds++;
+    const staff = c.ai && c.ai.staff;
+    if (sim.nearestAnchorDist(c.x, c.y) > (staff ? 50 : 34) + (sim.cfg.viewRange - 19)) { sim.removeChar(c); continue; }
+    if (!staff) peds++;
   }
+  // (a player who has just come back at a hospital or a station finds its people there already)
+  if (sim.tick % 40 === 0 || sim.staffNow) { spawnStaff(sim, sim.staffNow); sim.staffNow = false; }
   const [tcap, pcap] = caps(sim);
   for (let i = 0; i < 2 && traffic + i < tcap; i++) spawnTraffic(sim, false);
   for (let i = 0; i < 3 && peds + i < pcap; i++) spawnPed(sim, false);
@@ -453,11 +553,65 @@ export function lurePeds(sim: Sim, x: number, y: number, r: number) {
   }
 }
 
-export function scarePeds(sim: Sim, x: number, y: number, r: number) {
+/** Back to what they were doing before the fright: their post if they have one, else their walk. */
+function calm(c: Char) {
+  const a = c.ai;
+  a.turn = 0; a.t = 0;
+  if (a.post) { a.mode = 'post'; a.backT = 0; return; }
+  a.mode = 'walk'; a.tx = Math.floor(c.x) + 0.5; a.ty = Math.floor(c.y) + 0.5; a.cross = 0;
+}
+function flee(sim: Sim, c: Char, x: number, y: number, t: number) {
+  const a = c.ai;
+  a.mode = 'flee'; a.fx = x; a.fy = y; a.t = t;
+}
+function fight(c: Char, by: number, t: number) {
+  const a = c.ai;
+  a.t = Math.max(a.mode === 'fight' ? a.t : 0, t);
+  a.mode = 'fight'; a.target = by;
+  if (!a.ws) a.ws = newWalk();
+}
+/** An officer on the beat sees a crime: the culprit is wanted, and this officer is after them. */
+function witness(sim: Sim, c: Char, by: number, x: number, y: number) {
+  const a = c.ai, p = sim.players[by];
+  if (!p || sim.cfg.copCap <= 0) return;
+  if (sim.time >= (a.witT ?? 0)) { a.witT = sim.time + 4; p.heat = Math.max(p.heat + 12, 24); }
+  a.target = by; a.alertT = 1.5; a.ax = x; a.ay = y;
+}
+
+/**
+ * Something frightening happened at (x, y): a shot, a blast, a killing. Everybody within r
+ * takes it in their own way (see PEOPLE and docs/CITY_LIFE.md part 1.1). by is the player to
+ * blame, when there is one: the one who gets reported, shot back at, or chased by an officer.
+ */
+export function scarePeds(sim: Sim, x: number, y: number, r: number, by = -1) {
   for (const c of sim.chars) {
-    if (c.dead || c.kind !== KIND_PED || !c.ai) continue;
+    if (c.dead || !c.ai || c.kind === KIND_PLAYER) continue;
     if (Math.abs(c.x - x) > r || Math.abs(c.y - y) > r) continue;
-    c.ai.mode = 'flee'; c.ai.fx = x; c.ai.fy = y; c.ai.t = sim.rng.range(4, 7);
+    const a = c.ai;
+    if (c.kind === KIND_COP) { if (a.beat && by >= 0 && a.target < 0) witness(sim, c, by, x, y); continue; }
+    if (a.mode === 'fight' || a.para) continue;
+    const d = Math.hypot(c.x - x, c.y - y), tm = PEOPLE[a.role ?? 0].temper;
+    if (tm === 'fight' || tm === 'guard') {
+      // the armed: they go for whoever is doing the shooting, if it is close enough to be their business
+      if (by >= 0 && d < (tm === 'guard' ? 11 : 7)) fight(c, by, 9);
+    } else if (tm === 'cower') {
+      if (d < 2.5 && a.mode !== 'cower') flee(sim, c, x, y, sim.rng.range(3, 5));
+      else if (a.mode !== 'flee') { a.mode = 'cower'; a.fx = x; a.fy = y; a.t = sim.rng.range(3, 6); }
+    } else if (tm === 'gawk') {
+      if (d < 4) flee(sim, c, x, y, sim.rng.range(2, 4));
+      else if (a.mode !== 'flee') { a.mode = 'gawk'; a.fx = x; a.fy = y; a.t = sim.rng.range(4, 7); }
+    } else if (tm === 'help') {
+      // medics and the like duck for a moment, then go to whoever is down
+      if (a.mode !== 'help') { a.mode = 'cower'; a.fx = x; a.fy = y; a.t = 1.2; }
+    } else {
+      flee(sim, c, x, y, sim.rng.range(4, 7));
+      // the ones who report it: the culprit's heat rises as the call goes in
+      if (tm === 'report' && by >= 0 && sim.time >= (a.repT ?? 0)) {
+        a.repT = sim.time + 12;
+        const p = sim.players[by];
+        if (p && p.wanted < 2 && sim.cfg.copCap > 0) p.heat += 6;
+      }
+    }
   }
   for (const car of sim.cars) {
     if (!car.npc || !car.drive || car.cop) continue;
@@ -562,6 +716,26 @@ function pedAI(sim: Sim, c: Char) {
     inp.mx = Math.cos(a.bh ?? 0); inp.my = Math.sin(a.bh ?? 0);
     return;
   }
+  inp.fire = false; inp.face = null; inp.tz = null;
+  if (a.para) { paramedicAI(sim, c); return; }
+  if (a.mode === 'fight') { fightAI(sim, c); return; }
+  if (a.mode === 'help') { helpAI(sim, c); return; }
+  if (a.mode === 'cower') {
+    // down on the spot, head in hands, until it has been quiet for a while
+    a.t -= DT; inp.mx = 0; inp.my = 0;
+    if (a.t <= 0) calm(c);
+    return;
+  }
+  if (a.mode === 'gawk') {
+    // stand off at a few paces and watch: back away if it comes close
+    a.t -= DT;
+    const gx = a.fx - c.x, gy = a.fy - c.y, gd = Math.hypot(gx, gy) || 1;
+    inp.face = Math.atan2(gy, gx);
+    c.speed = 1.8;
+    if (gd < 5.5) { steerAround(sim, c, -gx / gd, -gy / gd, false, AVOID); inp.mx = AVOID.x; inp.my = AVOID.y; } else { inp.mx = 0; inp.my = 0; }
+    if (a.t <= 0) calm(c);
+    return;
+  }
   if (a.mode === 'flee') {
     a.t -= DT;
     c.speed = 2.4;
@@ -574,10 +748,11 @@ function pedAI(sim: Sim, c: Char) {
     else if (pedWalkable(sim, Math.floor(c.x), Math.floor(c.y)) && !pedWalkable(sim, Math.floor(nx), Math.floor(ny)) && carComing(sim, nx, ny, c.z, 7)) { a.turn = (a.turn ?? 0) + (c.id & 1 ? 1.3 : -1.3); ang += c.id & 1 ? 1.3 : -1.3; }
     steerAround(sim, c, Math.cos(ang), Math.sin(ang), false, AVOID);
     inp.mx = AVOID.x; inp.my = AVOID.y;
-    if (a.t <= 0) { a.mode = 'walk'; a.turn = 0; a.tx = Math.floor(c.x) + 0.5; a.ty = Math.floor(c.y) + 0.5; a.cross = 0; }
+    if (a.t <= 0) calm(c);
     return;
   }
-  c.speed = 0.9;
+  c.speed = 0.9 * (a.pace ?? 1);
+  if (a.mode === 'post') { postAI(sim, c); return; }
   // called over by a jingle: walk to it and stand about a couple of paces off
   if (a.lureT > 0) {
     a.lureT -= DT;
@@ -585,6 +760,19 @@ function pedAI(sim: Sim, c: Char) {
     if (ld > 2.2) { steerAround(sim, c, lx / ld, ly / ld, false, AVOID); inp.mx = AVOID.x; inp.my = AVOID.y; } else { inp.mx = 0; inp.my = 0; }
     if (a.lureT <= 0) { a.tx = Math.floor(c.x) + 0.5; a.ty = Math.floor(c.y) + 0.5; a.cross = 0; }
     return;
+  }
+  // one of a pair: keep at the other's shoulder for as long as they are just walking
+  if (a.follow != null) {
+    const L = sim.charMap.get(a.follow);
+    if (!L || L.dead || !L.ai || L.ai.mode !== 'walk' || Math.hypot(L.x - c.x, L.y - c.y) > 7) { a.dir = L && L.ai ? L.ai.dir ?? a.dir : a.dir; a.follow = null; a.tx = Math.floor(c.x) + 0.5; a.ty = Math.floor(c.y) + 0.5; a.cross = 0; }
+    else {
+      const side = c.id & 1 ? 1 : -1, lh = Math.atan2(L.vy, L.vx), mv = Math.hypot(L.vx, L.vy) > 0.2;
+      const gx = mv ? L.x - Math.cos(lh) * 0.3 - Math.sin(lh) * 0.42 * side : c.x, gy = mv ? L.y - Math.sin(lh) * 0.3 + Math.cos(lh) * 0.42 * side : c.y;
+      const fx = gx - c.x, fy = gy - c.y, fd = Math.hypot(fx, fy);
+      if (fd > 1) c.speed *= 1.5;
+      if (fd > 0.2) { steerAround(sim, c, fx / fd, fy / fd, false, AVOID); inp.mx = AVOID.x; inp.my = AVOID.y; } else { inp.mx = 0; inp.my = 0; }
+      return;
+    }
   }
   const dx = a.tx - c.x, dy = a.ty - c.y;
   const d = Math.hypot(dx, dy);
@@ -642,6 +830,245 @@ function pedAI(sim: Sim, c: Char) {
     steerAround(sim, c, dx / d, dy / d, !(a.cross > 0), AVOID);
     inp.mx = a.sx = AVOID.x; inp.my = a.sy = AVOID.y;
   } else { inp.mx = a.sx; inp.my = a.sy; }
+}
+
+/** Somebody with a spot of their own: stand or sit there, shift about a little, walk back when moved off it. */
+function postAI(sim: Sim, c: Char) {
+  const a = c.ai, inp = c.input;
+  const d = Math.hypot(a.hx - c.x, a.hy - c.y);
+  // those who help: look now and then for somebody lying near who could be brought round
+  if (PEOPLE[a.role ?? 0].temper === 'help' && (sim.tick + c.id) % 30 === 0) {
+    const o = findBody(sim, c.x, c.y, 11);
+    if (o) { o.ai.claim = c.id; a.mode = 'help'; a.pt = o.id; a.t = 0; if (!a.ws) a.ws = newWalk(); return; }
+  }
+  if (d > (a.back ? 0.2 : 0.6)) {
+    a.back = true;
+    a.backT = (a.backT ?? 0) + DT;
+    // cannot get back to it: this is the spot now
+    if (a.backT > 12) { a.hx = c.x; a.hy = c.y; a.backT = 0; a.sit = false; a.towel = 0; }
+    if (!a.ws) a.ws = newWalk();
+    walkTo(sim, c, a.ws, a.hx, a.hy, c.z);
+    return;
+  }
+  a.back = false; a.backT = 0;
+  inp.mx = 0; inp.my = 0; inp.face = a.face;
+  // the ones standing shift their feet: a few steps to another spot near where they were put
+  const every = a.roam > 2 ? 150 : 420;
+  if (!a.sit && (sim.tick + c.id * 37) % every === 0 && sim.rng.chance(0.6)) {
+    const x = a.ox + sim.rng.range(-a.roam, a.roam), y = a.oy + sim.rng.range(-a.roam, a.roam);
+    if (Math.abs(sim.world.surface(x, y, c.z + 0.6) - c.z) < 0.05 && sim.canStand(x, y, c.z) && sim.spotClear(x, y, c.z, c, 0.45) && sim.world.matAt(x, y, c.z) !== Mat.Road && clearWalk(sim, c.x, c.y, c.z, x, y)) {
+      a.hx = x; a.hy = y; a.face = Math.atan2(a.oy - y, a.ox - x) + sim.rng.range(-0.8, 0.8);
+    }
+  }
+}
+
+/** A pedestrian lying dead near here who could still be brought round, and whom nobody is yet seeing to. */
+export function findBody(sim: Sim, x: number, y: number, r: number): Char | null {
+  let best: Char | null = null, bd = r;
+  for (const o of sim.chars) {
+    if (!o.dead || o.kind !== KIND_PED || !o.ai || o.ai.gone || o.deadT > 14 || o.deadT < 0.8 || o.ai.noRevive) continue;
+    if (o.ai.claim != null) { const h = sim.charMap.get(o.ai.claim); if (h && !h.dead && (h.ai.pt === o.id)) continue; }
+    const d = Math.hypot(o.x - x, o.y - y);
+    if (d < bd && Math.abs(o.z - sim.world.ground) < 0.6 && sim.world.matAt(o.x, o.y, o.z) !== Mat.Water) { bd = d; best = o; }
+  }
+  return best;
+}
+
+/** Going to somebody who is down, kneeling by them, and bringing them round. */
+function helpAI(sim: Sim, c: Char): boolean {
+  const a = c.ai, inp = c.input;
+  const o = sim.charMap.get(a.pt);
+  if (!o || !o.dead || o.deadT > 19) { a.pt = -1; a.kneel = false; if (!a.para) calm(c); return false; }
+  const d = Math.hypot(o.x - c.x, o.y - c.y);
+  c.speed = 2.5;
+  if (d > 0.75) { a.kneel = false; a.t = 0; walkTo(sim, c, a.ws, o.x, o.y, o.z); a.ht = (a.ht ?? 0) + DT; if (a.ht > 14) { o.ai.noRevive = true; a.ht = 0; } return true; }
+  inp.mx = 0; inp.my = 0; inp.face = Math.atan2(o.y - c.y, o.x - c.x);
+  a.kneel = true; a.t += DT; a.ht = 0;
+  if (a.t > 2.2) { sim.revive(o); a.pt = -1; a.kneel = false; a.t = 0; if (!a.para) calm(c); return false; }
+  return true;
+}
+
+/** The armed ones (toughs, guards) once roused: close to pistol range of the player who started it and shoot. */
+function fightAI(sim: Sim, c: Char) {
+  const a = c.ai, inp = c.input;
+  a.t -= DT;
+  const tp = sim.players[a.target], tc = tp ? sim.playerChar(tp) : null;
+  const d = tc ? Math.hypot(tc.x - c.x, tc.y - c.y) : 99;
+  if (!tc || tc.dead || tc.arrestT > 0 || a.t <= 0 || d > 17 || (a.post && Math.hypot(a.ox - c.x, a.oy - c.y) > 14)) { a.target = -1; calm(c); return; }
+  c.speed = 2.3;
+  inp.mx = 0; inp.my = 0;
+  const see = Math.abs(tc.z - c.z) < 2.5 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z);
+  if (see && d < 9) {
+    a.t = Math.max(a.t, 4);
+    if (sim.tick % 20 === c.id % 20) a.err = sim.rng.range(-0.2, 0.2);
+    inp.face = Math.atan2(tc.y - c.y, tc.x - c.x) + (a.err ?? 0);
+    inp.tz = tc.z + 0.45; inp.td = d; // up or down at somebody on steps or a roof
+    inp.fire = (sim.tick + c.id * 7) % 48 < 3;
+    if (d > 5.5 && !a.post) walkTo(sim, c, a.ws, tc.x, tc.y, tc.z);
+    else if (d < 2.6) { inp.mx = -(tc.x - c.x) / d * 0.7; inp.my = -(tc.y - c.y) / d * 0.7; }
+  } else if (!a.post || Math.hypot(a.ox - tc.x, a.oy - tc.y) < 10) walkTo(sim, c, a.ws, tc.x, tc.y, tc.z);
+}
+
+/** Hurt by somebody: the armed turn on them, the rest run. */
+export function pedHurt(sim: Sim, c: Char, by: number) {
+  const a = c.ai;
+  if (!a) return;
+  if (c.kind === KIND_COP) { if (a.beat && by >= 0) witness(sim, c, by, c.x, c.y); return; }
+  if (a.para) return;
+  if (PEOPLE[a.role ?? 0].armed && by >= 0) { fight(c, by, 12); return; }
+  if (a.mode !== 'flee') flee(sim, c, c.x - Math.cos(c.h), c.y - Math.sin(c.h), 6);
+}
+
+/** An officer with nobody to chase walks a beat round the station. */
+function beatAI(sim: Sim, c: Char) {
+  const a = c.ai, inp = c.input, G = sim.world.ground;
+  if (sim.nearestAnchorDist(c.x, c.y) > 50 + (sim.cfg.viewRange - 19)) { a.gone = true; sim.removeChar(c); return; }
+  c.speed = 0.9;
+  if (a.alertT > 0) { a.alertT -= DT; inp.face = Math.atan2(a.ay - c.y, a.ax - c.x); return; }
+  const d = Math.hypot(a.wx - c.x, a.wy - c.y);
+  // a pause at each end of a stretch, then off to another spot within a street or so of the station
+  if (d < 0.4) { if (a.pause == null) a.pause = sim.rng.range(1, 3.5); a.pause -= DT; if (a.pause > 0) return; }
+  else if ((a.wt += DT) < 12) { walkTo(sim, c, a.walk, a.wx, a.wy, G); return; }
+  a.pause = null; a.wt = 0;
+  for (let tries = 0; tries < 5; tries++) {
+    const x = Math.floor(a.hx + sim.rng.range(-8, 8)) + 0.5, y = Math.floor(a.hy + sim.rng.range(-8, 8)) + 0.5;
+    if (!pedWalkable(sim, Math.floor(x), Math.floor(y)) || !sim.spotClear(x, y, G)) continue;
+    a.wx = x; a.wy = y;
+    return;
+  }
+}
+
+// ---------------------------------------------------------------- ambulances and fire engines
+/**
+ * Put an ambulance or a fire engine on the road to (tx, ty). It starts by the nearest
+ * hospital or fire station when that is near enough to arrive in time and nobody is looking
+ * at it; otherwise it is a unit that was already out, a few streets away.
+ */
+function spawnService(sim: Sim, kind: 'amb' | 'fire', tx: number, ty: number): boolean {
+  const g = sim.map.lanes, G = sim.world.ground;
+  const homes = sim.places(kind === 'amb' ? 'hospital' : 'fire');
+  if (!g.segs.length || !homes.length) return false;
+  const hc = sim.humanChar();
+  const free = (x: number, y: number, z: number) => {
+    if (hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange - 2) return false;
+    for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3 && Math.abs(o.y - y) < 3 && Math.abs(o.z - z) < 1.5) return false;
+    return true;
+  };
+  // Of the places it could start, the one with the shortest drive: a lane that points away
+  // down a causeway is a long way round however near it looks.
+  const route = g.routeDist(g.nearestJunc(tx, ty));
+  let at = null as { seg: LaneSeg; x: number; y: number; z: number } | null, best = 95;
+  const offer = (p: { seg: LaneSeg; x: number; y: number; z: number }, bonus: number) => {
+    const cost = (p.seg.tj >= 0 ? route[p.seg.tj] : 1e9) + p.seg.clen - bonus;
+    if (cost < best && free(p.x, p.y, p.z)) { best = cost; at = p; }
+  };
+  let home: typeof homes[0] | null = null, hd = 60;
+  for (const zn of homes) { const d = Math.hypot((zn.params!.rx as number) - tx, (zn.params!.ry as number) - ty); if (d < hd) { hd = d; home = zn; } }
+  if (home && hd > 14) for (const p of g.nearby(home.params!.rx as number, home.params!.ry as number, G, 7).slice(0, 6)) offer({ seg: p.seg, x: p.x, y: p.y, z: G }, 25);
+  for (let tries = 0; tries < 24; tries++) {
+    const p = g.randomPoint(sim.rng), d = Math.hypot(tx - p.x, ty - p.y);
+    if (d > 15 && d < 34) offer(p, 0);
+  }
+  if (!at) return false;
+  at = at as { seg: LaneSeg; x: number; y: number; z: number };
+  const car = sim.addCar(kind === 'amb' ? CAR_AMBULANCE : CAR_FIRE, at.x, at.y, sim.world.surface(at.x, at.y, at.z + 0.6), DIRH[at.seg.dir]);
+  car.npc = true; car.drive = newDrive(at.seg.id); car.siren = true;
+  car.svc = { kind, state: 'drive', tx, ty, crew: kind === 'amb' ? 2 : 0, out: [], t: 0, idle: 0 };
+  return true;
+}
+
+/** Something a fire engine would turn its hose on, near a spot: a car on fire, a wreck still smoking, flames on the ground. */
+function findFire(sim: Sim, x: number, y: number, r: number): { x: number; y: number; z: number } | null {
+  let best: { x: number; y: number; z: number } | null = null, bd = r;
+  for (const car of sim.cars) {
+    if (!(car.fireT >= 0 && !car.dead) && !(car.dead && car.deadT < 7)) continue;
+    const d = Math.hypot(car.x - x, car.y - y);
+    if (d < bd && !car.svc) { bd = d; best = car; }
+  }
+  for (const f of sim.fires) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd && f.life > 0.5) { bd = d; best = f; } }
+  return best;
+}
+
+/** Send help to what has happened near the players: an ambulance to somebody down, a fire engine to a fire. */
+function dispatch(sim: Sim) {
+  let amb = 0, fire = 0;
+  for (const car of sim.cars) if (!car.dead && car.svc) { if (car.svc.kind === 'amb') amb++; else fire++; }
+  if (sim.time < sim.svcT) return;
+  for (const p of sim.players) {
+    const c = sim.playerChar(p);
+    if (!c) continue;
+    if (amb < 1) {
+      const o = findBody(sim, c.x, c.y, 26);
+      if (o && o.deadT < 6 && spawnService(sim, 'amb', o.x, o.y)) { sim.svcT = sim.time + 10; return; }
+    }
+    if (fire < 1) {
+      const f = findFire(sim, c.x, c.y, 26);
+      if (f && Math.abs(f.z - sim.world.ground) < 1.5 && spawnService(sim, 'fire', f.x, f.y)) { sim.svcT = sim.time + 10; return; }
+    }
+  }
+}
+
+function svcCarAI(sim: Sim, car: Car) {
+  const s = car.svc!, d = car.drive!, def = CARS[car.type];
+  const sp = Math.hypot(car.vx, car.vy);
+  const brake = () => { const vf = car.vx * Math.cos(car.h) + car.vy * Math.sin(car.h); car.thr = vf > 0.5 ? -1 : 0; car.hb = vf <= 0.5; car.steer = 0; };
+  const leave = () => { car.svc = null; car.siren = false; resetDrive(d); d.route = null; };
+  s.t += DT;
+  if (s.state === 'drive') {
+    const dist = Math.hypot(s.tx - car.x, s.ty - car.y);
+    s.idle = sp < 0.5 ? s.idle + DT : 0;
+    if (dist < (s.kind === 'fire' ? 7 : 4.5) || s.t > 40 || (dist < 13 && s.idle > 2.5)) { s.state = 'stop'; return; }
+    if (sim.tick % 45 === car.id % 45 || !d.route) setRoute(sim, d, s.tx, s.ty);
+    if (dist < 10 && Math.abs(sim.world.ground - car.z) < 0.6 && clearWalk(sim, car.x, car.y, car.z, s.tx, s.ty)) chaseStep(sim, car, d, s.tx, s.ty, def.max * 0.6);
+    else driveStep(sim, car, d, def.max * 0.92, false);
+  } else if (s.state === 'stop') {
+    brake();
+    if (sp < 1) {
+      s.state = 'work'; s.t = 0; s.idle = 0;
+      for (let i = 0; i < s.crew; i++) {
+        const c = newPed(sim, car.x, car.y, ROLE.paramedic);
+        c.z = car.z; sim.placeBeside(c, car);
+        c.ai.para = car.id; c.ai.staff = true; c.ai.pt = -1; c.ai.ws = newWalk(); c.ai.idle = 0;
+        s.out.push(c.id);
+      }
+      s.crew = 0;
+    }
+  } else {
+    brake();
+    if (s.kind === 'amb') {
+      s.out = s.out.filter((id: number) => { const o = sim.charMap.get(id); return o && !o.dead; });
+      if (!s.out.length || s.t > 50) leave();
+      return;
+    }
+    // the fire engine: swing the cannon on to the nearest fire in reach and hose it down
+    const f = findFire(sim, car.x, car.y, 11);
+    if (!f) { s.idle += DT; if (s.idle > 1.5 || s.t > 16) leave(); return; }
+    s.idle = 0;
+    const want = Math.atan2(f.y - car.y, f.x - car.x), df = angDiff(want, car.turret);
+    car.turret += clamp(df, -3.2 * DT, 3.2 * DT);
+    if (Math.abs(df) < 0.2 && sim.tick % 3 === 0) sim.spray(car, -1, -1);
+    if (s.t > 16) leave();
+  }
+}
+
+/** One of an ambulance's crew: to whoever is down near the ambulance, bring them round, then back aboard. */
+function paramedicAI(sim: Sim, c: Char) {
+  const a = c.ai, inp = c.input;
+  const car = sim.carMap.get(a.para);
+  const s = car && !car.dead && car.npc ? car.svc : null;
+  // the ambulance is gone (wrecked, or driven off by somebody): they are on their own
+  if (!s) { a.para = null; a.staff = false; a.pt = -1; a.kneel = false; calm(c); return; }
+  if (a.pt >= 0 && helpAI(sim, c)) return;
+  c.speed = 2.5;
+  if ((sim.tick + c.id) % 15 === 0 && s.t < 40) {
+    const o = findBody(sim, car!.x, car!.y, 15);
+    if (o) { o.ai.claim = c.id; a.pt = o.id; a.t = 0; a.idle = 0; return; }
+  }
+  a.idle += DT;
+  inp.mx = 0; inp.my = 0;
+  if (a.idle < 1.2 && s.t < 40) return;
+  if (sim.distToCar(car!, c.x, c.y) < 0.7) { s.crew++; s.out = s.out.filter((id: number) => id !== c.id); a.gone = true; sim.removeChar(c); return; }
+  walkTo(sim, c, a.ws, car!.x, car!.y, car!.z);
 }
 
 // ---------------------------------------------------------------- police
@@ -770,6 +1197,18 @@ function copAI(sim: Sim, c: Char) {
   const cs = car && !car.dead ? car.cop : null;
   const tp = a.target >= 0 ? sim.players[a.target] : null;
   const tc = tp && tp.wanted > 0 ? sim.playerChar(tp) : null;
+  if (a.beat) {
+    // on the beat until somebody near is wanted; then after them like any other officer, as far as a couple of streets
+    if (!tc && a.alertT > 0 && tp) { a.alertT -= DT; inp.face = Math.atan2(a.ay - c.y, a.ax - c.x); return; }
+    if (!tc || Math.hypot(tc.x - c.x, tc.y - c.y) > 26) {
+      a.target = -1;
+      // anybody wanted who comes close is theirs to chase too
+      if ((sim.tick + c.id) % 30 === 0) for (const p of sim.players) { const o = p.wanted > 0 ? sim.playerChar(p) : null; if (o && Math.hypot(o.x - c.x, o.y - c.y) < 11 && sim.world.los(c.x, c.y, c.z, o.x, o.y, o.z)) { a.target = p.idx; break; } }
+      beatAI(sim, c);
+      return;
+    }
+    c.speed = 2.95;
+  }
   if (a.ret || !tc) {
     if (car && cs && cs.state === 'wait') {
       if (sim.distToCar(car, c.x, c.y) < 0.7) { cs.crew++; cs.out = cs.out.filter(id => id !== c.id); a.gone = true; sim.removeChar(c); return; }
@@ -826,9 +1265,11 @@ function copAI(sim: Sim, c: Char) {
 export function aiStep(sim: Sim) {
   if (sim.tick % 20 === 0) populate(sim);
   if (sim.tick % 30 === 7 && sim.cfg.copCap > 0) copManager(sim);
+  if (sim.tick % 40 === 11) dispatch(sim);
   for (const car of sim.cars) {
     if (car.dead || !car.npc || !car.drive || car.sinkT > 0) continue;
     if (car.cop) copCarAI(sim, car);
+    else if (car.svc) svcCarAI(sim, car);
     else {
       const def = CARS[car.type];
       if (car.hp < def.hp * 0.3 || car.fireT >= 0 || car.drive.fails > 5) {

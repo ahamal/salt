@@ -153,7 +153,7 @@ const G = 3;
 }
 // ---- traffic says where you are, and the police sometimes come by bike
 {
-  const sim = mk({ human: false, bots: 6, copCap: 3 });
+  const sim = mk({ human: false, bots: 6, copCap: 3, seed: 7 });
   const seen = new Set<number>(); const by: Record<string, Record<string, number>> = {}; let bikes = 0;
   const ids = new Set<number>();
   for (let i = 0; i < 60 * 240; i++) {

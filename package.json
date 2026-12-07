@@ -21,7 +21,8 @@
     "roadkilltest": "tsx tools/roadkilltest.ts",
     "placetest": "tsx tools/placetest.ts",
     "helitest": "tsx tools/helitest.ts",
-    "lifetest": "tsx tools/lifetest.ts"
+    "lifetest": "tsx tools/lifetest.ts",
+    "peopletest": "tsx tools/peopletest.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

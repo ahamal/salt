@@ -591,6 +591,9 @@ export const miami: Recipe = {
 
     // the golf course at the south end of Key Biscayne: sand traps on the lawn, carts by the roundabout
     for (const [bx, by, br] of [[130, 183, 2.2], [142, 176, 2.6], [127, 176, 1.8]]) for (let y = by - 3; y <= by + 3; y++) for (let x = bx - 3; x <= bx + 3; x++) if (Math.hypot(x - bx, y - by) <= br && c.base[c.i2(x, y)] && c.use[c.i2(x, y)] === 4 && !w.getShape(x, y, G)) w.set(x, y, G - 1, Shape.Cube, Mat.Sand);
+    // where people settle: the sand of South Beach, and the tables under the pergola in Domino Park
+    w.zones.push({ type: 'place', name: 'Lummus Park Beach', x0: 171, y0: 34, x1: 175, y1: 78, l0: 0, l1: 11, params: { kind: 'beach' } });
+    w.zones.push({ type: 'place', name: 'Domino Park', x0: 35, y0: 104, x1: 39, y1: 108, l0: 0, l1: 11, params: { kind: 'tables' } });
     w.zones.push({ type: 'place', name: 'Golf Course', x0: 124, y0: 170, x1: 150, y1: 186, l0: 0, l1: 11, params: { kind: 'golf', px: 128.5, py: 169.5 } });
     for (const [x, y] of [[127.5, 169.5], [129, 169.5], [142.5, 171.5]]) c.parking.push({ x, y, z: G, h: 0, type: 32 });
 

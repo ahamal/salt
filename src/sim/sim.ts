@@ -10,7 +10,7 @@ import {
   FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, PROPS, PropT, CarDef, PC_SOLID, PC_BREAK, PC_PUSH, PC_VOLATILE, KIND_PLAYER, KIND_PED, KIND_COP,
   PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL,
 } from './defs';
-import { aiStep, aiInit, scarePeds, copDeploy, lurePeds } from './ai';
+import { aiStep, aiInit, scarePeds, copDeploy, lurePeds, pedHurt } from './ai';
 import { botsStep } from './bots';
 import { Hit, newHit, roundBoxContact, boxVsRect, OPEN_N, OPEN_E, OPEN_S, OPEN_W } from './collide';
 
@@ -80,6 +80,12 @@ export class Sim {
   cars: Car[] = [];
   projs: Proj[] = [];
   fires: FirePatch[] = [];
+  /** The people who belong to each place (see STAFF), and when somebody lost may next be replaced. */
+  staff = new Map<Zone, { ids: number[]; t: number; full?: boolean }>();
+  /** No ambulance or fire engine is sent out before this time. */
+  svcT = 0;
+  /** Set when a player comes back to life: the staff of the place they appear at are set out at once. */
+  staffNow = false;
   mines: Mine[] = [];
   oils: Oil[] = [];
   pickups: Pickup[] = [];
@@ -156,7 +162,7 @@ export class Sim {
     const def = CARS[type];
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
-      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, used: false, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
+      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, used: false, hp: def.hp, driver: -1, npc: false, drive: null, cop: null, svc: null,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
       mg: def.heli ? HELI.rounds : def.mount && def.mount.kind === 'gun' ? def.mount.rounds : 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, jam: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
@@ -296,6 +302,7 @@ export class Sim {
   }
 
   spawnPlayer(p: Player) {
+    this.staffNow = true;
     let best = this.map.spawns[0], bestD = -1;
     let first = true;
     const door = this.placeSpawn(p);
@@ -372,7 +379,8 @@ export class Sim {
     const live = new Set<number>();
     for (const p of this.players) live.add(p.char);
     this.chars = this.chars.filter(c => {
-      const keep = !(c.dead && c.deadT > (live.has(c.id) ? 9 : 5)) && !(c.ai && c.ai.gone);
+      // (the body of somebody from the city lies longer than a player's: a medic may yet bring them round)
+      const keep = !(c.dead && c.deadT > (live.has(c.id) ? 9 : c.kind === KIND_PLAYER ? 5 : 22)) && !(c.ai && c.ai.gone);
       if (!keep) this.charMap.delete(c.id);
       return keep;
     });
@@ -1005,7 +1013,7 @@ export class Sim {
     }
     if (wp !== Wp.Flame || this.tick % 6 === 0) {
       this.events.push({ t: 'shot', x: ox, y: oy, z: oz, wp, h: c.h });
-      scarePeds(this, c.x, c.y, d.noise);
+      scarePeds(this, c.x, c.y, d.noise, c.kind === KIND_PLAYER ? c.player : -1);
     }
   }
 
@@ -1047,7 +1055,7 @@ export class Sim {
     }
     if (pts.length === 3) pts.push(c.x + Math.cos(c.h) * 1.6 + this.rng.range(-0.3, 0.3), c.y + Math.sin(c.h) * 1.6 + this.rng.range(-0.3, 0.3), c.z + 0.5);
     if (this.tick % 2 === 0) this.events.push({ t: 'arc', pts });
-    if (this.tick % 8 === 0) { this.events.push({ t: 'shot', x: c.x, y: c.y, z: c.z, wp: Wp.Electro, h: c.h }); scarePeds(this, c.x, c.y, 5); }
+    if (this.tick % 8 === 0) { this.events.push({ t: 'shot', x: c.x, y: c.y, z: c.z, wp: Wp.Electro, h: c.h }); scarePeds(this, c.x, c.y, 5, c.player); }
   }
 
   private cycleCarWeapon(car: Car) {
@@ -1064,7 +1072,7 @@ export class Sim {
       const tx = Math.cos(car.turret), ty = Math.sin(car.turret), reach = def.len * 0.75 + 0.3;
       this.addProj(PK_SHELL, car.x + tx * reach, car.y + ty * reach, car.z + 0.6, car.turret, 15, 1.1, 160, c.player, c.id, car.id);
       this.events.push({ t: 'shot', x: car.x, y: car.y, z: car.z, wp: Wp.Rocket, h: car.turret });
-      scarePeds(this, car.x, car.y, 12);
+      scarePeds(this, car.x, car.y, 12, c.player);
       return;
     }
     if (def.heli) { this.fireHeli(c, car, def); return; }
@@ -1077,13 +1085,11 @@ export class Sim {
         const ox = car.x - fx * def.len * 0.2 + tx * 0.5, oy = car.y - fy * def.len * 0.2 + ty * 0.5;
         const p = this.addProj(PK_BULLET, ox, oy, car.z + 0.75, car.turret + (this.rng.next() - 0.5) * 0.05, 26, 0.5, 10, c.player, c.id, car.id);
         p.vx += car.vx * 0.5; p.vy += car.vy * 0.5;
-        if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.75, wp: Wp.SMG, h: car.turret }); scarePeds(this, car.x, car.y, 8); }
+        if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.75, wp: Wp.SMG, h: car.turret }); scarePeds(this, car.x, car.y, 8, c.player); }
       } else if (Math.hypot(car.vx, car.vy) < def.max * 0.6) {
         // the water cannon: a jet that never runs dry, but only while the engine is not flat out
         car.cd = 0.05;
-        const ox = car.x + fx * def.len * 0.1 + tx * 0.6, oy = car.y + fy * def.len * 0.1 + ty * 0.6;
-        const p = this.addProj(PK_WATER, ox, oy, car.z + 0.7, car.turret + (this.rng.next() - 0.5) * 0.09, 13, 0.55, 0, c.player, c.id, car.id);
-        p.hit = [];
+        this.spray(car, c.player, c.id);
       }
       return;
     }
@@ -1094,7 +1100,7 @@ export class Sim {
       const ox = car.x + fx * (def.len / 2 + 0.15) - fy * side, oy = car.y + fy * (def.len / 2 + 0.15) + fx * side;
       const p = this.addProj(PK_BULLET, ox, oy, car.z + 0.45, car.h + (this.rng.next() - 0.5) * 0.06, 26, 0.45, 12, c.player, c.id, car.id);
       p.vx += car.vx * 0.5; p.vy += car.vy * 0.5;
-      if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.45, wp: Wp.SMG, h: car.h }); scarePeds(this, car.x, car.y, 8); }
+      if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.45, wp: Wp.SMG, h: car.h }); scarePeds(this, car.x, car.y, 8, c.player); }
     } else if (car.cwp > 0) this.dropCarItem(c, car);
   }
   private dropCarItem(c: Char, car: Car) {
@@ -1291,7 +1297,7 @@ export class Sim {
         ped.speed = 2.4; ped.stunT = 0.9;
         if (by.player >= 0) this.players[by.player].heat += 6;
       }
-      car.npc = false; car.drive = null; car.cop = null; car.siren = false;
+      car.npc = false; car.drive = null; car.cop = null; car.svc = null; car.siren = false;
     }
   }
 
@@ -1933,7 +1939,7 @@ export class Sim {
     const life = Math.min(1.2, (18 * Math.sqrt(1 + slope * slope)) / sp);
     const p = this.addProj(PK_BULLET, ox, oy, oz, ang + (this.rng.next() - 0.5) * 0.07, sp, life, 11, c.player, c.id, car.id, slope * sp);
     p.vx += car.vx * 0.4; p.vy += car.vy * 0.4;
-    if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: oz, wp: Wp.SMG, h: ang }); scarePeds(this, car.x, car.y, 8); }
+    if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: oz, wp: Wp.SMG, h: ang }); scarePeds(this, car.x, car.y, 8, c.player); }
   }
 
   /**
@@ -2315,10 +2321,26 @@ export class Sim {
     if (c.dead || c.invulnT > 0) return;
     if (by >= 0 && by !== c.player) { c.lastBy = by; c.lastByT = this.time; }
     if (by >= 0 && c.kind !== KIND_PLAYER) this.players[by].heat += c.kind === KIND_COP ? dmg * 0.5 : dmg * 0.12;
-    if (c.kind === KIND_PED && c.ai && c.ai.mode !== 'flee') { c.ai.mode = 'flee'; c.ai.fx = c.x - Math.cos(c.h); c.ai.fy = c.y - Math.sin(c.h); c.ai.t = 6; }
+    if (c.kind !== KIND_PLAYER && c.ai) pedHurt(this, c, by);
     if (c.armor > 0 && cause !== 'fall' && cause !== 'water') { const a = Math.min(c.armor, dmg); c.armor -= a; dmg -= a; }
     c.hp -= dmg;
     if (c.hp <= 0) this.kill(c, by, cause);
+  }
+
+  /** Somebody from the city who was down is brought round by a medic: on their feet again, shaken, with a little health. */
+  revive(c: Char) {
+    if (!c.dead || c.kind !== KIND_PED) return;
+    c.dead = false; c.deadT = 0; c.hp = 20; c.stunT = 1.1; c.burnT = 0; c.vx = 0; c.vy = 0; c.px = c.x; c.py = c.y; c.pz = c.z;
+    if (c.ai) { c.ai.claim = null; c.ai.mode = c.ai.post ? 'post' : 'walk'; c.ai.tx = Math.floor(c.x) + 0.5; c.ai.ty = Math.floor(c.y) + 0.5; c.ai.cross = 0; c.ai.follow = null; c.ai.target = -1; }
+    this.events.push({ t: 'revive', x: c.x, y: c.y, z: c.z });
+  }
+
+  /** The water cannon on a fire engine lets go one puff of its jet along the way it is pointing. */
+  spray(car: Car, by: number, owner: number) {
+    const def = CARS[car.type], fx = Math.cos(car.h), fy = Math.sin(car.h), tx = Math.cos(car.turret), ty = Math.sin(car.turret);
+    const ox = car.x + fx * def.len * 0.1 + tx * 0.6, oy = car.y + fy * def.len * 0.1 + ty * 0.6;
+    const p = this.addProj(PK_WATER, ox, oy, car.z + 0.7, car.turret + (this.rng.next() - 0.5) * 0.09, 13, 0.55, 0, by, owner, car.id);
+    p.hit = [];
   }
 
   kill(c: Char, by: number, cause: string) {
@@ -2327,7 +2349,7 @@ export class Sim {
     if (c.car >= 0) { const car = this.carMap.get(c.car); if (car && car.driver === c.id) car.driver = -1; c.car = -1; }
     this.events.push({ t: 'blood', x: c.x, y: c.y, z: c.z });
     if ((by === -1 || by === c.player) && c.lastBy >= 0 && c.lastBy !== c.player && this.time - c.lastByT < 4) by = c.lastBy;
-    scarePeds(this, c.x, c.y, 6);
+    scarePeds(this, c.x, c.y, 6, by >= 0 && by !== c.player ? by : -1);
     if (c.kind === KIND_PLAYER && c.player >= 0) this.onPlayerKilled(this.players[c.player], c, by, cause);
     else if (by >= 0) {
       const kp = this.players[by];

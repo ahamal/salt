@@ -3,7 +3,7 @@
 import { World, Shape } from '../sim/world';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
-import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, Prop, PROPS, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL, PK_WATER } from '../sim/defs';
+import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, Prop, PROPS, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL, PK_WATER, PEOPLE } from '../sim/defs';
 import type { CarDef } from '../sim/defs';
 import { buildWorld, WorldMeshes } from './worldmesh';
 
@@ -511,7 +511,9 @@ export class Renderer {
     const g = new THREE.Group();
     const skin = c.ai && c.ai.skin ? c.ai.skin : 0xe8b796;
     const shirt = c.color;
-    const legs = c.kind === KIND_COP ? 0x141a24 : c.kind === KIND_PLAYER ? 0x22252b : 0x39424e;
+    // somebody from the city is dressed as the kind of person they are: see PEOPLE
+    const who = c.kind === KIND_PED && c.ai && c.ai.role != null ? PEOPLE[c.ai.role] : null;
+    const legs = c.kind === KIND_COP ? 0x141a24 : c.kind === KIND_PLAYER ? 0x22252b : who ? who.legs : 0x39424e;
     const inner = new THREE.Group();
     g.add(inner);
     const l1 = this.part(inner, 0.14, 0.26, 0.11, 0, 0.13, -0.075, legs);
@@ -519,7 +521,35 @@ export class Renderer {
     this.part(inner, 0.2, 0.3, 0.34, 0, 0.41, 0, shirt);
     this.part(inner, 0.2, 0.2, 0.2, 0.01, 0.66, 0, skin);
     if (c.kind === KIND_COP) this.part(inner, 0.24, 0.06, 0.24, 0.01, 0.78, 0, c.swat ? 0x0d0f12 : 0x16306e);
-    if (c.kind !== KIND_PED) { const gun = this.part(inner, 0.3, 0.07, 0.07, 0.22, 0.45, 0.17, 0x111111, false); gun.name = 'gun'; }
+    if (c.kind !== KIND_PED || (who && who.armed)) { const gun = this.part(inner, 0.3, 0.07, 0.07, 0.22, 0.45, 0.17, 0x111111, false); gun.name = 'gun'; gun.visible = c.kind !== KIND_PED; }
+    if (who) {
+      const hc = who.hatCol;
+      switch (who.hat) {
+        case 'cap': this.part(inner, 0.22, 0.05, 0.22, 0.01, 0.785, 0, hc); this.part(inner, 0.1, 0.02, 0.2, 0.15, 0.765, 0, hc, false); break;
+        case 'hard': this.part(inner, 0.24, 0.08, 0.24, 0.01, 0.8, 0, hc); this.part(inner, 0.3, 0.02, 0.26, 0.02, 0.765, 0, hc, false); break;
+        case 'sun': this.part(inner, 0.38, 0.02, 0.38, 0.01, 0.77, 0, hc); this.part(inner, 0.2, 0.06, 0.2, 0.01, 0.81, 0, hc, false); break;
+        case 'helmet': this.part(inner, 0.23, 0.12, 0.23, 0.005, 0.76, 0, hc); break;
+        case 'officer': this.part(inner, 0.24, 0.06, 0.24, 0.01, 0.78, 0, hc); this.part(inner, 0.08, 0.02, 0.2, 0.15, 0.76, 0, 0x111111, false); break;
+        case 'band': this.part(inner, 0.215, 0.045, 0.215, 0.01, 0.71, 0, hc, false); break;
+      }
+      switch (who.item) {
+        case 'case': this.part(inner, 0.18, 0.13, 0.05, 0.02, 0.21, 0.215, 0x4a3524, false); break;
+        case 'pack': this.part(inner, 0.1, 0.24, 0.26, -0.15, 0.43, 0, 0x2f3640); break;
+        case 'camera': this.part(inner, 0.08, 0.08, 0.11, 0.14, 0.45, 0, 0x151515, false); break;
+        case 'tools': this.part(inner, 0.2, 0.1, 0.09, 0.02, 0.2, 0.215, 0xc0392b, false); break;
+        case 'board': this.part(inner, 0.2, 0.2, 0.06, 0, 0.36, 0.215, 0xffd166, false); break;
+        case 'bag': this.part(inner, 0.13, 0.16, 0.07, 0.02, 0.22, 0.215, who.name === 'Paramedic' ? 0xd22b2b : 0xf5f1e6, false); break;
+        case 'clip': this.part(inner, 0.02, 0.15, 0.11, 0.12, 0.44, 0.07, 0xf5f1e6, false); break;
+      }
+      // a few have something more that says who they are
+      if (who.name === 'Skater') this.part(g, 0.42, 0.03, 0.13, 0, 0.02, 0, 0x8e5a2b, false);
+      if (who.name === 'Priest') this.part(inner, 0.215, 0.035, 0.12, 0.005, 0.555, 0, 0xf5f1e6, false);
+      if (who.name === 'Firefighter' || who.name === 'Paramedic') this.part(inner, 0.21, 0.04, 0.35, 0, 0.36, 0, 0xdfe6e9, false);
+      if (who.name === 'Doctor') this.part(inner, 0.21, 0.12, 0.35, 0, 0.23, 0, 0xf5f1e6, false);
+      if (who.name === 'Lifeguard') this.part(inner, 0.21, 0.1, 0.35, 0, 0.3, 0, 0xd22b2b, false);
+      if (who.name === 'Security guard') this.part(inner, 0.02, 0.07, 0.07, 0.105, 0.48, 0.1, 0xf1c40f, false);
+      if (c.ai.towel) { const tw = this.part(g, 1.0, 0.02, 0.52, 0.1, 0.012, 0, [0, 0xff6b6b, 0x4ecdc4, 0xffd166, 0xf5f1e6][c.ai.towel], false); tw.name = 'towel'; }
+    }
     if (c.kind === KIND_PLAYER) {
       // coloured disc under each player so they stand out from the crowd
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c.color, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
@@ -573,6 +603,9 @@ export class Renderer {
         }
         case 'hit':
           for (let i = 0; i < 3; i++) this.fx.add({ x: e.x, y: e.y, z: e.z, vx: (r() - 0.5) * 3, vy: (r() - 0.5) * 3, vz: r() * 2, life: 0.15, max: 0.15, size: 0.14, color: e.kind ? 0xc0392b : 0xffe7a0, grow: 0, grav: 6 });
+          break;
+        case 'revive':
+          for (let i = 0; i < 10; i++) this.fx.add({ x: e.x + (r() - 0.5) * 0.5, y: e.y + (r() - 0.5) * 0.5, z: e.z + 0.2, vx: 0, vy: 0, vz: 1.2 + r(), life: 0.6, max: 0.6, size: 0.12, color: 0x55efc4, grow: 0, grav: 0 });
           break;
         case 'blood':
           this.decal(e.x, e.y, e.z, 0.32 + r() * 0.15, 0x7a0f0f, 30);
@@ -886,16 +919,28 @@ export class Renderer {
         const sl = g.getObjectByName('sil'); if (sl) sl.visible = false;
       } else {
         const sw = Math.sin(c.walk * 9) * 0.5 * Math.min(1, Math.hypot(c.vx, c.vy));
-        (ud.l1 as THREE.Mesh).position.x = sw * 0.16;
-        (ud.l2 as THREE.Mesh).position.x = -sw * 0.16;
+        // people of the city: sitting where they have settled, crouched in fright or beside somebody hurt
+        const pa = c.kind === KIND_PED ? c.ai : null;
+        const sit = !!pa && pa.mode === 'post' && pa.sit && !pa.back;
+        const low = !!pa && (pa.mode === 'cower' || pa.kneel);
+        const l1 = ud.l1 as THREE.Mesh, l2 = ud.l2 as THREE.Mesh;
+        l1.position.x = sit ? 0.17 : sw * 0.16;
+        l2.position.x = sit ? 0.17 : -sw * 0.16;
+        l1.position.y = l2.position.y = sit ? 0.2 : 0.13;
+        l1.rotation.z = l2.rotation.z = sit ? Math.PI / 2 : 0;
+        if (pa) {
+          const gun = inner.getObjectByName('gun'); if (gun) gun.visible = pa.mode === 'fight';
+          const tw = g.getObjectByName('towel'); if (tw) tw.visible = sit;
+        }
         // a roll tumbles the body forwards; otherwise it stands upright
         // knocked down while dazed, getting back up as it wears off
         const down = Math.min(1, Math.max(0, c.stunT) * 2.5);
         inner.rotation.z = c.rollT > 0 ? -(1 - c.rollT / 0.35) * Math.PI * 2 : down * 1.35;
-        inner.position.y = c.rollT > 0 ? 0.18 : down * 0.1;
+        inner.position.y = c.rollT > 0 ? 0.18 : sit ? -0.15 : down * 0.1;
         // climbing into a car: duck down into the seat
         const duck = c.door === 4 ? 1 - Math.max(0, c.doorT) / 0.12 : 0;
         inner.scale.setScalar(1 - duck * 0.55);
+        if (low) inner.scale.y = 0.6;
         const sl = g.getObjectByName('sil'); if (sl) sl.visible = c.player === humanIdx && this.hideT > 0.25;
         inner.visible = !(c.invulnT > 0 && Math.floor(time * 12) % 2 === 0);
         if (c.invisT > 0) inner.visible = Math.floor(time * 8) % 2 === 0;

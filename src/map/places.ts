@@ -52,6 +52,8 @@ export class Places {
   /** Work that has to wait until the map is finished (props, mostly). */
   private after: ((map: GameMap) => void)[] = [];
   constructor(private c: City) {}
+  /** The front of the place being stamped (see Face); south for the stamps that have no front. */
+  private f = 2;
 
   // ---------------------------------------------------------------- small tools
   private get G() { return this.c.G; }
@@ -85,7 +87,9 @@ export class Places {
   /** Record the place. (sx, sy, sz) is the middle of its roof sign; extra is whatever else its rules need. */
   private zone(kind: PlaceKind, name: string, r: Rect, sign: [number, number, number] | null, extra: Record<string, number | string> = {}) {
     const p: Record<string, number | string> = { kind, ...extra };
-    if (sign) { p.sx = sign[0]; p.sy = sign[1]; p.sz = sign[2]; }
+    // (face is the side its front is on: the name board on the roof stands along that edge)
+    if (sign) { p.sx = sign[0]; p.sy = sign[1]; p.sz = sign[2]; p.face = this.f; }
+    this.f = 2;
     this.c.w.zones.push({ type: 'place', name, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, l0: 0, l1: 11, params: p });
   }
   private mid(r: Rect): [number, number] { return [(r.x0 + r.x1 + 1) / 2, (r.y0 + r.y1 + 1) / 2]; }
@@ -95,6 +99,7 @@ export class Places {
   // ---------------------------------------------------------------- the places
   /** Police station: a blue-banded block behind a walled yard of patrol cars. Small rectangles get the block alone. */
   police(r: Rect, face: Face, name = 'Police Station') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     if (L.D < 6 || L.W < 6) {
       this.ground(r, Mat.Plaza);
@@ -122,6 +127,7 @@ export class Places {
 
   /** Hospital: a white slab, a covered bay with ambulances, and a cross on the ground by the door that heals. */
   hospital(r: Rect, face: Face, name = 'Hospital') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     const slab = L.rect(0, 2, L.W - 1, L.D - 1), front = L.rect(0, 0, L.W - 1, 1);
     this.ground(front, Mat.Plaza);
@@ -142,6 +148,7 @@ export class Places {
 
   /** Fire station: an engine house with open bays, engines nose-out, and a hose tower. */
   fire(r: Rect, face: Face, name = 'Fire Station') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     const bayD = Math.min(4, L.D - 2);
     this.ground(L.rect(0, 0, L.W - 1, bayD - 1), Mat.Parking);
@@ -156,6 +163,7 @@ export class Places {
 
   /** School: an L of classrooms round a fenced yard with a court. A yellow bus waits at the gate. */
   school(r: Rect, face: Face, name = 'School') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     this.ground(r, Mat.Plaza);
     const bar = L.rect(0, L.D - 3, L.W - 1, L.D - 1), wing = L.rect(0, 3, 2, L.D - 4);
@@ -170,6 +178,7 @@ export class Places {
 
   /** University: four halls round a lawned quad, with a clock tower that can be climbed. */
   university(r: Rect, face: Face, name = 'University') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, c = this.c;
     this.ground(r, Mat.Plaza);
     const id = c.newId();
@@ -193,6 +202,7 @@ export class Places {
 
   /** Bank: a stone block behind a row of columns, with the armoured van at the kerb. */
   bank(r: Rect, face: Face, name = 'Bank') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     this.ground(L.rect(0, 0, L.W - 1, 1), Mat.Plaza);
     this.blk(L.rect(0, 2, L.W - 1, L.D - 1), G, 3, 0, id);
@@ -205,6 +215,7 @@ export class Places {
 
   /** Courthouse: wide steps up to a podium, columns, a plain block behind. */
   court(r: Rect, face: Face, name = 'Courthouse') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId(), w = this.c.w;
     this.ground(r, Mat.Plaza);
     for (let u = 0; u < L.W; u++) { const [x, y] = L.cell(u, 0); w.set(x, y, G, Shape.Slab, Mat.Plaza); this.own(x, y, id); }
@@ -218,6 +229,7 @@ export class Places {
 
   /** City Hall: a low white block with a stepped dome. */
   cityHall(r: Rect, face: Face, name = 'City Hall') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     this.ground(L.rect(0, 0, L.W - 1, 0), Mat.Plaza);
     this.blk(L.rect(0, 1, L.W - 1, L.D - 1), G, 2, 17, id);
@@ -230,6 +242,7 @@ export class Places {
 
   /** Museum: a long hall behind a raised terrace. */
   museum(r: Rect, face: Face, name = 'Museum') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId(), w = this.c.w;
     this.ground(r, Mat.Plaza);
     this.blk(L.rect(1, 0, L.W - 2, 1), G, 1, 0, id, Mat.Plaza);
@@ -241,6 +254,7 @@ export class Places {
 
   /** Church: a nave with a steeple at its door. */
   church(r: Rect, face: Face, name = 'Church') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     this.ground(r, Mat.Grass);
     this.blk(L.rect(1, 2, L.W - 2, L.D - 1), G, 2, 17, id);
@@ -264,6 +278,7 @@ export class Places {
 
   /** Gas station: a canopy over pumps that go up if they are hit, and a kiosk behind. */
   gas(r: Rect, face: Face, name = 'Gas Station') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     this.ground(r, Mat.Parking);
     const kd = L.D >= 7 ? 2 : 1;
@@ -280,6 +295,7 @@ export class Places {
 
   /** Body shop: a shed with one wide door. Driving in mends and resprays the car. */
   bodyShop(r: Rect, face: Face, name = 'Body Shop') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId(), w = this.c.w;
     this.ground(r, Mat.Parking);
     const c0 = Math.floor(L.W / 2);
@@ -296,6 +312,7 @@ export class Places {
 
   /** Car dealership: a glass-fronted showroom. The cars inside can only leave through the glass. */
   dealer(r: Rect, face: Face, name = 'Car Dealership') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId(), w = this.c.w;
     this.ground(r, Mat.Plaza);
     this.blk(L.rect(0, L.D - 1, L.W - 1, L.D - 1), G, 2, 8, id);
@@ -313,6 +330,7 @@ export class Places {
 
   /** Mall: a big low block with a covered way straight through it. */
   mall(r: Rect, face: Face, name = 'Mall') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId(), w = this.c.w;
     this.ground(r, Mat.Plaza);
     const c0 = Math.floor(L.W / 2) - 1;
@@ -328,6 +346,7 @@ export class Places {
 
   /** Motel: rooms on two floors along the back of a car court. */
   motel(r: Rect, face: Face, name = 'Motel') {
+    this.f = face;
     const L = new Loc(r, face);
     this.ground(r, Mat.Parking);
     this.c.building(L.rect(0, L.D - 2, L.W - 1, L.D - 1), 2, 12, { yard: Mat.Parking });
@@ -337,6 +356,7 @@ export class Places {
 
   /** Construction site: open floors of grating on posts, a crane, a hoarding round it. */
   site(r: Rect, face: Face, name = 'Construction Site') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId(), w = this.c.w;
     this.ground(r, Mat.Dirt);
     this.fence(r, Edge.Fence, L.dFront, 2);
@@ -357,6 +377,7 @@ export class Places {
 
   /** Power substation: transformers in a fenced gravel yard. Fuel among the gear. */
   substation(r: Rect, face: Face, name = 'Substation') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     this.ground(r, Mat.Gravel);
     this.fence(r, Edge.IronFence, L.dFront, 2);
@@ -367,6 +388,7 @@ export class Places {
 
   /** Bus depot: a long open shed with buses under it. */
   depot(r: Rect, face: Face, name = 'Bus Depot') {
+    this.f = face;
     const L = new Loc(r, face), G = this.G, id = this.c.newId();
     this.ground(r, Mat.Parking);
     this.roof(L.rect(0, 1, L.W - 1, L.D - 1), G + 1, 6, id);

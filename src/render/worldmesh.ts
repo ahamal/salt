@@ -174,6 +174,33 @@ function boardTexture(text: string, colour: number, ink: number): THREE.Texture 
   return t;
 }
 
+/** A place's name board: its emblem (see SIGNS) on the left and its name beside it, in the place's own two colours. */
+function signTexture(text: string, sg: [string[], number, number], aspect: number): THREE.Texture {
+  const c = document.createElement('canvas');
+  const H = 128, W = Math.round(H * aspect);
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+  g.fillStyle = hex(sg[2]); g.fillRect(0, 0, W, H);
+  g.fillStyle = hex(sg[1]); g.fillRect(5, 5, W - 10, H - 10);
+  // the emblem, five dots by five
+  const px = (H - 36) / 5, ex = 16, ey = 18;
+  g.fillStyle = hex(sg[2]);
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (sg[0][j][i] === '#') g.fillRect(ex + i * px, ey + j * px, px + 0.5, px + 0.5);
+  // the name, on one line or two, as large as will fit beside it
+  const x0 = ex + px * 5 + 14, room = W - x0 - 14;
+  const words = text.split(' ');
+  let lines = [text];
+  if (text.length > 9 && words.length > 1) { let best = 1, bd = 1e9; for (let k = 1; k < words.length; k++) { const d = Math.abs(words.slice(0, k).join(' ').length - words.slice(k).join(' ').length); if (d < bd) { bd = d; best = k; } } lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')]; }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  let size = lines.length === 1 ? 76 : 50;
+  for (;;) { g.font = `900 ${size}px "Arial Black", Impact, system-ui, sans-serif`; if (size <= 16 || Math.max(...lines.map(l => g.measureText(l).width)) <= room) break; size -= 3; }
+  lines.forEach((l, i) => g.fillText(l, x0 + room / 2, H / 2 + (i - (lines.length - 1) / 2) * size * 1.05));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** The sign on each kind of place's roof: five rows of five dots, the plate's colour, the dots' colour. */
 const SIGNS: Record<string, [string[], number, number]> = {
   hospital: [['..#..', '..#..', '#####', '..#..', '..#..'], 0xf5f1e6, 0xd22b2b],
@@ -342,18 +369,6 @@ export function buildWorld(map: GameMap): WorldMeshes {
     }
   }
 
-  // Roof signs: each place that is something carries a sign that can be read from above
-  // (a red cross, a badge, a flame...), five dots by five on a plate. See docs/CITY_LIFE.md part 3.
-  for (const zn of w.zones) {
-    if (zn.type !== 'place' || !zn.params || typeof zn.params.sx !== 'number') continue;
-    const sg = SIGNS[String(zn.params.kind)];
-    if (!sg) continue;
-    const cx = zn.params.sx as number, cy = zn.params.sy as number, z = (zn.params.sz as number) + e;
-    const px = 0.42, half = px * 2.5;
-    strip(cx - half - 0.2, cy - half - 0.2, cx + half + 0.2, cy + half + 0.2, z, sg[1]);
-    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (sg[0][j][i] === '#') strip(cx - half + i * px, cy - half + j * px, cx - half + (i + 1) * px, cy - half + (j + 1) * px, z + 0.012, sg[2]);
-  }
-
   // helipads: a white box with an H in it wherever a helicopter is parked
   for (const s of map.parking) {
     if (s.type === undefined || !CARS[s.type]?.heli) continue;
@@ -414,6 +429,42 @@ export function buildWorld(map: GameMap): WorldMeshes {
       leg.position.set(bx + ax * s * spread, bz + lift / 2, by + ay * s * spread);
       group.add(leg);
     }
+  }
+
+  // Name boards: each place that is something carries its name on the roof, on a board along
+  // the edge over its front door, with its emblem beside the words. The board is two panels
+  // leaning together like a tent, so it reads from the street on either side and from above.
+  for (const zn of w.zones) {
+    if (zn.type !== 'place' || !zn.params || typeof zn.params.sx !== 'number') continue;
+    const sg = SIGNS[String(zn.params.kind)];
+    if (!sg) continue;
+    const q = zn.params, sz = q.sz as number, face = typeof q.face === 'number' ? q.face : 2;
+    const fx = DIRX[face], fy = DIRY[face], lx = -fy, ly = fx;
+    const roof = (x: number, y: number) => Math.abs(w.surface(x, y, sz + 0.45) - sz) < 0.05;
+    let cx = q.sx as number, cy = q.sy as number;
+    if (!roof(cx, cy)) continue;
+    // forward to the front edge of this roof, then as wide as the roof allows
+    let k = 0; while (k < 12 && roof(cx + fx * (k + 1), cy + fy * (k + 1))) k++;
+    cx += fx * Math.max(0, k - 0.15); cy += fy * Math.max(0, k - 0.15);
+    let a0 = 0, a1 = 0;
+    while (a0 < 5 && roof(cx - lx * (a0 + 0.5), cy - ly * (a0 + 0.5))) a0 += 0.5;
+    while (a1 < 5 && roof(cx + lx * (a1 + 0.5), cy + ly * (a1 + 0.5))) a1 += 0.5;
+    cx += lx * (a1 - a0) / 2; cy += ly * (a1 - a0) / 2;
+    const text = zn.name.toUpperCase();
+    const bw = Math.max(1.6, Math.min(a0 + a1 - 0.2, 5, 1.5 + text.length * 0.3)), bh = bw < 2.4 ? 0.8 : 1.05, lean = 0.6;
+    const tex = signTexture(text, sg, bw / bh);
+    const mats = ([0, 1, 2, 3].map(() => new THREE.MeshLambertMaterial({ color: 0x2b2f33 })) as THREE.Material[]).concat([new THREE.MeshBasicMaterial({ map: tex }), new THREE.MeshBasicMaterial({ map: tex })]);
+    const tent = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.06), mats);
+      panel.position.set(0, (bh / 2) * Math.cos(lean), s * (bh / 2) * Math.sin(lean));
+      panel.rotation.x = -s * lean;
+      panel.castShadow = true;
+      tent.add(panel);
+    }
+    tent.position.set(cx, sz, cy);
+    tent.rotation.y = face === 0 || face === 2 ? 0 : Math.PI / 2;
+    group.add(tent);
   }
 
   // trees

@@ -521,6 +521,8 @@ requestAnimationFrame(frame);
 // Debug hook used for automated playtesting: step the match by hand and snap the camera.
 (window as any).__game = {
   get sim() { return sim; }, renderer, settings, startMatch, get state() { return state; }, map, aim,
+  /** Dev check: model faces that share a plane and would flicker (empty when there are none). */
+  zcheck() { return renderer.zcheckModels(); },
   /** Testing aid: behave as if the mouse were captured and feed it movement. */
   fakeMouse(dx: number, dy: number) { debugCapture = true; aimDX += dx; aimDY += dy; },
   advance(secs: number) {

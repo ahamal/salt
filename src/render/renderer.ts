@@ -6,6 +6,7 @@ import type { Sim } from '../sim/sim';
 import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, Prop, PROPS, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL, PK_WATER, PEOPLE } from '../sim/defs';
 import type { CarDef } from '../sim/defs';
 import { buildWorld, WorldMeshes } from './worldmesh';
+import { zcheck, zcheckWorld } from './zcheck';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 function lerpAngle(a: number, b: number, t: number): number {
@@ -191,10 +192,10 @@ export class Renderer {
   private propTop: THREE.InstancedMesh | null = null;
   /** The second part of each kind of prop: size, height of its middle, colour, and how far forward of the middle it sits. Null for none. */
   private static PROP_TOP: ([number, number, number, number, number, number] | null)[] = [
-    [0.5, 0.07, 0.16, 2.2, 0xfff2c0, 0.2],     // lamp: the head, out over the road
+    [0.5, 0.07, 0.16, 2.2, 0xfff2c0, 0.22],    // lamp: the head, out over the road
     [0.05, 0.3, 0.36, 1.3, 0x2e6fd0, 0],       // sign: the plate
     [0.42, 0.06, 0.42, 0.5, 0x1d3a26, 0],      // bin: the lid
-    [0.9, 0.3, 0.07, 0.42, 0x6a4c2c, 0],       // bench: the back (set to one side below)
+    [0.92, 0.3, 0.07, 0.42, 0x6a4c2c, 0],      // bench: the back (set to one side below, standing just proud of the seat)
     [0.34, 0.1, 0.12, 0.32, 0xe0e0e0, 0],      // hydrant: the caps
     [0.5, 0.36, 0.5, 0.5, 0x3f8f3a, 0],        // planter: the shrub
     [0.24, 0.08, 0.24, 0.45, 0x222222, 0],     // bollard: a dark band
@@ -222,13 +223,39 @@ export class Renderer {
     if (!top || p.st !== 0) this.propS.set(0, 0, 0);
     else {
       this.propS.set(top[0], top[1], top[2]);
-      const c = Math.cos(p.h), sn = Math.sin(p.h), side = p.type === 3 ? 0.14 : 0;
+      const c = Math.cos(p.h), sn = Math.sin(p.h), side = p.type === 3 ? 0.15 : 0;
       this.propP.set(p.x + c * top[5] - sn * side, p.z + top[3], p.y + sn * top[5] + c * side);
       t.setColorAt(p.id, this.propC.setHex(top[4]));
     }
     t.setMatrixAt(p.id, this.propM.compose(this.propP, this.propQ, this.propS));
     t.instanceMatrix.needsUpdate = true;
     if (t.instanceColor) t.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * Dev check for flicker: builds every vehicle, every kind of person and every street prop
+   * on its own, then goes over the world's meshes, and lists the faces that share a plane
+   * (see zcheck.ts). Empty means clean.
+   */
+  zcheckModels(): string[] {
+    const out: string[] = [];
+    const run = (label: string, g: THREE.Object3D) => { g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); const h = zcheck(g); this.scene.remove(g); for (const x of h) out.push(`${label}: ${x}`); };
+    const tmpl = this.sim.cars[0], ctmpl = this.sim.chars[0];
+    if (tmpl) for (let t = 0; t < CARS.length; t++) run(CARS[t].name, this.makeCar({ ...tmpl, type: t, id: -1 - t, color: 0x3366aa }));
+    if (ctmpl) {
+      run('player', this.makeChar({ ...ctmpl, kind: KIND_PLAYER, color: 0x3366aa }));
+      run('officer', this.makeChar({ ...ctmpl, kind: KIND_COP, color: 0x1f4fd8, ai: { skin: 0xe8b796 } }));
+      for (let r = 0; r < PEOPLE.length; r++) run(PEOPLE[r].name, this.makeChar({ ...ctmpl, kind: KIND_PED, color: PEOPLE[r].shirts[0], ai: { role: r, skin: 0xe8b796, towel: 1 } }));
+    }
+    for (let t = 0; t < PROPS.length; t++) {
+      const g = new THREE.Group(), d = PROPS[t], top = Renderer.PROP_TOP[t];
+      this.part(g, d.box[0], t === 5 ? 0.34 : d.box[1], d.box[2], 0, (t === 5 ? 0.34 : d.box[1]) / 2, 0, d.color);
+      if (top) this.part(g, top[0], top[1], top[2], top[5], top[3], t === 3 ? 0.15 : 0, top[4]);
+      this.scene.add(g);
+      run(d.name, g);
+    }
+    for (const x of zcheckWorld(this.world.group)) out.push(`world: ${x}`);
+    return out;
   }
 
   /** Point the view at a new match and drop everything from the old one. */
@@ -308,6 +335,10 @@ export class Renderer {
    */
   private makeBody(car: Car, def: CarDef, body: THREE.Group, L: number, Wd: number, Hh: number, base: number) {
     const kind = def.body!, col = car.color, GLASS = 0x1b2733, top = base + Hh * 0.55;
+    // Trim that runs the length of something (a stripe, a band, a roof) is made this much longer
+    // than it, so the two ends never share a plane: two faces in one plane flicker as the depth
+    // test picks one, then the other.
+    const TRIM = 0.02;
     const P = (sx: number, sy: number, sz: number, x: number, y: number, z: number, c: number, shadow = true) => this.part(body, sx, sy, sz, x, y, z, c, shadow);
     const glow = (c: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, name = '') => { const m = new THREE.Mesh(this.box, this.glowMat(c)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); if (name) m.name = name; body.add(m); return m; };
     const wheels = (xs: number[]) => { for (const x of xs) for (const sz of [-1, 1]) P(0.32, 0.28, 0.14, x, 0.14, sz * (Wd / 2 - 0.03), 0x111111, false); };
@@ -335,14 +366,14 @@ export class Renderer {
         driver(-L * 0.04, top - 0.12);
         break;
       case 'lowrider':
-        main.scale.y = Hh * 0.42; main.position.y = base + Hh * 0.21 - 0.03;
+        main.scale.y = Hh * 0.42; main.position.y = base + Hh * 0.21 - 0.01; // (its top clear of the wheel tops, not within a hair of them)
         P(L * 0.36, Hh * 0.42, Wd * 0.84, -L * 0.14, base + Hh * 0.6, 0, GLASS).name = 'cab';
-        P(L * 1.0, 0.04, Wd + 0.04, 0, base + Hh * 0.2, 0, 0xe8e8e8, false);          // chrome strip
+        P(L + TRIM, 0.04, Wd + 0.04, 0, base + Hh * 0.2, 0, 0xe8e8e8, false);        // chrome strip
         break;
       case 'limo':
         P(L * 0.74, Hh * 0.44, Wd * 0.86, -L * 0.03, top + Hh * 0.22, 0, GLASS).name = 'cab';
-        for (let k = -2; k <= 2; k++) P(0.07, Hh * 0.46, Wd * 0.88, -L * 0.03 + k * L * 0.15, top + Hh * 0.22, 0, col, false); // pillars between the windows
-        P(L * 0.74, 0.04, Wd * 0.88, -L * 0.03, top + Hh * 0.46, 0, col, false);
+        for (let k = -2; k <= 2; k++) P(0.07, Hh * 0.46, Wd * 0.88 + 0.012, -L * 0.03 + k * L * 0.15, top + Hh * 0.22, 0, col, false); // pillars between the windows
+        P(L * 0.74 + TRIM, 0.04, Wd * 0.88, -L * 0.03, top + Hh * 0.46, 0, col, false); // roof
         break;
       case 'boxtruck':
         P(L * 0.24, Hh * 0.42, Wd * 0.9, L * 0.36, top + Hh * 0.2, 0, GLASS).name = 'cab';
@@ -354,22 +385,22 @@ export class Renderer {
         P(L * 0.68, Hh * 0.5, Wd * 0.92, -L * 0.13, top + Hh * 0.25, 0, col);
         P(L * 0.66, Hh * 0.2, Wd * 0.62, -L * 0.13, top + Hh * 0.6, 0, col);
         P(0.1, 0.1, 0.1, -L * 0.13, top + Hh * 0.75, 0, 0x2b2b2b, false);             // hatch
-        P(L * 0.68, 0.05, Wd * 0.94, -L * 0.13, top + Hh * 0.2, 0, 0xcb4335, false);  // hazard stripe
+        P(L * 0.68 + TRIM, 0.05, Wd * 0.94, -L * 0.13, top + Hh * 0.2, 0, 0xcb4335, false); // hazard stripe
         break;
       case 'garbage':
         P(L * 0.22, Hh * 0.5, Wd * 0.9, L * 0.38, top + Hh * 0.25, 0, GLASS).name = 'cab';
         P(L * 0.56, Hh * 0.8, Wd, -L * 0.06, top + Hh * 0.4, 0, col);
-        P(L * 0.16, Hh * 0.5, Wd * 0.94, -L * 0.42, top + Hh * 0.2, 0, 0x2b2f33);      // the hopper at the back
+        P(L * 0.16, Hh * 0.5, Wd * 0.94, -L * 0.42 - TRIM / 2, top + Hh * 0.2, 0, 0x2b2f33); // the hopper at the back (standing just proud of the tail)
         break;
       case 'schoolbus':
         P(L * 0.8, Hh * 0.5, Wd * 0.9, -L * 0.06, top + Hh * 0.25, 0, GLASS).name = 'cab';
         P(L * 0.82, 0.06, Wd * 0.94, -L * 0.06, top + Hh * 0.52, 0, col, false);       // yellow roof
-        P(L * 1.0, 0.05, Wd + 0.04, 0, base + Hh * 0.3, 0, 0x111111, false);           // black stripe
+        P(L + TRIM, 0.05, Wd + 0.04, 0, base + Hh * 0.3, 0, 0x111111, false);         // black stripe
         break;
       case 'icecream':
         P(L * 0.7, Hh * 0.5, Wd * 0.92, -L * 0.1, top + Hh * 0.25, 0, col);
         P(L * 0.2, Hh * 0.4, Wd * 0.86, L * 0.34, top + Hh * 0.2, 0, GLASS).name = 'cab';
-        P(L * 0.7, 0.07, Wd + 0.04, -L * 0.1, top + Hh * 0.2, 0, 0xf2a7b8, false);     // pink band
+        P(L * 0.7 + TRIM, 0.07, Wd + 0.04, -L * 0.1, top + Hh * 0.2, 0, 0xf2a7b8, false); // pink band
         P(0.14, 0.2, 0.14, -L * 0.1, top + Hh * 0.6, 0, 0xd9b382);                      // the cone
         P(0.22, 0.16, 0.22, -L * 0.1, top + Hh * 0.6 + 0.18, 0, 0xf2a7b8);              // and the scoop
         break;
@@ -388,8 +419,8 @@ export class Renderer {
       case 'ambulance':
         P(L * 0.68, Hh * 0.52, Wd * 0.94, -L * 0.12, top + Hh * 0.26, 0, col);
         P(L * 0.2, Hh * 0.4, Wd * 0.86, L * 0.34, top + Hh * 0.2, 0, GLASS).name = 'cab';
-        P(L * 1.0, 0.08, Wd + 0.04, 0, base + Hh * 0.38, 0, 0xd22b2b, false);           // red band
-        P(0.3, 0.02, 0.1, -L * 0.12, top + Hh * 0.53, 0, 0xd22b2b, false); P(0.1, 0.02, 0.3, -L * 0.12, top + Hh * 0.53, 0, 0xd22b2b, false); // cross on the roof
+        P(L + TRIM, 0.08, Wd + 0.04, 0, base + Hh * 0.38, 0, 0xd22b2b, false);         // red band
+        P(0.3, 0.02, 0.1, -L * 0.12, top + Hh * 0.53, 0, 0xd22b2b, false); P(0.1, 0.021, 0.3, -L * 0.12, top + Hh * 0.53, 0, 0xd22b2b, false); // cross on the roof
         bar(top + Hh * 0.5 + 0.02, L * 0.3);
         break;
       case 'fire': {
@@ -397,7 +428,7 @@ export class Renderer {
         P(L * 0.66, Hh * 0.4, Wd * 0.96, -L * 0.14, top + Hh * 0.2, 0, col);
         for (const sz of [-1, 1]) P(L * 0.6, 0.04, 0.04, -L * 0.16, top + Hh * 0.46, sz * 0.14, 0xbfc5ca, false); // ladder rails
         for (let k = 0; k < 5; k++) P(0.03, 0.03, 0.3, -L * 0.4 + k * L * 0.12, top + Hh * 0.46, 0, 0xbfc5ca, false);
-        P(L * 1.0, 0.06, Wd + 0.04, 0, base + Hh * 0.3, 0, 0xf0c419, false);            // yellow stripe
+        P(L + TRIM, 0.06, Wd + 0.04, 0, base + Hh * 0.3, 0, 0xf0c419, false);          // yellow stripe
         bar(top + Hh * 0.48, L * 0.37);
         const t = new THREE.Group(); t.name = 'turret'; t.position.set(L * 0.1, 0, 0); body.add(t);
         this.part(t, 0.2, 0.16, 0.2, 0, top + Hh * 0.5, 0, 0x8a8f94); this.part(t, 0.5, 0.07, 0.07, 0.3, top + Hh * 0.54, 0, 0x8a8f94, false);
@@ -435,7 +466,7 @@ export class Renderer {
         P(L * 0.2, 0.2, Wd * 0.72, L * 0.3, 0.16, 0, col); P(L * 0.12, 0.18, Wd * 0.4, L * 0.44, 0.16, 0, col); // the bow, narrowing
         P(L * 0.7, 0.04, Wd * 0.8, -L * 0.14, 0.28, 0, 0xe8e2d0, false);                   // deck
         P(0.05, 0.16, Wd * 0.7, L * 0.08, 0.36, 0, GLASS, false);                          // windscreen
-        P(0.16, 0.2, Wd * 0.5, -L * 0.48, 0.2, 0, 0x2b2b2b);                               // outboard
+        P(0.16, 0.24, Wd * 0.5, -L * 0.48, 0.2, 0, 0x2b2b2b);                              // outboard, its top above the deck
         driver(-L * 0.08, 0.24);
         break;
     }
@@ -464,7 +495,7 @@ export class Renderer {
       }
       this.part(body, 0.12, 0.14, 0.12, L * 0.1, 0.8, 0, 0x2b2b2b, false);                // mast
       const rotor = new THREE.Group(); rotor.name = 'rotor'; rotor.position.set(L * 0.1, 0.9, 0);
-      this.part(rotor, 2.9, 0.03, 0.16, 0, 0, 0, 0x15181c); this.part(rotor, 0.16, 0.03, 2.9, 0, 0, 0, 0x15181c);
+      this.part(rotor, 2.86, 0.03, 0.16, 0, 0, 0, 0x15181c); this.part(rotor, 0.16, 0.03, 2.86, 0, 0, 0, 0x15181c);
       body.add(rotor);
       const tail = new THREE.Group(); tail.name = 'trotor'; tail.position.set(-L * 0.5, 0.74, 0.07);
       this.part(tail, 0.5, 0.06, 0.02, 0, 0, 0, 0x15181c, false); this.part(tail, 0.06, 0.5, 0.02, 0, 0, 0, 0x15181c, false);
@@ -483,7 +514,7 @@ export class Renderer {
       for (const sx of [-1, 1]) this.part(body, wr, wr, ww, sx * (L / 2 - wr / 2), wr / 2, 0, 0x111111);
       this.part(body, 0.06, 0.3, 0.06, L * 0.3, 0.38, 0, 0x2b2b2b, false);               // fork
       this.part(body, 0.06, 0.05, moto ? 0.5 : 0.42, L * 0.3, 0.55, 0, 0x2b2b2b, false); // handlebar
-      this.part(body, moto ? 0.36 : 0.16, 0.07, moto ? 0.2 : 0.1, -L * 0.14, moto ? 0.47 : 0.46, 0, moto ? 0x1a1a1a : 0x3a2a1c, false); // seat
+      this.part(body, moto ? 0.36 : 0.16, 0.07, moto ? 0.22 : 0.1, -L * 0.14, moto ? 0.47 : 0.46, 0, moto ? 0x1a1a1a : 0x3a2a1c, false); // seat
       if (moto) {
         this.part(body, L * 0.4, 0.16, 0.16, -0.02, 0.2, 0, 0x3a3f45, false); // engine
         const hl = new THREE.Mesh(this.box, this.glowMat(0xfff3c4)); hl.scale.set(0.05, 0.09, 0.12); hl.position.set(L * 0.36, 0.5, 0); body.add(hl);
@@ -576,7 +607,7 @@ export class Renderer {
       }
       // a few have something more that says who they are
       if (who.name === 'Skater') this.part(g, 0.42, 0.03, 0.13, 0, 0.02, 0, 0x8e5a2b, false);
-      if (who.name === 'Priest') this.part(inner, 0.215, 0.035, 0.12, 0.005, 0.555, 0, 0xf5f1e6, false);
+      if (who.name === 'Priest') this.part(inner, 0.23, 0.035, 0.12, 0.005, 0.555, 0, 0xf5f1e6, false);
       if (who.name === 'Firefighter' || who.name === 'Paramedic') this.part(inner, 0.21, 0.04, 0.35, 0, 0.36, 0, 0xdfe6e9, false);
       if (who.name === 'Doctor') this.part(inner, 0.21, 0.12, 0.35, 0, 0.23, 0, 0xf5f1e6, false);
       if (who.name === 'Lifeguard') this.part(inner, 0.21, 0.1, 0.35, 0, 0.3, 0, 0xd22b2b, false);

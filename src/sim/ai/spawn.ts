@@ -114,6 +114,15 @@ export function newPed(sim: Sim, x: number, y: number, role: number): Char {
 }
 
 /** Give a pedestrian a spot to keep to: they stand (or sit) there, and come back to it after a fright. */
+/**
+ * A point on the way round a stupa at angle a from its middle. The way is a circle of radius
+ * `r`, or (round a square platform) a square of half-width `half`.
+ */
+export function koraPoint(P: Record<string, number>, a: number): [number, number] {
+  const d = P.half ? P.half / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) : P.r;
+  return [P.cx + Math.cos(a) * d, P.cy + Math.sin(a) * d];
+}
+
 export function post(c: Char, x: number, y: number, face: number, sit: boolean, roam = 1.1) {
   const a = c.ai;
   a.mode = 'post'; a.post = true; a.hx = a.ox = x; a.hy = a.oy = y; a.face = face; a.sit = sit; a.roam = roam;
@@ -153,13 +162,17 @@ export function spawnStaff(sim: Sim, initial: boolean) {
         if (where !== 'c' && typeof bx !== 'number') break;
         const by = (where === 'g' ? P.gy : where === 'p' ? P.py : P.ry) as number;
         if (where !== 'c' && (sim.nearestAnchorDist(bx as number, by) > reach || (!initial && hc && Math.hypot(hc.x - (bx as number), hc.y - by) < sim.cfg.viewRange + 3))) break;
+        // (a place up on a hill or a platform says how high its people stand: params.z)
+        const sz = typeof P.z === 'number' ? P.z : G;
         for (let tries = 0; tries < 8; tries++) {
-          const x = where === 'c' ? sim.rng.range(zn.x0 + 0.3, zn.x1 + 0.7) : (bx as number) + sim.rng.range(-1.6, 1.6);
-          const y = where === 'c' ? sim.rng.range(zn.y0 + 0.3, zn.y1 + 0.7) : by + sim.rng.range(-1.6, 1.6);
+          let x = where === 'c' ? sim.rng.range(zn.x0 + 0.3, zn.x1 + 0.7) : (bx as number) + sim.rng.range(-1.6, 1.6);
+          let y = where === 'c' ? sim.rng.range(zn.y0 + 0.3, zn.y1 + 0.7) : by + sim.rng.range(-1.6, 1.6);
+          // (those walking round a stupa start somewhere on the way round it)
+          if (kind === 'kora') { const k = koraPoint(P as Record<string, number>, sim.rng.range(-Math.PI, Math.PI)); x = k[0] + sim.rng.range(-0.5, 0.5); y = k[1] + sim.rng.range(-0.5, 0.5); }
           if (where === 'c' && (sim.nearestAnchorDist(x, y) > reach || (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange + 1))) continue;
-          if (Math.abs(w.surface(x, y, G + 0.6) - G) > 0.05 || !sim.canStand(x, y, G) || !sim.spotClear(x, y, G, null, 0.45)) continue;
-          if (w.matAt(x, y, G) === Mat.Water || (w.matAt(x, y, G) === Mat.Road && kind !== 'fire')) continue;
-          if (kind === 'beach' && w.matAt(x, y, G) !== Mat.Sand) continue;
+          if (Math.abs(w.surface(x, y, sz + 0.6) - sz) > 0.05 || !sim.canStand(x, y, sz) || !sim.spotClear(x, y, sz, null, 0.45)) continue;
+          if (w.matAt(x, y, sz) === Mat.Water || (w.matAt(x, y, sz) === Mat.Road && kind !== 'fire')) continue;
+          if (kind === 'beach' && w.matAt(x, y, sz) !== Mat.Sand) continue;
           const d = PEOPLE[role];
           let c: Char;
           if (role === ROLE.beat) {
@@ -168,11 +181,13 @@ export function spawnStaff(sim: Sim, initial: boolean) {
             c.ai = { car: -1, target: -1, walk: newWalk(), err: 0, ret: false, bustT: 0, beat: true, role, hx: bx as number, hy: by, wx: x, wy: y, wt: 0, skin: PED_COLORS[sim.rng.int(0, 4)] };
           } else {
             c = newPed(sim, x, y, role);
+            if (sz !== G) { c.z = sz; c.pz = sz; c.fallFrom = sz; }
             // people at a place face one another's way, more or less: toward the spot they gather round
             const face = where === 'c' ? sim.rng.range(-Math.PI, Math.PI) : Math.atan2(by - y, (bx as number) - x) + sim.rng.range(-0.6, 0.6);
             post(c, x, y, kind === 'beach' ? Math.PI * sim.rng.range(-0.25, 0.25) : face, d.habit === 'sit', d.habit === 'jog' ? 3 : 1.1);
             if (d.habit === 'sit' && role === ROLE.beach && w.matAt(x, y, G) === Mat.Sand) c.ai.towel = 1 + sim.rng.int(0, 3);
             c.ai.staff = true;
+            if (kind === 'kora') { c.ai.kora = zn.params; c.ai.sit = false; }
           }
           st.ids.push(c.id);
           break;

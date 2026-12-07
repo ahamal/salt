@@ -7,7 +7,7 @@ import { CARS } from '../data/vehicles';
 import { PROPS, PropT } from '../data/props';
 import { PEOPLE } from '../data/people';
 import { paramedicAI } from './services';
-import { carComing, pedWalkable } from './spawn';
+import { carComing, pedWalkable, koraPoint } from './spawn';
 import { clearWalk, newWalk, walkTo } from './walk';
 
 /** An ice-cream van's jingle: pedestrians near who are going about their business walk over to it. */
@@ -301,6 +301,16 @@ export function pedAI(sim: Sim, c: Char) {
 /** Somebody with a spot of their own: stand or sit there, shift about a little, walk back when moved off it. */
 export function postAI(sim: Sim, c: Char) {
   const a = c.ai, inp = c.input;
+  if (a.kora) {
+    // walking round a stupa, keeping it on the right hand: clockwise seen from above
+    const P = a.kora as Record<string, number>;
+    const [tx, ty] = koraPoint(P, Math.atan2(c.y - P.cy, c.x - P.cx) + 0.28);
+    const dd = Math.hypot(tx - c.x, ty - c.y) || 1;
+    inp.mx = (tx - c.x) / dd; inp.my = (ty - c.y) / dd; inp.face = null;
+    // (wherever they have got to is where they come back to after a fright)
+    a.hx = a.ox = c.x; a.hy = a.oy = c.y;
+    return;
+  }
   const d = Math.hypot(a.hx - c.x, a.hy - c.y);
   // those who help: look now and then for somebody lying near who could be brought round
   if (PEOPLE[a.role ?? 0].temper === 'help' && (sim.tick + c.id) % 30 === 0) {

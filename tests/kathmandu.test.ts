@@ -64,6 +64,24 @@ for (const [name, x, y, want] of [['the top terrace of Boudhanath', 157.5, 51.5,
   check('cars on the Ring Road and the bazaar road keep to their lanes', onBent > 150 && p95 < 0.5, `${onBent} samples on bent lanes, 95 in 100 within ${f(p95)} of the line`);
 }
 
+// ---- the walk round the stupas
+for (const [name, px, py, cx, cy] of [['Boudhanath', 164.5, 75.5, 164.5, 58.5], ['Swayambhunath', 36.5, 68.5, 20.5, 68.5]] as const) {
+  const sim = new Sim(load(), { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9, seed: 5 });
+  const c = sim.humanChar()!; c.invulnT = 1e9; c.x = px; c.y = py; c.z = sim.world.surface(px, py, 8);
+  const turn = new Map<number, number>(), last = new Map<number, number>();
+  for (let i = 0; i < 60 * TICK; i++) {
+    sim.step(); sim.events.length = 0;
+    if (i % 30 === 0) for (const o of sim.chars) if (o.ai && o.ai.kora && !o.dead && Math.hypot(o.x - cx, o.y - cy) < 30) {
+      const a = Math.atan2(o.y - cy, o.x - cx), p = last.get(o.id);
+      if (p !== undefined) { const d = a - p; turn.set(o.id, (turn.get(o.id) ?? 0) + Math.atan2(Math.sin(d), Math.cos(d))); }
+      last.set(o.id, a);
+    }
+  }
+  const turns = [...turn.values()].map(v => v / (Math.PI * 2));
+  // (the angle grows clockwise seen from above, since y runs south)
+  check(`people walk round ${name} clockwise`, turns.length >= 6 && turns.every(t => t > 0.15), `${turns.length} walkers, ${turns.map(f).join(' ')} times round in a minute`);
+}
+
 // ---- bot matches
 {
   let deaths = 0, stuck = 0, ms = 0;

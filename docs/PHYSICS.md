@@ -361,3 +361,82 @@ All other suites pass unchanged: `cartest`, `phystest`, `v2test`, `wantedtest`, 
 - People pushed by a car into a wall stay where they are if there is nowhere to go; they
   are not crushed.
 - Not checked by hand: how scraping along a wall and the new deflection feel at the wheel.
+
+## 7. Sloping ground and diagonal walls (2026-12-07)
+
+Added for the Kathmandu work (`docs/HIFI_WORLD.md`). Maps that use neither are untouched:
+every test, soak and compiled map from before reads byte for byte the same.
+
+### Slope cells
+
+A slope cell (`Shape.Slope`) has a height at each of its four corners, stored in 32nds of a
+block from 4 below its floor to just under 4 above (`World.corner`, set with `setSlope`). The
+surface between the corners is the smooth blend of the four (bilinear), so neighbouring cells
+that share their corner heights join with no crack.
+
+- **One surface through several levels.** A steep surface (a dome's side) passes through
+  more than one level in a single cell. Every cell it passes through is a slope cell holding
+  the same four corners, measured from its own floor. Each is solid only where the surface is
+  inside it: below its floor, the query carries on into the cell below; above its top, the cell
+  above takes over. So `surface`, `stackTop`, `solidAt` and `ceiling` all see one unbroken
+  surface, and a dome four levels high has no steps in it (measured: error under 1e-14).
+  This replaces the plan's first idea (corner heights limited to 0..1 in each cell), which
+  leaves a lip wherever the surface crosses a level.
+- **`heightfield`** (`src/map/heightfield.ts`) builds all of it from a height function sampled
+  at the cell corners.
+- **Steepness** is the surface's rise per block (`gradAt`). Numbers in `tuning.ts`:
+
+| Number | Value | Meaning |
+|---|---|---|
+| `MAX_GRADE_FOOT` | 1.0 | The steepest climb a person walks, measured along the way they are walking, so a steeper bank can still be crossed on the slant. |
+| `SLIDE_GRADE` | 1.15 | On ground steeper than this a person cannot stand: they slide downhill at up to `SLIDE_SPEED` (3.6 blocks a second). |
+| `MAX_GRADE_CAR` | 0.6 | The steepest ground a car drives on. |
+| `ROLL_GRADE` | 0.3 | Loose props (barrels, crates) and grenades at rest roll down anything steeper. |
+
+- **People**: the body's test against a neighbouring slope cell takes the highest point of the
+  part of that cell under the body, not the nearest point.
+- **Cars**: a slope cell is split into 4 x 4 patches. A patch is wall where it stands more than
+  the car's step above the ground the car is on, or is steeper than `MAX_GRADE_CAR` and above
+  the car's ground. Runs of wall patches are rectangles for the same contact code as blocks,
+  with the same rule that a side backing on to more wall never pushes. Measured: a car driven
+  at a too-steep bank at 0, 30 and 60 degrees goes in 0.002 to 0.025 of a block; crossing a
+  gentle hill its speed varies by under 5%.
+- **Shots** fired with nothing aimed at, from sloping ground, run along the slope. Bots and
+  police on a hillside see each other by a line through the air from eye to eye
+  (`Sim.sees`), since two people on a slope are rarely at one height.
+- **Routes**: a column of slope cells is one node, the cell the surface is in at its middle.
+  A link is refused where the climb along it is steeper than a person manages; ground too
+  steep to stand on is no node; a tiled roof is never a node (there is no way off it but to
+  jump); somebody standing on the fringe of a steep slope takes the nearest node beside them.
+- **Drawing**: each column's surface is drawn once, 4 x 4 quads a cell, as a smooth mesh that
+  shares its corners (so a dome is shaded as a dome). The collision surface and the drawn one
+  differ by under 0.01 of a block. The smooth mesh takes shadows and casts none.
+
+### Diagonal walls
+
+`Shape.DiagNW/NE/SE/SW`: a full-height block cut corner to corner, the solid half named by
+its corner. Point queries test which side of the diagonal a point is on. People are tested as
+a circle against the triangle, and slide along the slanting face. Cars use `boxVsTri`
+(`collide.ts`), the triangle counterpart of `boxVsRect`: its two square sides are closed where
+the cell beyond is wall, and a block whose neighbour is a diagonal wall treats the side they
+share as closed too, so a wall of blocks and diagonals has no seams. Measured: a car driven at
+a diagonal wall at four angles goes in 0.002 to 0.026; scraping along one costs no more speed
+than along a straight wall. No walking route passes through a diagonal wall's cell.
+
+### Bent lanes
+
+A lane segment with `pts` follows a line of points (`RoadNet.path`). Where it is found on the
+lane (`along`, `lateral`, `pointAt`, `headingAt`) is by projection on to that line; straight
+segments take the old arithmetic unchanged. A junction that a bent lane meets has its
+connectors, its two signal phases and its right of way worked out from headings, lane for
+lane. A driver on a bent lane slows for bends by how far the lane swings over the next four
+blocks, and judges what is in the way along the lane's own line, so a car in the next lane on
+a bend is not mistaken for one ahead.
+
+### Known limits
+
+- A car on a side slope does not lean: it pitches with the ground fore and aft only.
+- Cars and people are not pulled downhill by a gentle slope (as on the old ramps).
+- A curved road's surface is still whole cells of road, so its edges are stepped; the lane
+  paint follows the true curve.
+- Kerbside parking is not laid along bent lanes.

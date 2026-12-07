@@ -1,6 +1,7 @@
 # From blocks to shapes: slopes, domes, curved roads and a proto Kathmandu
 
-Status: plan, not started. Written 2026-12-07 against commit `0aee84e`.
+Status: built, 2026-12-07 (commits `4d39195` to the one that adds this line). Section 13 at the end
+records what was built and where it differs from the plan below. The plan itself is left as written.
 
 This document is written to be implemented in one go by a model working alone. It says what
 exists, what to build, exactly where it goes in the code, how to prove each step, and what
@@ -893,3 +894,83 @@ stay byte-identical.
 - **Faces sharing a plane flicker.** Run `__game.zcheck()` after adding any model or deco.
 - **Things drawn but not built** (deco) must be above head height or inside solid: the audit
   checks it.
+
+---
+
+## 13. As built (2026-12-07)
+
+Everything in stages 0 to 6 was built. The order was changed at the owner's request, so the
+engine was finished and proven before any city was laid out: baseline, slope cells, diagonal
+walls and rolling props, bent lanes, the shape library, the Temple Test map, Kathmandu, the
+walk round the stupas.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Existing maps (Saltmarsh, Miami, Legacy, Road Test) | Compiled files byte-identical; every existing test, soak and report prints what it printed before |
+| Test suites | 20, all passing (`npm test`). New: `slopes`, `diagonal`, `curves`, `templetest`, `kathmandu` |
+| Map audit | 0 things wrong on Saltmarsh, Miami, Temple Test and Kathmandu |
+| Kathmandu, 8 bots, 4 seeds of 5 minutes | A death every 5.9 s (budget 10); 2.75 stuck-over-12-s events a match (budget 3); 0.33 ms a tick (budget 0.5) |
+| Kathmandu traffic | 72% moving; 95 cars in 100 on bent lanes within 0.19 of a block of the lane's line |
+| Curved-road test | 86% moving, longest stop 15 s, 1.0 bumps per 10 car-minutes against 2.7 on the straight-road map |
+
+### Where it differs from the plan
+
+- **Slope cells (4.1, 4.2).** Corner heights are signed (-4 to +4 blocks from the cell's
+  floor), not 0 to 32, and every cell a steep surface passes through holds the same four
+  corners. With corners limited to the cell, a surface crossing a level leaves a lip of up to
+  the height it crosses by; this way it is exact. `docs/PHYSICS.md` part 7 has the rule.
+- **Steepness on foot (4.5).** Judged along the direction walked, not by the slope's grade
+  alone, so steep ground can be crossed on the slant. Sliding is a pull to a set speed, not an
+  acceleration.
+- **Bent lanes (stage 5)** were built before the city, and Kathmandu used them from the
+  start: the Ring Road is one closed curve, and a one-way road winds through the bazaar from
+  New Road by Indra Chowk and Asan to Thamel. The Boudha and Tripureshwor roads were left
+  straight. Junction lanes are matched by position (rightmost to rightmost), not nearest.
+  A driver on a bend judges obstacles along the lane's own line. Kerb parking does not follow
+  bent lanes.
+- **The tower (5.2).** Dharahara is eight-sided, its corners cut with diagonal walls, and is
+  drawn exactly as it collides. The plan's drawn cylinder round a stepped collision would have
+  let people walk into what they see.
+- **The water spout (5.2)** is one level deep, not two: the map's water is drawn as one sheet
+  at height 1.5, and a deeper court would show it. Its basin is a new harmless material
+  (`Mat.Pool`), since `Mat.Water` drowns.
+- **Hills (5.2).** The stairway is a real even climb from foot to top (banked or cut as the
+  hill needs), paved in stone, not a flight of stair blocks.
+- **Pagodas (5.2).** The body steps in two blocks a roof, so five roofs need a platform 21
+  wide (the plan's 13 fits three). The ground storey is never less than two levels, so people
+  can walk under its eaves. Struts are left off the lowest roof and guardians stand on
+  pedestals two blocks high, both so that no decoration is within reach.
+- **Map height.** Temple Test and Kathmandu are 20 levels high, not 16: Nyatapola (five
+  platform tiers, five storeys) needs 18.
+- **Kathmandu's layout (7.2)** keeps the plan's geography and most of its coordinates, moved
+  where roads, the validator or the audit needed: Boudha is centred at (164, 58) on a ring 13.5
+  across with a square walk round the platform; Taleju stands on a five-tier platform 17 wide
+  and Maju Dega on a four-tier one 11 wide; Swayambhu's hill is 7 high and 18 across; the west
+  bank has one road (the Kalimati bridge road and a turning circle); Patan is a loop of four
+  streets with Krishna Mandir, a pagoda and a palace courtyard.
+- **Closed pockets.** Houses built shoulder to shoulder wall in lanes and yards. A new pass
+  (`City.openPockets`) cuts a covered passage through the thinnest wall to each, never through
+  a temple or a named place. Squares are laid round every landmark before the houses are.
+- **Routes never cross a tiled roof**, since the only way off one is to jump.
+- **Staff at a height (4.8).** A place may give `params.z`; the walk round Swayambhu uses it.
+
+### Left out
+
+- Sitting on a temple's steps tier by tier (Maju Dega): the squares below have people at
+  tables instead.
+- A university, and a school on the west bank.
+- Kerbside parking along bent lanes; road surfaces that follow the curve instead of whole cells.
+- Curved elevated roads (a path is at street level).
+
+### Known rough edges
+
+- Bots climbing a ladder taller than about a second's climb can trip their own stuck check
+  and let go. It happens on every map; Kathmandu's police headquarters ladder is one such
+  place. It was left alone because fixing it changes how bots play the existing maps.
+- `__game.zcheck()` lists a few name boards on Kathmandu, as it does on Miami: the roof signs'
+  two panels meet along an edge. None are from the new shapes.
+- The dome's rim is drawn as flat-shaded strips where it is near vertical, so the shaded side
+  of a stupa looks faceted close up.
+- Not played by hand: every check above is a headless test or a screenshot.

@@ -130,12 +130,16 @@ export const kathmandu: Recipe = {
     sh.hill(20, 68, 18, 7, { name: 'Swayambhu Hill', steps: { from: 1, width: 3 }, flat: 7 });
     sh.stupa(20, 68, { name: 'Swayambhunath', terraces: 1, base: 11, domeR: 3.5, domeH: 2.5, harmika: 1, spireH: 3.5 });
     for (const [tx, ty] of [[39, 55], [3, 52], [3, 84], [38, 84]]) { c.tree(tx, ty); sh.flags(20.5, 68.5, G + 7 + 1 + 2 + 2 + 3, tx + 0.5, ty + 0.5, G + 2.7); }
-    for (let k = 0; k < 40; k++) { const a = rng.range(0, Math.PI * 2), d = rng.range(19.5, 22), x = Math.round(20 + Math.cos(a) * d), y = Math.round(68 + Math.sin(a) * d); if (x > 2 && x < 39 && c.use[c.i2(x, y)] === 0) c.tree(x, y); }
+    w.zones.push({ type: 'place', name: 'the walk round Swayambhu', x0: 13, y0: 61, x1: 27, y1: 75, l0: G + 7, l1: G + 7, params: { kind: 'kora', cx: 20.5, cy: 68.5, half: 6.3, z: G + 7 } });
+    for (let k = 0; k < 40; k++) { const a = rng.range(0, Math.PI * 2), d = rng.range(20.5, 22.5), x = Math.round(20 + Math.cos(a) * d), y = Math.round(68 + Math.sin(a) * d); if (x > 2 && x < 39 && c.use[c.i2(x, y)] === 0) c.tree(x, y); }
 
     // ---------------------------------------------------------------- Boudha
     // the stupa on its ring of stone paving, houses in a circle round it, a gate on the south side
     c.each(R(BX - 20, BY - 20, BX + 20, BY + 20), (x, y) => { if (Math.hypot(x + 0.5 - (BX + 0.5), y + 0.5 - (BY + 0.5)) <= BR && c.use[c.i2(x, y)] === 0) { c.paint(R(x, y, x, y), Mat.Stone); c.use[c.i2(x, y)] = 4; } });
+    // (and square to the platform's corners, so there is a way all round it)
+    c.each(R(BX - 12, BY - 12, BX + 12, BY + 12), (x, y) => { if (c.use[c.i2(x, y)] === 0) { c.paint(R(x, y, x, y), Mat.Stone); c.use[c.i2(x, y)] = 4; } });
     sh.stupa(BX, BY, { name: 'Boudhanath', terraces: 3, base: 21, domeR: 7.5, domeH: 5, harmika: 3, spireH: 7 });
+    w.zones.push({ type: 'place', name: 'the walk round Boudhanath', x0: BX - 12, y0: BY - 12, x1: BX + 12, y1: BY + 12, l0: G, l1: G, params: { kind: 'kora', cx: BX + 0.5, cy: BY + 0.5, half: 11.8 } });
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2 + Math.PI / 16, cx = Math.round(BX + Math.cos(a) * (BR + 3.2)), cy = Math.round(BY + Math.sin(a) * (BR + 3.2));
       if (Math.abs(a - Math.PI / 2) < 0.25) continue; // the way in from the south

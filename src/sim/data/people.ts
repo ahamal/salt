@@ -75,4 +75,6 @@ export const STAFF: Record<string, [number, number, 'g' | 'p' | 'r' | 'c'][]> = 
   gas: [[10, 1, 'p']], bodyshop: [[10, 1, 'p']], depot: [[10, 1, 'p']], site: [[9, 2, 'p']], church: [[21, 1, 'p']],
   beachbar: [[12, 1, 'p'], [3, 2, 'p']], skate: [[13, 2, 'p']], golf: [[14, 2, 'p']],
   beach: [[3, 9, 'c'], [22, 1, 'c']], tables: [[5, 4, 'c']],
+  // the walk round a stupa: people going round it clockwise, as is done
+  kora: [[0, 5, 'c'], [2, 2, 'c'], [5, 2, 'c']],
 };

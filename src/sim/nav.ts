@@ -52,6 +52,8 @@ export class Nav {
     if (s >= Shape.Slope) {
       // sloping ground is stood on where its surface is in this cell at the middle, and is not too steep to stay on
       if (s !== Shape.Slope || w.topAt(i, 0.5, 0.5) < 0) return 0;
+      // (a tiled roof can be scrambled over, but no route is ever planned across one: there is no way down but to jump)
+      if (w.mat[i] === Mat.Tile) return 0;
       if (w.gradAt(x + 0.5, y + 0.5, l + 0.999, GR) > SLIDE_GRADE) return 0;
     }
     if (l + 1 < this.LV) {
@@ -79,7 +81,23 @@ export class Nav {
     const h = w.surface(x, y, z + STEP);
     if (h > z + STEP + 0.01 || w.hitL < 0) return -1;
     const id = this.own(w.idx(Math.floor(x), Math.floor(y), w.hitL));
-    return this.ok[id] ? id : -1;
+    if (this.ok[id]) return id;
+    // Standing on the fringe of sloping ground too steep to be a node itself (the foot of a
+    // dome, say): the node is the nearest neighbouring cell at about this height.
+    if (w.shape[id] === Shape.Slope) {
+      const cx = Math.floor(x), cy = Math.floor(y);
+      let best = -1, bd = 1.01;
+      for (let d = 0; d < 4; d++) {
+        const nx = cx + DIRX[d], ny = cy + DIRY[d];
+        if (nx < 0 || ny < 0 || nx >= this.W || ny >= this.H) continue;
+        const g = w.surface(nx + 0.5, ny + 0.5, h + STEP);
+        if (w.hitL < 0 || g > h + STEP) continue;
+        const n = this.own(w.idx(nx, ny, w.hitL)), dd = Math.abs(g - h) + Math.hypot(nx + 0.5 - x, ny + 0.5 - y) * 0.2;
+        if (this.ok[n] && dd < bd) { bd = dd; best = n; }
+      }
+      return best;
+    }
+    return -1;
   }
   /**
    * The cell that stands for a column of sloping ground. A steep slope runs through a stack of

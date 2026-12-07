@@ -152,7 +152,15 @@ export class Shapes {
       return along >= 0 && Math.abs(across) <= (st.width - 1) / 2;
     };
     // (level on top for `flat` blocks round the middle, so something can be built there)
-    heightfield(this.w, R.x0, R.y0, R.x1, R.y1, (x, y) => G + h * smooth(1 - Math.max(0, Math.hypot(x - mx, y - my) - flat) / (r - flat)), {
+    // The way up is a straight even climb from the foot to the top, whatever the hill does beside
+    // it: banked up where the hill is shallow, cut in where it is steep, so it can always be walked.
+    const lat = (x: number, y: number) => {
+      if (!st) return false;
+      const along = st.from === 1 ? x - mx : st.from === 3 ? mx - x : st.from === 2 ? y - my : my - y, across = st.from === 1 || st.from === 3 ? y - my : x - mx;
+      return along >= 0 && Math.abs(across) <= st.width / 2 + 0.01;
+    };
+    const u = (x: number, y: number) => 1 - Math.max(0, Math.hypot(x - mx, y - my) - flat) / (r - flat);
+    heightfield(this.w, R.x0, R.y0, R.x1, R.y1, (x, y) => G + h * (lat(x, y) ? Math.max(0, Math.min(1, u(x, y))) : smooth(u(x, y))), {
       mat: o.mat ?? Mat.Grass, side: Mat.Dirt, floor: G,
       where: (x, y) => c.use[c.i2(x, y)] !== USE.Road && c.use[c.i2(x, y)] !== USE.Water,
       each: (x, y, top) => {
@@ -277,6 +285,9 @@ export class Shapes {
     const mx = Math.floor((r.x0 + r.x1) / 2), my = Math.floor((r.y0 + r.y1) / 2);
     const pass: Rect = gf === 2 ? { x0: mx, y0: r.y1 - t + 1, x1: mx, y1: r.y1 } : gf === 0 ? { x0: mx, y0: r.y0, x1: mx, y1: r.y0 + t - 1 } : gf === 1 ? { x0: r.x1 - t + 1, y0: my, x1: r.x1, y1: my } : { x0: r.x0, y0: my, x1: r.x0 + t - 1, y1: my };
     c.each(pass, (x, y) => { w.set(x, y, z, Shape.Empty, 0); w.set(x, y, z - 1, Shape.Cube, Mat.Brick); });
+    // (and the ground just outside the gate is kept clear, so nothing is built across the way in)
+    const dx = gf === 1 ? 1 : gf === 3 ? -1 : 0, dy = gf === 2 ? 1 : gf === 0 ? -1 : 0;
+    for (let k = 1; k <= 2; k++) { const ox = (gf === 1 ? pass.x1 : pass.x0) + dx * k, oy = (gf === 2 ? pass.y1 : pass.y0) + dy * k; if (w.inb(ox, oy) && c.use[c.i2(ox, oy)] === USE.Free) { c.use[c.i2(ox, oy)] = USE.Walk; w.set(ox, oy, z - 1, Shape.Cube, Mat.Brick); } }
     w.zones.push({ type: 'interior', name: (o.name ?? 'Courtyard') + ' passage', x0: pass.x0, y0: pass.y0, x1: pass.x1, y1: pass.y1, l0: z, l1: z, params: { radius: 4 } });
     if (o.shrine) this.shrine(mx, my);
     this.place('courtyard', o.name ?? 'Courtyard', r, z, z + st + 2);

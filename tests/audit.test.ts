@@ -105,10 +105,11 @@ for (const id of ids) {
   if (w.corner) {
     // neighbouring slope cells must agree on the corners they share, or there is a crack or a lip between them
     for (let l = 0; l < w.lv; l++) for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
-      const i = w.idx(x, y, l); if (w.shape[i] !== Shape.Slope) continue;
+      const i = w.idx(x, y, l); if (w.shape[i] !== Shape.Slope || w.mat[i] === Mat.Tile) continue; // (two roofs may meet at a step: nobody walks there)
       for (const [dx, dy, a0, a1, b0, b1] of [[1, 0, 1, 2, 0, 3], [0, 1, 3, 2, 0, 1]]) {
         if (sh(x + dx, y + dy, l) !== Shape.Slope) continue;
         const j = w.idx(x + dx, y + dy, l);
+        if (w.mat[j] === Mat.Tile) continue;
         if (Math.abs(w.cornerH(i, a0) - w.cornerH(j, b0)) > 1 / 32 + 1e-9 || Math.abs(w.cornerH(i, a1) - w.cornerH(j, b1)) > 1 / 32 + 1e-9) add('sloping ground with a crack between two cells', x, y, l, dx ? 'east side' : 'south side');
       }
     }

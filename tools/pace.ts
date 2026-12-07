@@ -23,7 +23,7 @@ for (const seed of seeds) {
     if (i % 60 === 0) for (const p of sim.players) {
       const c = sim.playerChar(p); const l = last[p.idx];
       if (!c) { l.t = 0; continue; }
-      if (Math.hypot(c.x - l.x, c.y - l.y) < 0.5) { l.t++; if (l.t === 12) stuck++; } else { l.t = 0; l.x = c.x; l.y = c.y; }
+      if (Math.hypot(c.x - l.x, c.y - l.y) < 0.5) { l.t++; if (l.t === 12) { stuck++; if (process.env.STUCK) console.log(`  stuck: ${p.name} at ${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(2)} ${c.car >= 0 ? 'in a car' : 'on foot'}${c.grounded ? '' : ' in the air'} seed ${seed} t ${sim.time.toFixed(0)}`); } } else { l.t = 0; l.x = c.x; l.y = c.y; }
     }
   }
   ms += Date.now() - t0;

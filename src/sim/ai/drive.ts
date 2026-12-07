@@ -189,12 +189,22 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
   // obstacle probe
   const probe = def.len / 2 + 0.5 + sp * (careful ? 0.5 : 0.22);
   let blocked = false;
+  const bentLane = d.conn < 0 && seg && seg.pts && d.mode === 'lane' ? seg : null;
+  const myAlong = bentLane ? g.along(bentLane, car.x, car.y) : 0;
   const nv = sim.carsNear(car.x, car.y, probe + 2.5, NEAR_V);
   for (let q = 0; q < nv; q++) {
     const o = NEAR_V[q];
     if (o === car || o.dead || Math.abs(o.z - car.z) > 0.8) continue;
     const dx = o.x - car.x, dy = o.y - car.y;
     const od = CARS[o.type];
+    if (bentLane) {
+      // On a bend the car ahead in the next lane lies across this one's nose. What is in the way
+      // is what is on this lane's own line ahead, measured along the lane.
+      const ahead = g.along(bentLane, o.x, o.y) - myAlong;
+      if (ahead < 0.3 || ahead > probe + od.len / 2) continue;
+      if (Math.abs(g.lateral(bentLane, o.x, o.y)) < (def.wid + od.wid) / 4 + 0.2) { blocked = true; break; }
+      continue;
+    }
     const ahead = dx * fx + dy * fy;
     if (ahead < 0.3 || ahead > probe + od.len / 2) continue;
     if (Math.abs(-dx * fy + dy * fx) < (def.wid + od.wid) / 2 + 0.05) { blocked = true; break; }

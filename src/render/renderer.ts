@@ -85,6 +85,8 @@ const PK_ICON: Record<number, [string, string]> = {
 
 /** Smallest signed difference a - b between two angles. */
 const angDiffR = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+/** Where the roof overhead is sampled: the player's spot and a ring 1.3 blocks out. */
+const COVER_PTS = [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3], [0.92, 0.92], [-0.92, 0.92], [0.92, -0.92], [-0.92, -0.92]];
 /** Chase camera tilts to try, lowest first, when looking for a clear view of the player. */
 const TILTS = [0.7, 0.5, 0.32, 0.14];
 
@@ -517,14 +519,22 @@ export class Renderer {
     // cutaway: dissolve whatever is over the player's head or between the camera and the player
     {
       const cu = this.world.cut, w = sim.world;
-      const fx = focus ? focus.x : this.cam.x, fy = focus ? focus.y : this.cam.y, fz = this.cam.z;
+      // heights are taken from the player, not the smoothed camera: the camera lags on a climb and
+      // for a moment the roof just stepped on to would count as "overhead"
+      const fx = focus ? focus.x : this.cam.x, fy = focus ? focus.y : this.cam.y, fz = focus ? Math.max(focus.z, this.cam.z) : this.cam.z;
       cu.uFocus.value.set(fx, fz + 0.5, fy);
       cu.uCam.value.copy(this.camera.position);
       cu.uCutH.value = fz + 0.95;
-      const ceil = w.ceiling(fx, fy, fz);
       const zone = w.zoneAt(fx, fy, fz, 'interior');
-      this.coverK = lerp(this.coverK, ceil - fz < 9 ? 1 : 0, 1 - Math.exp(-10 * dt));
-      cu.uCover.value = this.coverK > 0.5 ? 1 : 0;
+      // "Under a roof" means most of the space around the player is covered. One stair flight,
+      // plank or awning passing overhead is not a roof, and must not make the building blink away.
+      let covered = 0;
+      // (a point inside a wall beside the player is not covered space, it is just a wall)
+      for (const [ox, oy] of COVER_PTS) if (!w.solidAt(fx + ox, fy + oy, fz + 0.5) && w.ceiling(fx + ox, fy + oy, fz) - fz < 9) covered++;
+      const under = w.ceiling(fx, fy, fz) - fz < 9 && (zone || covered >= 5) ? 1 : 0;
+      // and it fades in and out rather than switching
+      this.coverK = lerp(this.coverK, under, 1 - Math.exp(-5 * dt));
+      cu.uCover.value = this.coverK < 0.02 ? 0 : this.coverK > 0.98 ? 1 : this.coverK;
       cu.uOverR.value = zone && typeof zone.params?.radius === 'number' ? zone.params.radius : 7;
       cu.uLineR.value = 1.9;
     }

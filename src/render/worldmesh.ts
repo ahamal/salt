@@ -128,7 +128,7 @@ function cutaway<T extends THREE.Material>(mat: T, u: CutUniforms, cap = false):
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         if (vWp.y > uCutH) {
           float keep = 1.0;
-          if (uCover > 0.5) keep = min(keep, smoothstep(uOverR - 2.0, uOverR, distance(vWp.xz, uFocus.xz)));
+          if (uCover > 0.0) keep = min(keep, mix(1.0, smoothstep(uOverR - 2.0, uOverR, distance(vWp.xz, uFocus.xz)), uCover));
           if (keep < 1.0) {
             float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (n >= keep) discard;

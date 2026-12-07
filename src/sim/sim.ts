@@ -1,6 +1,7 @@
 // Core simulation: characters, vehicles, combat, pickups, wanted level and match
 // rules. Pure logic with no rendering, so it can later run on a server.
 import { World, Mat, Shape, Edge, gripOf, DIRH, MOVER_CHAR, MOVER_CAR, MOVER_SHOT, isRamp, rampDir } from './world';
+import type { Zone } from './world';
 import { Nav, STEP, CLIMB, AIR_CLIMB } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
@@ -19,6 +20,7 @@ const CHAR_R = 0.2;
 // is on its roof, and after ROOF_FIRE seconds there it catches fire.
 const LAND_ROLL = 0.8, LAND_PITCH = 0.9, OVER = 2.0, ROOF_FIRE = 1.6;
 const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const NO_PLACES: Zone[] = [];
 const OPEN_T = 0.1, PULL_T = 0.22, IN_T = 0.12, EXIT_T = 0.2;
 const CAR_STEP = 0.5;
 /** Downward pull on a car in the air, blocks/s^2. */
@@ -102,7 +104,7 @@ export class Sim {
     const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa];
     const mk = (name: string, bot: boolean) => {
       const idx = this.players.length;
-      this.players.push({ idx, name, color: colors[idx % colors.length], bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, brain: null });
+      this.players.push({ idx, name, color: colors[idx % colors.length], bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null });
     };
     if (cfg.human) { mk(cfg.playerName, false); this.human = 0; }
     for (let i = 0; i < cfg.bots; i++) mk(names[i % names.length], true);
@@ -221,10 +223,40 @@ export class Sim {
     return free;
   }
 
+  /** Places of one kind on this map (hospitals, police stations, body shops...). See docs/CITY_LIFE.md part 4. */
+  places(kind: string): Zone[] {
+    let all = this.placeCache;
+    if (!all) { all = this.placeCache = new Map(); for (const z of this.world.zones) if (z.type === 'place' && z.params) { const k = String(z.params.kind); if (!all.has(k)) all.set(k, []); all.get(k)!.push(z); } }
+    return all.get(kind) ?? NO_PLACES;
+  }
+  private placeCache: Map<string, Zone[]> | null = null;
+
+  /**
+   * Where somebody who has just died comes back: at the door of the nearest hospital, or of
+   * the nearest police station if they were arrested. A door with an enemy within 14 blocks,
+   * or with no room to stand at it, is passed over for the next nearest. Null if the map has
+   * no such place, or none will do: then the ordinary spawn points are used.
+   */
+  private placeSpawn(p: Player): { x: number; y: number; z: number } | null {
+    if (!p.dcause) return null;
+    const doors = this.places(p.dcause === 'busted' ? 'police' : 'hospital').filter(z => typeof z.params!.rx === 'number');
+    doors.sort((a, b) => Math.hypot((a.params!.rx as number) - p.dx, (a.params!.ry as number) - p.dy) - Math.hypot((b.params!.rx as number) - p.dx, (b.params!.ry as number) - p.dy));
+    for (const zn of doors) {
+      const x = zn.params!.rx as number, y = zn.params!.ry as number, z = this.world.surface(x, y, this.world.ground + 0.6);
+      if (Math.abs(z - this.world.ground) > 0.05 || !this.canStand(x, y, z)) continue;
+      let near = false;
+      for (const q of this.players) { if (q === p) continue; const c = this.playerChar(q); if (c && Math.hypot(c.x - x, c.y - y) < 14) { near = true; break; } }
+      if (!near) return { x, y, z };
+    }
+    return null;
+  }
+
   spawnPlayer(p: Player) {
     let best = this.map.spawns[0], bestD = -1;
     let first = true;
-    for (const s of this.map.spawns) {
+    const door = this.placeSpawn(p);
+    if (door) { best = door; first = false; bestD = 1e9; }
+    for (const s of door ? [] : this.map.spawns) {
       let d = 1e9;
       for (const q of this.players) {
         if (q === p) continue;
@@ -467,6 +499,10 @@ export class Sim {
         if (c.player >= 0) this.events.push({ t: 'msg', text: 'LOOSE', player: c.player });
       } else if (c.arrestT <= 0) this.takeAway(c);
       return;
+    }
+    // the cross on the ground by a hospital's door mends anybody who stands on it
+    if (c.kind === KIND_PLAYER && c.hp < 100 && c.car < 0 && (this.tick + c.id) % 6 === 0) {
+      for (const zn of this.places('hospital')) if (Math.abs(c.x - (zn.params!.hx as number)) < 1.1 && Math.abs(c.y - (zn.params!.hy as number)) < 1.1) { c.hp = Math.min(100, c.hp + 15 * DT * 6); break; }
     }
     if (c.cd > 0) c.cd -= DT;
     if (c.invulnT > 0) c.invulnT -= DT;
@@ -1490,6 +1526,7 @@ export class Sim {
           }
         }
       }
+      if (drv.player >= 0) this.bodyShop(car, drv);
       if (drv.input.horn && car.horn <= 0) { car.horn = 0.5; this.events.push({ t: 'horn', x: car.x, y: car.y, z: car.z }); }
       car.sleeping = false; empty = false;
       if (this.cfg.mode === 'tag' && drv.player === this.it) this.damageCar(car, 3.5 * DT, -1);
@@ -1647,6 +1684,34 @@ export class Sim {
   flying(c: Char): Car | null {
     const car = c.car >= 0 ? this.carMap.get(c.car) : undefined;
     return car && CARS[car.type].heli && !car.grounded && !car.dead ? car : null;
+  }
+
+  /**
+   * A body shop: drive in slowly and the car is mended and resprayed. If no officer or police
+   * car within 12 blocks has a clear line to it, the driver's stars go too. Each player can use
+   * one once in 30 seconds.
+   */
+  private bodyShop(car: Car, drv: Char) {
+    const p = this.players[drv.player];
+    if (p.sprayT > 0) { p.sprayT -= DT; return; }
+    if ((this.tick + car.id) % 8 !== 0 || car.dead || car.fireT >= 0 || !car.grounded || Math.hypot(car.vx, car.vy) > 3) return;
+    for (const zn of this.places('bodyshop')) {
+      const q = zn.params!;
+      if (car.x < (q.bx0 as number) || car.x > (q.bx1 as number) + 1 || car.y < (q.by0 as number) || car.y > (q.by1 as number) + 1) continue;
+      const def = CARS[car.type];
+      car.hp = def.hp; car.over = 0;
+      if (def.colors.length > 1) { let col = car.color; for (let k = 0; k < 6 && col === car.color; k++) col = this.rng.pick(def.colors); car.color = col; }
+      p.sprayT = 30;
+      let seen = false;
+      if (p.wanted > 0) {
+        for (const o of this.chars) if (o.kind === KIND_COP && !o.dead && Math.hypot(o.x - car.x, o.y - car.y) < 12 && this.world.los(o.x, o.y, o.z, car.x, car.y, car.z)) { seen = true; break; }
+        if (!seen) for (const o of this.cars) if (o.cop && !o.dead && o !== car && Math.hypot(o.x - car.x, o.y - car.y) < 12 && this.world.los(o.x, o.y, o.z, car.x, car.y, car.z)) { seen = true; break; }
+        if (!seen) { p.heat = 0; p.wanted = 0; p.wrecks = 0; p.probT = 0; }
+      }
+      this.events.push({ t: 'msg', text: seen ? 'RESPRAYED — BUT THEY SAW YOU' : p.wanted === 0 ? 'RESPRAYED' : 'RESPRAYED', player: p.idx });
+      this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z });
+      return;
+    }
   }
 
   // ---------------------------------------------------------------- helicopters
@@ -2193,6 +2258,7 @@ export class Sim {
   private onPlayerKilled(vp: Player, c: Char, by: number, cause: string) {
     const kp = by >= 0 && by !== vp.idx ? this.players[by] : null;
     this.events.push({ t: 'kill', killer: kp ? kp.idx : by === -2 ? -2 : -1, victim: vp.idx, cause });
+    vp.dx = c.x; vp.dy = c.y; vp.dcause = cause;
     vp.deaths++;
     vp.respawnT = 3;
     vp.heat = 0; vp.wanted = 0; vp.wrecks = 0; vp.probT = 0;

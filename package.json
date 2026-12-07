@@ -20,7 +20,8 @@
     "solidtest": "tsx tools/solidtest.ts",
     "roadkilltest": "tsx tools/roadkilltest.ts",
     "placetest": "tsx tools/placetest.ts",
-    "helitest": "tsx tools/helitest.ts"
+    "helitest": "tsx tools/helitest.ts",
+    "lifetest": "tsx tools/lifetest.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

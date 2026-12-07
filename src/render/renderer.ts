@@ -646,7 +646,9 @@ export class Renderer {
       if (!near(car.x, car.y) || overhead(car.x, car.y, car.z)) continue;
       seenCars.add(car.id);
       let g = this.carMeshes.get(car.id);
-      if (!g) { g = this.makeCar(car); this.carMeshes.set(car.id, g); }
+      // (a respray changes the colour a car was built in: build it again)
+      if (g && g.userData.color !== car.color && !car.dead) { this.drop(g); g = undefined; }
+      if (!g) { g = this.makeCar(car); g.userData.color = car.color; this.carMeshes.set(car.id, g); }
       const x = lerp(car.px, car.x, alpha), y = lerp(car.py, car.y, alpha), z = lerp(car.pz, car.z, alpha);
       g.position.set(x, z, y);
       g.rotation.set(0, -lerpAngle(car.ph, car.h, alpha), 0);

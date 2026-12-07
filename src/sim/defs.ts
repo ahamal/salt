@@ -257,6 +257,8 @@ export interface Player {
   /** Pursuing police cars wrecked towards shedding the current star; probation seconds left on the last shed star, and the heat it was shed at. */
   wrecks: number; probT: number; probHeat: number;
   respawnT: number; streak: number; streakT: number;
+  /** Where and how they last died (for coming back at a hospital or a police station), and seconds until a body shop will serve them again. */
+  dx: number; dy: number; dcause: string; sprayT: number;
   brain: any;
 }
 

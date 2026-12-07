@@ -1,6 +1,6 @@
-// A recipe is a script that builds one map. Recipes are run by tools/mapc.ts at
+// A recipe is a script that builds one map. Recipes are run by tools/compile-maps.ts at
 // build time; the game itself only ever loads the compiled result.
-import type { GameMap } from '../sim/mapgen';
+import type { GameMap } from '../sim/gamemap';
 
 export interface Recipe {
   /** File name of the compiled map (without extension) and its id in menus. */

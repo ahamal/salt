@@ -1,5 +1,5 @@
 // Road test map: every road feature the lane graph must handle, on bare ground.
-// Used by tools/roadtest.ts; not offered to players.
+// Used by tests/lanes.test.ts; not offered to players.
 import type { Recipe } from '../src/map/recipe';
 import { World, Shape, Mat, Edge } from '../src/sim/world';
 import { Nav } from '../src/sim/nav';

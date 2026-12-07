@@ -7,8 +7,9 @@ import { World, Shape, Mat, Edge, DIRX, DIRY } from '../sim/world';
 import { Nav, P3 } from '../sim/nav';
 import { Rng } from '../sim/rng';
 import { RoadNet } from './roads';
-import type { GameMap, ParkSpot, Spot } from '../sim/mapgen';
-import { PropT, PropPlace } from '../sim/defs';
+import type { GameMap, ParkSpot, Spot } from '../sim/gamemap';
+import { PropT } from '../sim/data/props';
+import { PropPlace } from '../sim/defs';
 
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export const USE = { Free: 0, Road: 1, Water: 2, Built: 3, Walk: 4 };

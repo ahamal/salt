@@ -24,7 +24,7 @@
 import type { Recipe } from '../src/map/recipe';
 import { Shape, Mat, Edge } from '../src/sim/world';
 import { City, Rect, inset } from '../src/map/city';
-import type { Spot } from '../src/sim/mapgen';
+import type { Spot } from '../src/sim/gamemap';
 import { Places, moor } from '../src/map/places';
 import { tidy } from '../src/map/tidy';
 

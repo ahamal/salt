@@ -4,8 +4,9 @@
 // the roof it was meant for. The stamps and district rules each do their best, but they are
 // laid over one another, and this is where the seams are cleaned.
 import { Shape, Mat, Edge, DIRX, DIRY, isSolidBox } from '../sim/world';
-import { PROPS, CARS } from '../sim/defs';
-import type { GameMap } from '../sim/mapgen';
+import { PROPS } from '../sim/data/props';
+import { CARS } from '../sim/data/vehicles';
+import type { GameMap } from '../sim/gamemap';
 
 export function tidy(map: GameMap): { edges: number; props: number; signs: number; pits: number } {
   const w = map.world;

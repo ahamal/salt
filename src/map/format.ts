@@ -1,15 +1,15 @@
 // Compiled map file: a versioned, checksummed binary that holds everything the
-// game needs to run a map. Written by tools/mapc.ts, read by the game at start.
+// game needs to run a map. Written by tools/compile-maps.ts, read by the game at start.
 //
 // Layout: magic "BCBM", u16 version, then chunks of [4-char tag][u32 length][payload],
 // ending with a CSUM chunk holding an FNV-1a hash of every byte before it.
 import { World, Zone, Mat } from '../sim/world';
 import { Nav } from '../sim/nav';
-import type { GameMap, ParkSpot, Spot } from '../sim/mapgen';
+import type { GameMap, ParkSpot, Spot } from '../sim/gamemap';
 import { LaneGraph, LaneData } from '../sim/lanes';
 import type { P3 } from '../sim/nav';
 import type { PropPlace } from '../sim/defs';
-import { CARS } from '../sim/defs';
+import { CARS } from '../sim/data/vehicles';
 
 export const MAP_VERSION = 3;
 const MAGIC = 0x4d424342; // "BCBM" little-endian

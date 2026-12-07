@@ -1,7 +1,7 @@
 // The original procedural island, kept as the regression baseline until the
 // hand-designed district replaces it.
 import type { Recipe } from '../src/map/recipe';
-import { generateMap } from '../src/sim/mapgen';
+import { generateMap } from '../src/map/island';
 
 export const legacy: Recipe = {
   id: 'legacy',

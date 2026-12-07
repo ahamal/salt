@@ -8,9 +8,11 @@
 // v runs back from it. `face` says which side of the rectangle the front is on, so the same
 // police station can stand on any side of any street.
 import { Shape, Mat, Edge, DIRX, DIRY } from '../sim/world';
-import { PropT, CAR_COP, CAR_POLICEBIKE, CAR_AMBULANCE, CAR_FIRE, CAR_SCHOOLBUS, CAR_SCOOTER, CAR_ARMOURED, CAR_TOW, CAR_TANKER, CAR_FORKLIFT, CAR_CONVERTIBLE, CAR_SUV, CAR_LIMO } from '../sim/defs';
+import { PropT } from '../sim/data/props';
+import { CAR_COP, CAR_SCOOTER, CAR_TANKER, CAR_CONVERTIBLE, CAR_SUV, CAR_LIMO } from '../sim/data/vehicles';
+import { CAR_POLICEBIKE, CAR_AMBULANCE, CAR_FIRE, CAR_SCHOOLBUS, CAR_ARMOURED, CAR_TOW, CAR_FORKLIFT } from '../sim/data/vehicles';
 import type { PropPlace } from '../sim/defs';
-import type { GameMap } from '../sim/mapgen';
+import type { GameMap } from '../sim/gamemap';
 import type { City, Rect } from './city';
 
 export type PlaceKind = 'billboard' | 'police' | 'hospital' | 'fire' | 'school' | 'university' | 'bank' | 'court' | 'cityhall' | 'museum' | 'church' | 'cemetery'

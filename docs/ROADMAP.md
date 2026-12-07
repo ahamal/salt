@@ -2,14 +2,14 @@
 
 Working notes for taking Carjack City from a bots-only prototype to a polished online game.
 Written 2026-12-06. Phase 2 has its own full specification in [PHASE2_CITY_SPEC.md](PHASE2_CITY_SPEC.md).
-Reference research lives in `reports/`.
+Reference research lives in `docs/research/` (full reports in `reports/`, the notes they were written from in `notes/`).
 
 ## How to read this
 
 - Phases are ordered by dependency and by how much they improve the game for the effort.
   Each phase leaves the game playable; nothing here needs a long period with a broken build.
 - Every step has a **Done when** line. A step is not finished until that line is true and
-  `npm run build` and `npm run simtest` pass.
+  `npm run build` and `npm run soak` pass.
 - Steps are tagged **[sim]** (pure game logic in `src/sim/`, must stay deterministic and free of
   browser APIs), **[view]** (rendering, HUD, sound, input in `src/render/` and `src/main.ts`),
   **[net]** (networking), **[data]** (map or tuning data), **[tool]** (test and authoring tools).
@@ -41,7 +41,7 @@ overhead structures, bots cannot jump gaps, no passengers, box art, no networkin
    through the `Input` struct. No feature may reach into a character from outside the sim.
 3. **Data over code.** Tuning lives in tables (`defs.ts`); maps live in data files. A change of
    feel should rarely need a logic change.
-4. **Measure before tuning.** `tools/feeltest.ts` and friends get a new measurement whenever a
+4. **Measure before tuning.** `tools/feel.ts` and friends get a new measurement whenever a
    new mechanic is added, so regressions show up as numbers.
 5. **Budgets.** Simulation under 0.5 ms per tick with 8 players; render under 8 ms per frame on
    a mid-range laptop at 1080p; initial download under 1.5 MB gzipped until real art lands.

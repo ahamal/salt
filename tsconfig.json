@@ -17,7 +17,8 @@
   },
   "include": [
     "src",
-    "tools",
-    "maps"
+    "maps",
+    "tests",
+    "tools"
   ]
 }

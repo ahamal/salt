@@ -130,7 +130,7 @@ the next one; that pattern is the reason for this rework.
 
 ## 3. What is wrong, measured
 
-`tools/solidtest.ts` drives every vehicle at walls, corners, a container yard and thin walls
+`tests/solid.test.ts` drives every vehicle at walls, corners, a container yard and thin walls
 from every angle, and measures each tick how far the **drawn** outline is inside a wall.
 
 | Case | Deepest the drawn body went in |
@@ -322,7 +322,7 @@ Everything in part 5 was built. Differences from the design, and the measurement
 
 ### Measurements
 
-`tools/solidtest.ts`, deepest the drawn body went into something solid:
+`tests/solid.test.ts`, deepest the drawn body went into something solid:
 
 | Case | Before | After |
 |---|---|---|

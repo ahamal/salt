@@ -38,7 +38,7 @@ These are the hooks every note below leans on. File names are under `src/`.
 | Getting in and out | `doorStep`: walk to the nearer door, open, drag the driver out, climb in. `throwOut`, `exitCar`, `spill` (bikes). |
 | Water | Cells of `Mat.Water`. A car with every body circle over water sinks (`sinkT`); a person drowns (`drownT`). Nothing floats. |
 | Roads | The lane graph (`sim/lanes.ts`): segments, connections, junctions with signals. The map recipe builds it. |
-| Map building | `map/city.ts` stamps (roads, ramps, stairs, kickers, parking) used by `maps/saltmarsh.ts`; `tools/mapc.ts` compiles to `public/maps/*.map`. |
+| Map building | `map/city.ts` stamps (roads, ramps, stairs, kickers, parking) used by `maps/saltmarsh.ts`; `tools/compile-maps.ts` compiles to `public/maps/*.map`. |
 | Scoring | `addPoints` (Points mode), kill causes in `kill`/`onPlayerKilled`, messages via the `msg` event. |
 | Drawing | `render/renderer.ts` `makeCar` builds each type from boxes; `handleEvents` turns sim events into effects and sound. |
 | Budget | The simulation costs about 0.45 ms a tick against a 0.5 ms target (8 bots, Saltmarsh). There is very little room: see 3.6. |
@@ -433,7 +433,7 @@ rotor, a light cone decal on the ground, rotor sound that pans with it.
 ## 7. Reference digest
 
 Where the proposals above come from. Figures are from the project's own research notes in
-`reports/` and from the public GTA wiki; where the two disagree the note says so.
+`docs/research/reports/` and from the public GTA wiki; where the two disagree the note says so.
 
 - **Fire engine.** In the first two games it is among the heaviest vehicles and its water
   cannon knocks people back without damage. The cannon rotates on its own controls, and

@@ -2,7 +2,9 @@
 import { RECIPES } from '../maps/index';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
-import { defaultCfg, TICK, PROPS, CARS, KIND_PED, KIND_COP, KIND_PLAYER } from '../src/sim/defs';
+import { defaultCfg, TICK, KIND_PED, KIND_PLAYER } from '../src/sim/defs';
+import { PROPS } from '../src/sim/data/props';
+import { CARS } from '../src/sim/data/vehicles';
 import { Edge } from '../src/sim/world';
 const id = process.argv[2] ?? 'saltmarsh';
 const r = RECIPES.find(x => x.id === id)!;

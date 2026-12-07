@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp } from '../sim/world';
 import type { Ev } from '../sim/defs';
-import { CARS } from '../sim/defs';
-import type { GameMap } from '../sim/mapgen';
+import { CARS } from '../sim/data/vehicles';
+import type { GameMap } from '../sim/gamemap';
 import { lightGreen } from '../sim/lanes';
 
 // (0 to 10 are the muted town colours; 11 to 17 are pastels for seaside fronts: pink, mint, sky, peach, lemon, lilac, white)

@@ -17,14 +17,14 @@ npm install
 npm run dev
 ```
 
-Then open the address Vite prints (default http://localhost:5173).
+Then open the address Vite prints. Add `?map=miami` or `?map=saltmarsh` to start on a map.
 
 Other scripts:
 
+- `npm test` runs every test suite in `tests/`, a few at a time, and lists any failures. `npm test -- cars people` runs just those.
 - `npm run build` typechecks and makes a production build in `dist/`.
-- `npm run simtest` runs bot-only matches headless in all three modes and prints stats.
-- `npm run maps` compiles map recipes in `maps/` into `public/maps/*.map` (done automatically by `dev` and `build`).
-- `npm run v2test` and `npm run maptest` check the block world and the map pipeline.
+- `npm run maps` compiles the map recipes in `maps/` into `public/maps/*.map` (done automatically by `dev` and `build`).
+- `npm run soak` plays bot-only matches headless in all three modes and prints stats; `npm run pace -- miami 8` measures a map's pace over four seeded matches.
 
 ## Controls
 
@@ -58,7 +58,7 @@ The camera is a tilted chase view: while you are moving it eases round behind th
 
 ## What is in the world
 
-- A 128 x 128 block island with eight height levels: ring road, avenues, a river with three road bridges and a footbridge, a canal, parks, car parks, a two-tier parking deck, docks and a scrapyard.
+- Two cities, each 192 x 192 blocks over twelve height levels: Saltmarsh, a port city on a river mouth, and Miami, built from the real city's neighbourhoods.
 - Height matters: stairs and fire escapes lead to roofs, neighbouring roofs are linked by ramps, long falls hurt or kill, bullets stay on their own level, and water kills anyone on foot and sinks any car.
 - Stunt ramps over the canal and the river.
 - Eight weapons on foot (pistol, SMG, shotgun, rocket launcher, flamethrower, molotovs, grenades, electro gun), three car weapons (guns, mines, oil), five power-ups, and a tank at the docks.
@@ -67,10 +67,30 @@ The camera is a tilted chase view: while you are moving it eases round behind th
 
 ## Code layout
 
-- `src/sim/` is the whole game with no rendering: block world, map generator, navigation, characters, vehicles, combat, AI and match rules. It runs at a fixed 60 ticks per second from a seeded random generator, and it is what would move to a server for online play.
-- `src/render/` is the Three.js view, HUD, and synthesised sound.
-- `src/main.ts` holds menus, input and the game loop.
-- `src/map/` is the compiled map format; `maps/` holds the recipes that build maps.
-- `tools/` has the map compiler and headless test scripts.
-- `docs/` has the roadmap and the Phase 2 city specification.
-- `reports/` and `research_notes/` hold the reference research on the game that inspired the mechanics.
+```
+src/
+  main.ts           menus, input and the game loop
+  sim/              the whole game, with no rendering: what would run on a server
+    sim.ts          the Sim: state, making and finding things, and the 1/60 s step
+    onfoot.ts weapons.ts lockon.ts doors.ts driving.ts heli.ts
+    damage.ts projectiles.ts props.ts rules.ts
+                    one system each, as functions of the Sim
+    tuning.ts       numbers and helpers the systems share
+    defs.ts         core types: people, vehicles, shots, inputs, events, match settings
+    data/           what the city is made of: weapons, vehicles, people, districts, props
+    ai/             traffic, pedestrians, police, ambulances and fire engines, and the bots
+    world.ts collide.ts nav.ts lanes.ts rng.ts gamemap.ts
+                    the block world, shapes meeting shapes, walking routes, the lane graph,
+                    the seeded random numbers, and the map as the Sim runs it
+  map/              building maps: the city and road builders, places, the clean-up pass,
+                    the compiled .map format, and the old procedural island
+  render/           the Three.js view (renderer, models, world mesh, particles), HUD and sound
+maps/               the map recipes: Saltmarsh, Miami, the old island, the road test
+tests/              the test suites (npm test)
+tools/              the map compiler and headless soaks and reports
+docs/               design notes: physics, vehicles, city life, the roadmap; research/ holds
+                    the reference research on the games that inspired the mechanics
+```
+
+The simulation runs at a fixed 60 ticks a second from a seeded random generator, so a match
+with the same seed and inputs plays out the same every time. The tests rely on that.

@@ -32,8 +32,8 @@ the subject of this plan.
 3. **Rules before hand-placement.** The district is laid out by hand at the level of coast,
    roads, districts and landmarks, and filled by per-district rules from a stamp library.
    Hand-polish of individual blocks comes after the whole city exists.
-4. **Every mechanic gets a number.** New moves are measured in `tools/feeltest.ts` or
-   `tools/v2test.ts` so later tuning is a change to a table.
+4. **Every mechanic gets a number.** New moves are measured in `tools/feel.ts` or
+   `tests/world.test.ts` so later tuning is a change to a table.
 5. **Bots must cope.** A feature the bots cannot use or survive is not finished.
 
 ## 3. Order of work

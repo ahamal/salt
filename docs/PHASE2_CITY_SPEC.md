@@ -1,8 +1,8 @@
 # Phase 2 specification — the city
 
 Status: plan, not yet built. Written 2026-12-06. Companion to [ROADMAP.md](ROADMAP.md).
-Evidence base: `reports/GTA2 world and gameplay reference.md`,
-`reports/GTA2 map layout and verticality.md`, `reports/Chinatown Wars controls and mechanics.md`.
+Evidence base: `docs/research/reports/GTA2 world and gameplay reference.md`,
+`docs/research/reports/GTA2 map layout and verticality.md`, `docs/research/reports/Chinatown Wars controls and mechanics.md`.
 "The classic" means GTA2 and "CTW" means Chinatown Wars; both inform principles only. Every
 name, layout and asset here is original.
 
@@ -781,7 +781,7 @@ Twelve, two per district outside the Commons plus two crossing the river.
 - Reward per match: points in Points mode, a brief speed boost in others, and the billboard
   stays broken for 60 s.
 - Each jump is recorded with its minimum launch speed, measured by an extension of
-  `tools/feeltest.ts` for every vehicle class, and listed in Appendix D.
+  `tools/feel.ts` for every vehicle class, and listed in Appendix D.
 
 ### 11.4 Service points
 
@@ -969,7 +969,7 @@ expect; a mismatch is a validator error. Bots at Easy skill only path to `street
 
 ## 16. Tools and validation
 
-### 16.1 Map compiler (`tools/mapc.ts`)
+### 16.1 Map compiler (`tools/compile-maps.ts`)
 
 Runs a recipe, writes the `.map`, prints a summary (counts of buildings, props, sockets,
 lane length, link counts), and fails on validator errors. Wired into `npm run build` and a
@@ -1012,14 +1012,14 @@ watch mode for the dev server.
 
 ### 16.4 Soak heatmaps
 
-`tools/simtest.ts` gains a recorder: positions sampled each second, kills, deaths, pickups
+`tools/soak.ts` gains a recorder: positions sampled each second, kills, deaths, pickups
 taken, time on each level, bot stuck events. Output is a set of PNG heatmaps over the minimap
 and a table per district. This is how hot and quiet areas (5.5) and success criteria S2 and S7
 are checked, and how pickup placement is tuned.
 
 ### 16.5 Jump measurement
 
-`tools/feeltest.ts` gains a pass that drives each vehicle class over each stunt jump from its
+`tools/feel.ts` gains a pass that drives each vehicle class over each stunt jump from its
 marked run-up and records success, landing spot and damage, producing Appendix D.
 
 ---
@@ -1074,7 +1074,7 @@ soak, and an entry in the changelog section of this file.
 2. Port `driveStep`, cop driving and bot driving to segments and connectors.
 3. Signals with phases and offsets; priority and roundabout rules; yields.
 4. Kerbside parking bays.
-5. Extend `tools/traffictest.ts` for multi-level roads.
+5. Extend `tools/traffic.ts` for multi-level roads.
 - Done when: traffic flows on a test map with a bridge over a road, a roundabout, one-way
   pairs and an expressway ramp, with over 75% of cars moving and no gridlock in 30 minutes.
 
@@ -1113,7 +1113,7 @@ Added 2026-12-06 after the owner chose to support both cameras. Depends on M2.5.
    further ahead; chunk culling and the spawn "out of view" test use the real frustum
    footprint instead of a radius.
 6. Fairness: tune height and tilt so the visible ground area is within 15% of the top-down
-   view at the same speed; record both in `tools/feeltest.ts`.
+   view at the same speed; record both in `tools/feel.ts`.
 7. Separate tuning sets per camera for look-ahead, zoom with speed, shake and aim assist.
 - Done when: a full match is playable in either mode with keyboard only; the player is never
   hidden in the test warehouse, under the viaduct or behind the tower in either mode; and the
@@ -1366,7 +1366,7 @@ changes are batched per tick as a bitset delta per chunk.
 
 Columns: id, district, launch type, run-up length, gap, height change, minimum launch speed,
 vehicle classes that clear it, landing damage per class, billboard position.
-Filled by `tools/feeltest.ts` in M2.11.
+Filled by `tools/feel.ts` in M2.11.
 
 ### Appendix E. Glossary
 
@@ -1401,7 +1401,7 @@ Filled by `tools/feeltest.ts` in M2.11.
 - 2026-12-06: **M2.2 done in part** (compiler, format, loader). The game now boots from
   `public/maps/legacy.map`, written by `npm run maps` (also run by `dev` and `build`). The file
   is chunked and checksummed (HEAD, COLS, EDGE, LANE, PAVE, ZONE, INTR, SOCK, CSUM): 223 kB raw,
-  14 kB gzipped for the legacy island. `npm run maptest` proves builds are byte-stable, files
+  14 kB gzipped for the legacy island. `npm test -- mapfile` proves builds are byte-stable, files
   read back identical, corruption is rejected, and two loads of a file play a 90 s bot match
   identically. A first validator (socket reachability, dead-end lanes, intersection exits)
   runs in the compiler and already caught a blocked parking socket. **Not done yet:** the
@@ -1416,7 +1416,7 @@ Filled by `tools/feeltest.ts` in M2.11.
   validator all use the graph. `src/map/roads.ts` is the first part of the recipe drawing
   library: level roads with medians, one-way roads, ramps with parapets, elevated decks with
   piers, roundabouts and rails. `maps/roadtest.ts` exercises all of it (open with
-  `?map=roadtest`). `tools/roadtest.ts`, 30 simulated minutes: 81% of traffic moving, no
+  `?map=roadtest`). `tests/lanes.test.ts`, 30 simulated minutes: 81% of traffic moving, no
   gridlock, longest stop 21 s, and hundreds of cars over the deck, under it, round the
   roundabout and along the one-way pair with none going the wrong way. Changes made to get
   there: traffic is capped at one car per 45 blocks of lane; drivers slow for tight junctions;

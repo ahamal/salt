@@ -1,6 +1,6 @@
 // Tiny synthesised sound effects (no audio files): noise bursts and oscillators.
 import type { Ev } from '../sim/defs';
-import { Wp } from '../sim/defs';
+import { Wp } from '../sim/data/weapons';
 
 export class Sound {
   ctx: AudioContext | null = null;

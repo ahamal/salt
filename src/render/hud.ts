@@ -2,7 +2,9 @@
 // minimap, arrows pointing at other players, and big announcements.
 import type { Sim } from '../sim/sim';
 import type { Renderer } from './renderer';
-import { CARS, CAR_TANK, Ev, WDEF, Wp, PT, WP_COUNT, KIND_COP } from '../sim/defs';
+import { CARS, CAR_TANK } from '../sim/data/vehicles';
+import { Ev, KIND_COP } from '../sim/defs';
+import { WDEF, Wp, PT, WP_COUNT } from '../sim/data/weapons';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const el = (tag: string, cls = '', parent?: HTMLElement): HTMLElement => {

@@ -1,7 +1,8 @@
 // Entry point: menus, input, the fixed-step loop, and wiring sim -> renderer/HUD/sound.
 import { decodeMap, LoadedMap } from './map/format';
 import { Sim } from './sim/sim';
-import { DT, MatchCfg, Mode, defaultCfg, Char, CARS, CAR_TANK } from './sim/defs';
+import { DT, MatchCfg, Mode, defaultCfg, Char } from './sim/defs';
+import { CARS, CAR_TANK } from './sim/data/vehicles';
 import { Renderer } from './render/renderer';
 import { minimapCanvas } from './render/worldmesh';
 import { Hud } from './render/hud';

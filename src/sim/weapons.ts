@@ -1,0 +1,201 @@
+// Weapons: what is held, where the muzzle is, aim assist, and firing on foot and from vehicles.
+import { angDiff, clamp } from './rng';
+import { DT, Char, Car, Proj, KIND_PLAYER, KIND_COP, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from './defs';
+import { Wp, WP_COUNT, WDEF } from './data/weapons';
+import { CARS, CAR_TANK } from './data/vehicles';
+import { scarePeds } from './ai/people';
+import type { Sim } from './sim';
+import { damageCar, hurt, spray } from './damage';
+import { fireHeli } from './heli';
+import { lockPos } from './lockon';
+
+export function canAttack(sim: Sim, c: Char): boolean {
+  return !(sim.cfg.mode === 'tag' && c.player >= 0 && c.player === sim.it);
+}
+
+export function cycleWeapon(sim: Sim, c: Char, dir: number) {
+  for (let i = 1; i <= WP_COUNT; i++) {
+    const k = (c.wp + dir * i + WP_COUNT * 4) % WP_COUNT;
+    if (k === Wp.Pistol || c.ammo[k] > 0) { c.wp = k; return; }
+  }
+}
+
+export function bestWeapon(sim: Sim, c: Char) {
+  const order = [Wp.Rocket, Wp.Electro, Wp.Flame, Wp.SMG, Wp.Shotgun, Wp.Grenade, Wp.Molotov];
+  for (const k of order) if (c.ammo[k] > 0) { c.wp = k; return; }
+  c.wp = Wp.Pistol;
+}
+
+export function muzzle(sim: Sim, c: Char): [number, number, number] {
+  let ox = c.x + Math.cos(c.h) * 0.32, oy = c.y + Math.sin(c.h) * 0.32;
+  const oz = c.z + 0.5;
+  if (sim.world.solidAt(ox, oy, oz)) { ox = c.x; oy = c.y; }
+  return [ox, oy, oz];
+}
+
+export function addProj(sim: Sim, k: number, x: number, y: number, z: number, ang: number, speed: number, life: number, dmg: number, by: number, src: number, srcCar: number, vz = 0): Proj {
+  const p: Proj = { k, x, y, z, px: x, py: y, pz: z, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, vz, life, by, src, srcCar, dmg, hit: k === PK_FLAME ? [] : null, rest: false };
+  sim.projs.push(p);
+  return p;
+}
+
+/** Gentle aim assist for human players: nudge the shot towards a target near the crosshair. */
+export function assist(sim: Sim, c: Char, range: number): number {
+  const cone = sim.cfg.aimAssist;
+  const lk = c.lockId >= 0 ? lockPos(sim, c) : null;
+  if (lk) { const t = Math.hypot(lk.x - c.x, lk.y - c.y) / 24; return Math.atan2(lk.y + lk.vy * t - c.y, lk.x + lk.vx * t - c.x); }
+  if (!cone || c.player < 0 || sim.players[c.player].bot) return c.h;
+  return assistAngle(sim, c, range, cone, c.h) ?? c.h;
+}
+
+/** The aim-corrected angle to the target nearest the given aim direction within a cone, or null if nobody is there. */
+export function assistAngle(sim: Sim, c: Char, range: number, cone: number, from: number): number | null {
+  let best: number | null = null, bs = cone;
+  const consider = (x: number, y: number, z: number, vx: number, vy: number) => {
+    const dx = x - c.x, dy = y - c.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > range + 1 || dist < 0.4 || Math.abs(z - c.z) > 0.8) return;
+    const t = dist / 24;
+    const a = Math.atan2(dy + vy * t, dx + vx * t);
+    const e = Math.abs(angDiff(a, from));
+    if (e < bs && sim.world.los(c.x, c.y, c.z, x, y, z)) { bs = e; best = a; }
+  };
+  for (const o of sim.chars) if (!o.dead && o.car < 0 && o.id !== c.id && !(o.invisT > 0)) consider(o.x, o.y, o.z, o.vx, o.vy);
+  for (const car of sim.cars) if (!car.dead && (car.driver >= 0 || car.npc)) consider(car.x, car.y, car.z, car.vx, car.vy);
+  return best;
+}
+
+export function fireChar(sim: Sim, c: Char, srcCar = -1) {
+  const wp = c.wp, d = WDEF[wp];
+  const mul = c.ddT > 0 ? 2 : 1;
+  const by = c.kind === KIND_COP ? -2 : c.player;
+  const [ox, oy, oz] = muzzle(sim, c);
+  c.cd = d.cd;
+  if (c.kind === KIND_PLAYER && wp !== Wp.Pistol) {
+    c.ammo[wp]--;
+    if (c.ammo[wp] <= 0) { c.ammo[wp] = 0; bestWeapon(sim, c); }
+  }
+  const r = sim.rng;
+  const aim = assist(sim, c, d.range);
+  // A locked target above or below is shot at up or down: the rise per block of distance
+  // that carries the shot from the muzzle to the middle of the target.
+  const lk = c.lockId >= 0 ? lockPos(sim, c) : null;
+  // (bots and police, who do not lock on, say where they are aiming instead)
+  const slope = lk ? clamp((lk.z + (c.lockCar ? 0.3 : 0.45) - oz) / Math.max(0.4, Math.hypot(lk.x - ox, lk.y - oy)), -3, 3)
+    : c.input.tz != null ? clamp((c.input.tz - oz) / Math.max(0.4, c.input.td), -3, 3) : 0;
+  if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
+    for (let i = 0; i < d.pellets; i++) {
+      const sp = d.speed * r.range(0.9, 1.1);
+      addProj(sim, PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * (c.sprinting ? 2 : 1), sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp);
+    }
+  } else if (wp === Wp.Rocket) {
+    addProj(sim, PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1, c.input.tz != null ? slope * d.speed : 0);
+  } else if (wp === Wp.Flame) {
+    const p = addProj(sim, PK_FLAME, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed, d.life, d.dmg * mul, by, c.id, -1, slope * d.speed);
+    p.vx += c.vx * 0.5; p.vy += c.vy * 0.5;
+  } else {
+    const p = addProj(sim, wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, c.h, d.speed, d.life, d.dmg * mul, by, c.id, -1, 4.2);
+    p.vx += c.vx * 0.6; p.vy += c.vy * 0.6;
+  }
+  if (wp !== Wp.Flame || sim.tick % 6 === 0) {
+    sim.events.push({ t: 'shot', x: ox, y: oy, z: oz, wp, h: c.h });
+    scarePeds(sim, c.x, c.y, d.noise, c.kind === KIND_PLAYER ? c.player : -1);
+  }
+}
+
+export function fireElectro(sim: Sim, c: Char) {
+  if (c.kind === KIND_PLAYER) {
+    if (c.ammo[Wp.Electro] <= 0) { bestWeapon(sim, c); return; }
+    c.ammo[Wp.Electro] -= 0.5;
+    if (c.ammo[Wp.Electro] <= 0) { c.ammo[Wp.Electro] = 0; bestWeapon(sim, c); }
+  }
+  const d = WDEF[Wp.Electro];
+  const mul = c.ddT > 0 ? 2 : 1;
+  const pts: number[] = [c.x + Math.cos(c.h) * 0.3, c.y + Math.sin(c.h) * 0.3, c.z + 0.5];
+  let fx = c.x, fy = c.y, fz = c.z, range = d.range, cone = 0.75;
+  const used = new Set<number>([c.id]);
+  for (let hop = 0; hop < 3; hop++) {
+    let best: Char | Car | null = null, bd = range, isCar = false;
+    for (const o of sim.chars) {
+      if (o.dead || o.car >= 0 || used.has(o.id)) continue;
+      const dd = Math.hypot(o.x - fx, o.y - fy);
+      if (dd >= bd || Math.abs(o.z - fz) > 0.9) continue;
+      if (hop === 0 && Math.abs(angDiff(Math.atan2(o.y - fy, o.x - fx), c.h)) > cone) continue;
+      if (!sim.world.los(fx, fy, fz, o.x, o.y, o.z)) continue;
+      best = o; bd = dd; isCar = false;
+    }
+    for (const o of sim.cars) {
+      if (o.dead || used.has(o.id) || o.id === c.car) continue;
+      const dd = Math.hypot(o.x - fx, o.y - fy) - 0.5;
+      if (dd >= bd || Math.abs(o.z - fz) > 0.9) continue;
+      if (hop === 0 && Math.abs(angDiff(Math.atan2(o.y - fy, o.x - fx), c.h)) > cone) continue;
+      best = o; bd = dd; isCar = true;
+    }
+    if (!best) break;
+    used.add(best.id);
+    const scale = hop === 0 ? 1 : 0.6;
+    if (isCar) damageCar(sim, best as Car, 60 * mul * scale * DT, c.player);
+    else { const o = best as Char; hurt(sim, o, d.dmg * mul * scale * DT, c.player, 'electro'); o.stunT = Math.max(o.stunT, 0.15); }
+    pts.push(best.x, best.y, best.z + 0.45);
+    fx = best.x; fy = best.y; fz = best.z; range = 2.5;
+  }
+  if (pts.length === 3) pts.push(c.x + Math.cos(c.h) * 1.6 + sim.rng.range(-0.3, 0.3), c.y + Math.sin(c.h) * 1.6 + sim.rng.range(-0.3, 0.3), c.z + 0.5);
+  if (sim.tick % 2 === 0) sim.events.push({ t: 'arc', pts });
+  if (sim.tick % 8 === 0) { sim.events.push({ t: 'shot', x: c.x, y: c.y, z: c.z, wp: Wp.Electro, h: c.h }); scarePeds(sim, c.x, c.y, 5, c.player); }
+}
+
+export function cycleCarWeapon(sim: Sim, car: Car) {
+  const has = [car.mg > 0 || car.type === CAR_TANK, car.mines > 0, car.oil > 0];
+  for (let i = 1; i <= 3; i++) { const k = (car.cwp + i) % 3; if (has[k]) { car.cwp = k; return; } }
+}
+
+export function fireCar(sim: Sim, c: Char, car: Car) {
+  if (car.cd > 0) return;
+  const def = CARS[car.type];
+  const fx = Math.cos(car.h), fy = Math.sin(car.h);
+  if (car.type === CAR_TANK) {
+    // the shell leaves along the turret, wherever the hull is pointing
+    car.cd = 1.3;
+    const tx = Math.cos(car.turret), ty = Math.sin(car.turret), reach = def.len * 0.75 + 0.3;
+    addProj(sim, PK_SHELL, car.x + tx * reach, car.y + ty * reach, car.z + 0.6, car.turret, 15, 1.1, 160, c.player, c.id, car.id);
+    sim.events.push({ t: 'shot', x: car.x, y: car.y, z: car.z, wp: Wp.Rocket, h: car.turret });
+    scarePeds(sim, car.x, car.y, 12, c.player);
+    return;
+  }
+  if (def.heli) { fireHeli(sim, c, car, def); return; }
+  if (def.mount) {
+    const tx = Math.cos(car.turret), ty = Math.sin(car.turret);
+    if (def.mount.kind === 'gun') {
+      // a machine gun on the bed, fired where it points; when the belt is gone it is gone
+      if (car.mg <= 0) return;
+      car.cd = 0.1; car.mg--;
+      const ox = car.x - fx * def.len * 0.2 + tx * 0.5, oy = car.y - fy * def.len * 0.2 + ty * 0.5;
+      const p = addProj(sim, PK_BULLET, ox, oy, car.z + 0.75, car.turret + (sim.rng.next() - 0.5) * 0.05, 26, 0.5, 10, c.player, c.id, car.id);
+      p.vx += car.vx * 0.5; p.vy += car.vy * 0.5;
+      if (car.mg % 2 === 0) { sim.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.75, wp: Wp.SMG, h: car.turret }); scarePeds(sim, car.x, car.y, 8, c.player); }
+    } else if (Math.hypot(car.vx, car.vy) < def.max * 0.6) {
+      // the water cannon: a jet that never runs dry, but only while the engine is not flat out
+      car.cd = 0.05;
+      spray(sim, car, c.player, c.id);
+    }
+    return;
+  }
+  if (car.cwp === 0 && car.mg <= 0) cycleCarWeapon(sim, car);
+  if (car.cwp === 0 && car.mg > 0) {
+    car.cd = 0.1; car.mg--;
+    const side = (car.mg & 1) ? 0.3 : -0.3;
+    const ox = car.x + fx * (def.len / 2 + 0.15) - fy * side, oy = car.y + fy * (def.len / 2 + 0.15) + fx * side;
+    const p = addProj(sim, PK_BULLET, ox, oy, car.z + 0.45, car.h + (sim.rng.next() - 0.5) * 0.06, 26, 0.45, 12, c.player, c.id, car.id);
+    p.vx += car.vx * 0.5; p.vy += car.vy * 0.5;
+    if (car.mg % 2 === 0) { sim.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.45, wp: Wp.SMG, h: car.h }); scarePeds(sim, car.x, car.y, 8, c.player); }
+  } else if (car.cwp > 0) dropCarItem(sim, c, car);
+}
+
+export function dropCarItem(sim: Sim, c: Char, car: Car) {
+  if (car.cd > 0) return;
+  const def = CARS[car.type];
+  const bx = car.x - Math.cos(car.h) * (def.len / 2 + 0.45), by = car.y - Math.sin(car.h) * (def.len / 2 + 0.45);
+  const useMine = car.mines > 0 && (car.cwp === 1 || car.oil <= 0);
+  if (useMine) { car.mines--; car.cd = 0.5; sim.mines.push({ x: bx, y: by, z: car.z, by: c.player, arm: 0.8, srcCar: car.id }); sim.events.push({ t: 'door', x: bx, y: by, z: car.z }); }
+  else if (car.oil > 0) { car.oil--; car.cd = 0.5; sim.oils.push({ x: bx, y: by, z: car.z, life: 25 }); sim.events.push({ t: 'door', x: bx, y: by, z: car.z }); }
+}

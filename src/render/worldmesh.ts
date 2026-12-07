@@ -103,7 +103,13 @@ export interface CutUniforms {
 }
 
 /** Patch a standard material so it honours the cutaway uniforms. */
-function cutaway<T extends THREE.Material>(mat: T, u: CutUniforms): T {
+/**
+ * cap: also draw the inside faces, in a flat dark colour. The world is a hollow shell, so
+ * where the cutaway slices a wall or pillar you would otherwise look straight through its
+ * far side; with the inside filled dark, the cut reads as solid.
+ */
+function cutaway<T extends THREE.Material>(mat: T, u: CutUniforms, cap = false): T {
+  if (cap) mat.side = THREE.DoubleSide;
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
@@ -123,17 +129,13 @@ function cutaway<T extends THREE.Material>(mat: T, u: CutUniforms): T {
         if (vWp.y > uCutH) {
           float keep = 1.0;
           if (uCover > 0.5) keep = min(keep, smoothstep(uOverR - 2.0, uOverR, distance(vWp.xz, uFocus.xz)));
-          if (uLineR > 0.0) {
-            vec3 ab = uFocus - uCam;
-            float t = clamp(dot(vWp - uCam, ab) / dot(ab, ab), 0.0, 1.0);
-            // between the camera and the player the wall only thins out, it never vanishes
-            if (t < 0.985) keep = min(keep, mix(0.55, 1.0, smoothstep(uLineR * 0.4, uLineR, distance(vWp, uCam + ab * t))));
-          }
           if (keep < 1.0) {
             float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (n >= keep) discard;
           }
         }`);
+    if (cap) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        if (!gl_FrontFacing) gl_FragColor = vec4(0.15, 0.155, 0.17, 1.0);`);
   };
   return mat;
 }
@@ -262,9 +264,9 @@ export function buildWorld(map: GameMap): WorldMeshes {
   }
 
   const group = new THREE.Group();
-  const flatMesh = flat.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut));
+  const flatMesh = flat.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true));
   flatMesh.receiveShadow = true; flatMesh.castShadow = true;
-  const wallMesh = walls.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, map: windowTexture() }), cut));
+  const wallMesh = walls.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, map: windowTexture() }), cut, true));
   wallMesh.receiveShadow = true; wallMesh.castShadow = true;
   const markMesh = marks.mesh(cutaway(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cut));
   group.add(flatMesh, wallMesh, markMesh);

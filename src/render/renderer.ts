@@ -537,10 +537,13 @@ export class Renderer {
         this.lockMark = new THREE.Group();
         // drawn on the ground and hidden by whatever stands on it, so it reads as a ring round the feet
         const m = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        for (let i = 0; i < 4; i++) {
-          const arc = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 8, 1, i * Math.PI / 2 + 0.3, Math.PI / 2 - 0.6).rotateX(-Math.PI / 2), m);
-          this.lockMark.add(arc);
+        // two sizes, one for people and one for cars, with the same line thickness
+        for (const r of [0.3, 0.8]) {
+          const set = new THREE.Group();
+          for (let i = 0; i < 4; i++) set.add(new THREE.Mesh(new THREE.RingGeometry(r, r + 0.07, r > 0.5 ? 14 : 8, 1, i * Math.PI / 2 + 0.3, Math.PI / 2 - 0.6).rotateX(-Math.PI / 2), m));
+          this.lockMark.add(set);
         }
+        this.lockMark.rotation.y = Math.PI / 4;
         this.scene.add(this.lockMark);
       }
       const hc = sim.humanChar();
@@ -554,11 +557,12 @@ export class Renderer {
         const t = lk as unknown as { hp: number; type?: number; kind?: number };
         const full = isCar ? CARS[t.type ?? 0].hp : t.kind === KIND_PED ? 40 : 100;
         const hf = Math.max(0, Math.min(1, t.hp / full));
-        const mat = (this.lockMark.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        const mat = (this.lockMark.children[0].children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
         mat.color.setHSL(hf * 0.33, 0.95, 0.52); mat.opacity = 0.95;
         this.lockMark.position.set(lk.x, lk.z + 0.04, lk.y);
-        this.lockMark.scale.setScalar(isCar ? 2.6 : 1);
-        this.lockMark.rotation.y = locked ? time * 1.6 : Math.PI / 4;
+        this.lockMark.children[0].visible = !isCar; this.lockMark.children[1].visible = isCar;
+        // the turn carries on from wherever the mark was resting when fire was pressed
+        if (locked) this.lockMark.rotation.y += 1.6 * dt;
       }
     }
     const viewR = this.viewW * 1.5 + 14;

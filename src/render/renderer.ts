@@ -273,12 +273,14 @@ export class Renderer {
     if (car.type === CAR_TANK) {
       this.part(body, L * 0.5, 0.3, Wd * 0.62, -0.05, base + Hh * 0.55 + 0.15, 0, 0x3d4420);
       this.part(body, L * 0.6, 0.1, 0.1, L * 0.45, base + Hh * 0.55 + 0.17, 0, 0x2b2f17);
-      this.part(body, L, 0.22, 0.2, 0, 0.11, Wd / 2 - 0.08, 0x1a1a1a);
-      this.part(body, L, 0.22, 0.2, 0, 0.11, -Wd / 2 + 0.08, 0x1a1a1a);
+      // tracks stop short of the hull's ends so their end faces do not share a plane with it
+      this.part(body, L * 0.95, 0.22, 0.2, 0, 0.11, Wd / 2 - 0.08, 0x1a1a1a);
+      this.part(body, L * 0.95, 0.22, 0.2, 0, 0.11, -Wd / 2 + 0.08, 0x1a1a1a);
     } else {
       const cabL = boxy ? L * 0.72 : L * 0.5, cabX = boxy ? -L * 0.1 : -L * 0.06;
       this.part(body, cabL, Hh * 0.45, Wd * 0.86, cabX, base + Hh * 0.55 + Hh * 0.225, 0, car.type === 5 ? car.color : 0x1b2733).name = 'cab';
-      if (car.type === 5) this.part(body, L * 0.3, Hh * 0.45, Wd * 0.84, L * 0.12, base + Hh * 0.55 + Hh * 0.225, 0, 0x1b2733);
+      // the windscreen block sits lower and narrower than the cab it overlaps, so no two faces share a plane
+      if (car.type === 5) this.part(body, L * 0.3, Hh * 0.39, Wd * 0.8, L * 0.12, base + Hh * 0.55 + Hh * 0.195, 0, 0x1b2733);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.part(body, 0.32, 0.28, 0.14, sx * (L / 2 - 0.3), 0.14, sz * (Wd / 2 - 0.03), 0x111111, false);
       // head and tail lights
       for (const sz of [-1, 1]) {
@@ -286,14 +288,17 @@ export class Renderer {
         const tl = new THREE.Mesh(this.box, this.glowMat(0xc0392b)); tl.scale.set(0.05, 0.1, 0.16); tl.position.set(-L / 2, base + Hh * 0.3, sz * (Wd / 2 - 0.14)); body.add(tl);
       }
       if (car.type === CAR_COP || car.type === CAR_SWAT) {
-        this.part(body, L * 0.36, 0.02, Wd * 1.01, 0, base + Hh * 0.56, 0, 0xf2f2f2, false);
+        // the white band stands clearly proud of the body sides and top (a hair's breadth would shimmer)
+        this.part(body, L * 0.36, Hh * 0.26, Wd + 0.04, 0, base + Hh * 0.47, 0, 0xf2f2f2, false);
         const r = new THREE.Mesh(this.box, this.glowMat(0xff2222)); r.scale.set(0.14, 0.09, 0.26); r.position.set(-L * 0.06, base + Hh + 0.05, -0.16); r.name = 'sirenR'; body.add(r);
         const b = new THREE.Mesh(this.box, this.glowMat(0x2255ff)); b.scale.set(0.14, 0.09, 0.26); b.position.set(-L * 0.06, base + Hh + 0.05, 0.16); b.name = 'sirenB'; body.add(b);
       }
       if (car.type === 2) { const s = new THREE.Mesh(this.box, this.glowMat(0xffffff)); s.scale.set(0.2, 0.1, 0.36); s.position.set(-L * 0.06, base + Hh + 0.05, 0); body.add(s); }
     }
     const sil = new THREE.Mesh(this.box, this.xray);
-    sil.scale.set(L, Hh, Wd); sil.position.y = base + Hh / 2; sil.renderOrder = 20; sil.visible = false;
+    // The silhouette only draws where something is in front of it. It must wrap the whole car with
+    // room to spare: at exactly the body's size its faces share planes with the body and flicker.
+    sil.scale.set(L + 0.08, Hh + 0.16, Wd + 0.1); sil.position.y = base - 0.03 + (Hh + 0.16) / 2; sil.renderOrder = 20; sil.visible = false;
     g.add(sil);
     g.userData.body = body;
     g.userData.sil = sil;
@@ -316,12 +321,14 @@ export class Renderer {
     if (c.kind !== KIND_PED) { const gun = this.part(inner, 0.3, 0.07, 0.07, 0.22, 0.45, 0.17, 0x111111, false); gun.name = 'gun'; }
     if (c.kind === KIND_PLAYER) {
       // coloured disc under each player so they stand out from the crowd
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c.color, transparent: true, opacity: 0.85, depthWrite: false }));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c.color, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
       ring.position.y = 0.03; ring.name = 'ring';
       g.add(ring);
       // silhouette that only draws where a wall is in the way, so players are never fully hidden
       const sil = new THREE.Mesh(this.box, this.xrayMat(c.color));
-      sil.scale.set(0.3, 0.8, 0.36); sil.position.y = 0.4; sil.renderOrder = 20; sil.name = 'sil';
+      // kept inside the character's collision radius so it never pokes into a wall they are hugging;
+      // lifted a little so its base does not share the ground plane
+      sil.scale.set(0.3, 0.8, 0.38); sil.position.y = 0.42; sil.renderOrder = 20; sil.name = 'sil';
       g.add(sil);
     }
     g.userData = { inner, l1, l2 };

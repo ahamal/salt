@@ -102,6 +102,7 @@ window.addEventListener('mousemove', e => {
 // "straight ahead" on screen, the way stick aiming settles on a console.
 const aim = { ang: 0, dist: 5 };
 let aimDX = 0, aimDY = 0;
+let flickX = 0, flickY = 0, flickCd = 0;
 let debugCapture = false;
 const AIM_MIN = 1.5, AIM_MAX = 11;
 const reticle = document.createElement('div');
@@ -169,7 +170,7 @@ function applyInput(c: Char) {
   inp.special = k('ShiftLeft', 'ShiftRight', 'KeyK');
   inp.sprint = k('ShiftLeft', 'ShiftRight');
   inp.roll = k('KeyQ') || mouse.right;
-  inp.lock = k('KeyT') || mouse.mid;
+  inp.lock = k('KeyT') || mouse.mid; inp.lockDir = null;
   inp.horn = k('KeyH');
   let next = k('KeyX') ? 1 : k('KeyZ') ? -1 : 0;
   if (!next && wheel && !lastNext) { next = wheel; }
@@ -197,7 +198,26 @@ function applyInput(c: Char) {
     face = c.h;
   } else {
     // move relative to the camera, aim at the point on the ground under the cursor
-    if (captured() && settings.camera === 'chase') { steerReticle(c); face = aim.ang; }
+    const lk = sim.lockPos(c);
+    if (captured() && settings.camera === 'chase') {
+      if (lk) {
+        // locked on: the reticle snaps to the target and rides on it; a quick flick of the
+        // mouse asks for the next target in that direction
+        aim.ang = Math.atan2(lk.y - c.y, lk.x - c.x);
+        aim.dist = Math.max(0.6, Math.min(AIM_MAX, Math.hypot(lk.x - c.x, lk.y - c.y)));
+        flickX = flickX * 0.8 + aimDX; flickY = flickY * 0.8 + aimDY; aimDX = 0; aimDY = 0;
+        flickCd -= DT;
+        if (Math.hypot(flickX, flickY) > 60 && flickCd <= 0) {
+          const cx = window.innerWidth / 2, cy = window.innerHeight / 2, n = 80 / Math.hypot(flickX, flickY);
+          if (renderer.groundPoint(cx, cy, c.z + 0.5, gp)) {
+            const ox = gp.x, oy = gp.y;
+            if (renderer.groundPoint(cx + flickX * n, cy + flickY * n, c.z + 0.5, gp)) inp.lockDir = Math.atan2(gp.y - oy, gp.x - ox);
+          }
+          flickX = 0; flickY = 0; flickCd = 0.25;
+        }
+      } else { steerReticle(c); flickX = 0; flickY = 0; flickCd = 0; }
+      face = aim.ang;
+    }
     else { face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); aim.ang = face; }
     inp.face = face;
     // Chase camera: keys are relative to the view. Fixed top-down camera: keys are relative

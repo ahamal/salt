@@ -92,7 +92,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockFace: 0, lockLost: 0, lockIdle: 0, lockHold: 0, pLock: false,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pLock: false, pFire: false,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -496,33 +496,59 @@ export class Sim {
     return o && !o.dead && o.car < 0 && !(o.invisT > 0) ? o : null;
   }
 
-  /**
-   * Pick the best thing to lock on to: close, in front of the aim, in range and in sight.
-   * Players come first; pedestrians are only taken when nobody else qualifies.
-   */
-  private pickLock(c: Char, aim: number, skip: number): boolean {
+  /** Everything this character could lock on to, with a weight (lower is preferred). */
+  private lockCandidates(c: Char, each: (id: number, isCar: boolean, x: number, y: number, weight: number) => void) {
     const range = WDEF[c.wp].range + 1;
-    let best = -1, bestCar = false, bs = 1e9;
-    const consider = (id: number, isCar: boolean, x: number, y: number, z: number, weight: number) => {
-      if (id === skip) return;
+    const ok = (x: number, y: number, z: number) => {
       const dist = Math.hypot(x - c.x, y - c.y);
-      if (dist > range || dist < 0.4 || Math.abs(z - c.z) > 0.8) return;
-      const s = dist + Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) * 2 + weight;
-      if (s < bs && this.world.los(c.x, c.y, c.z, x, y, z)) { bs = s; best = id; bestCar = isCar; }
+      return dist <= range && dist >= 0.4 && Math.abs(z - c.z) <= 0.8 && this.world.los(c.x, c.y, c.z, x, y, z);
     };
     for (const o of this.chars) {
-      if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0) continue;
-      consider(o.id, false, o.x, o.y, o.z, o.kind === KIND_PLAYER ? 0 : o.kind === KIND_COP ? 1.5 : 100);
+      if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0 || !ok(o.x, o.y, o.z)) continue;
+      each(o.id, false, o.x, o.y, o.kind === KIND_PLAYER ? 0 : o.kind === KIND_COP ? 1.5 : 100);
     }
-    for (const car of this.cars) if (!car.dead && car.sinkT <= 0 && car.driver >= 0 && car.driver !== c.id && this.driverPlayer(car) >= 0) consider(car.id, true, car.x, car.y, car.z, 0.5);
+    for (const car of this.cars) if (!car.dead && car.sinkT <= 0 && car.driver >= 0 && car.driver !== c.id && this.driverPlayer(car) >= 0 && ok(car.x, car.y, car.z)) each(car.id, true, car.x, car.y, 0.5);
+  }
+
+  private setLock(c: Char, id: number, isCar: boolean) { c.lockId = id; c.lockCar = isCar; c.lockLost = 0; c.lockIdle = 0; }
+
+  /**
+   * Snap to the best target: the one nearest the aim direction, with nearer targets
+   * favoured. Players come first; pedestrians are only taken when nobody else qualifies.
+   */
+  private pickLock(c: Char, aim: number, skip: number): boolean {
+    let best = -1, bestCar = false, bs = 1e9;
+    this.lockCandidates(c, (id, isCar, x, y, weight) => {
+      if (id === skip) return;
+      const s = Math.hypot(x - c.x, y - c.y) * 0.5 + Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) * 3 + weight;
+      if (s < bs) { bs = s; best = id; bestCar = isCar; }
+    });
     if (best < 0) return false;
-    c.lockId = best; c.lockCar = bestCar; c.lockFace = aim; c.lockLost = 0; c.lockIdle = 0;
+    this.setLock(c, best, bestCar);
     return true;
   }
 
+  /** Move the lock to the next target lying in a given direction from the current one (a flick of the aim). */
+  private flickLock(c: Char, from: { x: number; y: number }, dir: number) {
+    let best = -1, bestCar = false, bs = 1e9;
+    this.lockCandidates(c, (id, isCar, x, y, weight) => {
+      if (id === c.lockId || weight >= 100) return;
+      const dx = x - from.x, dy = y - from.y;
+      const off = Math.abs(angDiff(Math.atan2(dy, dx), dir));
+      if (off > 1.0) return;
+      const s = Math.hypot(dx, dy) * (1 + off) + weight;
+      if (s < bs) { bs = s; best = id; bestCar = isCar; }
+    });
+    if (best >= 0) this.setLock(c, best, bestCar);
+  }
+
+  /**
+   * Lock-on in the manner of the console games: pressing fire snaps to a target, the lock
+   * holds for as long as fire is held, and letting go releases it. Tapping fire snaps again.
+   */
   private updateLock(c: Char, inp: Input) {
     const edge = inp.lock && !c.pLock; c.pLock = inp.lock;
-    c.lockHold = Math.max(0, c.lockHold - DT);
+    const fireEdge = inp.fire && !c.pFire; c.pFire = inp.fire;
     // skill shots stay manual: no lock for rockets or thrown weapons, or without an aim direction
     const aim = inp.face;
     if (aim == null || c.car >= 0 || c.stunT > 0 || c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov) { c.lockId = -1; return; }
@@ -533,18 +559,17 @@ export class Sim {
         if (Math.hypot(t.x - c.x, t.y - c.y) > WDEF[c.wp].range + 2.5 || Math.abs(t.z - c.z) > 1.2) drop = true;
         c.lockLost = this.world.los(c.x, c.y, c.z, t.x, t.y, t.z) ? 0 : c.lockLost + DT;
         if (c.lockLost > 0.4) drop = true;
+        // letting go of fire lets go of the target (with a moment's grace for quick repeated clicks)
         c.lockIdle = inp.fire ? 0 : c.lockIdle + DT;
-        if (c.lockIdle > 1.5) drop = true;
-        // moving the aim clearly away breaks the lock, and keeps it broken for a moment
-        if (Math.abs(angDiff(aim, c.lockFace)) > 0.5) { drop = true; c.lockHold = 0.8; }
+        if (c.lockIdle > 0.3) drop = true;
       }
-      if (drop && !edge) { c.lockId = -1; }
+      if (drop) c.lockId = -1;
     }
-    if (edge) { const cur = c.lockId; if (!this.pickLock(c, aim, cur) && !this.lockPos(c)) c.lockId = -1; c.lockHold = 0; return; }
-    if (c.lockId < 0 && inp.fire && c.lockHold <= 0) {
-      // only when the player is not already aiming at somebody
-      if (this.assistAngle(c, WDEF[c.wp].range, 0.14, aim) === null) this.pickLock(c, aim, -1);
-    }
+    if (edge) {
+      // the cycle key takes the next target, and gives a second and a half to start shooting
+      if (this.pickLock(c, aim, c.lockId)) c.lockIdle = -1.2;
+    } else if (c.lockId >= 0 && inp.lockDir != null && t) this.flickLock(c, t, inp.lockDir);
+    else if (c.lockId < 0 && fireEdge) this.pickLock(c, aim, -1);
   }
 
   private fireChar(c: Char) {

@@ -149,10 +149,8 @@ export interface Car {
   pitch: number; roll: number; pitchV: number; rollV: number;
   /** 0 on its wheels; 1 lying on its roof after rolling over, 2 after going end over end. overT is how long it has lain there. */
   over: number; overT: number;
-  /** This flight so far: seconds in the air and how far the body has turned each way. */
-  airT: number; airRoll: number; airPitch: number;
-  /** The driver has used stunt control this flight, so the car is caught level again when they let go. */
-  stunted: boolean;
+  /** Seconds in the air this flight. */
+  airT: number;
   hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null;
   thr: number; steer: number; hb: boolean;
   /** Spin: how fast the car is being turned by a collision, radians a second. Tyres scrub it off. */
@@ -165,8 +163,6 @@ export interface Car {
   mg: number; mines: number; oil: number; cwp: number; cd: number; slipT: number;
   /** Somebody is at the door getting in: the car is held still while this is above zero. */
   holdT: number;
-  /** Above zero for a moment after the car's middle was on a staircase: it may finish coming down. */
-  stairT: number;
   /** A door standing open: which side, how far (0..1), and how much longer somebody is holding it. */
   doorSide: number; door: number; doorT: number;
   spot: number; idleT: number; sleeping: boolean; siren: boolean; horn: number; skid: number;

@@ -53,7 +53,7 @@ const f = (n: number) => n.toFixed(2);
   // car and slab / stair
   const car = sim.addCar(1, 6, 10.5, G, 0); c = put(sim, 6, 11.5); sim.enterCar(c, car);
   for (let i = 0; i < 150; i++) { c.input.throttle = 1; sim.step(); }
-  check('car is stopped by a stair block', car.x < 14.2, `x ${f(car.x)}`);
+  check('a car drives up a stair block as it would a ramp', car.x > 15, `x ${f(car.x)} z ${f(car.z)}`);
   const hi = (() => { const s2 = room(w => { for (let y = 8; y < 12; y++) for (let x = 10; x < 13; x++) w.set(x, y, G, Shape.Slab, Mat.Plaza); }); const cc = put(s2, 5, 11.5); const k = s2.addCar(1, 5, 10, G, 0); s2.enterCar(cc, k); let top = 0; for (let i = 0; i < 120; i++) { cc.input.throttle = 1; s2.step(); if (k.x > 10.5 && k.x < 12.5) top = Math.max(top, k.z); } return top; })();
   check('car mounts a slab (kerb hop)', hi >= G + 0.45, `max z on slab ${f(hi)}`);
 }

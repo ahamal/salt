@@ -14,10 +14,10 @@ import { botsStep } from './bots';
 
 const CHAR_R = 0.2;
 // Getting into a car, dragging its driver out first, and getting out all take a moment (seconds).
-// Stunts. In the air a driver holding the handbrake rolls the car with the steering and
-// pitches it with throttle and brake (rad/s^2, capped at STUNT_MAX rad/s). A landing within
-// LAND_ROLL / LAND_PITCH of level is clean; past OVER the car is on its roof.
-const STUNT_ROLL = 26, STUNT_PITCH = 20, STUNT_MAX = 9.5, LAND_ROLL = 0.8, LAND_PITCH = 0.9, OVER = 2.0, ROOF_FIRE = 1.6;
+// Rolling over. A car in the air can be turned over by a blast or by leaving a ledge on one
+// side's wheels. A landing within LAND_ROLL / LAND_PITCH of level is clean; past OVER the car
+// is on its roof, and after ROOF_FIRE seconds there it catches fire.
+const LAND_ROLL = 0.8, LAND_PITCH = 0.9, OVER = 2.0, ROOF_FIRE = 1.6;
 const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const OPEN_T = 0.1, PULL_T = 0.22, IN_T = 0.12, EXIT_T = 0.2;
 const CAR_STEP = 0.5;
@@ -218,9 +218,9 @@ export class Sim {
     const def = CARS[type];
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
-      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, airRoll: 0, airPitch: 0, stunted: false, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
+      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
-      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, stairT: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
+      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
     this.carMap.set(car.id, car);
@@ -1218,21 +1218,19 @@ export class Sim {
     }
     return n;
   }
-  // What the middle of a car is standing on, read by carGround(): a staircase, or a slope
-  // (its rise per block, and the direction it rises in).
-  private cgStair = false; private cgK = 0; private cgX = 0; private cgY = 0;
+  // What the middle of a car is standing on, read by carGround(): a slope (its rise per
+  // block, and the direction it rises in). Stairs count as a steep ramp: they only look stepped.
+  private cgK = 0; private cgX = 0; private cgY = 0;
   private cgOx = 0; private cgOy = 0;
   private carGround(car: Car, x: number, y: number, zt: number) {
     const w = this.world;
-    // a car that has lately had its middle on a flight of stairs is on its way down them
-    this.cgOx = x; this.cgOy = y; this.cgStair = car.stairT > 0; this.cgK = 0;
+    this.cgOx = x; this.cgOy = y; this.cgK = 0;
     w.surface(x, y, zt);
     if (w.hitL < 0) return;
     const sh = w.shape[w.idx(Math.floor(x), Math.floor(y), w.hitL)];
     if (!isRamp(sh)) return;
-    if (sh >= Shape.StairN) { this.cgStair = true; car.stairT = 0.6; return; }
     const d = rampDir(sh);
-    this.cgK = sh <= Shape.RampW ? 1 : 0.5;
+    this.cgK = sh <= Shape.RampW || sh >= Shape.StairN ? 1 : 0.5;
     this.cgX = d === 1 ? 1 : d === 3 ? -1 : 0; this.cgY = d === 2 ? 1 : d === 0 ? -1 : 0;
   }
 
@@ -1243,18 +1241,15 @@ export class Sim {
    * - A surface more than a step above the car's own height stops it. On a slope the height
    *   allowed rises with the slope, so the nose of a long vehicle (a bus is over three blocks)
    *   can be further up a ramp than its middle, and can reach the deck at the top.
-   * - The flank of a ramp is a wall to a car beside it: a slope is driven on to from its
-   *   foot or its top.
-   * - Stairs are for feet: a car on the level is stopped by them on every side (one that
-   *   has come over the top of a flight, and so is already on it, may bump its way down).
+   * - The flank of a ramp or a flight of stairs is a wall to a car beside it: a slope is
+   *   driven on to from its foot or its top.
    */
   private carPointBlocked(px: number, py: number, cx: number, cy: number, z: number, zt: number): boolean {
     const w = this.world;
     const g = w.surface(px, py, zt);
     if (w.hitL < 0 || g <= z + 0.05) return false;
     const sh = w.shape[w.idx(Math.floor(px), Math.floor(py), w.hitL)];
-    const ramp = isRamp(sh), stair = ramp && sh >= Shape.StairN;
-    if (stair) return !this.cgStair;
+    const ramp = isRamp(sh);
     if (g > zt) {
       // how much higher the ground may fairly be here: uphill of the car's middle along the
       // slope it stands on, or along the slope this point is on
@@ -1262,7 +1257,7 @@ export class Sim {
       const ox = px - this.cgOx, oy = py - this.cgOy;
       if (this.cgK > 0) rise = Math.max(rise, (ox * this.cgX + oy * this.cgY) * this.cgK);
       if (ramp) {
-        const d = rampDir(sh), k = sh <= Shape.RampW ? 1 : 0.5;
+        const d = rampDir(sh), k = sh <= Shape.RampW || sh >= Shape.StairN ? 1 : 0.5;
         rise = Math.max(rise, (ox * (d === 1 ? 1 : d === 3 ? -1 : 0) + oy * (d === 2 ? 1 : d === 0 ? -1 : 0)) * k);
       }
       if (g > zt + rise) return true;
@@ -1444,7 +1439,6 @@ export class Sim {
     } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; empty = false; }
     else if (car.driver >= 0) car.driver = -1;
     if (car.doorT > 0) car.doorT -= DT;
-    if (car.stairT > 0) car.stairT -= DT;
     car.door += ((car.doorT > 0 ? 1 : 0) - car.door) * 0.3;
     // on its roof: nothing the driver does reaches the road, it grinds to a halt, and before long it burns
     if (car.over) {
@@ -1572,7 +1566,7 @@ export class Sim {
         if (car.over === 1) car.roll += (Math.sign(car.roll || 1) * Math.PI - car.roll) * 0.25; else car.roll += (0 - car.roll) * 0.25;
       } else {
         car.grounded = false; car.vz = clamp(car.vz, 0, 9);
-        car.airT = 0; car.airRoll = 0; car.airPitch = 0; car.pitchV = 0; car.rollV = 0; car.stunted = false;
+        car.airT = 0; car.pitchV = 0; car.rollV = 0;
         // leaving the ground with one side still on it tips the car over towards the side in the air
         const sp = Math.hypot(car.vx, car.vy);
         if (sp > 3 && !car.over && car.type !== CAR_TANK) {
@@ -1585,24 +1579,14 @@ export class Sim {
       car.vz -= 15 * DT;
       car.z += car.vz * DT;
       car.airT += DT;
-      const human = !!drv && !drv.dead && drv.player >= 0 && !this.players[drv.player].bot;
-      if (hb && human && !car.over && car.type !== CAR_TANK && car.airT > 0.05) {
-        // stunt control: steering rolls, throttle tips the nose down and brake brings it up
-        car.rollV = clamp(car.rollV + steer * STUNT_ROLL * DT, -STUNT_MAX, STUNT_MAX);
-        car.pitchV = clamp(car.pitchV - thr * STUNT_PITCH * DT, -STUNT_MAX, STUNT_MAX);
-        car.stunted = true;
-      } else {
+      {
         const r = wrapPi(car.roll), p = wrapPi(car.pitch);
-        // hands off, a car that comes round near level is caught and held there, nose following
-        // its flight; one that is the wrong way up keeps tumbling
-        // (a spin the driver started is caught at any speed; one they did not start, from a
-        // blast or a wheel off the edge, only once it has nearly stopped)
-        const catchV = car.stunted ? 99 : 2;
-        if (Math.abs(r) < 0.9 && Math.abs(car.rollV) < catchV) car.rollV += (-r * 40 - car.rollV * 10) * DT; else car.rollV *= 1 - (car.stunted ? 1.2 : 0.25) * DT;
-        if (Math.abs(p) < 0.9 && Math.abs(car.pitchV) < catchV) car.pitchV += ((clamp(car.vz * 0.05, -0.5, 0.4) - p) * 40 - car.pitchV * 10) * DT; else car.pitchV *= 1 - (car.stunted ? 1.2 : 0.25) * DT;
+        // a car that is near level and barely turning settles level, nose following its flight;
+        // one that has been set tumbling keeps going, slowing only a little
+        if (Math.abs(r) < 0.9 && Math.abs(car.rollV) < 2) car.rollV += (-r * 40 - car.rollV * 10) * DT; else car.rollV *= 1 - 0.25 * DT;
+        if (Math.abs(p) < 0.9 && Math.abs(car.pitchV) < 2) car.pitchV += ((clamp(car.vz * 0.05, -0.5, 0.4) - p) * 40 - car.pitchV * 10) * DT; else car.pitchV *= 1 - 0.25 * DT;
       }
       car.roll += car.rollV * DT; car.pitch += car.pitchV * DT;
-      car.airRoll += Math.abs(car.rollV) * DT; car.airPitch += Math.abs(car.pitchV) * DT;
       if (car.z <= gz) {
         const hit = -car.vz;
         car.z = gz; car.grounded = true; car.vz = 0;
@@ -1618,28 +1602,19 @@ export class Sim {
   }
 
   /**
-   * A car comes down. Near enough level and it drives on (a turn or more in the air is
-   * called out to the driver). On its side it slams back on to its wheels, damaged and
+   * A car comes down. Near enough level and it drives on. On its side it slams back on to its wheels, damaged and
    * slowed. Past that it is on its roof. A bike that lands any way but upright loses its rider.
    */
   private land(car: Car, hit: number) {
     const def = CARS[car.type];
     const r = wrapPi(car.roll), p = wrapPi(car.pitch);
-    const rolls = Math.floor((car.airRoll + 1.2) / (Math.PI * 2)), flips = Math.floor((car.airPitch + 1.2) / (Math.PI * 2));
-    car.rollV = 0; car.pitchV = 0; car.airT = 0; car.airRoll = 0; car.airPitch = 0;
+    car.rollV = 0; car.pitchV = 0; car.airT = 0;
     if (car.over) { car.roll = r; car.pitch = p; return; } // already wrecked: it just bounces
     const clean = Math.abs(r) < LAND_ROLL && Math.abs(p) < LAND_PITCH;
     if (clean) {
       car.roll = r; car.pitch = p;
-      if (hit > 6.5) { this.spill(car, hit - 2, -1); this.damageCar(car, (hit - 6.5) * 7, -1, true); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
-      const pl = this.driverPlayer(car);
-      if (pl >= 0 && (rolls > 0 || flips > 0)) {
-        const parts: string[] = [];
-        if (rolls > 0) parts.push(rolls > 1 ? `BARREL ROLL x${rolls}` : 'BARREL ROLL');
-        if (flips > 0) parts.push(flips > 1 ? `FLIP x${flips}` : 'FLIP');
-        this.events.push({ t: 'msg', text: parts.join(' + '), player: pl });
-        this.addPoints(this.players[pl], 500 * (rolls + flips));
-      }
+      // (a bike takes a hard landing on its wheels; only a really big drop throws the rider)
+      if (hit > 6.5) { if (hit > 9.5) this.spill(car, hit - 4, -1); this.damageCar(car, (hit - 6.5) * 7, -1, true); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
       return;
     }
     this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: Math.max(hit, 5) });
@@ -1800,7 +1775,7 @@ export class Sim {
         const ch = Math.cos(car.h), sh = Math.sin(car.h);
         const side = Math.cos(a) * -sh + Math.sin(a) * ch, fwd = Math.cos(a) * ch + Math.sin(a) * sh;
         car.grounded = false; car.vz = Math.max(car.vz, (5.5 * f) / Math.sqrt(m));
-        car.airT = 0; car.airRoll = 0; car.airPitch = 0; car.stunted = false;
+        car.airT = 0;
         car.rollV = (side * 8 * f) / Math.sqrt(m); car.pitchV = (-fwd * 6 * f) / Math.sqrt(m);
       }
       const wasAlive = car.fireT < 0;

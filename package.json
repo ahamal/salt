@@ -14,7 +14,8 @@
     "wantedtest": "tsx tools/wantedtest.ts",
     "locktest": "tsx tools/locktest.ts",
     "phystest": "tsx tools/phystest.ts",
-    "cartest": "tsx tools/cartest.ts"
+    "cartest": "tsx tools/cartest.ts",
+    "overlaptest": "tsx tools/overlaptest.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

@@ -306,6 +306,7 @@ function spawnTraffic(sim: Sim, initial: boolean): boolean {
     if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < vr) continue;
     let ok = true;
     for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3.5 && Math.abs(o.y - y) < 3.5 && Math.abs(o.z - p.z) < 1.5) { ok = false; break; }
+    for (const o of sim.chars) if (!o.dead && o.car < 0 && Math.abs(o.x - x) < 2.2 && Math.abs(o.y - y) < 2.2 && Math.abs(o.z - p.z) < 1.5) { ok = false; break; }
     if (!ok) continue;
     let r = sim.rng.next() * weightSum, type = 0;
     for (let k = 0; k < CARS.length; k++) { r -= CARS[k].weight; if (r <= 0) { type = k; break; } }
@@ -343,6 +344,7 @@ function spawnPed(sim: Sim, initial: boolean): boolean {
     const d = sim.nearestAnchorDist(x, y);
     if (initial ? d < 4 || d > 30 : d < 16 || d > 28 + (sim.cfg.viewRange - 19)) continue;
     if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange - 3) continue;
+    if (!sim.spotClear(x, y, w.ground)) continue;
     const c = sim.addChar(KIND_PED, x, y, w.ground);
     c.color = SHIRTS[sim.rng.int(0, SHIRTS.length - 1)];
     c.ai = { mode: 'walk', dir: sim.rng.int(0, 3), tx: x, ty: y, t: 0, fx: 0, fy: 0, off: sim.rng.range(-0.3, 0.3), skin: PED_COLORS[sim.rng.int(0, 4)], cross: 0 };
@@ -396,6 +398,7 @@ function populate(sim: Sim) {
       if (sim.nearestAnchorDist(s.x, s.y) < 24) continue;
       let clear = true;
       for (const car of sim.cars) if (!car.dead && Math.hypot(car.x - s.x, car.y - s.y) < 2.5) { clear = false; break; }
+      for (const o of sim.chars) if (!o.dead && o.car < 0 && Math.hypot(o.x - s.x, o.y - s.y) < 2.5) { clear = false; break; }
       if (clear) sim.spawnParked(i);
     }
   }
@@ -632,7 +635,9 @@ export function copDeploy(sim: Sim, car: Car) {
   const side = def.wid / 2 + 0.4;
   const spots = [[fy * side, -fx * side], [-fy * side, fx * side], [fy * side - fx * 0.7, -fx * side - fy * 0.7], [-fy * side - fx * 0.7, fx * side - fy * 0.7]];
   for (let i = 0; i < cs.crew; i++) {
-    const s = spots[i % 4];
+    // the first of the four door spots that can be stood on and has nobody in it, starting from this officer's own
+    let s = spots[i % 4];
+    for (let k = 0; k < 4; k++) { const q = spots[(i + k) % 4]; if (sim.canStand(car.x + q[0], car.y + q[1], car.z) && sim.spotClear(car.x + q[0], car.y + q[1], car.z)) { s = q; break; } }
     let x = car.x + s[0], y = car.y + s[1];
     if (!sim.canStand(x, y, car.z)) { x = car.x; y = car.y; }
     const c = sim.addChar(KIND_COP, x, y, car.z);

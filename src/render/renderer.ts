@@ -301,6 +301,14 @@ export class Renderer {
       }
       if (car.type === 2) { const s = new THREE.Mesh(this.box, this.glowMat(0xffffff)); s.scale.set(0.2, 0.1, 0.36); s.position.set(-L * 0.06, base + Hh + 0.05, 0); body.add(s); }
     }
+    if (car.type !== CAR_TANK) {
+      // a door that swings out when somebody gets in or out: hinged at its front edge, hidden while shut
+      const dl = L * 0.24;
+      const hinge = new THREE.Group(); hinge.name = 'door'; hinge.visible = false;
+      hinge.position.set(L * 0.05 + dl / 2, base + Hh * 0.42, 0);
+      this.part(hinge, dl, Hh * 0.62, 0.05, -dl / 2, 0, 0, car.color, false);
+      body.add(hinge);
+    }
     const sil = new THREE.Mesh(this.box, this.xray);
     // The silhouette only draws where something is in front of it. It must wrap the whole car with
     // room to spare: at exactly the body's size its faces share planes with the body and flicker.
@@ -597,6 +605,11 @@ export class Renderer {
       const body = g.userData.body as THREE.Group;
       body.rotation.z = car.pitch;
       if (car.type === CAR_TANK) { const t = body.getObjectByName('turret'); if (t) t.rotation.y = -angDiffR(car.turret, lerpAngle(car.ph, car.h, alpha)); }
+      const door = body.getObjectByName('door');
+      if (door) {
+        door.visible = car.door > 0.03 && !car.dead;
+        if (door.visible) { door.position.z = car.doorSide * (CARS[car.type].wid / 2 + 0.03); door.rotation.y = car.doorSide * car.door * 1.15; }
+      }
       const dp = car.dead ? -1 : sim.driverPlayer(car);
       const sil = g.userData.sil as THREE.Mesh;
       sil.visible = dp >= 0;
@@ -648,8 +661,13 @@ export class Renderer {
         (ud.l1 as THREE.Mesh).position.x = sw * 0.16;
         (ud.l2 as THREE.Mesh).position.x = -sw * 0.16;
         // a roll tumbles the body forwards; otherwise it stands upright
-        inner.rotation.z = c.rollT > 0 ? -(1 - c.rollT / 0.35) * Math.PI * 2 : 0;
-        inner.position.y = c.rollT > 0 ? 0.18 : 0;
+        // knocked down while dazed, getting back up as it wears off
+        const down = Math.min(1, Math.max(0, c.stunT) * 2.5);
+        inner.rotation.z = c.rollT > 0 ? -(1 - c.rollT / 0.35) * Math.PI * 2 : down * 1.35;
+        inner.position.y = c.rollT > 0 ? 0.18 : down * 0.1;
+        // climbing into a car: duck down into the seat
+        const duck = c.door === 4 ? 1 - Math.max(0, c.doorT) / 0.12 : 0;
+        inner.scale.setScalar(1 - duck * 0.55);
         inner.visible = !(c.invulnT > 0 && Math.floor(time * 12) % 2 === 0);
         if (c.invisT > 0) inner.visible = Math.floor(time * 8) % 2 === 0;
       }

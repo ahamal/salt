@@ -216,7 +216,7 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
     if (!car || car.dead || car.fireT >= 0 || b.carT <= 0 || (car.driver >= 0 && car.driver !== c.id)) b.carId = -1;
     else {
       walkTo(sim, c, b.walk, car.x, car.y, car.z);
-      if (sim.distToCar(car, c.x, c.y) < 0.7) inp.enter = sim.tick % 6 < 3;
+      if (sim.distToCar(car, c.x, c.y) < 1) inp.enter = c.door === 0 && sim.tick % 6 < 3;
       return;
     }
   }
@@ -272,7 +272,7 @@ function carControl(sim: Sim, p: Player, c: Char, b: Brain, car: Car) {
   if (b.exit) {
     const vf = car.vx * Math.cos(car.h) + car.vy * Math.sin(car.h);
     inp.throttle = vf > 0.5 ? -1 : 0; inp.handbrake = true; inp.steer = 0;
-    if (sp < 3.5) inp.enter = sim.tick % 6 < 3;
+    if (sp < 3.5) inp.enter = c.door === 0 && sim.tick % 6 < 3;
     return;
   }
   const tc = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;

@@ -1,6 +1,6 @@
 // Core simulation: characters, vehicles, combat, pickups, wanted level and match
 // rules. Pure logic with no rendering, so it can later run on a server.
-import { World, Mat, Shape, Edge, gripOf, DIRH, MOVER_CHAR, MOVER_CAR, MOVER_SHOT } from './world';
+import { World, Mat, Shape, Edge, gripOf, DIRH, MOVER_CHAR, MOVER_CAR, MOVER_SHOT, isRamp, rampDir } from './world';
 import { Nav, STEP, CLIMB, AIR_CLIMB } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
@@ -13,6 +13,8 @@ import { aiStep, aiInit, scarePeds, copDeploy } from './ai';
 import { botsStep } from './bots';
 
 const CHAR_R = 0.2;
+// Getting into a car, dragging its driver out first, and getting out all take a moment (seconds).
+const OPEN_T = 0.1, PULL_T = 0.22, IN_T = 0.12, EXIT_T = 0.2;
 const CAR_STEP = 0.5;
 /** A car's roof is this far above its wheels plus its body height; a character this far below a roof still lands on it. */
 /** How fast a tank's turret turns, radians a second. */
@@ -200,7 +202,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, door: 0, doorT: 0, doorCar: -1, doorSide: 0, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -213,7 +215,7 @@ export class Sim {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
       vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
-      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
+      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
     this.carMap.set(car.id, car);
@@ -260,6 +262,15 @@ export class Sim {
     return this.human >= 0 ? this.playerChar(this.players[this.human]) : null;
   }
 
+  /** Is there room for a person here: nobody else standing on the spot, no car over it, no prop in it? */
+  spotClear(x: number, y: number, z: number, skip: Char | null = null, r = CHAR_R): boolean {
+    for (const o of this.chars) if (o !== skip && !o.dead && o.car < 0 && Math.abs(o.z - z) < 0.8 && Math.abs(o.x - x) < r + CHAR_R && Math.abs(o.y - y) < r + CHAR_R && Math.hypot(o.x - x, o.y - y) < r + CHAR_R) return false;
+    for (const car of this.cars) if (!car.dead && Math.abs(car.z - z) < 0.8 && Math.abs(car.x - x) < 4 && Math.abs(car.y - y) < 4 && this.pointInCar(car, x, y, r)) return false;
+    let free = true;
+    this.nearProps(x, y, 1.6, p => { if (p.st === 0 && p.type !== PropT.Cone && Math.abs(p.z - z) < 0.6 && Math.hypot(p.x - x, p.y - y) < PROPS[p.type].box[0] / 2 + r) free = false; });
+    return free;
+  }
+
   spawnPlayer(p: Player) {
     let best = this.map.spawns[0], bestD = -1;
     let first = true;
@@ -273,9 +284,18 @@ export class Sim {
       // not on top of anyone, but close enough to get back into the fight quickly
       let sc = d < 14 ? d - 40 : d > 1e8 ? 0 : -Math.abs(d - 26);
       sc += this.rng.range(0, 10);
+      if (!this.spotClear(s.x, s.y, s.z)) sc -= 25; // something is parked or standing on it
       if (first || sc > bestD) { bestD = sc; best = s; first = false; }
     }
-    const c = this.addChar(KIND_PLAYER, best.x, best.y, best.z);
+    // if the spot is taken all the same, stand in the nearest free space beside it
+    let sx = best.x, sy = best.y;
+    look: if (!this.spotClear(sx, sy, best.z)) {
+      for (const rad of [0.6, 1.1, 1.6]) for (let k = 0; k < 8; k++) {
+        const x = best.x + Math.cos(k * Math.PI / 4) * rad, y = best.y + Math.sin(k * Math.PI / 4) * rad;
+        if (Math.abs(this.world.surface(x, y, best.z + 0.3) - best.z) < 0.05 && this.canStand(x, y, best.z) && !this.world.edgeBlocks(best.x, best.y, x, y, best.z, MOVER_CHAR) && this.spotClear(x, y, best.z)) { sx = x; sy = y; break look; }
+      }
+    }
+    const c = this.addChar(KIND_PLAYER, sx, sy, best.z);
     c.player = p.idx;
     c.color = p.color;
     c.h = this.rng.range(-Math.PI, Math.PI);
@@ -308,6 +328,7 @@ export class Sim {
     botsStep(this);
     aiStep(this);
     for (let i = 0; i < this.chars.length; i++) this.updateChar(this.chars[i]);
+    this.collideChars();
     for (let i = 0; i < this.cars.length; i++) this.updateCar(this.cars[i]);
     this.collideCars();
     this.collideCarChars();
@@ -463,7 +484,7 @@ export class Sim {
       this.hurt(c, 26 * DT, c.burnBy, 'fire');
       if (c.dead) return;
     }
-    const inp = c.input;
+    let inp = c.input;
     const enterEdge = inp.enter && !c.pEnter;
     const nextEdge = inp.wnext !== 0 && c.pNext === 0;
     const specEdge = inp.special && !c.pSpecial;
@@ -475,14 +496,33 @@ export class Sim {
     if (c.car >= 0) {
       c.lockId = -1; c.candId = -1; c.onCar = -1; // no lock-on or target marker from inside a vehicle
       const car = this.carMap.get(c.car);
-      if (!car || car.dead) { c.car = -1; }
+      if (!car || car.dead) { c.car = -1; c.door = 0; }
       else {
         c.x = car.x; c.y = car.y; c.z = car.z; c.h = car.h; c.vx = car.vx; c.vy = car.vy;
+        // getting out: hands are off the controls until the door is open
+        if (c.door === 5) {
+          car.doorT = 0.25; car.doorSide = c.doorSide || 1;
+          c.doorT -= DT;
+          if (c.doorT <= 0) this.exitCar(c, car);
+          return;
+        }
         if (nextEdge) this.cycleCarWeapon(car);
         if (inp.fire && this.canAttack(c)) this.fireCar(c, car);
         if (specEdge) this.dropCarItem(c, car);
-        if (enterEdge) this.exitCar(c, car);
+        if (enterEdge) { c.door = 5; c.doorT = EXIT_T; c.doorSide = this.freeDoor(car, c, true); this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z }); }
         return;
+      }
+    }
+
+    // getting into a car: walk to the door, open it, drag out whoever is driving, climb in
+    let cancelled = false;
+    if (c.door > 0) {
+      // jumping, rolling, shooting or pressing enter again calls it off, until you are climbing in
+      if (c.door < 4 && (jumpEdge || rollEdge || enterEdge || inp.fire)) { c.door = 0; cancelled = true; }
+      else {
+        const r = this.doorStep(c);
+        if (r === true) return;
+        if (r) inp = r;
       }
     }
 
@@ -631,7 +671,7 @@ export class Sim {
       if (c.wp === Wp.Electro) this.fireElectro(c);
       else if (c.cd <= 0) this.fireChar(c);
     }
-    if (enterEdge && c.stunT <= 0) this.tryEnter(c);
+    if (enterEdge && !cancelled && c.door === 0 && c.stunT <= 0 && c.grounded) this.tryEnter(c);
   }
 
   canAttack(c: Char): boolean {
@@ -954,8 +994,10 @@ export class Sim {
     const fx = Math.cos(car.h), fy = Math.sin(car.h);
     const side = def.wid / 2 + 0.36, end = def.len / 2 + 0.36;
     const opts = [[fy * side, -fx * side], [-fy * side, fx * side], [-fx * end, -fy * end], [fx * end, fy * end]];
-    for (const o of opts) {
+    // first choice is a side with nobody and nothing standing there; failing that, any side that can be stood on
+    for (const strict of [true, false]) for (const o of opts) {
       const x = car.x + o[0], y = car.y + o[1];
+      if (strict && !this.spotClear(x, y, car.z, c)) continue;
       // not on the far side of a wall or fence from the car
       if (this.canStand(x, y, car.z) && !this.world.edgeBlocks(car.x, car.y, x, y, car.z, MOVER_CHAR)) { c.x = x; c.y = y; c.z = car.z; c.grounded = false; c.vz = 0; c.fallFrom = car.z; return true; }
     }
@@ -963,10 +1005,44 @@ export class Sim {
     return true;
   }
 
+  /** Where somebody stands to use a door: beside the car, level with the front seats. Side 0 has no door: it is wherever the character already is. */
+  doorPoint(car: Car, side: number, c: Char | null = null): [number, number] {
+    if (side === 0) return c ? [c.x, c.y] : [car.x, car.y];
+    const def = CARS[car.type];
+    const fx = Math.cos(car.h), fy = Math.sin(car.h);
+    const out = side * (def.wid / 2 + 0.3), along = def.len * 0.05;
+    return [car.x + fx * along - fy * out, car.y + fy * along + fx * out];
+  }
+  /** Can a door be used: ground to stand on beside it, and no wall or fence between it and the car? */
+  private doorUsable(car: Car, side: number): boolean {
+    const [x, y] = this.doorPoint(car, side);
+    return Math.abs(this.world.surface(x, y, car.z + 0.3) - car.z) < 0.3 && this.canStand(x, y, car.z) && !this.world.edgeBlocks(car.x, car.y, x, y, car.z, MOVER_CHAR);
+  }
+  /**
+   * Which door to use. Getting in: whichever side the character is nearer. Getting out: the
+   * driver's side, and with nobody standing in the way if possible. 0 if neither can be used.
+   */
+  private freeDoor(car: Car, c: Char, out: boolean): number {
+    const near = (c.x - car.x) * -Math.sin(car.h) + (c.y - car.y) * Math.cos(car.h) >= 0 ? 1 : -1;
+    for (const strict of out ? [true, false] : [false]) for (const s of out ? [1, -1] : [near, -near]) {
+      if (!this.doorUsable(car, s)) continue;
+      if (strict) { const [x, y] = this.doorPoint(car, s); if (!this.spotClear(x, y, car.z, c)) continue; }
+      return s;
+    }
+    return 0;
+  }
+
   exitCar(c: Char, car: Car) {
     const sp = Math.hypot(car.vx, car.vy);
-    this.placeBeside(c, car);
-    c.car = -1;
+    // out through the door that was opened, if it is still clear; otherwise wherever there is room
+    const s = c.door === 5 && c.doorSide !== 0 && this.doorUsable(car, c.doorSide) ? c.doorSide : this.freeDoor(car, c, true);
+    if (s !== 0) {
+      const [x, y] = this.doorPoint(car, s);
+      c.x = x; c.y = y; c.z = car.z; c.grounded = false; c.vz = 0; c.fallFrom = car.z;
+      c.h = Math.atan2(y - car.y, x - car.x);
+      car.doorSide = s; car.doorT = 0.2;
+    } else this.placeBeside(c, car);
+    c.car = -1; c.door = 0;
     if (car.driver === c.id) car.driver = -1;
     c.vx = car.vx * 0.5; c.vy = car.vy * 0.5;
     c.px = c.x; c.py = c.y; c.pz = c.z;
@@ -974,8 +1050,112 @@ export class Sim {
     this.events.push({ t: 'door', x: c.x, y: c.y, z: c.z });
   }
 
+  /**
+   * One tick of getting into a car. Returns an input to walk with (still on the way to the
+   * door), true when the character is held at the door and needs no more moving this tick,
+   * or null when the attempt has been dropped.
+   */
+  private doorStep(c: Char): Input | true | null {
+    const car = this.carMap.get(c.doorCar);
+    const drop = () => { c.door = 0; return null; };
+    if (!car || car.dead || car.sinkT > 0 || c.stunT > 0 || Math.abs(car.z - c.z) > 0.8) return drop();
+    const def = CARS[car.type];
+    const drv = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
+    const live = !!drv && !drv.dead && drv !== c;
+    const byPlayer = live && drv!.player >= 0;
+    const sp = Math.hypot(car.vx, car.vy);
+    // traffic and empty cars wait for you; a player at the wheel can still drive away
+    if (!byPlayer) car.holdT = 0.1;
+    const s = c.doorSide;
+    const [dx, dy] = this.doorPoint(car, s, c);
+    const fx = Math.cos(car.h), fy = Math.sin(car.h), lx = -fy, ly = fx;
+
+    if (c.door === 1) {
+      c.doorT += DT;
+      if (c.doorT > 3 || this.distToCar(car, c.x, c.y) > 2.5) return drop();
+      const d = Math.hypot(dx - c.x, dy - c.y);
+      if (d < 0.14) { c.door = 2; c.doorT = OPEN_T; this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z }); return true; }
+      // head straight for the door once on its side of the car; otherwise go round the nearer end
+      const lat = ((c.x - car.x) * lx + (c.y - car.y) * ly) * s, lon = (c.x - car.x) * fx + (c.y - car.y) * fy;
+      let tx = dx, ty = dy;
+      if (lat < def.wid / 2 + 0.12) {
+        const end = (lon >= 0 ? 1 : -1) * (def.len / 2 + 0.45);
+        const side = Math.abs(lon) < def.len / 2 + 0.3 ? -s * (def.wid / 2 + 0.45) : s * (def.wid / 2 + 0.4);
+        tx = car.x + fx * end + lx * side; ty = car.y + fy * end + ly * side;
+      }
+      const td = Math.hypot(tx - c.x, ty - c.y) || 1;
+      const a = this.autoInp;
+      const k = tx === dx && ty === dy ? Math.min(1, Math.max(0.5, td / 0.25)) : 1;
+      a.mx = ((tx - c.x) / td) * k; a.my = ((ty - c.y) / td) * k; a.face = null;
+      a.sprint = td > 0.6; // hurry while there is any distance to cover
+      return a;
+    }
+
+    // at the door: held there while it opens, the driver comes out, and the character climbs in
+    if (Math.hypot(dx - c.x, dy - c.y) > 0.6 && c.door < 4) return drop();
+    c.vx = 0; c.vy = 0; c.sprinting = false; c.lockId = -1; c.candId = -1;
+    c.h = Math.atan2(car.y - c.y, car.x - c.x);
+    if (s !== 0) { car.doorSide = s; car.doorT = 0.12; }
+    c.doorT -= DT;
+    if (c.door === 4) {
+      // slide from the door to the seat
+      const k = Math.max(0, c.doorT / IN_T);
+      c.x = car.x + (dx - car.x) * k; c.y = car.y + (dy - car.y) * k;
+      if (c.doorT <= 0) { c.door = 0; this.enterCar(c, car); }
+      return true;
+    }
+    c.x += (dx - c.x) * 0.4; c.y += (dy - c.y) * 0.4;
+    if (c.doorT > 0) return true;
+    if (c.door === 2 && (car.npc || live)) {
+      if (sp > (car.npc ? 5 : 2.2)) return drop();
+      this.throwOut(car, c, s);
+      c.door = 3; c.doorT = PULL_T;
+    } else { c.door = 4; c.doorT = IN_T; }
+    return true;
+  }
+  private autoInp: Input = emptyInput();
+
+  /** Whoever is driving comes out on to the road beside the door (side 0: wherever there is room), dazed. A police crew piles out armed instead. */
+  private throwOut(car: Car, by: Char, side: number) {
+    const land = (v: Char) => {
+      const fx = Math.cos(car.h), fy = Math.sin(car.h);
+      const [dx, dy] = this.doorPoint(car, side);
+      // past the door and a step back, clear of whoever opened it
+      const x = dx - fy * side * 0.5 - fx * 0.45, y = dy + fx * side * 0.5 - fy * 0.45;
+      if (side !== 0 && this.canStand(x, y, car.z) && Math.abs(this.world.surface(x, y, car.z + 0.3) - car.z) < 0.3 && !this.world.edgeBlocks(dx, dy, x, y, car.z, MOVER_CHAR) && this.spotClear(x, y, car.z, v)) {
+        v.x = x; v.y = y; v.z = car.z; v.grounded = false; v.vz = 0; v.fallFrom = car.z;
+      } else this.placeBeside(v, car);
+      v.px = v.x; v.py = v.y; v.pz = v.z;
+      v.h = Math.atan2(v.y - car.y, v.x - car.x);
+    };
+    if (car.driver >= 0) {
+      const o = this.charMap.get(car.driver);
+      if (o && !o.dead && o !== by) {
+        o.car = -1; o.door = 0;
+        land(o);
+        o.vx = 0; o.vy = 0; o.stunT = 0.9;
+        this.events.push({ t: 'door', x: o.x, y: o.y, z: o.z });
+      }
+      car.driver = -1;
+    }
+    if (car.npc) {
+      if (car.cop && car.cop.crew > 0) {
+        copDeploy(this, car);
+        if (by.player >= 0) this.players[by.player].heat += 45;
+      } else {
+        const ped = this.addChar(KIND_PED, car.x, car.y, car.z);
+        land(ped);
+        ped.color = 0x9aa5b1;
+        ped.ai = { mode: 'flee', fx: car.x, fy: car.y, t: 6, dir: 0, off: 0 };
+        ped.speed = 2.4; ped.stunT = 0.9;
+        if (by.player >= 0) this.players[by.player].heat += 6;
+      }
+      car.npc = false; car.drive = null; car.cop = null; car.siren = false;
+    }
+  }
+
   private tryEnter(c: Char) {
-    let best: Car | null = null, bd = 0.8;
+    let best: Car | null = null, bd = 1.2;
     for (const car of this.cars) {
       if (car.dead || car.sinkT > 0) continue;
       if (Math.abs(car.z - c.z) > 0.8) continue;
@@ -983,42 +1163,27 @@ export class Sim {
       if (d < bd) { bd = d; best = car; }
     }
     if (!best) return;
-    this.enterCar(c, best);
+    // too fast to catch if somebody is driving it; otherwise set off for the door
+    const drv = best.driver >= 0 ? this.charMap.get(best.driver) : undefined;
+    const taken = best.npc || (!!drv && !drv.dead);
+    if (taken && Math.hypot(best.vx, best.vy) > 5) return;
+    c.door = 1; c.doorT = 0; c.doorCar = best.id; c.doorSide = this.freeDoor(best, c, false);
   }
 
   enterCar(c: Char, car: Car): boolean {
     const sp = Math.hypot(car.vx, car.vy);
-    if (car.driver >= 0) {
-      const o = this.charMap.get(car.driver);
-      if (o && !o.dead) {
-        if (sp > 2.2) return false;
-        this.exitCar(o, car);
-        o.stunT = 0.7;
-      }
-      car.driver = -1;
-    }
-    if (car.npc) {
-      if (sp > 5) return false;
-      if (car.cop && car.cop.crew > 0) {
-        copDeploy(this, car);
-        if (c.player >= 0) this.players[c.player].heat += 45;
-      } else {
-        const ped = this.addChar(KIND_PED, car.x, car.y, car.z);
-        this.placeBeside(ped, car);
-        ped.color = 0x9aa5b1;
-        ped.ai = { mode: 'flee', fx: car.x, fy: car.y, t: 6, dir: 0, off: 0 };
-        ped.speed = 2.4;
-        if (c.player >= 0) this.players[c.player].heat += 6;
-      }
-      car.npc = false;
-    }
+    // normally the driver is already out by now (see doorStep); this covers a direct call
+    const o = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
+    if (o && !o.dead && o !== c && sp > 2.2) return false;
+    if (car.npc && sp > 5) return false;
+    this.throwOut(car, c, 0);
     car.drive = null;
     car.cop = null;
     car.siren = false;
     car.driver = c.id;
     car.sleeping = false;
     car.spot = -1;
-    c.car = car.id;
+    c.car = car.id; c.door = 0;
     c.vx = 0; c.vy = 0;
     this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z });
     return true;
@@ -1038,14 +1203,45 @@ export class Sim {
     }
     return n;
   }
+  /**
+   * Is a point on the edge of a car's body (px, py), belonging to the body circle centred
+   * at (cx, cy), somewhere the car cannot be? Either the surface there is too high to mount,
+   * or the point has gone in through the side of a ramp: a slope is only driven on to from
+   * its foot or its top, and its flanks are walls to a car standing beside it. Stairs are
+   * for feet: a car on the level is stopped by them on every side (one that has come over
+   * the top of a flight, and so is already on it, may bump its way down).
+   */
+  private carPointBlocked(px: number, py: number, cx: number, cy: number, z: number, zt: number, onStair = false): boolean {
+    const w = this.world;
+    const g = w.surface(px, py, zt);
+    if (g > zt) return true;
+    if (w.hitL < 0 || g <= z + 0.05) return false;
+    const sh = w.shape[w.idx(Math.floor(px), Math.floor(py), w.hitL)];
+    if (!isRamp(sh)) return false;
+    if (sh >= Shape.StairN && sh <= Shape.StairW) return !onStair;
+    if (g <= z + 0.2) return false;
+    // a slope that rises north or south has its flanks to east and west, and the other way about
+    return (rampDir(sh) & 1) === 0 ? Math.floor(px) !== Math.floor(cx) : Math.floor(py) !== Math.floor(cy);
+  }
+
+  /** Is the middle of a car at this spot on a staircase? */
+  private onStairs(x: number, y: number, zt: number): boolean {
+    const w = this.world;
+    w.surface(x, y, zt);
+    if (w.hitL < 0) return false;
+    const sh = w.shape[w.idx(Math.floor(x), Math.floor(y), w.hitL)];
+    return sh >= Shape.StairN && sh <= Shape.StairW;
+  }
+
   carFits(car: Car, x: number, y: number, h: number, z: number): boolean {
     // a little above the step height, so the nose of a long car can ride up a half ramp
     const w = this.world, zt = z + CAR_STEP + 0.1;
+    const os = this.onStairs(car.x, car.y, car.z + CAR_STEP + 0.1);
     const r = CARS[car.type].wid / 2 - 0.04;
     const n = this.carCircles(car, x, y, h, this.circ);
     for (let i = 0; i < n; i++) {
       const cx = this.circ[i * 2], cy = this.circ[i * 2 + 1];
-      if (w.surface(cx + r, cy, zt) > zt || w.surface(cx - r, cy, zt) > zt || w.surface(cx, cy + r, zt) > zt || w.surface(cx, cy - r, zt) > zt) return false;
+      if (this.carPointBlocked(cx + r, cy, cx, cy, z, zt, os) || this.carPointBlocked(cx - r, cy, cx, cy, z, zt, os) || this.carPointBlocked(cx, cy + r, cx, cy, z, zt, os) || this.carPointBlocked(cx, cy - r, cx, cy, z, zt, os)) return false;
     }
     return true;
   }
@@ -1118,14 +1314,15 @@ export class Sim {
   private unstickCar(car: Car) {
     const w = this.world, zt = car.z + CAR_STEP + 0.1;
     const r = CARS[car.type].wid / 2 - 0.04;
+    const os = this.onStairs(car.x, car.y, zt);
     const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
     let px = 0, py = 0;
     for (let i = 0; i < n; i++) {
       const cx = this.circ[i * 2], cy = this.circ[i * 2 + 1];
-      if (w.surface(cx + r, cy, zt) > zt) px -= 1;
-      if (w.surface(cx - r, cy, zt) > zt) px += 1;
-      if (w.surface(cx, cy + r, zt) > zt) py -= 1;
-      if (w.surface(cx, cy - r, zt) > zt) py += 1;
+      if (this.carPointBlocked(cx + r, cy, cx, cy, car.z, zt, os)) px -= 1;
+      if (this.carPointBlocked(cx - r, cy, cx, cy, car.z, zt, os)) px += 1;
+      if (this.carPointBlocked(cx, cy + r, cx, cy, car.z, zt, os)) py -= 1;
+      if (this.carPointBlocked(cx, cy - r, cx, cy, car.z, zt, os)) py += 1;
     }
     const pl = Math.hypot(px, py);
     if (pl < 1e-6) return;
@@ -1184,6 +1381,7 @@ export class Sim {
     const drv = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
     if (drv && !drv.dead) {
       thr = drv.input.throttle; steer = drv.input.steer; hb = drv.input.handbrake;
+      if (drv.door === 5) { thr = 0; steer = 0; hb = true; } // getting out
       // steering assist for human drivers: with hands off the wheel and the car roughly
       // following a lane, ease it onto the lane line. Any steering input cancels it.
       if (steer === 0 && !hb && this.cfg.steerAssist && drv.player >= 0 && !this.players[drv.player].bot && car.grounded && Math.hypot(car.vx, car.vy) > 2) {
@@ -1203,6 +1401,9 @@ export class Sim {
       if (this.cfg.mode === 'tag' && drv.player === this.it) this.damageCar(car, 3.5 * DT, -1);
     } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; empty = false; }
     else if (car.driver >= 0) car.driver = -1;
+    if (car.doorT > 0) car.doorT -= DT;
+    car.door += ((car.doorT > 0 ? 1 : 0) - car.door) * 0.3;
+    if (car.holdT > 0) { car.holdT -= DT; thr = 0; hb = true; car.vx *= 0.85; car.vy *= 0.85; }
 
     if (car.fireT >= 0) {
       car.fireT -= DT;
@@ -1514,7 +1715,7 @@ export class Sim {
       const reach = def.len / 2 + 0.5;
       let n = 0;
       for (const c of this.chars) {
-        if (c.dead || c.car >= 0) continue;
+        if (c.dead || c.car >= 0 || (c.door === 4 && c.doorCar === car.id)) continue;
         if (Math.abs(c.x - car.x) > reach || Math.abs(c.y - car.y) > reach) continue;
         // above the bonnet line the car passes underneath (and its roof may catch them)
         if (c.z >= car.z + ROOF_BASE + def.hgt - ROOF_STEP || car.z - c.z > 0.7) continue;
@@ -1918,26 +2119,60 @@ export class Sim {
       const nx = ex / d, ny = ey / d;
       const px = qx + nx * r, py = qy + ny * r;
       if (this.canMove(c, px, py)) { c.x = px; c.y = py; }
-      // Pushing straight at it gets you nowhere, so slide round: take the side you are
-      // already leaning towards, or a fixed one per character when dead centre.
-      const il = Math.hypot(c.input.mx, c.input.my);
-      if (il > 0.1 && c.stunT <= 0 && c.rollT <= 0) {
-        const mx = c.input.mx / il, my = c.input.my / il;
-        const into = -(mx * nx + my * ny);
-        if (into > 0.25) {
-          const tx = -ny, ty = nx;
-          const lean = mx * tx + my * ty;
-          // a choice of side is kept for a couple of seconds, so nobody dithers between the two
-          const side = c.slideT > 0 && c.slide !== 0 ? c.slide : Math.abs(lean) > 0.15 ? Math.sign(lean) : (c.id & 1 ? 1 : -1);
-          const run = (c.sprinting ? MOVE.sprint : c.speed) * DT * into * 0.85;
-          // if a wall closes off that side, go round the other way, and remember it
-          for (const sd of [side, -side]) {
-            const sx = c.x + tx * sd * run, sy = c.y + ty * sd * run;
-            if (this.canMove(c, sx, sy)) { c.x = sx; c.y = sy; c.slide = sd; c.slideT = 2; break; }
-          }
-        }
-      }
+      // pushing straight at it gets you nowhere, so slide round
+      this.slideRound(c, nx, ny);
     });
+  }
+
+  /**
+   * People on foot are solid to one another: two bodies that overlap are pushed apart.
+   * The lighter gives more ground (a pedestrian yields to a cop, a cop to a player), and
+   * whoever is walking into the other slides round instead of pushing on. Two people meeting
+   * head on each keep to their own right, so they pass. A roll dodges through.
+   */
+  private collideChars() {
+    const cs = this.chars, R = CHAR_R * 2;
+    const solid = (c: Char) => !c.dead && c.car < 0 && c.rollT <= 0 && c.climb === 0 && c.door !== 4;
+    const mass = (c: Char) => (c.kind === KIND_PLAYER ? 3 : c.kind === KIND_COP ? 2 : 1);
+    for (let i = 0; i < cs.length; i++) {
+      const a = cs[i];
+      if (!solid(a)) continue;
+      for (let j = i + 1; j < cs.length; j++) {
+        const b = cs[j];
+        const ex = b.x - a.x, ey = b.y - a.y;
+        if (ex > R || ex < -R || ey > R || ey < -R || Math.abs(b.z - a.z) > 0.7 || !solid(b)) continue;
+        const d = Math.hypot(ex, ey);
+        if (d >= R) continue;
+        // dead centre on each other: part along a direction fixed by their ids
+        const nx = d > 1e-4 ? ex / d : Math.cos(a.id * 2.4), ny = d > 1e-4 ? ey / d : Math.sin(a.id * 2.4);
+        const o = R - d, ma = mass(a), mb = mass(b);
+        // each takes a share by the other's weight; what one cannot take (a wall behind it) goes to the other
+        let sa = o * mb / (ma + mb), sb = o - sa;
+        if (!this.canMove(a, a.x - nx * sa, a.y - ny * sa)) { sb = o; sa = 0; }
+        if (!this.canMove(b, b.x + nx * sb, b.y + ny * sb)) { sa = sb === o ? 0 : o; sb = 0; }
+        if (sa > 0 && this.canMove(a, a.x - nx * sa, a.y - ny * sa)) { a.x -= nx * sa; a.y -= ny * sa; }
+        if (sb > 0) { b.x += nx * sb; b.y += ny * sb; }
+        this.slideRound(a, -nx, -ny, 1);
+        this.slideRound(b, nx, ny, 1);
+      }
+    }
+  }
+
+  /** Walking into something whose surface faces (nx, ny): step sideways round it, keeping to one side once chosen. */
+  private slideRound(c: Char, nx: number, ny: number, dflt = c.id & 1 ? 1 : -1) {
+    const il = Math.hypot(c.input.mx, c.input.my);
+    if (il <= 0.1 || c.stunT > 0 || c.rollT > 0) return;
+    const mx = c.input.mx / il, my = c.input.my / il;
+    const into = -(mx * nx + my * ny);
+    if (into <= 0.25) return;
+    const tx = -ny, ty = nx;
+    const lean = mx * tx + my * ty;
+    const side = c.slideT > 0 && c.slide !== 0 ? c.slide : Math.abs(lean) > 0.15 ? Math.sign(lean) : dflt;
+    const run = (c.sprinting ? MOVE.sprint : c.speed) * DT * into * 0.85;
+    for (const sd of [side, -side]) {
+      const sx = c.x + tx * sd * run, sy = c.y + ty * sd * run;
+      if (this.canMove(c, sx, sy)) { c.x = sx; c.y = sy; c.slide = sd; c.slideT = 2; break; }
+    }
   }
 
   /** Shots against props: fuel goes up, crates break, big things are cover. */

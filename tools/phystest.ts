@@ -3,7 +3,7 @@ import { World, Shape, Mat, Edge } from '../src/sim/world';
 import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
-import { defaultCfg, Char, CAR_TANK, CARS, KIND_COP, PropT, PropPlace } from '../src/sim/defs';
+import { defaultCfg, Char, CAR_TANK, CARS, KIND_COP, KIND_PED, PropT, PropPlace } from '../src/sim/defs';
 import { Rng } from '../src/sim/rng';
 import type { GameMap } from '../src/sim/mapgen';
 
@@ -193,6 +193,89 @@ function canLeave(sim: Sim, c: Char): boolean {
   check('and the shell flies where the turret points', !!shell && Math.abs(Math.atan2(shell.vy, shell.vx) - Math.PI / 2) < 0.02, shell ? `heading ${f(Math.atan2(shell.vy, shell.vx))}` : 'no shell');
   for (let i = 0; i < 120; i++) { c.input.face = null; sim.step(); sim.events.length = 0; }
   check('with no aim the turret settles along the hull', Math.abs(tank.turret - tank.h) < 0.02);
+}
+
+// ---- people are solid to each other
+{
+  const { sim, c } = make();
+  const inert = () => ({ car: -1, target: -1, walk: { path: null, pi: 0, rp: 0, gx: 0, gy: 0 }, err: 0, ret: false, bustT: 0 });
+  const ped = sim.addChar(KIND_PED, 22, 20.5, G); ped.stunT = 1e9; ped.hp = 1e6; ped.ai = inert();
+  put(c, 20.5, 20.5);
+  let min = 9;
+  for (let i = 0; i < 120; i++) { c.input.mx = 1; c.input.my = 0; sim.step(); sim.events.length = 0; min = Math.min(min, Math.hypot(ped.x - c.x, ped.y - c.y)); }
+  check('walking at a pedestrian never passes through them', min > 0.36, `closest ${f(min)}`);
+  check('and you slide round and carry on', c.x > 22.6, `x ${f(c.x)}`);
+  // a pedestrian walking into a standing player
+  put(c, 20.5, 20.5); c.input.mx = 0; ped.x = 22; ped.y = 20.5;
+  min = 9;
+  for (let i = 0; i < 150; i++) { ped.x -= 0.02; sim.step(); sim.events.length = 0; min = Math.min(min, Math.hypot(ped.x - c.x, ped.y - c.y)); }
+  check('a pedestrian walking at you does not pass through you', min > 0.33 && ped.x > c.x, `closest ${f(min)}`);
+  check('and gives more ground than you do', Math.abs(c.x - 20.5) < 1.2, `you moved ${f(Math.abs(c.x - 20.5))}`);
+  // a roll goes through
+  put(c, 20.5, 20.5); ped.x = 21.2; ped.y = 20.5;
+  step(sim, c, 0.8, 1, 0, { rollAt: 0 });
+  check('a roll dodges through a person', c.x > ped.x, `x ${f(c.x)} ped ${f(ped.x)}`);
+  // against a wall nobody is pushed into it
+  const cop = sim.addChar(KIND_COP, 30, 30.5, G); cop.stunT = 1e9; cop.hp = 1e6; cop.ai = inert();
+  put(c, 28, 30.5);
+  for (let i = 0; i < 60; i++) { c.input.mx = 1; c.input.my = 0; sim.step(); sim.events.length = 0; }
+  check('positions stay finite and on the ground', isFinite(c.x + c.y + cop.x + cop.y) && Math.abs(c.z - G) < 0.01);
+}
+
+// ---- getting into and out of cars takes a walk to the door and a moment at it
+{
+  const inert = () => ({ car: -1, target: -1, walk: { path: null, pi: 0, rp: 0, gx: 0, gy: 0 }, err: 0, ret: false, bustT: 0 });
+  const press = (sim: Sim, c: Char) => { c.input.enter = true; sim.step(); c.input.enter = false; sim.events.length = 0; };
+  // an empty car, approached from the far side
+  {
+    const { sim, c } = make();
+    const car = sim.addCar(1, 20, 20, G, 0);
+    const [dx, dy] = sim.doorPoint(car, 1);
+    const px = dx, py = 20 - (dy - 20); // the door on the other side
+    put(c, px + 0.5, py - 0.4);
+    press(sim, c);
+    check('pressing enter does not put you in the car at once', c.car < 0 && c.door === 1);
+    let t = 0, atDoor = 9;
+    while (c.car < 0 && c.door > 0 && t < 400) { if (c.door < 4) atDoor = Math.min(atDoor, Math.hypot(c.x - px, c.y - py)); sim.step(); sim.events.length = 0; t++; }
+    check('you step to the door on your own side and then get in', c.car === car.id && atDoor < 0.2, `in car ${c.car === car.id}, nearest to door ${f(atDoor)}, ${f(t / 60)} s`);
+    check('from beside the car that takes a moment, not a wait', t > 12 && t < 45, `${f(t / 60)} s`);
+    press(sim, c);
+    check('pressing enter in the car does not put you out at once', c.car === car.id);
+    for (let i = 0; i < 30 && c.car >= 0; i++) { sim.step(); sim.events.length = 0; }
+    check('you get out at the door a moment later', c.car < 0 && Math.hypot(c.x - dx, c.y - dy) < 0.2, `${f(Math.hypot(c.x - dx, c.y - dy))} from the door`);
+  }
+  // a car with somebody at the wheel
+  {
+    const { sim, c } = make();
+    const car = sim.addCar(1, 20, 20, G, 0);
+    const drv = sim.addChar(KIND_COP, 19, 22, G); drv.ai = inert(); drv.stunT = 1e9; drv.hp = 1e6;
+    sim.enterCar(drv, car);
+    const [dx, dy] = sim.doorPoint(car, 1);
+    put(c, dx, dy + 0.3);
+    press(sim, c);
+    let t = 0, outAt = -1;
+    while (c.car < 0 && c.door > 0 && t < 400) { sim.step(); sim.events.length = 0; t++; if (outAt < 0 && drv.car < 0) outAt = t; }
+    check('the driver is dragged out before you get in', outAt > 0 && outAt < t && c.car === car.id && car.driver === c.id, `driver out at ${f(outAt / 60)} s, you in at ${f(t / 60)} s`);
+    check('the driver lands beside the car, not on top of you', drv.car < 0 && sim.distToCar(car, drv.x, drv.y) > 0.15 && Math.hypot(drv.x - dx, drv.y - dy) > 0.38, `${f(Math.hypot(drv.x - dx, drv.y - dy))} from the door`);
+    check('taking a car from somebody takes longer than an empty one, but under a second', t > 24 && t < 55, `${f(t / 60)} s`);
+  }
+  // calling it off
+  {
+    const { sim, c } = make();
+    const car = sim.addCar(1, 20, 20, G, 0);
+    put(c, 20, 19.1);
+    press(sim, c);
+    for (let i = 0; i < 5; i++) { sim.step(); sim.events.length = 0; }
+    c.input.jump = true; sim.step(); c.input.jump = false;
+    for (let i = 0; i < 120; i++) { sim.step(); sim.events.length = 0; }
+    check('a jump calls it off', c.car < 0 && c.door === 0);
+    // a wall along the driver's side: use the other door
+    const s2 = make(w => { for (let x = 17; x < 24; x++) w.set(x, 21, G, Shape.Cube, Mat.Pavement); });
+    const car2 = s2.sim.addCar(1, 20, 20.3, G, 0);
+    put(s2.c, 20, 19); press(s2.sim, s2.c);
+    for (let i = 0; i < 200 && s2.c.car < 0; i++) { s2.sim.step(); s2.sim.events.length = 0; }
+    check('with a wall against the driver\'s door you use the other one', s2.c.car === car2.id);
+  }
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

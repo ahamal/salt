@@ -107,6 +107,13 @@ export interface Char {
   stamina: number; winded: boolean; stamDelay: number; sprinting: boolean;
   /** Time left in a roll, its cooldown, and its direction. */
   rollT: number; rollCd: number; rollA: number; pRoll: boolean;
+  /**
+   * Getting into or out of a car, step by step: 0 not doing either, 1 walking to the door,
+   * 2 opening it, 3 dragging the driver out, 4 climbing in, 5 (already aboard) getting out.
+   * doorT times the current step, doorCar is the car and doorSide which side's door (+1 the
+   * driver's, -1 the other, 0 when neither can be reached and the character gets in where they stand).
+   */
+  door: number; doorT: number; doorCar: number; doorSide: number;
   ai: any;
 }
 
@@ -136,6 +143,10 @@ export interface Car {
   /** True when the blow that finished the car was a collision rather than a weapon. */
   rammed: boolean;
   mg: number; mines: number; oil: number; cwp: number; cd: number; slipT: number;
+  /** Somebody is at the door getting in: the car is held still while this is above zero. */
+  holdT: number;
+  /** A door standing open: which side, how far (0..1), and how much longer somebody is holding it. */
+  doorSide: number; door: number; doorT: number;
   spot: number; idleT: number; sleeping: boolean; siren: boolean; horn: number; skid: number;
 }
 

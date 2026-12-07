@@ -212,5 +212,24 @@ for (const type of [1, 3, 7]) {
   check('no car is airborne for more than three seconds', airMax < 180, `longest ${(airMax / 60).toFixed(1)} s`);
   check('no car is wedged for ten seconds, backing-out attempts included', wedged === 0, wedged ? `${wedged} times; first: ${note}` : '');
 }
+// ---- the flank of a staircase is a wall to a car; its foot is a way up
+{
+  const build = (w: World) => { for (const x of [24, 25]) { w.set(x, 20, G, Shape.StairN, Mat.Pavement); for (let y = 16; y < 20; y++) w.set(x, y, G, Shape.Cube, Mat.Pavement); } };
+  const sim = make(build);
+  const { car, d } = driven(sim, 1, 21, 20.5, 0);
+  let nose = 0;
+  for (let i = 0; i < 180; i++) { d.input.throttle = 1; d.input.steer = 0; sim.step(); sim.events.length = 0; nose = Math.max(nose, car.x + CARS[car.type].len / 2); }
+  check('a car driven at the side of a staircase stops against it', nose < 24.12, `nose reached x ${f(nose)}, stair starts at 24`);
+  const s2 = make(build);
+  const up = driven(s2, 1, 25, 23.5, -Math.PI / 2);
+  let foot = 99;
+  for (let i = 0; i < 180; i++) { up.d.input.throttle = 1; up.d.input.steer = 0; s2.step(); s2.events.length = 0; foot = Math.min(foot, up.car.y - CARS[up.car.type].len / 2); }
+  check('driven at its foot, it stops there too: stairs are for feet', foot > 20.9, `nose reached y ${f(foot)}, foot of the stair is at 21`);
+  // over the top and down again is allowed, and does not leave the car stuck half way
+  const s3 = make(build);
+  const dn = driven(s3, 1, 25, 18, Math.PI / 2); dn.car.z = G + 1; dn.d.z = G + 1;
+  for (let i = 0; i < 240; i++) { dn.d.input.throttle = 0.6; dn.d.input.steer = 0; s3.step(); s3.events.length = 0; }
+  check('a car driven off the top comes down the flight and out at the bottom', dn.car.y > 22 && dn.car.z < G + 0.1, `y ${f(dn.car.y)} z ${f(dn.car.z)}`);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

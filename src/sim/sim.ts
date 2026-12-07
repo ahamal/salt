@@ -1,7 +1,7 @@
 // Core simulation: characters, vehicles, combat, pickups, wanted level and match
 // rules. Pure logic with no rendering, so it can later run on a server.
 import { World, Mat, Shape, Edge, gripOf, DIRH, MOVER_CHAR, MOVER_CAR, MOVER_SHOT } from './world';
-import { Nav, STEP } from './nav';
+import { Nav, STEP, CLIMB, AIR_CLIMB } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
 import {
@@ -262,25 +262,27 @@ export class Sim {
 
   // ---------------------------------------------------------------- characters
   canStand(x: number, y: number, z: number): boolean {
-    const w = this.world, zt = z + STEP;
-    if (w.surface(x, y, zt) > zt) return false;
-    if (w.surface(x + CHAR_R, y, zt) > zt) return false;
-    if (w.surface(x - CHAR_R, y, zt) > zt) return false;
-    if (w.surface(x, y + CHAR_R, zt) > zt) return false;
-    if (w.surface(x, y - CHAR_R, zt) > zt) return false;
+    const w = this.world, zt = z + STEP, lim = z + CLIMB;
+    if (w.surface(x, y, zt) > lim) return false;
+    if (w.surface(x + CHAR_R, y, zt) > lim) return false;
+    if (w.surface(x - CHAR_R, y, zt) > lim) return false;
+    if (w.surface(x, y + CHAR_R, zt) > lim) return false;
+    if (w.surface(x, y - CHAR_R, zt) > lim) return false;
     return true;
   }
 
   /** Can this character move from where it is to (nx, ny)? Checks solids and thin edges. */
   canMove(c: Char, nx: number, ny: number): boolean {
-    const w = this.world, z = c.z, r = CHAR_R, zt = z + STEP;
-    if (w.surface(nx, ny, zt) > zt) return false;
+    const w = this.world, z = c.z, r = CHAR_R;
+    // zt is how high to look for ground; lim is how high a surface may be and still be stepped on to
+    const zt = z + STEP, lim = z + (c.grounded ? CLIMB : AIR_CLIMB);
+    if (w.surface(nx, ny, zt) > lim) return false;
     // Body width: a side that is already touching a wall (for example after stepping
     // off a stair beside it) must not stop the character moving away from that wall.
-    if (w.surface(nx + r, ny, zt) > zt && !(nx <= c.x && w.surface(c.x + r, c.y, zt) > zt)) return false;
-    if (w.surface(nx - r, ny, zt) > zt && !(nx >= c.x && w.surface(c.x - r, c.y, zt) > zt)) return false;
-    if (w.surface(nx, ny + r, zt) > zt && !(ny <= c.y && w.surface(c.x, c.y + r, zt) > zt)) return false;
-    if (w.surface(nx, ny - r, zt) > zt && !(ny >= c.y && w.surface(c.x, c.y - r, zt) > zt)) return false;
+    if (w.surface(nx + r, ny, zt) > lim && !(nx <= c.x && w.surface(c.x + r, c.y, zt) > lim)) return false;
+    if (w.surface(nx - r, ny, zt) > lim && !(nx >= c.x && w.surface(c.x - r, c.y, zt) > lim)) return false;
+    if (w.surface(nx, ny + r, zt) > lim && !(ny <= c.y && w.surface(c.x, c.y + r, zt) > lim)) return false;
+    if (w.surface(nx, ny - r, zt) > lim && !(ny >= c.y && w.surface(c.x, c.y - r, zt) > lim)) return false;
     return !this.edgeBars(c, c.x, c.y, nx, ny);
   }
 
@@ -1732,13 +1734,20 @@ export class Sim {
   /** Characters cannot walk through intact props (cones aside). */
   private charProps(c: Char) {
     if (this.props.length === 0) return;
-    this.nearProps(c.x, c.y, 1, p => {
+    this.nearProps(c.x, c.y, 1.3, p => {
       if (p.st !== 0 || p.type === PropT.Cone || Math.abs(p.z - c.z) > 0.6) return;
-      const r = PROPS[p.type].r + CHAR_R;
-      const ex = c.x - p.x, ey = c.y - p.y;
+      // long things (a bench, a dumpster) are a rounded bar along their length, not a ball
+      const def = PROPS[p.type];
+      const long = def.box[0] > def.box[2] * 1.4;
+      const half = long ? (def.box[0] - def.box[2]) / 2 : 0;
+      const r = (long ? def.box[2] / 2 : def.r) + CHAR_R;
+      const ax = Math.cos(p.h), ay = Math.sin(p.h);
+      const along = clamp((c.x - p.x) * ax + (c.y - p.y) * ay, -half, half);
+      const qx = p.x + ax * along, qy = p.y + ay * along;
+      const ex = c.x - qx, ey = c.y - qy;
       const d = Math.hypot(ex, ey);
       if (d >= r || d < 1e-4) return;
-      const px = p.x + (ex / d) * r, py = p.y + (ey / d) * r;
+      const px = qx + (ex / d) * r, py = qy + (ey / d) * r;
       if (this.canMove(c, px, py)) { c.x = px; c.y = py; }
     });
   }

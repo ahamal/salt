@@ -43,7 +43,9 @@ const f = (n: number) => n.toFixed(2);
 {
   const sim = room(w => { for (let y = 8; y < 12; y++) { w.set(10, y, G, Shape.Slab, Mat.Plaza); w.set(14, y, G, Shape.StairE, Mat.Stairs); w.set(15, y, G, Shape.Cube, Mat.Plaza); } });
   let c = put(sim, 8.5, 9.5); walk(sim, 1, 0, 0.61);
-  check('character steps up onto a slab', Math.abs(c.z - (G + 0.5)) < 0.02 && c.x > 10 && c.x < 11, `x ${f(c.x)} z ${f(c.z)}`);
+  check('a half-height block is too tall to walk up', c.z === G && c.x < 10, `x ${f(c.x)} z ${f(c.z)}`);
+  c = put(sim, 8.5, 9.5); walk(sim, 1, 0, 0.62, 12); c.vx = 0; walk(sim, 0, 0, 0.3);
+  check('a jump gets you on to it', Math.abs(c.z - (G + 0.5)) < 0.02 && c.x > 10 && c.x < 11, `x ${f(c.x)} z ${f(c.z)}`);
   walk(sim, 1, 0, 0.7);
   check('character steps down off a slab', c.z === G && c.x > 11, `x ${f(c.x)} z ${f(c.z)}`);
   c = put(sim, 12.5, 9.5); walk(sim, 1, 0, 0.94);

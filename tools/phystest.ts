@@ -3,18 +3,18 @@ import { World, Shape, Mat, Edge } from '../src/sim/world';
 import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
-import { defaultCfg, Char, CAR_TANK, CARS, KIND_COP } from '../src/sim/defs';
+import { defaultCfg, Char, CAR_TANK, CARS, KIND_COP, PropT, PropPlace } from '../src/sim/defs';
 import { Rng } from '../src/sim/rng';
 import type { GameMap } from '../src/sim/mapgen';
 
 const G = 3;
 let fails = 0;
 function check(name: string, ok: boolean, detail = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); if (!ok) fails++; }
-function make(build: (w: World) => void = () => {}): { sim: Sim; c: Char } {
+function make(build: (w: World) => void = () => {}, props: PropPlace[] = []): { sim: Sim; c: Char } {
   const w = new World(40, 40, 8, G);
   for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) for (let l = 0; l < G; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement);
   build(w);
-  const map: GameMap = { world: w, nav: new Nav(w), lanes: new LaneGraph({ segs: [], conns: [], juncs: [] }, w.w), parking: [], spawns: [{ x: 20.5, y: 20.5, z: G }], spots: [], paveCells: [], props: [] };
+  const map: GameMap = { world: w, nav: new Nav(w), lanes: new LaneGraph({ segs: [], conns: [], juncs: [] }, w.w), parking: [], spawns: [{ x: 20.5, y: 20.5, z: G }], spots: [], paveCells: [], props };
   const sim = new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 });
   const c = sim.humanChar()!; c.invulnT = 0;
   return { sim, c };
@@ -145,6 +145,16 @@ function canLeave(sim: Sim, c: Char): boolean {
   const leads = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6].map(l => ({ l, ...run(l) }));
   check('jumping as it arrives leaves you unhurt, whatever the timing within half a second', leads.filter(r => r.l <= 0.5).every(r => r.hp === 100), leads.map(r => `${r.l}s:${r.hp.toFixed(0)}${r.onRoof ? ' roof' : ''}`).join('  '));
   check('and at the right moment you land on its roof', leads.some(r => r.onRoof && r.hp === 100));
+}
+// ---- long props are solid along their whole length
+{
+  const { sim, c } = make(() => {}, [{ type: PropT.Dumpster, x: 24, y: 20.5, z: G, h: 0 }, { type: PropT.Planter, x: 24, y: 25.5, z: G, h: 0 }]);
+  put(c, 21.5, 20.5); step(sim, c, 1.2, 1, 0);
+  check('a dumpster stops you at its end, not somewhere inside it', c.x < 23.1 && c.x > 22.9, `x ${f(c.x)} (end face at 23.25)`);
+  put(c, 24.1, 19.0); step(sim, c, 0.8, 0, 1);
+  check('and along its side', c.y < 20.0, `y ${f(c.y)} (side face at 20.10)`);
+  put(c, 24, 23.5); step(sim, c, 1.0, 0, 1);
+  check('a planter cannot be walked on to', c.z === G && c.y < 25.1, `y ${f(c.y)} z ${f(c.z)}`);
 }
 // ---- vehicles: no target marker, and the tank's turret
 {

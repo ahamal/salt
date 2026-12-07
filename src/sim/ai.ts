@@ -2,7 +2,7 @@
 // shared driving / walking helpers that bots also use.
 import type { Sim } from './sim';
 import { Mat, Shape, Edge, DIRX, DIRY, DIRH } from './world';
-import { STEP } from './nav';
+import { STEP, CLIMB } from './nav';
 import { LaneSeg, Junction, lightGreen, TURN_STRAIGHT, TURN_U } from './lanes';
 import { angDiff, clamp } from './rng';
 import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3 } from './defs';
@@ -235,7 +235,7 @@ export function clearWalk(sim: Sim, x0: number, y0: number, z: number, x1: numbe
     const t = i / n;
     const qx = x0 + (x1 - x0) * t, qy = y0 + (y1 - y0) * t;
     const h = w.surface(qx, qy, cz + STEP);
-    if (h > cz + STEP || h < cz - STEP - 0.05 || w.hitMat === Mat.Water) return false;
+    if (h > cz + CLIMB || h < cz - STEP - 0.05 || w.hitMat === Mat.Water) return false;
     if (w.edgeBlocks(px, py, qx, qy, h, 0)) return false;
     px = qx; py = qy;
     cz = h;
@@ -282,6 +282,8 @@ export function walkTo(sim: Sim, c: Char, st: WalkState, tx: number, ty: number,
       const along = Math.abs(p.x - prev!.x) > 0.5 ? Math.abs(c.y - p.y) : Math.abs(c.x - p.x);
       if (along < 0.3) inp.jump = true;
     }
+    // hop up on to a step that is too tall to walk up (a half-height block)
+    if (p.z > c.z + CLIMB && p.z < c.z + 0.7 && pd < 1.1) inp.jump = sim.tick % 8 < 4;
     // roll over a rail that is in the way
     if (c.rollCd <= 0 && sim.world.edgeBlocks(c.x, c.y, c.x + inp.mx * 0.45, c.y + inp.my * 0.45, c.z, 0) === Edge.Rail) inp.roll = true;
   }

@@ -6,6 +6,12 @@ const EFX = [0.5, 0.999, 0.5, 0.001];
 const EFY = [0.001, 0.5, 0.999, 0.5];
 /** How high a character can step up without jumping (also used by the sim). */
 export const STEP = 0.55;
+/**
+ * The most a character can rise in one stride without jumping. Slopes and stairs are
+ * gentler than this; a half-height block (0.5) is not, and needs a jump. While in the
+ * air the allowance is smaller, so a jump reaches a ledge only if it nearly clears it.
+ */
+export const CLIMB = 0.36, AIR_CLIMB = 0.15;
 
 export interface P3 { x: number; y: number; z: number }
 
@@ -101,6 +107,8 @@ export class Nav {
         nid = w.idx(nx, ny, w.hitL);
         const drop = hA - hB;
         if (!this.ok[nid]) nid = -1;
+        // a rise too tall to walk up (a half-height block) is hopped on to, by those who can jump
+        else if (-drop > CLIMB) cost = this.jumps && et !== Edge.Rail ? 2.4 : -1;
         else if (drop <= STEP + 0.02) cost = et === Edge.Rail && !this.jumps ? -1 : (s === Shape.Cube ? 1 : 1.2) + (et === Edge.Rail ? 1.5 : 0); // a rail is rolled over
         else if (et === Edge.Rail) cost = -1;
         else if (drop <= 1.45) cost = 2.5;

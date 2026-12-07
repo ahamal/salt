@@ -1,7 +1,7 @@
 // Bot players: they use exactly the same inputs as a human player.
 import type { Sim } from './sim';
 import { Mat } from './world';
-import { STEP } from './nav';
+import { STEP, CLIMB } from './nav';
 import { angDiff, clamp } from './rng';
 import { DT, CARS, CAR_TANK, Car, Char, Player, Pickup, Drive, Wp, WDEF, WP_COUNT, PT, KIND_COP } from './defs';
 import { newDrive, driveStep, chaseStep, setRoute, walkTo, newWalk, clearWalk, WalkState } from './ai';
@@ -170,7 +170,7 @@ function engage(sim: Sim, c: Char, b: Brain, tc: Char, skill: { err: number; rea
 function safeStep(sim: Sim, c: Char, ang: number): boolean {
   const x = c.x + Math.cos(ang) * 0.7, y = c.y + Math.sin(ang) * 0.7;
   const h = sim.world.surface(x, y, c.z + STEP);
-  if (h > c.z + STEP || h < c.z - STEP - 0.05 || sim.world.hitMat === Mat.Water) return false;
+  if (h > c.z + CLIMB || h < c.z - STEP - 0.05 || sim.world.hitMat === Mat.Water) return false;
   return !sim.world.edgeBlocks(c.x, c.y, x, y, c.z, 0);
 }
 

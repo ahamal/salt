@@ -6,6 +6,7 @@ import type { Ev } from '../sim/defs';
 import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
 import { lightGreen, sigDir, LanePt } from '../sim/lanes';
+import { buildDeco } from './deco';
 
 // (0 to 10 are the muted town colours; 11 to 17 are pastels for seaside fronts: pink, mint, sky, peach, lemon, lilac, white)
 const BUILDING = [0xb9a48c, 0x9c8f86, 0xa8553f, 0x7d8a99, 0xc2b280, 0x8a6f5a, 0x6e7f80, 0xb07d62, 0x9aa7ad, 0x7b6d8d, 0xa3a380,
@@ -17,7 +18,7 @@ const TOP: Record<number, number> = {
   [Mat.Ramp]: 0xd9a514, [Mat.Sand]: 0xcdbb8a,
   [Mat.Cobble]: 0x8b7d6b, [Mat.Gravel]: 0x9a958a, [Mat.MetalDeck]: 0x6f7b85, [Mat.RoofTar]: 0x3f4247, [Mat.RoofGravel]: 0x7d7a73,
   [Mat.Tile]: 0xa9573f, [Mat.Ballast]: 0x5e5a55, [Mat.GrateMesh]: 0x55606a, [Mat.GlassPane]: 0x9fd3e6,
-  [Mat.Brick]: 0x9c4a32, [Mat.Whitewash]: 0xf2efe6, [Mat.Gilt]: 0xc99a2e, [Mat.Timber]: 0x5a3b24, [Mat.Stone]: 0x9e958a,
+  [Mat.Brick]: 0xb9704f, [Mat.Whitewash]: 0xf2efe6, [Mat.Gilt]: 0xc99a2e, [Mat.Timber]: 0x5a3b24, [Mat.Stone]: 0x9e958a, [Mat.Pool]: 0x3f8fb5,
 };
 const WHITE = new THREE.Color(0xffffff);
 const EDGE_COLOR = [0, 0xb8bec4, 0x8a6b45, 0x24282d, 0x8d8f92, 0xd9a514, 0x5b4630];
@@ -270,6 +271,9 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const glass: { x: number; y: number; l: number }[] = [];
   const edges: { x: number; y: number; l: number; d: number; t: number }[] = [];
   const trees: { x: number; y: number; z: number }[] = [];
+  // Sloping ground that covers the whole of its cell (no corner below its floor) hides the top of
+  // the block under it, and draws its own surface right down to that floor.
+  const slopeCovers = (x: number, y: number, l: number) => { if (l >= LV) return false; const i = w.idx(x, y, l); return w.shape[i] === Shape.Slope && Math.min(w.cornerH(i, 0), w.cornerH(i, 1), w.cornerH(i, 2), w.cornerH(i, 3)) >= 0; };
   const cube = (x: number, y: number, l: number) => w.inb(x, y) && l >= 0 && l < LV && w.shape[w.idx(x, y, l)] === Shape.Cube && w.mat[w.idx(x, y, l)] !== Mat.Tree;
 
   for (let l = 0; l < LV; l++)
@@ -320,7 +324,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
           continue;
         }
         if (s === Shape.Cube) {
-          if (!cube(x, y, l + 1) && m !== Mat.Water) {
+          if (!cube(x, y, l + 1) && m !== Mat.Water && !slopeCovers(x, y, l + 1)) {
             let col = matColor(m, tint, true);
             if (m === Mat.Road || m === Mat.Pavement || m === Mat.Grass) {
               const c = new THREE.Color(col);
@@ -371,7 +375,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
           if (l + 1 < LV && w.shape[w.idx(x, y, l + 1)] === Shape.Slope) continue;
           let lb = l;
           while (lb > 0 && w.shape[w.idx(x, y, lb - 1)] === Shape.Slope) lb--;
-          const N = SLOPE_DRAW;
+          const N = SLOPE_DRAW, whole = slopeCovers(x, y, lb);
           const hAt = (fx: number, fy: number) => Math.max(lb, l + w.slopeT(i, fx, fy));
           const base = new THREE.Color(matColor(m, tint, true)), tmp = new THREE.Color();
           // (a little lighter the higher it stands, so a dome or a hill reads as a form from above)
@@ -379,12 +383,14 @@ export function buildWorld(map: GameMap): WorldMeshes {
           for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
             const f0 = k / N, f1 = (k + 1) / N, g0 = j / N, g1 = (j + 1) / N;
             const a = hAt(f0, g0), b = hAt(f0, g1), c = hAt(f1, g1), d = hAt(f1, g0);
-            if (Math.max(a, b, c, d) <= lb + 1e-6) continue; // not here: the cell below shows its own top
+            if (!whole && Math.max(a, b, c, d) <= lb + 1e-6) continue; // not here: the cell below shows its own top
             const pa = [x + f0, y + g0, a], pb = [x + f0, y + g1, b], pc = [x + f1, y + g1, c], pd = [x + f1, y + g0, d];
             const ca = shade(a), cb = shade(b), cc = shade(c), cd = shade(d);
             // split along the diagonal that keeps the surface smoothest
-            if (Math.abs(a - c) <= Math.abs(b - d)) { smooth.tri(pa, pb, pc, ca, cb, cc); smooth.tri(pa, pc, pd, ca, cc, cd); }
-            else { smooth.tri(pa, pb, pd, ca, cb, cd); smooth.tri(pb, pc, pd, cb, cc, cd); }
+            // (a triangle lying flat on the floor of the stack is left out: the block below shows its own top there, and two faces in one plane flicker)
+            const tri = (p: number[], q: number[], r: number[], cp: number, cq: number, cr: number) => { if (whole || Math.max(p[2], q[2], r[2]) > lb + 1e-6) smooth.tri(p, q, r, cp, cq, cr); };
+            if (Math.abs(a - c) <= Math.abs(b - d)) { tri(pa, pb, pc, ca, cb, cc); tri(pa, pc, pd, ca, cc, cd); }
+            else { tri(pa, pb, pd, ca, cb, cd); tri(pb, pc, pd, cb, cc, cd); }
           }
           // sides: wherever the ground beyond this edge is lower than the slope's own edge
           const side = matColor(m, tint, false);
@@ -511,9 +517,11 @@ export function buildWorld(map: GameMap): WorldMeshes {
   wallMesh.receiveShadow = true; wallMesh.castShadow = true;
   const markMesh = marks.mesh(cutaway(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cut));
   group.add(flatMesh, wallMesh, markMesh);
+  buildDeco(w, group);
   if (!smooth.empty) {
     const smoothMesh = smooth.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true));
-    smoothMesh.receiveShadow = true; smoothMesh.castShadow = true;
+    // (it takes shadows but casts none: a curved surface that shadows itself comes out in blotches on its shaded side)
+    smoothMesh.receiveShadow = true; smoothMesh.castShadow = false;
     group.add(smoothMesh);
   }
 

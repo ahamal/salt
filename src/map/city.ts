@@ -70,13 +70,16 @@ export class City {
   }
 
   i2(x: number, y: number) { return y * this.W + x; }
-  private each(r: Rect, f: (x: number, y: number) => void) {
+  each(r: Rect, f: (x: number, y: number) => void) {
     for (let y = Math.max(0, r.y0); y <= Math.min(this.H - 1, r.y1); y++) for (let x = Math.max(0, r.x0); x <= Math.min(this.W - 1, r.x1); x++) f(x, y);
   }
-  private clearAbove(x: number, y: number, from: number) {
+  clearAbove(x: number, y: number, from: number) {
     for (let l = from; l < this.w.lv; l++) { const i = this.w.idx(x, y, l); this.w.shape[i] = 0; this.w.mat[i] = 0; this.w.edgeMask[i] = 0; this.w.edgeType[i] = 0; }
   }
   newId(): number { return this.nextB++; }
+  /** This building wants an outside ladder; its flat roof is a public place (it gets parapet rails). */
+  needLadder(id: number) { this.wantLadder.add(id); }
+  publicRoof(id: number) { this.roofId.add(id); }
 
   // ---------------------------------------------------------------- terrain
   /** Solid ground with its surface at height z. */

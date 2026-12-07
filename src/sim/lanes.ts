@@ -164,7 +164,9 @@ export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: numb
     }
     const ids = pts.map(jOf);
     const piece = (a: number, b: number, from: number, to: number): number | undefined => {
-      const pp = pts.slice(a, b);
+      // (to 1/64 of a block, as the map file stores them, so a built map and a loaded one hold the same lane)
+      const r64 = (v: number) => Math.round(v * 64) / 64;
+      const pp = pts.slice(a, b).map(q => ({ x: r64(q.x), y: r64(q.y), z: r64(q.z) }));
       if (pp.length < 2) return undefined;
       let len = 0;
       for (let i = 1; i < pp.length; i++) len += Math.hypot(pp[i].x - pp[i - 1].x, pp[i].y - pp[i - 1].y);

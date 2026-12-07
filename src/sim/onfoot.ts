@@ -42,8 +42,9 @@ export function canMove(sim: Sim, c: Char, nx: number, ny: number): boolean {
   // Sloping ground too steep to walk up: each small step would rise less than a stride, so the
   // height test above never refuses it. The slope itself has to.
   if (slopes && c.grounded && w.shape[w.hitI] === Shape.Slope) {
-    const g = w.gradAt(nx, ny, zt, GR);
-    if (g > MAX_GRADE_FOOT && (nx - c.x) * GR.gx + (ny - c.y) * GR.gy > 0) return false;
+    // (it is the climb along the way being walked that counts: a steep bank can still be crossed on the slant)
+    const g = w.gradAt(nx, ny, zt, GR), ml = Math.hypot(nx - c.x, ny - c.y);
+    if (g > MAX_GRADE_FOOT && ml > 1e-9 && ((nx - c.x) * GR.gx + (ny - c.y) * GR.gy) / ml > MAX_GRADE_FOOT) return false;
   }
   const gx0 = Math.floor(nx - r), gx1 = Math.floor(nx + r), gy0 = Math.floor(ny - r), gy1 = Math.floor(ny + r);
   const ccx = Math.floor(nx), ccy = Math.floor(ny);

@@ -35,6 +35,8 @@ export enum Mat {
   Wall, Stairs, Tree, Container, Wood, Ramp, Sand,
   Cobble, Gravel, MetalDeck, RoofTar, RoofGravel, Tile, Ballast, GrateMesh, GlassPane,
   Brick, Whitewash, Gilt, Timber, Stone,
+  /** Shallow water in a basin: looks like water, harms nobody. */
+  Pool,
 }
 
 /** Tyre grip multiplier by surface. */
@@ -42,7 +44,7 @@ const GRIP: number[] = [];
 GRIP[Mat.Road] = 1; GRIP[Mat.Pavement] = 1; GRIP[Mat.Parking] = 1; GRIP[Mat.Alley] = 0.95; GRIP[Mat.Plaza] = 1;
 GRIP[Mat.Cobble] = 0.9; GRIP[Mat.Wood] = 0.9; GRIP[Mat.MetalDeck] = 0.8; GRIP[Mat.GrateMesh] = 0.8; GRIP[Mat.Gravel] = 0.7;
 GRIP[Mat.Dirt] = 0.65; GRIP[Mat.Grass] = 0.6; GRIP[Mat.Ballast] = 0.6; GRIP[Mat.Sand] = 0.5;
-GRIP[Mat.Brick] = 0.9; GRIP[Mat.Whitewash] = 0.75; GRIP[Mat.Gilt] = 0.8; GRIP[Mat.Timber] = 0.9; GRIP[Mat.Stone] = 0.85;
+GRIP[Mat.Brick] = 0.9; GRIP[Mat.Whitewash] = 0.75; GRIP[Mat.Gilt] = 0.8; GRIP[Mat.Timber] = 0.9; GRIP[Mat.Stone] = 0.85; GRIP[Mat.Pool] = 0.6;
 export function gripOf(mat: number): number {
   return GRIP[mat] ?? 1;
 }
@@ -55,7 +57,9 @@ export const MOVER_CHAR = 0, MOVER_CAR = 1, MOVER_SHOT = 2;
 
 export type ZoneType = 'district' | 'neighbourhood' | 'traffic' | 'pedestrian' | 'interior' | 'novehicle' | 'hazard' | 'mode' | 'police' | 'audio'
   /** A building or yard that is something (a hospital, a body shop): params.kind says what. See docs/CITY_LIFE.md part 3. */
-  | 'place';
+  | 'place'
+  /** Something drawn that nothing collides with (a spire, prayer flags): params.kind says what. Kept out of reach: inside a solid, or above head height. */
+  | 'deco';
 export interface Zone {
   type: ZoneType; name: string;
   x0: number; y0: number; x1: number; y1: number; l0: number; l1: number;

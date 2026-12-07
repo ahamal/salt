@@ -5,7 +5,7 @@ import { RECIPES } from '../maps/index';
 import { Shape, Mat, Edge, DIRX, DIRY, isRamp, rampDir, shapeTop } from '../src/sim/world';
 import { PROPS } from '../src/sim/data/props';
 import { CARS } from '../src/sim/data/vehicles';
-const ids = process.argv[2] && !process.argv[2].startsWith('-') ? [process.argv[2]] : ['saltmarsh', 'miami'];
+const ids = process.argv[2] && !process.argv[2].startsWith('-') ? [process.argv[2]] : ['saltmarsh', 'miami', 'templetest', 'kathmandu'].filter(id => RECIPES.some(r => r.id === id));
 const verbose = process.argv.includes('-v');
 let total = 0;
 for (const id of ids) {
@@ -100,6 +100,61 @@ for (const id of ids) {
     if (zn.type !== 'place' || !zn.params) continue; const P = zn.params;
     if (typeof P.sx === 'number') { const g = w.surface(P.sx as number, P.sy as number, 11.9); if (Math.abs(g - (P.sz as number)) > 0.05) add('roof sign not on its roof', P.sx as number, P.sy as number, P.sz as number, `${zn.name}: roof ${g}`); }
     if (P.kind === 'billboard') { const g = w.surface(P.bx as number, P.by as number, (P.bz as number) + 0.45); if (Math.abs(g - (P.bz as number)) > 0.05) add('billboard not standing on anything', P.bx as number, P.by as number, P.bz as number, `ground ${g}`); }
+  }
+  // ---- sloping ground, decoration and sacred places (maps that have any)
+  if (w.corner) {
+    // neighbouring slope cells must agree on the corners they share, or there is a crack or a lip between them
+    for (let l = 0; l < w.lv; l++) for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
+      const i = w.idx(x, y, l); if (w.shape[i] !== Shape.Slope) continue;
+      for (const [dx, dy, a0, a1, b0, b1] of [[1, 0, 1, 2, 0, 3], [0, 1, 3, 2, 0, 1]]) {
+        if (sh(x + dx, y + dy, l) !== Shape.Slope) continue;
+        const j = w.idx(x + dx, y + dy, l);
+        if (Math.abs(w.cornerH(i, a0) - w.cornerH(j, b0)) > 1 / 32 + 1e-9 || Math.abs(w.cornerH(i, a1) - w.cornerH(j, b1)) > 1 / 32 + 1e-9) add('sloping ground with a crack between two cells', x, y, l, dx ? 'east side' : 'south side');
+      }
+    }
+    const GR = { gx: 0, gy: 0 };
+    const steep = (p: { x: number; y: number; z: number }) => w.gradAt(p.x, p.y, p.z + 0.3, GR) > 0.25;
+    m.spawns.forEach(p => { if (steep(p)) add('spawn on steep ground', p.x, p.y, p.z); });
+    m.spots.forEach(p => { if (steep(p)) add('pickup on steep ground', p.x, p.y, p.z); });
+    m.parking.forEach(p => { if (!CARS[p.type ?? 0].boat && steep(p)) add('parking spot on steep ground', p.x, p.y, p.z); });
+  }
+  {
+    // decoration is not solid, so it must be out of reach: nowhere anybody on foot can get to may be within head height under it
+    const nav = m.nav as unknown as { reach: Uint8Array; jumps: boolean; flood(id: number): void; nodeAt(x: number, y: number, z: number): number };
+    const s0 = m.spawns[0];
+    if (w.zones.some(z => z.type === 'deco')) { nav.jumps = true; nav.flood(nav.nodeAt(s0.x, s0.y, s0.z)); }
+    for (const zn of w.zones) {
+      if (zn.type !== 'deco' || !zn.params) continue; const P = zn.params as Record<string, number>, kind = zn.params.kind as string;
+      if (kind === 'windows' || kind === 'eyes') continue; // painted flat on a wall
+      let bad = '';
+      const reach = (px: number, py: number, z0: number, z1: number) => { for (let zz = z1; zz > z0 - 2.2; zz -= 0.5) { const g = w.surface(px, py, zz); if (g > z0 - 2.2 && g <= zz && w.hitL >= 0) { const n = nav.nodeAt(px, py, g); if (n >= 0 && nav.reach[n]) return `${px.toFixed(1)},${py.toFixed(1)} can be stood on at ${g.toFixed(2)}, ${(z0 - g).toFixed(2)} under it`; } } return ''; };
+      if (kind === 'flags') {
+        // a string of flags: checked along its own line, at the height it hangs at each point
+        for (let k = 0; k <= 40 && !bad; k++) { const t = k / 40, zz = P.z0 + (P.z1 - P.z0) * t - P.sag * 4 * t * (1 - t) - 0.32; bad = reach(P.x0 + (P.x1 - P.x0) * t, P.y0 + (P.y1 - P.y0) * t, zz, zz + 0.4); }
+        if (bad) add('flags decoration within reach of somebody on foot', +P.x0.toFixed(1), +P.y0.toFixed(1), +P.z0.toFixed(1), bad);
+        continue;
+      }
+      for (let py = P.by0 + 0.05; py < P.by1 && !bad; py += 0.45) for (let px = P.bx0 + 0.05; px < P.bx1 && !bad; px += 0.45) {
+        if (!w.inb(Math.floor(px), Math.floor(py))) continue;
+        // anything walkable from just under its top down to head height below its foot
+        for (let zz = P.bz1; zz > P.bz0 - 2.2 && !bad; zz -= 0.5) { const g = w.surface(px, py, zz); if (g > P.bz0 - 2.2 && g <= zz && w.hitL >= 0) { const n = nav.nodeAt(px, py, g); if (n >= 0 && nav.reach[n]) bad = `${px.toFixed(1)},${py.toFixed(1)} can be stood on at ${g.toFixed(2)}`; } }
+      }
+      if (bad) add(`${kind} decoration within reach of somebody on foot`, +P.bx0.toFixed(1), +P.by0.toFixed(1), +P.bz0.toFixed(1), bad);
+    }
+    // sacred places are built to last and are left alone: no glass, no rails or fences, no props, nothing to pick up, nobody appearing
+    for (const zn of w.zones) {
+      if (zn.type !== 'place' || !zn.params || !['stupa', 'temple', 'plinth', 'shrine'].includes(zn.params.kind as string)) continue;
+      const inZ = (p: { x: number; y: number; z: number }) => p.x >= zn.x0 && p.x < zn.x1 + 1 && p.y >= zn.y0 && p.y < zn.y1 + 1 && p.z >= zn.l0 - 0.01 && p.z <= zn.l1 + 1;
+      for (let l = zn.l0; l <= Math.min(w.lv - 1, zn.l1); l++) for (let y = zn.y0; y <= zn.y1; y++) for (let x = zn.x0; x <= zn.x1; x++) {
+        if (sh(x, y, l) === Shape.Glass) add('glass in a sacred place', x, y, l, zn.name);
+        const i = w.idx(x, y, l);
+        if (w.edgeMask[i] && w.edgeType[i] !== Edge.Ladder) add(`${Edge[w.edgeType[i]]} in a sacred place`, x, y, l, zn.name);
+      }
+      pr.forEach(p => { if (inZ(p)) add('street prop in a sacred place', +p.x.toFixed(1), +p.y.toFixed(1), p.z, zn.name); });
+      m.spawns.forEach(p => { if (inZ(p)) add('spawn in a sacred place', p.x, p.y, p.z, zn.name); });
+      m.spots.forEach(p => { if (inZ(p)) add('pickup in a sacred place', p.x, p.y, p.z, zn.name); });
+      m.parking.forEach(p => { if (inZ(p)) add('parking spot in a sacred place', p.x, p.y, p.z, zn.name); });
+    }
   }
   const keys = Object.keys(found).sort((a, b) => found[b].length - found[a].length);
   let n = 0; for (const k of keys) n += found[k].length; total += n;

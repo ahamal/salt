@@ -78,8 +78,20 @@ export class Nav {
     const w = this.world;
     const h = w.surface(x, y, z + STEP);
     if (h > z + STEP + 0.01 || w.hitL < 0) return -1;
-    const id = w.idx(Math.floor(x), Math.floor(y), w.hitL);
+    const id = this.own(w.idx(Math.floor(x), Math.floor(y), w.hitL));
     return this.ok[id] ? id : -1;
+  }
+  /**
+   * The cell that stands for a column of sloping ground. A steep slope runs through a stack of
+   * slope cells, and the one that is the node is the one the surface is in at the middle of
+   * the cell: a point off to one side may be in the cell above or below it.
+   */
+  private own(id: number): number {
+    if (this.ok[id] || this.world.shape[id] !== Shape.Slope) return id;
+    const lay = this.W * this.H, sh = this.world.shape;
+    for (let k = id - lay; k >= 0 && sh[k] === Shape.Slope; k -= lay) if (this.ok[k]) return k;
+    for (let k = id + lay; k < sh.length && sh[k] === Shape.Slope; k += lay) if (this.ok[k]) return k;
+    return id;
   }
 
   nodePos(id: number): P3 {
@@ -117,14 +129,16 @@ export class Nav {
       let cost = -1, nid = -1;
       const hB = w.surface(nx + EFX[od], ny + EFY[od], hA + STEP);
       if (hB <= hA + STEP && w.hitL >= 0) {
-        nid = w.idx(nx, ny, w.hitL);
+        nid = this.own(w.idx(nx, ny, w.hitL));
         let drop = hA - hB;
         // On sloping ground the two cells meet at one height, so the edge says nothing: it is the
         // rise from middle to middle that tells a walkable slope from one too steep.
         let steepUp = false;
         if (this.ok[nid] && (s === Shape.Slope || w.shape[nid] === Shape.Slope)) {
           const rise = Math.floor(nid / (W * H)) + Math.max(0, w.topAt(nid, 0.5, 0.5)) - (l + Math.max(0, w.topAt(id, 0.5, 0.5)));
-          if (rise > MAX_GRADE_FOOT + 0.02) steepUp = true;
+          // (and nowhere on the way may the climb, in the direction walked, be steeper than a person manages)
+          const up = (px: number, py: number, pz: number) => { w.gradAt(px, py, pz + 0.3, GR); return GR.gx * DIRX[d] + GR.gy * DIRY[d]; };
+          if (rise > MAX_GRADE_FOOT + 0.02 || up(x + 0.5, y + 0.5, l + Math.max(0, w.topAt(id, 0.5, 0.5))) > MAX_GRADE_FOOT || up(x + EFX[d], y + EFY[d], hA) > MAX_GRADE_FOOT || up(nx + 0.5, ny + 0.5, hB + rise * 0.5 + 0.5) > MAX_GRADE_FOOT) steepUp = true;
           else if (-rise > MAX_GRADE_FOOT + 0.02) drop = Math.max(drop, -rise, STEP + 0.05);
         }
         if (!this.ok[nid] || steepUp) nid = -1;

@@ -5,7 +5,7 @@ import { Mat, Shape, Edge, DIRX, DIRY, DIRH } from './world';
 import { STEP, CLIMB } from './nav';
 import { LaneSeg, Junction, lightGreen, TURN_STRAIGHT, TURN_U } from './lanes';
 import { angDiff, clamp } from './rng';
-import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3, PROPS, PropT } from './defs';
+import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3, PROPS, PropT, CAR_TANK } from './defs';
 
 export function newDrive(seg = -1): Drive {
   return { mode: 'lane', seg, conn: -1, ci: 0, next: -1, wp: [], wpi: 0, stuckT: 0, revT: 0, revSteer: 0, blockT: 0, creepT: 0, panicT: 0, haltT: 0, turnT: 0, fails: 0, route: null, routeJ: -1 };
@@ -704,6 +704,9 @@ function copCarAI(sim: Sim, car: Car) {
       return;
     }
     const tcar = sim.charCar(tc);
+    // Ramming a tank only wrecks the police car. Pull up short and send the crew in on foot
+    // to drag the driver out. (Under a helicopter, likewise: stop and let them shoot.)
+    if (tcar && ((tcar.type === CAR_TANK && dist < 7) || (sim.flying(tc) && dist < 9)) && cs.crew > 0) { cs.state = 'stop'; return; }
     const tsp = tcar ? Math.hypot(tcar.vx, tcar.vy) : 0;
     if (sim.tick % 45 === car.id % 45 || !d.route) setRoute(sim, d, tc.x, tc.y);
     if (dist < 4.5 && tsp < 3 && Math.abs(tc.z - car.z) < 1.5) { cs.state = 'stop'; return; }
@@ -732,7 +735,7 @@ function copCarAI(sim: Sim, car: Car) {
 
 function copAI(sim: Sim, c: Char) {
   const a = c.ai, inp = c.input;
-  inp.mx = 0; inp.my = 0; inp.fire = false; inp.face = null;
+  inp.mx = 0; inp.my = 0; inp.fire = false; inp.face = null; inp.tz = null;
   if (c.burnT > 0) { inp.mx = Math.cos(sim.time * 3 + c.id); inp.my = Math.sin(sim.time * 3 + c.id); return; }
   const car = sim.carMap.get(a.car);
   const cs = car && !car.dead ? car.cop : null;
@@ -756,8 +759,20 @@ function copAI(sim: Sim, c: Char) {
     return;
   }
   const tcar = sim.charCar(tc);
+  // a helicopter in the air cannot be arrested: it is shot at, from wherever there is a clear line up to it
+  if (tcar && sim.flying(tc)) {
+    if (d < 12 && sim.los3(c.x, c.y, c.z + 0.6, tc.x, tc.y, tc.z + 0.4)) {
+      if (sim.tick % 20 === c.id % 20) a.err = sim.rng.range(-0.12, 0.12);
+      inp.face = Math.atan2(tc.y - c.y, tc.x - c.x) + a.err;
+      inp.tz = tc.z + 0.4; inp.td = d;
+      const cyc = (sim.tick + c.id * 7) % (c.swat ? 50 : 55);
+      inp.fire = c.swat ? cyc < 16 : cyc < 4;
+    } else walkTo(sim, c, a.walk, tc.x, tc.y, c.z);
+    return;
+  }
   if (tcar) {
-    if (Math.hypot(tcar.vx, tcar.vy) < 2 && sim.distToCar(tcar, c.x, c.y) < 0.6 && Math.abs(tcar.z - c.z) < 0.7) {
+    // (a tank is no use shooting at: the whole point is to get to the hatch, so they will grab it at a faster crawl than a car)
+    if (Math.hypot(tcar.vx, tcar.vy) < (tcar.type === CAR_TANK ? 3.2 : 2) && sim.distToCar(tcar, c.x, c.y) < 0.6 && Math.abs(tcar.z - c.z) < 0.7) {
       a.bustT += DT;
       if (a.bustT > 0.7) { a.bustT = 0; sim.bust(tp!, c.id); return; }
     } else a.bustT = Math.max(0, a.bustT - DT);

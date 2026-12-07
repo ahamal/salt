@@ -75,7 +75,7 @@ export const CARS: CarDef[] = [
   { name: 'Motorbike', len: 1.15, wid: 0.42, hgt: 0.45, max: 13.2, accel: 11, brake: 16, turn: 3.3, grip: 8.5, mass: 0.4, hp: 55, colors: [0x111111, 0xc0392b, 0x1f618d, 0xf39c12], weight: 6, bike: 1 },
   { name: 'Bicycle', len: 0.95, wid: 0.36, hgt: 0.4, max: 6.2, accel: 5, brake: 12, turn: 3.6, grip: 9, mass: 0.15, hp: 30, colors: [0xe74c3c, 0x2ecc71, 0x3498db, 0xecf0f1, 0xf1c40f], weight: 5, bike: 2 },
   // max: top speed in level flight; accel: how hard it pushes forward; turn: how fast it swings round, at any speed
-  { name: 'Helicopter', len: 2.3, wid: 0.9, hgt: 0.85, max: 10.5, accel: 8, brake: 8, turn: 2.4, grip: 3, mass: 2.2, hp: 160, colors: [0x2c3e50, 0xb03a2e, 0x1e8449, 0xd4ac0d], weight: 0, heli: true },
+  { name: 'Helicopter', len: 2.3, wid: 0.9, hgt: 0.85, max: 10.5, accel: 8, brake: 8, turn: 2.4, grip: 3, mass: 2.2, hp: 70, colors: [0x2c3e50, 0xb03a2e, 0x1e8449, 0xd4ac0d], weight: 0, heli: true },
 ];
 /** Helicopter flight: climb and sink rates (blocks/s), how quickly it takes them up, seconds for the rotor to reach speed, and rounds in the nose gun. */
 export const HELI = { climb: 4.2, sink: 4.6, vacc: 14, spinUp: 1.4, spinDown: 3, rounds: 300, hardLanding: 4.6 };
@@ -95,9 +95,15 @@ export interface Input {
   aimId: number; aimCar: boolean;
   /** While locked: a flick of the aim in this world direction moves the lock to the next target that way. */
   lockDir: number | null;
+  /**
+   * Aim up or down: the height to shoot at and how far off it is along the ground, or null
+   * to shoot level. Bots and police set it to fire on something above or below them (a
+   * helicopter, mostly). Players get the same from locking on.
+   */
+  tz: number | null; td: number;
 }
 export function emptyInput(): Input {
-  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, aimId: -2, aimCar: false, lockDir: null };
+  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, aimId: -2, aimCar: false, lockDir: null, tz: null, td: 0 };
 }
 
 export const KIND_PLAYER = 0, KIND_PED = 1, KIND_COP = 2;

@@ -312,5 +312,17 @@ function canLeave(sim: Sim, c: Char): boolean {
     check('if the officer holding them is killed, they are loose again', !c.dead && c.arrestT === 0 && c.stunT <= 0);
   }
 }
+// ---- a tank: the police go for the driver, and take them at a faster crawl than a car
+{
+  const { sim, c } = make();
+  sim.cfg.copCap = 2; c.invulnT = 0;
+  const p = sim.players[sim.human]; p.heat = 30; p.wanted = 1;
+  const tank = sim.addCar(CAR_TANK, 20, 20, G, 0); sim.enterCar(c, tank);
+  const [dx, dy] = sim.doorPoint(tank, 1);
+  const cop = sim.addChar(KIND_COP, dx + 0.6, dy + 0.3, G); cop.speed = 2.95; cop.ai = { car: -1, target: p.idx, walk: { path: null, pi: 0, rp: 0, gx: 0, gy: 0 }, err: 0, ret: false, bustT: 0 };
+  let t = 0, shots = 0;
+  while (c.arrestT <= 0 && t < 400) { p.heat = Math.max(p.heat, 30); c.input.throttle = 0.5; sim.step(); for (const e of sim.events) if (e.t === 'shot') shots++; sim.events.length = 0; t++; }
+  check('an officer beside a crawling tank drags the driver out without wasting a shot on it', c.arrestT > 0 && c.car < 0 && shots === 0 && !tank.dead, `after ${f(t / 60)} s, tank doing ${f(Math.hypot(tank.vx, tank.vy))}, ${shots} shots`);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

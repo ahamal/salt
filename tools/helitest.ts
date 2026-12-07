@@ -139,5 +139,38 @@ function inWall(sim: Sim, car: Car): number {
   }
   check('three minutes of random flying among buildings: never inside one, never lost', worst <= 0.05 && !nan && car.z >= G - 0.01, `deepest ${f(worst)}; ended at z ${f(car.z - G)}`);
 }
+{ // jumping out: the height decides
+  const bail = (secsUp: number) => {
+    const sim = make(); const { car, d } = piloted(sim, 20, 20);
+    fly(sim, d, 1.5 + secsUp, { up: true }); fly(sim, d, 0.6);
+    const h = car.z - G; d.invulnT = 0; d.hp = 100;
+    d.input.enter = true; sim.step(); d.input.enter = false;
+    for (let k = 0; k < 300; k++) { d.input.handbrake = false; sim.step(); sim.events.length = 0; }
+    return { h, hp: d.hp, dead: d.dead, out: d.car < 0 };
+  };
+  const low = bail(0.2), mid = bail(0.75), high = bail(2.2);
+  check('jumping out low is free', low.out && !low.dead && low.hp === 100, `from ${f(low.h)} up: health ${f(low.hp)}`);
+  check('from higher it costs health', mid.out && !mid.dead && mid.hp < 95, `from ${f(mid.h)} up: health ${f(mid.hp)}`);
+  check('and from high up it kills', high.out && high.dead, `from ${f(high.h)} up`);
+}
+{ // it does not take much to bring down
+  const sim = make(); const { car, d } = piloted(sim, 20, 20, 0);
+  fly(sim, d, 2.6, { up: true }); fly(sim, d, 1);
+  const me = sim.humanChar()!; me.x = 16; me.y = 20; me.z = G; me.invulnT = 1e9; me.wp = Wp.SMG; me.ammo[Wp.SMG] = 200;
+  let t = 0;
+  while (!car.dead && car.fireT < 0 && t < 600) { me.input.fire = true; me.input.face = 0; me.input.aimId = car.id; me.input.aimCar = true; d.input.handbrake = false; sim.step(); sim.events.length = 0; t++; }
+  check('a couple of seconds of SMG fire from the ground brings it down', t < 200, `${f(t / 60)} s to set it burning`);
+}
+{ // police shoot at it
+  const sim = make(); sim.cfg.copCap = 3; const { car, d } = piloted(sim, 20, 20, 0);
+  const p = sim.players[sim.human]; p.heat = 100; p.wanted = 2;
+  sim.humanChar()!.dead = true; p.char = d.id; // the pilot is the wanted player
+  fly(sim, d, 2.6, { up: true }); fly(sim, d, 0.5);
+  const cops: Char[] = [];
+  for (let i = 0; i < 2; i++) { const cop = sim.addChar(KIND_COP, 15 + i, 22, G); cop.speed = 2.95; cop.ai = { car: -1, target: p.idx, walk: { path: null, pi: 0, rp: 0, gx: 0, gy: 0 }, err: 0, ret: false, bustT: 0 }; cops.push(cop); }
+  const hp = car.hp; let shots = 0;
+  for (let k = 0; k < 600 && !car.dead; k++) { p.heat = 100; d.input.handbrake = false; sim.step(); for (const e of sim.events) if (e.t === 'shot') shots++; sim.events.length = 0; }
+  check('officers on the ground fire up at a helicopter and hit it', shots > 3 && (car.hp < hp || car.dead), `${shots} shots, health ${f(hp)} -> ${f(car.hp)}${car.dead ? ' (destroyed)' : ''}`);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

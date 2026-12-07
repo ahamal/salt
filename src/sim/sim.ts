@@ -905,14 +905,16 @@ export class Sim {
     // A locked target above or below is shot at up or down: the rise per block of distance
     // that carries the shot from the muzzle to the middle of the target.
     const lk = c.lockId >= 0 ? this.lockPos(c) : null;
-    const slope = lk ? clamp((lk.z + (c.lockCar ? 0.3 : 0.45) - oz) / Math.max(0.4, Math.hypot(lk.x - ox, lk.y - oy)), -3, 3) : 0;
+    // (bots and police, who do not lock on, say where they are aiming instead)
+    const slope = lk ? clamp((lk.z + (c.lockCar ? 0.3 : 0.45) - oz) / Math.max(0.4, Math.hypot(lk.x - ox, lk.y - oy)), -3, 3)
+      : c.input.tz != null ? clamp((c.input.tz - oz) / Math.max(0.4, c.input.td), -3, 3) : 0;
     if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
       for (let i = 0; i < d.pellets; i++) {
         const sp = d.speed * r.range(0.9, 1.1);
         this.addProj(PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * (c.sprinting ? 2 : 1), sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp);
       }
     } else if (wp === Wp.Rocket) {
-      this.addProj(PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1);
+      this.addProj(PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1, c.input.tz != null ? slope * d.speed : 0);
     } else if (wp === Wp.Flame) {
       const p = this.addProj(PK_FLAME, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed, d.life, d.dmg * mul, by, c.id, -1, slope * d.speed);
       p.vx += c.vx * 0.5; p.vy += c.vy * 0.5;
@@ -1635,6 +1637,18 @@ export class Sim {
     if (!drv && !car.npc && Math.hypot(car.vx, car.vy) < 0.02 && car.w === 0 && car.grounded) { car.vx = 0; car.vy = 0; car.sleeping = true; }
   }
 
+  /** Is there a clear line through the air between two points at different heights? */
+  los3(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const w = this.world, d = Math.hypot(x1 - x0, y1 - y0, z1 - z0), n = Math.max(1, Math.ceil(d / 0.3));
+    for (let i = 1; i < n; i++) { const t = i / n; if (w.solidAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t)) return false; }
+    return true;
+  }
+  /** The helicopter a character is flying, if they are in one and it is off the ground. */
+  flying(c: Char): Car | null {
+    const car = c.car >= 0 ? this.carMap.get(c.car) : undefined;
+    return car && CARS[car.type].heli && !car.grounded && !car.dead ? car : null;
+  }
+
   // ---------------------------------------------------------------- helicopters
   /** The ground under a helicopter: the highest surface beneath its body that it is not below. */
   heliGround(car: Car, def: CarDef, from = car.z): number {
@@ -1707,7 +1721,7 @@ export class Sim {
     const impact = this.moveCar(car, def, nh, sp0, 0);
     if (impact > 1.5 && !car.dead) {
       // rotors and tail do not take knocks well
-      this.damageCar(car, 6 + (impact - 1.5) * 9, -1, true);
+      this.damageCar(car, 8 + (impact - 1.5) * 10, -1, true);
       this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: impact });
     }
     // touching down
@@ -1727,10 +1741,11 @@ export class Sim {
       }
     }
     // The blades, low down, are no place to stand. (Landed, they are over everyone's head.)
-    if (car.rotor > 0.5 && !car.grounded && !car.dead) {
+    if (car.rotor > 0.9 && !car.grounded && !car.dead) {
       const by = this.driverPlayer(car);
       for (const o of this.chars) {
-        if (o.dead || o.car >= 0 || Math.abs(o.x - car.x) > 1.4 || Math.abs(o.y - car.y) > 1.4) continue;
+        // (only somebody standing there: a pilot who has just jumped falls clear of them)
+        if (o.dead || o.car >= 0 || !o.grounded || Math.abs(o.x - car.x) > 1.4 || Math.abs(o.y - car.y) > 1.4) continue;
         // their head is at about 0.8 above their feet; the blades are at the top of the machine
         const blade = car.z + def.hgt;
         if (blade < o.z + 0.2 || blade > o.z + 1.0 || Math.hypot(o.x - car.x, o.y - car.y) > 1.3) continue;
@@ -2333,7 +2348,7 @@ export class Sim {
         for (let i = 0; i < n && !dead; i++) {
           const ox = p.x, oy = p.y;
           p.x += (p.vx * DT) / n; p.y += (p.vy * DT) / n;
-          if (p.k === PK_BULLET || p.k === PK_FLAME) p.z += (p.vz * DT) / n; // shots aimed up or down
+          if (p.k !== PK_SHELL) p.z += (p.vz * DT) / n; // shots aimed up or down
           if (w.edgeBlocks(ox, oy, p.x, p.y, p.z, MOVER_SHOT)) { p.x = ox; p.y = oy; dead = true; if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: ox, y: oy, z: p.z, kind: 0, by: p.by }); }
           else if (this.projHit(p)) dead = true;
         }

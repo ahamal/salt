@@ -151,10 +151,22 @@ function pickWeapon(c: Char, d: number, targetInCar: boolean) {
 function engage(sim: Sim, c: Char, b: Brain, tc: Char, skill: { err: number; react: number }): boolean {
   const inp = c.input;
   const d = Math.hypot(tc.x - c.x, tc.y - c.y);
-  const visible = d < 11 && Math.abs(tc.z - c.z) < 0.9 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z) && !(tc.invisT > 0 && d > 4);
+  // somebody in a helicopter is shot at through the air: any height, as long as nothing is in the way
+  const heli = sim.flying(tc);
+  const visible = heli ? d < 13 && sim.los3(c.x, c.y, c.z + 0.6, tc.x, tc.y, tc.z + 0.4)
+    : d < 11 && Math.abs(tc.z - c.z) < 0.9 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z) && !(tc.invisT > 0 && d > 4);
   if (!visible || !sim.canAttack(c)) { b.hadLos = false; return false; }
+  // A tank shrugs off anything but explosives: with nothing of the kind to hand, the thing
+  // to do is get to it and drag the driver out (see the hunt), not stand and plink at it.
+  const tcar = sim.charCar(tc);
+  if (tcar && tcar.type === CAR_TANK && c.ammo[Wp.Rocket] <= 0 && c.ammo[Wp.Grenade] <= 0 && c.ammo[Wp.Molotov] <= 0) { b.hadLos = false; return false; }
   if (!b.hadLos) { b.hadLos = true; b.react = skill.react; }
   pickWeapon(c, d, tc.car >= 0);
+  if (heli) {
+    // only what flies straight will do up there; thrown things fall short
+    if (c.wp === Wp.Grenade || c.wp === Wp.Molotov || c.wp === Wp.Flame || c.wp === Wp.Electro || c.wp === Wp.Shotgun) c.wp = c.ammo[Wp.SMG] > 0 ? Wp.SMG : c.ammo[Wp.Rocket] > 0 ? Wp.Rocket : Wp.Pistol;
+    inp.tz = tc.z + 0.4; inp.td = d;
+  }
   const def = WDEF[c.wp];
   if (d > def.range + 0.5) { inp.face = Math.atan2(tc.y - c.y, tc.x - c.x); return true; }
   const t = def.speed > 0 ? d / def.speed : 0;
@@ -227,7 +239,10 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
     const d = Math.hypot(tc.x - c.x, tc.y - c.y);
     if (!engaged) {
       const tcar = sim.charCar(tc);
-      walkTo(sim, c, b.walk, tc.x, tc.y, tcar ? tcar.z : tc.z);
+      // (under a helicopter there is nowhere to walk to but the ground beneath it)
+      walkTo(sim, c, b.walk, tc.x, tc.y, sim.flying(tc) ? c.z : tcar ? tcar.z : tc.z);
+      // a tank: get to its door and drag the driver out (it has to be going slowly enough to grab)
+      if (tcar && tcar.type === CAR_TANK && c.door === 0 && Math.abs(tcar.z - c.z) < 0.8 && sim.distToCar(tcar, c.x, c.y) < 1.1) inp.enter = sim.tick % 6 < 3;
       // dodge an incoming car
       if (tcar && d < 5 && Math.hypot(tcar.vx, tcar.vy) > 4) {
         const side = Math.atan2(tcar.vy, tcar.vx) + (b.strafe > 0 ? 1.57 : -1.57);
@@ -327,7 +342,7 @@ export function botsStep(sim: Sim) {
     if (!c) { if (p.brain) { p.brain.carId = -1; p.brain.walk.path = null; p.brain.hadLos = false; } continue; }
     const b: Brain = (p.brain ??= newBrain());
     const inp = c.input;
-    inp.mx = 0; inp.my = 0; inp.face = null; inp.fire = false; inp.jump = false; inp.enter = false; inp.special = false;
+    inp.mx = 0; inp.my = 0; inp.face = null; inp.fire = false; inp.jump = false; inp.enter = false; inp.special = false; inp.tz = null;
     inp.throttle = 0; inp.steer = 0; inp.handbrake = false;
     if (sim.over) continue;
     b.think -= DT;

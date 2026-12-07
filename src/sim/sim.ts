@@ -18,6 +18,8 @@ const WANTED_AT = [20, 70, 150];
 /** Seconds a shed star stays on probation, and how much harder a wanted driver's ram hits a pursuer. */
 /** How close to the reticle (in blocks) an enemy must be for fire to lock on to them. */
 export const LOCK_SNAP = 2.2;
+/** Without a reticle (keys only), the enemy must be within this angle of straight ahead. */
+export const KEY_CONE = 0.45;
 /** After a kill the lock passes to an enemy within this many blocks of the one who fell. */
 export const LOCK_CHAIN = 4;
 export const PROBATION = 10, RAM_BONUS = 2.4, RAM_SELF = 0.5;
@@ -541,7 +543,7 @@ export class Sim {
         s = Math.hypot(x - rx, y - ry);
         if (s > (isCar ? LOCK_SNAP + 0.8 : LOCK_SNAP)) return;
       } else {
-        if (Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) > 0.35) return;
+        if (Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) > KEY_CONE) return;
         s = Math.hypot(x - c.x, y - c.y);
       }
       s += weight >= 100 ? 1000 : weight * 0.3;
@@ -581,9 +583,10 @@ export class Sim {
    */
   private updateLock(c: Char, inp: Input) {
     const fireEdge = inp.fire && !c.pFire; c.pFire = inp.fire;
-    // skill shots stay manual: no lock for rockets or thrown weapons, or without an aim direction
-    const aim = inp.face;
-    if (aim == null || c.car >= 0 || c.stunT > 0 || c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov) { c.lockId = -1; c.candId = -1; return; }
+    // skill shots stay manual: no lock for rockets or thrown weapons.
+    // Keys-only schemes send no aim direction while running: the character's facing stands in for it.
+    const aim = inp.face ?? c.h;
+    if (c.car >= 0 || c.stunT > 0 || c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov) { c.lockId = -1; c.candId = -1; return; }
     const t = this.lockPos(c);
     if (c.lockId >= 0) {
       let drop = !t;

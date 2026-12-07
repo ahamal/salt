@@ -182,6 +182,7 @@ function applyInput(c: Char) {
   const sc = scheme();
   if (sc === 'classic') {
     // turning ramps up over a moment, so a tap makes a fine correction and a hold spins fast
+    if (sim.lockPos(c)) face = c.h; // locked on: stay facing the target, so the keys circle round it
     const turn = right - left;
     turnHeld = turn !== 0 ? Math.min(1, turnHeld + DT / 0.16) : 0;
     face += turn * (2.6 + 3.2 * turnHeld) * DT;

@@ -119,5 +119,17 @@ const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
   run(kb.sim, kb.c, 0.3, E, true, 0);
   check('keyboard aiming (no reticle) locks the enemy ahead, not one to the side', kb.c.lockId === k1.id);
 }
+{ // keys only, running with no aim direction sent at all
+  const { sim, c } = make();
+  const cop = dummy(sim, KIND_COP, 25.5, 21.0); dummy(sim, KIND_COP, 20.5, 24.5);
+  c.h = E;
+  const keys = (secs: number, fire: boolean) => { for (let i = 0; i < Math.round(secs * 60); i++) { c.input.face = null; c.input.aimDist = 0; c.input.fire = fire; c.input.mx = 0; c.input.my = 0; sim.step(); sim.events.length = 0; } };
+  keys(0.2, false);
+  check('keys only: the enemy ahead is marked before any shot', c.candId === cop.id && c.lockId === -1, `preview ${c.candId}`);
+  keys(0.3, true);
+  check('keys only: fire locks and turns the character on to them', c.lockId === cop.id && Math.abs(c.h - Math.atan2(0.5, 5)) < 0.05, `facing ${c.h.toFixed(2)}`);
+  sim.removeChar(cop); keys(0.2, true);
+  check('keys only: a kill passes the lock to the enemy beside them only if close', c.lockId === -1);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

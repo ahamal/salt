@@ -105,6 +105,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
       for (const car of sim.cars) {
         if (car.dead || car.fireT >= 0 || car.sinkT > 0 || Math.abs(car.z - c.z) > 0.6) continue;
         if (car.hp < CARS[car.type].hp * 0.35) continue;
+        if (CARS[car.type].heli) continue; // bots do not fly
         if (car.driver >= 0) continue;
         if (car.npc && (car.cop || Math.hypot(car.vx, car.vy) > 3.5)) continue;
         const d = Math.hypot(car.x - c.x, car.y - c.y);

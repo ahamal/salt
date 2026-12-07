@@ -275,7 +275,30 @@ export class Renderer {
     const base = 0.14;
     this.part(body, L, Hh * 0.55, Wd, 0, base + Hh * 0.275, 0, car.color).name = 'body';
     const boxy = car.type === 6 || car.type === 7 || car.type === 8 || car.type === CAR_SWAT;
-    if (def.bike) {
+    if (def.heli) {
+      // fuselage (the body box made above), glass nose, tail boom and fin, skids, and two rotors that turn
+      const main = body.getObjectByName('body') as THREE.Mesh;
+      main.scale.set(L * 0.46, 0.5, Wd * 0.78); main.position.set(L * 0.1, 0.5, 0);
+      this.part(body, L * 0.2, 0.36, Wd * 0.66, L * 0.36, 0.46, 0, 0x1b2733);            // cockpit glass
+      this.part(body, L * 0.46, 0.13, 0.15, -L * 0.3, 0.58, 0, car.color);                // tail boom
+      this.part(body, 0.14, 0.42, 0.06, -L * 0.5, 0.74, 0, car.color);                    // fin
+      this.part(body, 0.3, 0.05, 0.3, -L * 0.48, 0.58, 0, car.color, false);              // tailplane
+      for (const sz of [-1, 1]) {
+        this.part(body, L * 0.5, 0.05, 0.06, L * 0.1, 0.03, sz * Wd * 0.42, 0x1a1a1a);    // skids
+        for (const sx of [-1, 1]) this.part(body, 0.05, 0.24, 0.05, L * 0.1 + sx * L * 0.15, 0.15, sz * Wd * 0.4, 0x1a1a1a, false);
+      }
+      this.part(body, 0.12, 0.14, 0.12, L * 0.1, 0.8, 0, 0x2b2b2b, false);                // mast
+      const rotor = new THREE.Group(); rotor.name = 'rotor'; rotor.position.set(L * 0.1, 0.9, 0);
+      this.part(rotor, 2.9, 0.03, 0.16, 0, 0, 0, 0x15181c); this.part(rotor, 0.16, 0.03, 2.9, 0, 0, 0, 0x15181c);
+      body.add(rotor);
+      const tail = new THREE.Group(); tail.name = 'trotor'; tail.position.set(-L * 0.5, 0.74, 0.07);
+      this.part(tail, 0.5, 0.06, 0.02, 0, 0, 0, 0x15181c, false); this.part(tail, 0.06, 0.5, 0.02, 0, 0, 0, 0x15181c, false);
+      body.add(tail);
+      const gun = this.part(body, 0.4, 0.07, 0.07, L * 0.42, 0.26, 0, 0x111111, false); gun.name = 'nosegun';
+      // where it would come down: a ring on the ground straight below, drawn only in flight
+      const mark = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a0c10, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+      mark.name = 'landmark'; mark.visible = false; g.add(mark);
+    } else if (def.bike) {
       // two wheels, a frame and bars; the body box made above is the tank (motorbike) or top tube (bicycle)
       const moto = def.bike === 1;
       const main = body.getObjectByName('body') as THREE.Mesh;
@@ -327,7 +350,7 @@ export class Renderer {
       }
       if (car.type === 2) { const s = new THREE.Mesh(this.box, this.glowMat(0xffffff)); s.scale.set(0.2, 0.1, 0.36); s.position.set(-L * 0.06, base + Hh + 0.05, 0); body.add(s); }
     }
-    if (car.type !== CAR_TANK && !def.bike) {
+    if (car.type !== CAR_TANK && !def.bike && !def.heli) {
       // a door that swings out when somebody gets in or out: hinged at its front edge, hidden while shut
       const dl = L * 0.24;
       const hinge = new THREE.Group(); hinge.name = 'door'; hinge.visible = false;
@@ -466,7 +489,7 @@ export class Renderer {
   }
 
   // -------------------------------------------------------------- frame
-  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; h: number; turnWithFacing: boolean; firing: boolean; aimDriven: boolean; always: boolean; lookX: number; lookY: number } | null) {
+  render(alpha: number, dt: number, focus: { x: number; y: number; z: number; vx: number; vy: number; inCar: boolean; flying?: boolean; h: number; turnWithFacing: boolean; firing: boolean; aimDriven: boolean; always: boolean; lookX: number; lookY: number } | null) {
     const sim = this.sim;
     const time = sim.time;
     this.handleEvents(sim.events);
@@ -484,7 +507,8 @@ export class Renderer {
       this.cam.y = lerp(this.cam.y, focus.y + focus.vy * lead + this.lookY, k);
       this.cam.z = lerp(this.cam.z, focus.z, 1 - Math.exp(-4 * dt));
       // close on foot, pulling back with speed in a car (the signature top-down zoom)
-      const th = (focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) : 12.8) * this.tune.dist;
+      // (further back still in a helicopter, to see where it is going and what is below)
+      const th = (focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) + (focus.flying ? 7 : 0) : 12.8) * this.tune.dist;
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
       {
         // The camera has its own heading. It is not locked to the character: it eases
@@ -634,6 +658,17 @@ export class Renderer {
       if (door) {
         door.visible = car.door > 0.03 && !car.dead;
         if (door.visible) { door.position.z = car.doorSide * (CARS[car.type].wid / 2 + 0.03); door.rotation.y = car.doorSide * car.door * 1.15; }
+      }
+      const rot = body.getObjectByName('rotor');
+      if (rot) {
+        rot.rotation.y += car.rotor * dt * 34;
+        const tr = body.getObjectByName('trotor'); if (tr) tr.rotation.z += car.rotor * dt * 50;
+        const mark = g.getObjectByName('landmark');
+        if (mark) {
+          const flying = !car.grounded && !car.dead;
+          mark.visible = flying;
+          if (flying) { const gz = sim.world.surface(x, y, z + 0.2); mark.position.y = gz - z + 0.04; const sc = 1 + Math.min(1.2, (z - gz) * 0.12); mark.scale.set(sc, 1, sc); }
+        }
       }
       const dp = car.dead ? -1 : sim.driverPlayer(car);
       const rider = body.getObjectByName('rider');

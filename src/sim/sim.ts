@@ -5,8 +5,8 @@ import { Nav, STEP, CLIMB, AIR_CLIMB } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
 import {
-  DT, MOVE, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, CAR_MOTO, CAR_BICYCLE, Input, emptyInput, Char, Car, Proj,
-  FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, PROPS, PropT, PC_SOLID, PC_BREAK, PC_PUSH, PC_VOLATILE, KIND_PLAYER, KIND_PED, KIND_COP,
+  DT, MOVE, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, CAR_MOTO, CAR_BICYCLE, HELI, Input, emptyInput, Char, Car, Proj,
+  FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, PROPS, PropT, CarDef, PC_SOLID, PC_BREAK, PC_PUSH, PC_VOLATILE, KIND_PLAYER, KIND_PED, KIND_COP,
   PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL,
 } from './defs';
 import { aiStep, aiInit, scarePeds, copDeploy } from './ai';
@@ -152,9 +152,9 @@ export class Sim {
     const def = CARS[type];
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
-      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
+      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
-      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, jam: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
+      mg: def.heli ? HELI.rounds : 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, jam: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
     this.carMap.set(car.id, car);
@@ -969,6 +969,7 @@ export class Sim {
       scarePeds(this, car.x, car.y, 12);
       return;
     }
+    if (def.heli) { this.fireHeli(c, car, def); return; }
     if (car.cwp === 0 && car.mg <= 0) this.cycleCarWeapon(car);
     if (car.cwp === 0 && car.mg > 0) {
       car.cd = 0.1; car.mg--;
@@ -1241,6 +1242,8 @@ export class Sim {
   private cHit: Hit = newHit(); private tHit: Hit = newHit();
   /** Set by carContact when it broke a rail or fence, and by resolveCar: the hardest closing speed met. */
   private cBroke = 0; private cImpact = 0;
+  /** How high a step the body being tested can mount. */
+  private cStep = CAR_STEP + 0.1;
 
   /**
    * What one cell is to the car being tested. A car's wheels climb a step of CAR_STEP, so a
@@ -1259,15 +1262,15 @@ export class Sim {
     if (!this.cFlat && !this.cAir) {
       const t = clamp((cx + 0.5 - this.cRx) * this.cUx + (cy + 0.5 - this.cRy) * this.cUy, 0, this.cSpan);
       const px = this.cRx + this.cUx * t, py = this.cRy + this.cUy * t;
-      const g = w.stackTop(px, py, z + CAR_STEP + 0.1);
+      const g = w.stackTop(px, py, z + this.cStep);
       const sloped = this.cSlope || isRamp(w.hitShape);
       // Higher ground under that part of the car (a kerb it is mounting, a slope it is climbing)
       // is what that part stands on. Lower ground counts only on a slope: off a ledge the body
       // overhangs, rigid, at the height of its middle.
-      if (g > z) { if (g <= z + CAR_STEP + 0.1 + Math.abs(t - this.cSpan / 2) * 1.05) ref = g; }
+      if (g > z) { if (g <= z + this.cStep + Math.abs(t - this.cSpan / 2) * 1.05) ref = g; }
       else if (sloped) ref = g;
     }
-    const lim = ref + CAR_STEP + 0.1;
+    const lim = ref + this.cStep;
     const top = w.stackTop(cx + 0.5, cy + 0.5, lim);
     const sh = w.hitShape, l = w.hitL;
     if (l < 0 || !isRamp(sh)) st = top > lim + 1e-4 ? 2 : 1;
@@ -1305,11 +1308,13 @@ export class Sim {
     if (this.cw * this.chh > 400) return 0;
     this.cState.fill(0, 0, this.cw * this.chh);
     const z = car.z;
+    // wheels climb a kerb; a helicopter's skids climb nothing
+    this.cStep = def.heli ? 0.08 : CAR_STEP + 0.1;
     this.cZ = z; this.cAir = !car.grounded;
     const span = def.len / 2 - def.wid / 2;
     this.cRx = car.x - ac * span; this.cRy = car.y - as * span; this.cUx = ac; this.cUy = as; this.cSpan = span * 2;
     // on level ground every part of the car stands at the height of its middle: nothing more to look up
-    w.stackTop(car.x, car.y, z + CAR_STEP + 0.1);
+    w.stackTop(car.x, car.y, z + this.cStep);
     this.cSlope = isRamp(w.hitShape);
     this.cFlat = car.grounded && !this.cSlope && Math.abs(car.pitch) < 0.03;
     let best = 0;
@@ -1508,6 +1513,7 @@ export class Sim {
     }
     const sp0 = Math.hypot(car.vx, car.vy);
     if (car.sleeping && sp0 < 0.01 && car.w === 0 && car.grounded) return;
+    if (def.heli) { this.updateHeli(car, def, drv && !drv.dead ? drv : undefined, thr, steer, hb, sp0); return; }
 
     const fx = Math.cos(car.h), fy = Math.sin(car.h);
     let vf = car.vx * fx + car.vy * fy;
@@ -1551,31 +1557,7 @@ export class Sim {
       car.w *= Math.exp(-(car.grounded ? SPIN_DAMP : 0.4) * DT);
       if (Math.abs(car.w) < 0.03) car.w = 0;
     }
-    // Horizontal move. The car is carried forward in parts small enough that nothing is
-    // skipped over, and after each part is pushed out of anything solid it has run into.
-    const dx = car.vx * DT, dy = car.vy * DT, dh = angDiff(nh, car.h);
-    let impact = 0;
-    this.cImpact = 0; this.cBroke = 0;
-    if (sp0 > 3 && this.smashGlass(car, car.x + dx, car.y + dy, nh)) {
-      car.vx *= 0.85; car.vy *= 0.85;
-      this.damageCar(car, 4, -1, true);
-    }
-    const parts = Math.max(1, Math.min(4, Math.ceil(Math.max(Math.hypot(dx, dy), Math.abs(dh) * def.len * 0.5) / 0.12)));
-    for (let k = 0; k < parts; k++) {
-      const px = car.x, py = car.y, ph = car.h;
-      car.x += dx / parts; car.y += dy / parts; car.h += dh / parts;
-      if (this.resolveCar(car, sp0, true) > 0.02) {
-        // wedged: it cannot be where this part of the move put it, so it stays where it was
-        car.x = px; car.y = py; car.h = ph;
-        this.cImpact = Math.max(this.cImpact, Math.hypot(car.vx, car.vy));
-        car.vx *= -0.2; car.vy *= -0.2; car.w = 0;
-        break;
-      }
-    }
-    impact = this.cImpact;
-    if (this.cBroke) { car.vx *= 0.8; car.vy *= 0.8; this.damageCar(car, 6 * this.cBroke, -1, true); }
-    // pressed against something: remembered for a moment, so the wheel can still swing the car (see the steering above)
-    car.jam = impact > 0.05 || (thr !== 0 && Math.hypot(car.vx, car.vy) < 0.4 && sp0 < 0.6) ? 6 : Math.max(0, car.jam - 1);
+    const impact = this.moveCar(car, def, nh, sp0, thr);
     if (impact > 2.8) {
       if (impact > 4.5) this.spill(car, impact, -1);
       this.damageCar(car, Math.pow(impact - 2.8, 1.3) * 3.5, -1, true);
@@ -1636,6 +1618,188 @@ export class Sim {
       this.events.push({ t: 'splash', x: car.x, y: car.y, z: car.z });
     }
     if (!drv && !car.npc && Math.hypot(car.vx, car.vy) < 0.02 && car.w === 0 && car.grounded) { car.vx = 0; car.vy = 0; car.sleeping = true; }
+  }
+
+  // ---------------------------------------------------------------- helicopters
+  /** The ground under a helicopter: the highest surface beneath its body that it is not below. */
+  heliGround(car: Car, def: CarDef, from = car.z): number {
+    // (looked for from where it was before this tick's fall, so a fast drop cannot pass through the ground between looks)
+    const w = this.world, c = Math.cos(car.h), s = Math.sin(car.h), zt = from + 0.1;
+    let g = 0, water = 0;
+    for (const [lx, ly] of [[0, 0], [def.len * 0.3, 0], [-def.len * 0.3, 0], [0, def.wid * 0.4], [0, -def.wid * 0.4]]) {
+      const h = w.surface(car.x + c * lx - s * ly, car.y + s * lx + c * ly, zt);
+      if (w.hitMat === Mat.Water) water++;
+      if (h <= zt && h > g) g = h;
+    }
+    this.heliWater = water >= 4;
+    return g;
+  }
+  private heliWater = false;
+
+  /**
+   * One tick of a helicopter. With somebody at the controls the rotor winds up, and at speed
+   * it lifts: handbrake climbs, special sinks, neither holds the height. Throttle pushes it
+   * along its heading and steering swings it round, at a standstill too. Left alone in the
+   * air it winds down and settles; wrecked, it falls.
+   */
+  private updateHeli(car: Car, def: CarDef, drv: Char | undefined, thr: number, steer: number, hb: boolean, sp0: number) {
+    const w = this.world;
+    const manned = !!drv && !car.dead && drv.door !== 5;
+    car.rotor = clamp(car.rotor + (car.dead ? -DT / 0.9 : manned ? DT / HELI.spinUp : -DT / HELI.spinDown), 0, 1);
+    const lift = car.rotor >= 0.98 && manned;
+    const up = lift && hb, down = lift && drv!.input.special;
+    const g = this.heliGround(car, def);
+    const z0 = car.z;
+    const fx = Math.cos(car.h), fy = Math.sin(car.h);
+    let vf = car.vx * fx + car.vy * fy, vl = -car.vx * fy + car.vy * fx;
+    let nh = car.h;
+    if (car.grounded) {
+      // on its skids: it does not roll, and only a pull on the collective takes it off
+      vf *= 0.8; vl *= 0.8; car.w *= 0.8;
+      if (Math.abs(vf) + Math.abs(vl) < 0.05) { vf = 0; vl = 0; }
+      car.vz = 0;
+      if (g < car.z - 0.25) car.grounded = false;          // what it stood on has gone
+      else { car.z = g; if (up) { car.grounded = false; car.vz = 1.2; car.airT = 0; } }
+      car.pitch *= 0.8; car.roll *= 0.8;
+    }
+    if (!car.grounded) {
+      car.airT += DT;
+      if (lift) {
+        const want = up ? HELI.climb : down ? -HELI.sink : 0;
+        car.vz += clamp(want - car.vz, -HELI.vacc * DT, HELI.vacc * DT);
+        // forward and back along the nose (backing up is slower); sideways drift bleeds away
+        const top = thr >= 0 ? def.max : def.max * 0.5;
+        vf += clamp(thr * top - vf, -def.brake * DT, def.accel * DT);
+        vl *= Math.exp(-2.4 * DT);
+        nh = car.h + clamp(steer, -1, 1) * def.turn * DT;
+      } else {
+        // no lift: a turning rotor lets it down gently, a stopped one not at all
+        car.vz -= CAR_GRAVITY * (1 - car.rotor * 0.6) * DT;
+        const floor = car.dead ? -14 : -(2.2 + (1 - car.rotor) * 9);
+        if (car.vz < floor) car.vz = floor;
+        vf *= Math.exp(-0.5 * DT); vl *= Math.exp(-0.5 * DT);
+        if (car.dead) nh = car.h + car.w * DT; // a wreck spins as it falls
+      }
+      car.z += car.vz * DT;
+      // nothing flies through a deck above it, or out of the top of the world
+      const roof = Math.min(w.ceiling(car.x, car.y, car.z) - def.hgt - 0.05, w.lv + 1.5);
+      if (car.z > roof) { car.z = roof; if (car.vz > 0) car.vz = 0; }
+      // nose down to go forward, banked into a turn: for the look of it only
+      car.pitch += (clamp(-vf * 0.028, -0.3, 0.2) - car.pitch) * 0.12;
+      car.roll += (clamp(steer, -1, 1) * 0.3 * Math.min(1, Math.abs(vf) / 4) - car.roll) * 0.1;
+    }
+    car.vx = fx * vf - fy * vl; car.vy = fy * vf + fx * vl;
+    const impact = this.moveCar(car, def, nh, sp0, 0);
+    if (impact > 1.5 && !car.dead) {
+      // rotors and tail do not take knocks well
+      this.damageCar(car, 6 + (impact - 1.5) * 9, -1, true);
+      this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: impact });
+    }
+    // touching down
+    if (!car.grounded) {
+      const g2 = this.heliGround(car, def, Math.max(z0, car.z));
+      if (car.z <= g2 && car.vz <= 0) {
+        const hit = -car.vz, slide = Math.hypot(car.vx, car.vy);
+        car.z = g2; car.grounded = true; car.vz = 0; car.airT = 0;
+        if (car.dead) {
+          // a wreck coming down from any height goes up again where it lands
+          if (hit > 5 && car.over === 0) { car.over = 1; this.explode(car.x, car.y, car.z + 0.3, 2.3, 80, this.time - car.lastByT < 12 ? car.lastBy : -1, 'carexp', car.id); }
+        } else if (hit > HELI.hardLanding || slide > 5) {
+          this.damageCar(car, Math.max(0, hit - HELI.hardLanding) * 16 + Math.max(0, slide - 5) * 8, -1, true);
+          this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: Math.max(hit, slide) });
+        }
+        if (this.heliWater) { car.sinkT = 0.01; this.events.push({ t: 'splash', x: car.x, y: car.y, z: car.z }); }
+      }
+    }
+    // The blades, low down, are no place to stand. (Landed, they are over everyone's head.)
+    if (car.rotor > 0.5 && !car.grounded && !car.dead) {
+      const by = this.driverPlayer(car);
+      for (const o of this.chars) {
+        if (o.dead || o.car >= 0 || Math.abs(o.x - car.x) > 1.4 || Math.abs(o.y - car.y) > 1.4) continue;
+        // their head is at about 0.8 above their feet; the blades are at the top of the machine
+        const blade = car.z + def.hgt;
+        if (blade < o.z + 0.2 || blade > o.z + 1.0 || Math.hypot(o.x - car.x, o.y - car.y) > 1.3) continue;
+        this.hurt(o, 140 * DT, by, 'roadkill');
+        const a = Math.atan2(o.y - car.y, o.x - car.x); o.vx += Math.cos(a) * 12 * DT; o.vy += Math.sin(a) * 12 * DT;
+      }
+    }
+    if (car.grounded && !manned && car.rotor === 0 && car.vx === 0 && car.vy === 0 && !car.dead) car.sleeping = true;
+    if (car.dead && car.grounded) { car.vx = 0; car.vy = 0; car.w = 0; }
+  }
+
+  /**
+   * The nose gun. It fires where the pilot aims (straight ahead with no aim), and tips down
+   * at whatever enemy lies nearest that line: anybody on foot who is armed against the pilot,
+   * or a car a player is driving. With nobody there it rakes the ground ahead.
+   */
+  private fireHeli(c: Char, car: Car, def: CarDef) {
+    if (car.cd > 0 || car.mg <= 0 || car.rotor < 0.5) return;
+    car.cd = 0.085; car.mg--;
+    const aim = c.input.face ?? car.h;
+    const oz = car.z + 0.3;
+    const ox = car.x + Math.cos(car.h) * (def.len * 0.45), oy = car.y + Math.sin(car.h) * (def.len * 0.45);
+    let best: { x: number; y: number; z: number; vx: number; vy: number } | null = null, bs = 1e9, th = 0.45;
+    const tryT = (t: { x: number; y: number; z: number; vx: number; vy: number }, lift: number, weight: number) => {
+      const d = Math.hypot(t.x - ox, t.y - oy);
+      if (d < 0.8 || d > 16 || t.z > car.z + 1) return;
+      const off = Math.abs(angDiff(Math.atan2(t.y - oy, t.x - ox), aim));
+      // the nearer the target, the wider the cone that still counts as aimed at it
+      if (off > 0.2 + 1.2 / d) return;
+      const sc = off * 10 + d * 0.3 + weight;
+      if (sc < bs) { bs = sc; best = t; th = lift; }
+    };
+    for (const o of this.chars) { if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0 || o.kind === KIND_PED) continue; tryT(o, 0.45, o.kind === KIND_PLAYER ? 0 : 1); }
+    for (const o of this.cars) { if (o.dead || o === car || o.sinkT > 0 || this.driverPlayer(o) < 0) continue; tryT(o, 0.3, 0.5); }
+    let ang = aim, slope: number;
+    const sp = 26;
+    if (best) {
+      const b = best as { x: number; y: number; z: number; vx: number; vy: number };
+      const d = Math.hypot(b.x - ox, b.y - oy), t = d / sp;
+      const tx = b.x + b.vx * t, ty = b.y + b.vy * t;
+      ang = Math.atan2(ty - oy, tx - ox);
+      slope = (b.z + th - oz) / Math.max(0.5, Math.hypot(tx - ox, ty - oy));
+    } else {
+      // the ground seven blocks out along the aim
+      const gx = ox + Math.cos(aim) * 7, gy = oy + Math.sin(aim) * 7;
+      slope = (Math.min(car.z, this.world.surface(gx, gy, car.z + 0.5)) + 0.2 - oz) / 7;
+    }
+    slope = clamp(slope, -4, 0.4);
+    const life = Math.min(1.2, (18 * Math.sqrt(1 + slope * slope)) / sp);
+    const p = this.addProj(PK_BULLET, ox, oy, oz, ang + (this.rng.next() - 0.5) * 0.07, sp, life, 11, c.player, c.id, car.id, slope * sp);
+    p.vx += car.vx * 0.4; p.vy += car.vy * 0.4;
+    if (car.mg % 2 === 0) { this.events.push({ t: 'shot', x: ox, y: oy, z: oz, wp: Wp.SMG, h: ang }); scarePeds(this, car.x, car.y, 8); }
+  }
+
+  /**
+   * Carry a car (or a helicopter) across the ground plan for one tick, towards heading nh.
+   * It goes forward in parts small enough that nothing is skipped over, and after each part
+   * is pushed out of anything solid it has run into. Returns the hardest closing speed met.
+   */
+  private moveCar(car: Car, def: CarDef, nh: number, sp0: number, thr: number): number {
+    const dx = car.vx * DT, dy = car.vy * DT, dh = angDiff(nh, car.h);
+    let impact = 0;
+    this.cImpact = 0; this.cBroke = 0;
+    if (sp0 > 3 && this.smashGlass(car, car.x + dx, car.y + dy, nh)) {
+      car.vx *= 0.85; car.vy *= 0.85;
+      this.damageCar(car, 4, -1, true);
+    }
+    const parts = Math.max(1, Math.min(4, Math.ceil(Math.max(Math.hypot(dx, dy), Math.abs(dh) * def.len * 0.5) / 0.12)));
+    for (let k = 0; k < parts; k++) {
+      const px = car.x, py = car.y, ph = car.h;
+      car.x += dx / parts; car.y += dy / parts; car.h += dh / parts;
+      if (this.resolveCar(car, sp0, true) > 0.02) {
+        // wedged: it cannot be where this part of the move put it, so it stays where it was
+        car.x = px; car.y = py; car.h = ph;
+        this.cImpact = Math.max(this.cImpact, Math.hypot(car.vx, car.vy));
+        car.vx *= -0.2; car.vy *= -0.2; car.w = 0;
+        break;
+      }
+    }
+    impact = this.cImpact;
+    if (this.cBroke) { car.vx *= 0.8; car.vy *= 0.8; this.damageCar(car, 6 * this.cBroke, -1, true); }
+    // pressed against something: remembered for a moment, so the wheel can still swing the car (see the steering above)
+    car.jam = impact > 0.05 || (thr !== 0 && Math.hypot(car.vx, car.vy) < 0.4 && sp0 < 0.6) ? 6 : Math.max(0, car.jam - 1);
+    return impact;
   }
 
   /**

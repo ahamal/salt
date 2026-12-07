@@ -206,12 +206,15 @@ export class Hud {
       if (car) {
         const def = CARS[car.type];
         this.carinfo.style.display = '';
-        this.carLbl.innerHTML = `<span>${def.name}</span><span>${Math.round((Math.hypot(car.vx, car.vy) * 12))} km/h</span>`;
+        // a helicopter also shows how far it is above whatever is under it
+        const alt = def.heli ? ` · ${Math.max(0, car.z - sim.heliGround(car, def)).toFixed(1)} up` : '';
+        this.carLbl.innerHTML = `<span>${def.name}</span><span>${Math.round((Math.hypot(car.vx, car.vy) * 12))} km/h${alt}</span>`;
         this.carBar.style.width = `${Math.max(0, (car.hp / def.hp) * 100)}%`;
         const parts: string[] = [];
         if (car.type === CAR_TANK) parts.push('CANNON');
+        if (def.heli) parts.push(`NOSE GUN ${car.mg}`);
         if (def.bike) parts.push(c.wp === Wp.Pistol || c.wp === Wp.SMG ? WDEF[c.wp].name.toUpperCase() : 'PISTOL OR SMG ONLY');
-        if (car.mg > 0) parts.push(`${car.cwp === 0 ? '▸' : ''}GUNS ${car.mg}`);
+        if (car.mg > 0 && !def.heli) parts.push(`${car.cwp === 0 ? '▸' : ''}GUNS ${car.mg}`);
         if (car.mines > 0) parts.push(`${car.cwp === 1 ? '▸' : ''}MINES ${car.mines}`);
         if (car.oil > 0) parts.push(`${car.cwp === 2 ? '▸' : ''}OIL ${car.oil}`);
         this.weapon.innerHTML = `<span>${isIt ? 'NO WEAPONS' : parts.join(' · ') || 'No car weapons'}</span><span></span>`;
@@ -253,6 +256,10 @@ export class Hud {
     else if (c && this.frame % 10 === 0) {
       let h = '';
       if (c.car < 0) { for (const car of sim.cars) if (!car.dead && Math.abs(car.z - c.z) < 0.8 && sim.distToCar(car, c.x, c.y) < 0.8) { h = 'E / Enter — get in'; break; } }
+      else {
+        const car = sim.charCar(c);
+        if (car && CARS[car.type].heli) h = car.rotor < 0.98 ? 'rotor spinning up…' : car.grounded ? 'Space — lift off' : 'Space up · Shift down · W S forward and back · A D turn';
+      }
       this.hint.textContent = h;
     }
 

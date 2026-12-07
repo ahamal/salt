@@ -38,6 +38,7 @@ Other scripts:
 | Switch weapon | `X` / `Z` or mouse wheel |
 | Drop mine or oil (in a car) | `Shift` |
 | Full map (the match carries on) | `Tab`, or the button on the minimap |
+| Helicopter: climb / sink | `Space` / `Shift` (then `W` `S` `A` `D` to fly and turn, fire for the nose gun) |
 | Horn, mute, pause | `H`, `M`, `Esc` |
 
 The table shows the keys shared by all schemes. Two control modes are in the menu, and both aim with the mouse:
@@ -61,6 +62,7 @@ The camera is a tilted chase view: while you are moving it eases round behind th
 - Height matters: stairs and fire escapes lead to roofs, neighbouring roofs are linked by ramps, long falls hurt or kill, bullets stay on their own level, and water kills anyone on foot and sinks any car.
 - Stunt ramps over the canal and the river.
 - Eight weapons on foot (pistol, SMG, shotgun, rocket launcher, flamethrower, molotovs, grenades, electro gun), three car weapons (guns, mines, oil), five power-ups, and a tank at the docks.
+- Helicopters on marked pads (four on Saltmarsh): they lift off once the rotor is up to speed, hover where they are left, fly over anything lower than they are, and land on any level ground or roof.
 - Traffic that follows lanes and traffic lights, pedestrians that panic, and police with up to three wanted levels (patrol cars, armed officers, a SWAT van).
 
 ## Code layout

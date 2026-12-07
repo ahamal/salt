@@ -48,6 +48,12 @@ export interface CarDef {
    * while riding. There is no door and no roof to stand on.
    */
   bike?: 1 | 2;
+  /**
+   * A helicopter. It does not drive: once its rotor is up to speed it lifts off, hovers
+   * where it is left, climbs and sinks on command, and flies over anything lower than it is.
+   * It lands on any level surface, roofs included.
+   */
+  heli?: boolean;
 }
 const CIV = [0xc0392b, 0x2980b9, 0x27ae60, 0x8e44ad, 0xd35400, 0x7f8c8d, 0xecf0f1, 0x2c3e50, 0x16a085, 0xb7950b];
 export const CARS: CarDef[] = [
@@ -65,8 +71,12 @@ export const CARS: CarDef[] = [
   { name: 'Tank', len: 2.3, wid: 1.2, hgt: 0.7, max: 4.6, accel: 4.5, brake: 12, turn: 1.7, grip: 14, mass: 12, hp: 640, colors: [0x4b5320], weight: 0 },
   { name: 'Motorbike', len: 1.15, wid: 0.42, hgt: 0.45, max: 13.2, accel: 11, brake: 16, turn: 3.3, grip: 8.5, mass: 0.4, hp: 55, colors: [0x111111, 0xc0392b, 0x1f618d, 0xf39c12], weight: 6, bike: 1 },
   { name: 'Bicycle', len: 0.95, wid: 0.36, hgt: 0.4, max: 6.2, accel: 5, brake: 12, turn: 3.6, grip: 9, mass: 0.15, hp: 30, colors: [0xe74c3c, 0x2ecc71, 0x3498db, 0xecf0f1, 0xf1c40f], weight: 5, bike: 2 },
+  // max: top speed in level flight; accel: how hard it pushes forward; turn: how fast it swings round, at any speed
+  { name: 'Helicopter', len: 2.3, wid: 0.9, hgt: 0.85, max: 10.5, accel: 8, brake: 8, turn: 2.4, grip: 3, mass: 2.2, hp: 160, colors: [0x2c3e50, 0xb03a2e, 0x1e8449, 0xd4ac0d], weight: 0, heli: true },
 ];
-export const CAR_COP = 9, CAR_SWAT = 10, CAR_TANK = 11, CAR_MOTO = 12, CAR_BICYCLE = 13;
+/** Helicopter flight: climb and sink rates (blocks/s), how quickly it takes them up, seconds for the rotor to reach speed, and rounds in the nose gun. */
+export const HELI = { climb: 4.2, sink: 4.6, vacc: 14, spinUp: 1.4, spinDown: 3, rounds: 300, hardLanding: 4.6 };
+export const CAR_COP = 9, CAR_SWAT = 10, CAR_TANK = 11, CAR_MOTO = 12, CAR_BICYCLE = 13, CAR_HELI = 14;
 
 // ---- inputs & entities ----------------------------------------------------------------
 export interface Input {
@@ -153,6 +163,8 @@ export interface Car {
   over: number; overT: number;
   /** Seconds in the air this flight. */
   airT: number;
+  /** A helicopter's rotor: 0 stopped, 1 at flying speed. */
+  rotor: number;
   hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null;
   thr: number; steer: number; hb: boolean;
   /** Spin: how fast the car is being turned by a collision, radians a second. Tyres scrub it off. */

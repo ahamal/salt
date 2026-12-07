@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp } from '../sim/world';
 import type { Ev } from '../sim/defs';
+import { CARS } from '../sim/defs';
 import type { GameMap } from '../sim/mapgen';
 import { lightGreen } from '../sim/lanes';
 
@@ -295,6 +296,16 @@ export function buildWorld(map: GameMap): WorldMeshes {
       const sz = w.surface(bx, by, sg.bz + 0.6);
       strip(bx - dx * 0.06 - lx * 0.45, by - dy * 0.06 - ly * 0.45, bx + dx * 0.06 + lx * 0.45, by + dy * 0.06 + ly * 0.45, (Math.abs(sz - sg.bz) < 1.2 ? sz : sg.bz) + e, 0xd8d8d8);
     }
+  }
+
+  // helipads: a white box with an H in it wherever a helicopter is parked
+  for (const s of map.parking) {
+    if (s.type === undefined || !CARS[s.type]?.heli) continue;
+    const z = s.z + e, x = s.x, y = s.y, r = 1.35, t = 0.09;
+    strip(x - r, y - r, x + r, y - r + t, z, 0xe8e8e8); strip(x - r, y + r - t, x + r, y + r, z, 0xe8e8e8);
+    strip(x - r, y - r, x - r + t, y + r, z, 0xe8e8e8); strip(x + r - t, y - r, x + r, y + r, z, 0xe8e8e8);
+    strip(x - 0.5, y - 0.65, x - 0.5 + 0.16, y + 0.65, z, 0xf0c419); strip(x + 0.5 - 0.16, y - 0.65, x + 0.5, y + 0.65, z, 0xf0c419);
+    strip(x - 0.5, y - 0.08, x + 0.5, y + 0.08, z, 0xf0c419);
   }
 
   const group = new THREE.Group();

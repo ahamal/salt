@@ -110,6 +110,29 @@ export class Sound {
     this.engGain.gain.setTargetAtTime(on ? 0.07 + ratio * 0.06 : 0, t, 0.08);
     this.engOsc.frequency.setTargetAtTime(55 + ratio * 150, t, 0.06);
   }
+  private rotOsc: OscillatorNode | null = null; private rotGain: GainNode | null = null; private rotLfo: OscillatorNode | null = null;
+  /** The beat of a helicopter's blades: a low drone chopped a dozen times a second, louder and quicker as the rotor winds up. */
+  rotor(level: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.rotOsc) {
+      if (level <= 0) return;
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 62;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+      const chop = ctx.createGain(); chop.gain.value = 0.5;
+      const lfo = ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 4;
+      const depth = ctx.createGain(); depth.gain.value = 0.5;
+      lfo.connect(depth).connect(chop.gain);
+      const g = ctx.createGain(); g.gain.value = 0;
+      o.connect(lp).connect(chop).connect(g).connect(this.master);
+      o.start(); lfo.start();
+      this.rotOsc = o; this.rotGain = g; this.rotLfo = lfo;
+    }
+    const t = ctx.currentTime;
+    this.rotGain!.gain.setTargetAtTime(level > 0 ? 0.05 + level * 0.11 : 0, t, 0.1);
+    this.rotLfo!.frequency.setTargetAtTime(3 + level * 10, t, 0.1);
+    this.rotOsc!.frequency.setTargetAtTime(48 + level * 26, t, 0.1);
+  }
   siren(vol: number, time: number) {
     if (!this.ctx || !this.sirOsc || !this.sirGain) return;
     const t = this.ctx.currentTime;

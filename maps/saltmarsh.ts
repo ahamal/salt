@@ -283,6 +283,30 @@ export const saltmarsh: Recipe = {
     // (on the open ground south of the crate platform: it used to sit on the platform's own steps)
     map.parking.push({ x: 32.5, y: 178.5, z: G, h: 0, type: 11 });
     map.parking.push({ x: 157.5, y: 142, z: G, h: Math.PI / 2, type: 3 });
+    // Helicopters, each on a pad: a clear, level three-by-three of open ground, found near
+    // the place named so that nothing already there is landed on.
+    const pad = (cx: number, cy: number) => {
+      for (let rad = 0; rad <= 14; rad++)
+        for (let y = cy - rad; y <= cy + rad; y++)
+          for (let x = cx - rad; x <= cx + rad; x++) {
+            if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== rad) continue;
+            let ok = true;
+            for (let yy = y - 1; yy <= y + 1 && ok; yy++)
+              for (let xx = x - 1; xx <= x + 1 && ok; xx++) {
+                if (!w.inb(xx, yy) || w.laneDir[w.i2(xx, yy)] >= 0 || w.shape[w.idx(xx, yy, G)] || w.shape[w.idx(xx, yy, G - 1)] !== Shape.Cube) ok = false;
+                else { const m = w.mat[w.idx(xx, yy, G - 1)]; if (m === Mat.Water || m === Mat.Road) ok = false; if (w.edgeMask[w.idx(xx, yy, G)]) ok = false; if (w.ceiling(xx + 0.5, yy + 0.5, G) < 99) ok = false; }
+              }
+            if (!ok) continue;
+            const px = x + 0.5, py = y + 0.5, near = (o: { x: number; y: number; z: number }, d: number) => Math.abs(o.z - G) < 1 && Math.hypot(o.x - px, o.y - py) < d;
+            if (map.props.some(o => near(o, 2.6)) || map.parking.some(o => near(o, 4)) || map.spots.some(o => near(o, 2.2)) || map.spawns.some(o => near(o, 2.6))) continue;
+            map.parking.push({ x: px, y: py, z: G, h: -Math.PI / 2, type: 14 });
+            return;
+          }
+    };
+    pad(39, 179);   // Gull Island, beside the tank
+    pad(139, 58);   // Exchange Plaza
+    pad(46, 146);   // Docklands, by the Shed
+    pad(150, 124);  // Boardwalk, by the Bowl
     return map;
   },
 };

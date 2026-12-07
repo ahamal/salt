@@ -204,7 +204,7 @@ function applyInput(c: Char) {
   inp.steer = right - left;
   if (c.car >= 0) {
     const car = sim.charCar(c);
-    if (car && (car.type === CAR_TANK || CARS[car.type].bike)) {
+    if (car && (car.type === CAR_TANK || CARS[car.type].bike || CARS[car.type].heli)) {
       // A tank's turret follows the mouse, independent of where the hull is driving, in either
       // control mode: the cursor where it is free, the reticle where the mouse is captured.
       // A bike's rider aims their handgun the same way.
@@ -366,7 +366,7 @@ function buildMenu() {
       sc === 'direct' ? '<b>Mouse</b> point and hold fire to turn and shoot there · on someone, it locks on' : '<b>Mouse</b> steers the reticle · put it on someone and hold fire to lock on',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>Shift</b> sprint (uses stamina)', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
-      '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
+      '<b>E or Enter</b> get in / out of a car', '<b>Helicopter</b>: Space climbs, Shift sinks, W S A D fly and turn, fire for the nose gun', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
       '<b>C</b> swing camera behind you',
       '<b>Wanted stars</b> go away when you wreck the police cars chasing you',
@@ -412,7 +412,7 @@ function setState(s: State) {
   hud.setVisible(s !== 'menu');
   if (s === 'paused') buildPause();
   if (s === 'end') buildEnd();
-  if (s !== 'play') { sound.engine(false, 0); sound.siren(0, 0); release(); }
+  if (s !== 'play') { sound.engine(false, 0); sound.rotor(0); sound.siren(0, 0); release(); }
   else capture();
   keys.clear(); mouse.down = false; mouse.right = false;
 }
@@ -436,7 +436,7 @@ function toMenu() {
 
 // ------------------------------------------------------------------ loop
 let last = performance.now(), acc = 0;
-const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, h: -Math.PI / 2, turnWithFacing: false, firing: false, aimDriven: false, always: false, lookX: 0, lookY: 0 };
+const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, flying: false, h: -Math.PI / 2, turnWithFacing: false, firing: false, aimDriven: false, always: false, lookX: 0, lookY: 0 };
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -467,7 +467,7 @@ function frame(now: number) {
     const a = acc / DT;
     focus.x = fc.px + (fc.x - fc.px) * a; focus.y = fc.py + (fc.y - fc.py) * a; focus.z = fc.z;
     if (car) { focus.x = car.px + (car.x - car.px) * a; focus.y = car.py + (car.y - car.py) * a; focus.z = car.z; }
-    focus.vx = car ? car.vx : fc.vx; focus.vy = car ? car.vy : fc.vy; focus.inCar = !!car;
+    focus.vx = car ? car.vx : fc.vx; focus.vy = car ? car.vy : fc.vy; focus.inCar = !!car; focus.flying = !!car && !!CARS[car.type].heli && !car.grounded;
     focus.h = car ? car.h : fc.h;
     // with tank-style controls (and for bots on the menu screen) the camera simply stays behind the character
     focus.turnWithFacing = fc.player !== sim.human;
@@ -479,12 +479,13 @@ function frame(now: number) {
     const lean = fc.player === sim.human && !car && captured() ? Math.min(1.6, aim.dist * 0.2) * settings.camLean : 0;
     focus.lookX = Math.cos(aim.ang) * lean; focus.lookY = Math.sin(aim.ang) * lean;
     if (state === 'play') {
-      sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0);
+      // a helicopter's noise is its rotor, not its road speed
+      if (car && CARS[car.type].heli) sound.rotor(car.rotor); else { sound.rotor(0); sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0); }
       let sv = 0;
       for (const c of sim.cars) if (c.siren && !c.dead) sv = Math.max(sv, 1 - Math.hypot(c.x - fc.x, c.y - fc.y) / 26);
       sound.siren(Math.max(0, sv), sim.time);
     }
-  } else { focus.vx = 0; focus.vy = 0; focus.lookX = 0; focus.lookY = 0; if (state === 'play') { sound.engine(false, 0); sound.siren(0, 0); } }
+  } else { focus.vx = 0; focus.vy = 0; focus.lookX = 0; focus.lookY = 0; if (state === 'play') { sound.engine(false, 0); sound.rotor(0); sound.siren(0, 0); } }
   if (state !== 'menu') { hud.onEvents(sim, sim.events); }
   if (state === 'play') sound.handle(sim.events, focus.x, focus.y, sim.human);
   renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);
@@ -493,7 +494,7 @@ function frame(now: number) {
   // the game-drawn reticle, only while the mouse is captured and the player is on foot
   const rc = state === 'play' && captured() ? sim.humanChar() : null;
   const rcCar = rc && rc.car >= 0 ? sim.charCar(rc) : null;
-  if (rc && (rc.car < 0 || (rcCar && (rcCar.type === CAR_TANK || CARS[rcCar.type].bike))) && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
+  if (rc && (rc.car < 0 || (rcCar && (rcCar.type === CAR_TANK || CARS[rcCar.type].bike || CARS[rcCar.type].heli))) && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
     reticle.style.display = 'block';
     reticle.style.transform = `translate(${pt2.x}px, ${pt2.y}px)`;
   } else reticle.style.display = 'none';

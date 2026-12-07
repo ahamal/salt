@@ -271,7 +271,7 @@ export class Hud {
     // minimap
     if (this.frame % 3 === 0) {
       const g = this.mini, S = 176, span = 64, W = sim.world.w, H = sim.world.h;
-      const rot = r.mode === 'chase';
+      const rot = true;
       let sx: number, sy: number;
       const k = S / span;
       g.setTransform(1, 0, 0, 1, 0, 0);

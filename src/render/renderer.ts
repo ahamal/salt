@@ -1,5 +1,5 @@
 // Three.js view of the simulation: low-poly placeholder models built from boxes,
-// a top-down perspective camera that rises with speed, particles and effects.
+// a chase camera that eases round behind the player and rises with speed, particles and effects.
 import { World, Shape } from '../sim/world';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
@@ -111,8 +111,6 @@ export class Renderer {
   private flash: THREE.PointLight;
   private flashT = 0;
   cam = { x: 64, y: 64, z: 3, h: 16, shake: 0, yaw: -Math.PI / 2 };
-  /** 'top' is the fixed north-up view; 'chase' is tilted and swings round behind the player. */
-  mode: 'top' | 'chase' = 'top';
   private recentreT = 0;
   private coverK = 0;
   /** Bracket drawn round the human player's locked target. */
@@ -431,7 +429,6 @@ export class Renderer {
     this.handleEvents(sim.events);
 
     // camera
-    const chase = this.mode === 'chase';
     if (focus) {
       const sp = Math.hypot(focus.vx, focus.vy);
       const lead = focus.inCar ? 0.32 : 0.12;
@@ -446,7 +443,7 @@ export class Renderer {
       // close on foot, pulling back with speed in a car (the signature top-down zoom)
       const th = (focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) : 12.8) * this.tune.dist;
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
-      if (chase) {
+      {
         // The camera has its own heading. It is not locked to the character: it eases
         // round behind the direction of travel, pulling harder the faster you move, and
         // holds still when you stand, back away, or are busy shooting.
@@ -478,11 +475,11 @@ export class Renderer {
         // ease in gently, but settle quickly once the player stops so the view does not drift
         this.yawRate += (wantRate - this.yawRate) * (1 - Math.exp(-(pull > 0 ? 2.8 : 14) * dt));
         this.cam.yaw += this.yawRate * dt;
-      } else { this.cam.yaw = -Math.PI / 2; this.yawRate = 0; }
+      }
     }
     this.cam.shake = Math.max(0, this.cam.shake - dt * 1.6);
     const sx = (Math.random() - 0.5) * this.cam.shake * this.tune.shake, sy = (Math.random() - 0.5) * this.cam.shake * this.tune.shake;
-    if (chase) {
+    {
       const dist = this.cam.h * 1.15;
       const fx = Math.cos(this.cam.yaw), fy = Math.sin(this.cam.yaw);
       // If a building stands between the camera and the player, swing up towards top-down
@@ -504,10 +501,6 @@ export class Renderer {
       this.camera.up.set(0, 1, 0);
       this.camera.position.set(ax - fx * dist * Math.sin(tilt), this.cam.z + dist * Math.cos(tilt), ay - fy * dist * Math.sin(tilt));
       this.camera.lookAt(ax, this.cam.z, ay);
-    } else {
-      this.camera.up.set(0, 0, -1);
-      this.camera.position.set(this.cam.x + sx, this.cam.z + this.cam.h, this.cam.y + sy + 0.001);
-      this.camera.lookAt(this.cam.x + sx, this.cam.z, this.cam.y + sy);
     }
     this.viewW = 2 * this.cam.h * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
     // cutaway: dissolve whatever is over the player's head or between the camera and the player
@@ -522,7 +515,7 @@ export class Renderer {
       this.coverK = lerp(this.coverK, ceil - fz < 9 ? 1 : 0, 1 - Math.exp(-10 * dt));
       cu.uCover.value = this.coverK > 0.5 ? 1 : 0;
       cu.uOverR.value = zone && typeof zone.params?.radius === 'number' ? zone.params.radius : 7;
-      cu.uLineR.value = chase ? 1.9 : 0;
+      cu.uLineR.value = 1.9;
     }
     this.sun.position.set(this.cam.x - 14, this.cam.z + 34, this.cam.y - 20);
     this.sun.target.position.set(this.cam.x, this.cam.z, this.cam.y);
@@ -552,7 +545,7 @@ export class Renderer {
         this.lockMark.rotation.y = locked ? time * 1.6 : Math.PI / 4;
       }
     }
-    const viewR = this.viewW * (chase ? 1.5 : 0.75) + (chase ? 14 : 6);
+    const viewR = this.viewW * 1.5 + 14;
     const near = (x: number, y: number) => Math.abs(x - this.cam.x) < viewR && Math.abs(y - this.cam.y) < viewR;
     // while the roof overhead is dissolved, things standing on it would float over the player: hide them
     const cu = this.world.cut;

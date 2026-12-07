@@ -8,7 +8,7 @@ import { Hud } from './render/hud';
 import { Sound } from './render/audio';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
-interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; camera: 'top' | 'chase'; name: string; muted: boolean;
+interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; name: string; muted: boolean;
   /** Feel settings: mouse sensitivity, camera turn speed, lean and distance multipliers, steering aid, screen shake. */
   sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number; autoTarget: boolean;
   /** Id of the map to play. */
@@ -17,7 +17,7 @@ type Scheme = 'direct' | 'classic' | 'mouse';
 
 const LS = 'bcb-settings-v3';
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', camera: 'chase', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh' } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh' } as Settings,
   JSON.parse(localStorage.getItem(LS) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
@@ -56,13 +56,12 @@ function makeCfg(human: boolean): MatchCfg {
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
     fragLimit: [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
-    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: settings.camera === 'chase' ? 28 : 19, steerAssist: settings.assist, autoTarget: settings.autoTarget,
+    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: 28, steerAssist: settings.assist, autoTarget: settings.autoTarget,
   };
 }
 
 let sim = new Sim(map, makeCfg(false));
 const renderer = new Renderer(canvas, sim);
-renderer.mode = settings.camera;
 const applyTune = () => { renderer.tune.turn = settings.camTurn; renderer.tune.dist = settings.camDist; renderer.tune.shake = settings.shake; sim.cfg.steerAssist = settings.assist; sim.cfg.autoTarget = settings.autoTarget; };
 applyTune();
 let state: State = 'menu';
@@ -83,7 +82,6 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape') { if (state === 'play') setState('paused'); else if (state === 'paused') setState('play'); }
   if (e.code === 'KeyM') { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); }
   if (e.code === 'KeyC' && state === 'play') renderer.recentre();
-  if (e.code === 'KeyV' && state === 'play') { settings.camera = settings.camera === 'top' ? 'chase' : 'top'; renderer.mode = settings.camera; save(); if (wantsCapture()) capture(); else release(); }
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play') setState('paused'); });
@@ -109,7 +107,7 @@ const reticle = document.createElement('div');
 reticle.id = 'reticle';
 document.body.appendChild(reticle);
 const captured = () => document.pointerLockElement === canvas || debugCapture;
-const wantsCapture = () => settings.scheme === 'mouse' && settings.camera === 'chase';
+const wantsCapture = () => settings.scheme === 'mouse';
 function capture() {
   if (wantsCapture() && document.pointerLockElement !== canvas) {
     try { const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(() => {}); } catch { /* not available: the free cursor still works */ }
@@ -218,7 +216,7 @@ function applyInput(c: Char) {
   } else {
     // move relative to the camera, aim at the point on the ground under the cursor
     const lk = sim.lockPos(c);
-    if (captured() && settings.camera === 'chase') {
+    if (captured()) {
       if (lk) {
         // locked on: the reticle snaps to the target and rides on it; a quick flick of the
         // mouse asks for the next target in that direction
@@ -243,9 +241,8 @@ function applyInput(c: Char) {
       pickUnder(c, mouse.x, mouse.y);
     }
     inp.face = face;
-    // Chase camera: keys are relative to the view. Fixed top-down camera: keys are relative
-    // to the character, so "up" runs towards the cursor and left/right sidestep around it.
-    const ref = settings.camera === 'chase' ? renderer.cam.yaw : face;
+    // keys are relative to the view
+    const ref = renderer.cam.yaw;
     const f = up - down, r = right - left;
     inp.mx = Math.cos(ref) * f - Math.sin(ref) * r;
     inp.my = Math.sin(ref) * f + Math.cos(ref) * r;
@@ -321,20 +318,19 @@ function buildMenu() {
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
-  card.appendChild(seg<'top' | 'chase'>('Camera', [['chase', 'Chase (eases behind you)'], ['top', 'Top-down (fixed)']], () => settings.camera, v => (settings.camera = v), () => { renderer.mode = settings.camera; buildKeys(); }));
   card.appendChild(seg<Scheme>('Controls', [['mouse', 'Mouse aim'], ['direct', 'Keys only (push a direction)'], ['classic', 'Classic (turn + walk)']], () => settings.scheme, v => (settings.scheme = v), buildKeys));
   card.appendChild(feelSettings());
   const keysEl = document.createElement('div'); keysEl.className = 'keys'; card.appendChild(keysEl);
   function buildKeys() {
     const sc = scheme();
     keysEl.innerHTML = [
-      sc === 'classic' ? '<b>W / S or ↑ ↓</b> walk forward / back' : sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : settings.camera === 'top' ? '<b>W</b> run towards the cursor · <b>S</b> back away · <b>A / D</b> sidestep' : '<b>W A S D</b> move',
+      sc === 'classic' ? '<b>W / S or ↑ ↓</b> walk forward / back' : sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : '<b>W A S D</b> move',
       sc === 'classic' ? '<b>A / D or ← →</b> turn' : sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim at the ground under the cursor',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>Shift</b> sprint (uses stamina)', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
-      '<b>V</b> switch camera · <b>C</b> swing camera behind you',
+      '<b>C</b> swing camera behind you',
       wantsCapture() ? 'The mouse is captured while you play: it steers a reticle on the ground. <b>Esc</b> releases it and pauses.' : '',
     ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
   }
@@ -444,7 +440,7 @@ function frame(now: number) {
     focus.always = fc.player !== sim.human; // the menu's bot camera keeps turning
     // lean the view towards the reticle while aiming on foot with a captured mouse
     // (a fifth of the way, at most 1.6 blocks, so the character never slides to the edge of the screen)
-    const lean = fc.player === sim.human && !car && captured() && settings.camera === 'chase' ? Math.min(1.6, aim.dist * 0.2) * settings.camLean : 0;
+    const lean = fc.player === sim.human && !car && captured() ? Math.min(1.6, aim.dist * 0.2) * settings.camLean : 0;
     focus.lookX = Math.cos(aim.ang) * lean; focus.lookY = Math.sin(aim.ang) * lean;
     if (state === 'play') {
       sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0);
@@ -459,7 +455,7 @@ function frame(now: number) {
   if (state !== 'menu') hud.update(sim, renderer, dt);
   if (hud.jolt > 0) { renderer.shake(hud.jolt * 0.45); hud.jolt = 0; }
   // the game-drawn reticle, only while the mouse is captured and the player is on foot
-  const rc = state === 'play' && captured() && settings.camera === 'chase' ? sim.humanChar() : null;
+  const rc = state === 'play' && captured() ? sim.humanChar() : null;
   if (rc && rc.car < 0 && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
     reticle.style.display = 'block';
     reticle.style.transform = `translate(${pt2.x}px, ${pt2.y}px)`;

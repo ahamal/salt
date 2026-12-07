@@ -162,10 +162,12 @@ export class Sim {
     const def = CARS[type];
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
-      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, used: false, hp: def.hp, driver: -1, npc: false, drive: null, cop: null, svc: null,
+      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, used: false, hp: def.hp, driver: -1, npc: false, drive: null, cop: null, svc: null, wet: false,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
       mg: def.heli ? HELI.rounds : def.mount && def.mount.kind === 'gun' ? def.mount.rounds : 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, jam: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
+    // (a boat set down on the water is afloat from the start, before it has ever moved)
+    if (def.boat) { this.world.surface(x, y, z + 0.3); car.wet = this.world.hitMat === Mat.Water; }
     this.cars.push(car);
     this.carMap.set(car.id, car);
     if (this.gW) this.carCells[Math.max(0, Math.min(this.gH - 1, y >> 3)) * this.gW + Math.max(0, Math.min(this.gW - 1, x >> 3))].push(car);
@@ -1181,6 +1183,18 @@ export class Sim {
 
   exitCar(c: Char, car: Car) {
     const sp = Math.hypot(car.vx, car.vy);
+    if (CARS[car.type].boat && car.wet) {
+      // out of a boat: up on to the quay or the bank beside it. Out on open water there is nowhere to go.
+      const to = this.landing(car);
+      c.door = 0;
+      if (!to) { if (c.player >= 0) this.events.push({ t: 'msg', text: 'NOWHERE TO LAND', player: c.player }); return; }
+      c.x = c.px = to.x; c.y = c.py = to.y; c.z = c.pz = to.z; c.grounded = true; c.vx = 0; c.vy = 0; c.vz = 0; c.fallFrom = to.z;
+      c.h = Math.atan2(to.y - car.y, to.x - car.x);
+      c.car = -1;
+      if (car.driver === c.id) car.driver = -1;
+      this.events.push({ t: 'door', x: c.x, y: c.y, z: c.z });
+      return;
+    }
     // out through the door that was opened, if it is still clear; otherwise wherever there is room
     const s = c.door === 5 && c.doorSide !== 0 && this.doorUsable(car, c.doorSide) ? c.doorSide : this.freeDoor(car, c, true);
     if (s !== 0) {
@@ -1305,11 +1319,19 @@ export class Sim {
     let best: Car | null = null, bd = 1.2;
     for (const car of this.cars) {
       if (car.dead || car.sinkT > 0 || car.over) continue;
-      if (Math.abs(car.z - c.z) > 0.8) continue;
-      const d = this.distToCar(car, c.x, c.y);
+      // (a boat lies below the quay it is moored at: it is reached from above, a long step down)
+      const boat = CARS[car.type].boat && car.wet;
+      if (boat ? c.z - car.z < -0.8 || c.z - car.z > 2.6 : Math.abs(car.z - c.z) > 0.8) continue;
+      const d = this.distToCar(car, c.x, c.y) - (boat ? 0.5 : 0);
       if (d < bd) { bd = d; best = car; }
     }
     if (!best) return;
+    if (CARS[best.type].boat && best.wet) {
+      // no door to walk round to: hop down into it, if nobody is at the helm
+      const at = best.driver >= 0 ? this.charMap.get(best.driver) : undefined;
+      if (!(at && !at.dead) && this.enterCar(c, best)) this.events.push({ t: 'door', x: best.x, y: best.y, z: best.z });
+      return;
+    }
     // too fast to catch if somebody is driving it; otherwise set off for the door
     const drv = best.driver >= 0 ? this.charMap.get(best.driver) : undefined;
     const taken = best.npc || (!!drv && !drv.dead);
@@ -1610,6 +1632,8 @@ export class Sim {
       if (this.cfg.mode === 'tag' && drv.player === this.it) this.damageCar(car, 3.5 * DT, -1);
     } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; empty = false; }
     else if (car.driver >= 0) car.driver = -1;
+    // a boat out of the water goes nowhere under its own power
+    if (def.boat && !car.wet && car.grounded) { thr = 0; hb = true; }
     if (car.doorT > 0) car.doorT -= DT;
     car.door += ((car.doorT > 0 ? 1 : 0) - car.door) * 0.3;
     // on its roof: nothing the driver does reaches the road, it grinds to a halt, and before long it burns
@@ -1745,7 +1769,8 @@ export class Sim {
       }
     }
     if (sp0 > 0.3) this.carProps(car);
-    if (car.grounded && waterN === n) {
+    car.wet = waterN === n;
+    if (car.grounded && car.wet && !def.boat) {
       car.sinkT = 0.01;
       this.events.push({ t: 'splash', x: car.x, y: car.y, z: car.z });
     }
@@ -1757,6 +1782,29 @@ export class Sim {
     const w = this.world, d = Math.hypot(x1 - x0, y1 - y0, z1 - z0), n = Math.max(1, Math.ceil(d / 0.3));
     for (let i = 1; i < n; i++) { const t = i / n; if (w.solidAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t)) return false; }
     return true;
+  }
+  /** Out of an officer's reach: in a helicopter off the ground, or in a boat out on the water. Shot at, not grabbed. */
+  aloof(c: Char): Car | null {
+    const car = c.car >= 0 ? this.carMap.get(c.car) : undefined;
+    if (!car || car.dead) return null;
+    const def = CARS[car.type];
+    return (def.heli && !car.grounded) || (def.boat && car.wet) ? car : null;
+  }
+  /**
+   * Dry ground to step out on to from a boat: the nearest spot within reach of its side that
+   * can be stood on, no higher than a quay. Null out on open water.
+   */
+  landing(car: Car): { x: number; y: number; z: number } | null {
+    let best: { x: number; y: number; z: number } | null = null, bd = 2.3;
+    const cx = Math.floor(car.x), cy = Math.floor(car.y);
+    for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 3; x <= cx + 3; x++) {
+      if (!this.world.inb(x, y)) continue;
+      const px = x + 0.5, py = y + 0.5, g = this.world.surface(px, py, car.z + 2.4);
+      if (this.world.hitMat === Mat.Water || g < car.z + 0.3 || g > car.z + 2.6) continue;
+      const d = this.distToCar(car, px, py);
+      if (d < bd && this.canStand(px, py, g) && this.spotClear(px, py, g)) { bd = d; best = { x: px, y: py, z: g }; }
+    }
+    return best;
   }
   /** The helicopter a character is flying, if they are in one and it is off the ground. */
   flying(c: Char): Car | null {

@@ -25,7 +25,7 @@ import type { Recipe } from '../src/map/recipe';
 import { Shape, Mat, Edge } from '../src/sim/world';
 import { City, Rect, inset } from '../src/map/city';
 import type { Spot } from '../src/sim/mapgen';
-import { Places } from '../src/map/places';
+import { Places, moor } from '../src/map/places';
 
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0, y0, x1, y1 });
 const W = 192, H = 192, G = 3;
@@ -602,6 +602,13 @@ export const miami: Recipe = {
     // a tank on the airport apron, a sports car on Ocean Drive
     map.parking.push({ x: 42.5, y: 26.5, z: G, h: 0, type: 11 });
     map.parking.push({ x: 165.5, y: 50.5, z: G, h: Math.PI / 2, type: 3 });
+    // boats at their moorings: beside the jetties of the two marinas, at the port, on the river, and one out at Stiltsville
+    for (const [y, t] of [[36, 34], [40, 35], [48, 34]]) moor(map, Math.floor(beachW(y)) - 3, y + 1, 0, t);
+    for (const [y, t] of [[158, 35], [162, 34], [166, 35]]) moor(map, Math.floor(shore(y)) + 4, y + 1, 0, t);
+    moor(map, 108, 176, 0, 35);                       // Stiltsville: a way back for whoever flew out
+    moor(map, 100, 60, 0, 34);                        // off Watson Island
+    moor(map, 70, Math.round(riverY(70)), 0, 35);     // the Miami River
+    moor(map, 120, 133, 0, 34);                       // in front of the Marine Stadium
     // Helicopters, each on a pad: a clear, level three-by-three of open ground near the place named.
     const pad = (cx: number, cy: number) => {
       for (let rad = 0; rad <= 12; rad++)

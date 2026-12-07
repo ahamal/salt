@@ -336,6 +336,8 @@ export interface Car {
   /** A helicopter's rotor: 0 stopped, 1 at flying speed. */
   rotor: number;
   hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null; svc: SvcState | null;
+  /** All of it is over water. A boat rides there; anything else sinks. */
+  wet: boolean;
   thr: number; steer: number; hb: boolean;
   /** Spin: how fast the car is being turned by a collision, radians a second. Tyres scrub it off. */
   w: number;

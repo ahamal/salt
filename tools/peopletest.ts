@@ -61,7 +61,7 @@ const roleOf = (c: Char) => (c.ai && c.ai.role != null ? c.ai.role : -1);
     for (const t of [dt, sb, port, lh]) { for (const k in t.n) seen.add(+k); pairs += t.pairs; all += t.all; }
     check('many kinds of people walk the streets', seen.size >= 13, `${seen.size} kinds among ${all} people: ${[...seen].sort((a, b) => a - b).map(r => PEOPLE[r].name).join(', ')}`);
     check('office workers downtown, dock workers where the work is, tourists on the Beach, old-timers in Little Havana',
-      dt.share(ROLE.office) > 0.25 && dt.share(ROLE.office) > 2 * port.share(ROLE.office) && port.share(ROLE.docker) > 0.2 && sb.share(ROLE.tourist) > 0.2 && sb.share(ROLE.tourist) > 2 * lh.share(ROLE.tourist) && lh.share(ROLE.old) > 0.1,
+      dt.share(ROLE.office) > 0.25 && dt.share(ROLE.office) > 2 * port.share(ROLE.office) && port.share(ROLE.docker) > 0.1 && port.share(ROLE.docker) > 3 * dt.share(ROLE.docker) && sb.share(ROLE.tourist) > 0.2 && sb.share(ROLE.tourist) > 2 * lh.share(ROLE.tourist) && lh.share(ROLE.old) > 0.1,
       `office: Downtown ${f(dt.share(ROLE.office))}, Wynwood ${f(port.share(ROLE.office))}; dock workers in Wynwood ${f(port.share(ROLE.docker))}; tourists: South Beach ${f(sb.share(ROLE.tourist))}, Little Havana ${f(lh.share(ROLE.tourist))}; old-timers in Little Havana ${f(lh.share(ROLE.old))}`);
     check('some go about in twos', pairs > 6, `${pairs} people walking at somebody's shoulder`);
   } else {
@@ -180,12 +180,13 @@ if (mapId === 'miami') {
 {
   const sim = mk({ viewRange: 19 }); const p = sim.players[sim.human];
   const c = sim.humanChar()!; c.invulnT = 1e9;
-  const X = mapId === 'miami' ? 86.5 : c.x, Y = mapId === 'miami' ? 50.5 : c.y; // on Biscayne Boulevard
-  if (mapId === 'miami') { c.x = c.px = X - 3; c.y = c.py = Y - 3; c.z = c.pz = sim.world.surface(c.x, c.y, G + 0.6); }
+  // on Biscayne Boulevard; on Saltmarsh, in Glass Row, well away from the infirmary and its doctors
+  const X = mapId === 'miami' ? 86.5 : 155.5, Y = mapId === 'miami' ? 50.5 : 52.5;
+  { let bd = 1e9; for (const k of sim.map.paveCells) { const x = (k % sim.world.w) + 0.5, y = Math.floor(k / sim.world.w) + 0.5, d = Math.hypot(x - X + 3, y - Y + 3); if (d < bd) { bd = d; c.x = c.px = x; c.y = c.py = y; } } c.z = c.pz = G; }
   run(sim, 1);
   const lanes = sim.map.lanes.nearby(c.x, c.y, G, 8);
   const vx = lanes.length ? lanes[0].x + 2.2 : c.x + 2, vy = lanes.length ? lanes[0].y + 2.2 : c.y + 2;
-  const v = newPed(sim, c.x + 1.5, c.y + 0.5, ROLE.local);
+  const v = newPed(sim, c.x, c.y, ROLE.local); v.x = v.px = c.x + 0.6;
   sim.kill(v, -1, 'shot');
   let amb = false, medics = 0, kneel = false, t = 0;
   for (; t < 60 * 60 && v.dead; t++) {

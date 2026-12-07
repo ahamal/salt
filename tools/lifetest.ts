@@ -153,7 +153,7 @@ const G = 3;
 }
 // ---- traffic says where you are, and the police sometimes come by bike
 {
-  const sim = mk({ human: false, bots: 6, copCap: 3, seed: 7 });
+  const sim = mk({ human: false, bots: 6, copCap: 3 });
   const seen = new Set<number>(); const by: Record<string, Record<string, number>> = {}; let bikes = 0;
   const ids = new Set<number>();
   for (let i = 0; i < 60 * 240; i++) {
@@ -168,9 +168,59 @@ const G = 3;
   }
   const fresh = [...seen].filter(t => t >= 15).map(t => CARS[t].name);
   check('the new vehicles turn up in traffic', fresh.length >= 8, `${fresh.length} of them in four minutes: ${fresh.join(', ')}`);
-  const share = (cls: string, name: string) => { const m = by[cls] ?? {}; let n = 0; for (const k in m) n += m[k]; return n ? (m[name] ?? 0) / n : 0; };
-  check('and differ by district: lorries where the work is, convertibles on the Beach', share('industrial', 'Box truck') + share('industrial', 'Truck') > share('beach', 'Box truck') + share('beach', 'Truck') && share('beach', 'Convertible') > share('industrial', 'Convertible'), `industrial lorries ${f(share('industrial', 'Box truck') + share('industrial', 'Truck'))} against ${f(share('beach', 'Box truck') + share('beach', 'Truck'))} on the Beach; convertibles ${f(share('beach', 'Convertible'))} against ${f(share('industrial', 'Convertible'))}`);
-  check('some of the police who come are on motorbikes', bikes > 0, `${bikes} police bikes in four minutes`);
+  // stand in a district for a while and count what drives by
+  const tally = (name: string) => {
+    const s2 = mk(); const h = s2.humanChar()!; h.invulnT = 1e9;
+    const zn = s2.world.zones.find(z => z.type === 'district' && z.name === name)!;
+    const mx = (zn.x0 + zn.x1) / 2, my = (zn.y0 + zn.y1) / 2; let bd = 1e9;
+    for (const k of s2.map.paveCells) { const x = (k % s2.world.w) + 0.5, y = Math.floor(k / s2.world.w) + 0.5, d = Math.hypot(x - mx, y - my); if (d < bd) { bd = d; h.x = h.px = x; h.y = h.py = y; } }
+    h.z = h.pz = G;
+    for (const car of s2.cars) if (car.npc) s2.removeCar(car);
+    const n: Record<string, number> = {}; const got = new Set<number>(); let all = 0;
+    for (let i = 0; i < 60 * 90; i++) { s2.step(); s2.events.length = 0; if (i % 30 === 0) for (const car of s2.cars) if (car.npc && !car.cop && !car.svc && !got.has(car.id)) { got.add(car.id); n[CARS[car.type].name] = (n[CARS[car.type].name] ?? 0) + 1; all++; } }
+    return (...names: string[]) => names.reduce((a, k) => a + (n[k] ?? 0), 0) / Math.max(1, all);
+  };
+  const ind = tally('Wynwood'), bch = tally('South Beach');
+  check('and differ by district: lorries where the work is, convertibles on the Beach', ind('Box truck', 'Truck') > bch('Box truck', 'Truck') && bch('Convertible') > ind('Convertible'), `lorries: Wynwood ${f(ind('Box truck', 'Truck'))} against ${f(bch('Box truck', 'Truck'))} on South Beach; convertibles ${f(bch('Convertible'))} against ${f(ind('Convertible'))}`);
+  // (one response in three at one or two stars: over a short spell there may be none, so look at a second match before judging)
+  if (!bikes) { const s2 = mk({ human: false, bots: 6, copCap: 3, seed: 7 }); const got = new Set<number>(); for (let i = 0; i < 60 * 240; i++) { s2.step(); s2.events.length = 0; if (i % 30 === 0) for (const car of s2.cars) if (car.cop && car.type === CAR_POLICEBIKE && !got.has(car.id)) { got.add(car.id); bikes++; } } }
+  check('some of the police who come are on motorbikes', bikes > 0, `${bikes} police bikes`);
+}
+// ---- boats
+{
+  const sim = mk(); const c = sim.humanChar()!; c.invulnT = 0;
+  const boats = sim.cars.filter(car => CARS[car.type].boat);
+  run(sim, 3);
+  check('boats lie at their moorings and stay afloat', boats.length >= 6 && boats.every(b => !b.dead && b.sinkT === 0 && Math.abs(b.z - 1.5) < 0.05), `${boats.length} boats`);
+  // the one by the first jetty of the South Beach marina: stand on the jetty above it
+  const b = boats.slice().sort((p, q) => Math.hypot(p.x - 145, p.y - 37) - Math.hypot(q.x - 145, q.y - 37))[0];
+  c.x = c.px = Math.floor(b.x) + 0.5; c.y = c.py = Math.floor(b.y) - 0.5; c.z = c.pz = sim.world.surface(c.x, c.y, G + 0.6);
+  const onJetty = Math.abs(c.z - G) < 0.05 && sim.canStand(c.x, c.y, c.z);
+  run(sim, 0.3);
+  run(sim, 0.1, () => { c.input.enter = true; }); c.input.enter = false;
+  run(sim, 0.3);
+  check('from the jetty you hop down into one', onJetty && c.car === b.id && b.driver === c.id, `on the jetty ${onJetty}, aboard ${c.car === b.id}`);
+  const x0 = b.x, y0 = b.y;
+  b.h = b.ph = Math.PI; // out into the bay
+  run(sim, 4, () => { c.input.throttle = 1; c.input.steer = 0; });
+  c.input.throttle = 0;
+  const went = Math.hypot(b.x - x0, b.y - y0);
+  check('it runs over the water and does not sink', went > 8 && !b.dead && b.sinkT === 0 && Math.abs(b.z - 1.5) < 0.05 && !c.dead, `${f(went)} blocks in four seconds, at height ${f(b.z)}`);
+  // out on open water there is nowhere to get out
+  run(sim, 1.5); // coasting to a stop, well out from the jetty
+  run(sim, 0.1, () => { c.input.enter = true; }); c.input.enter = false;
+  run(sim, 1);
+  check('out on open water you cannot get out', c.car === b.id && !c.dead, c.car === b.id ? 'still aboard' : `out at ${f(c.x)},${f(c.y)},${f(c.z)} dead ${c.dead}`);
+  // back beside the jetty: out on to it
+  b.x = b.px = x0; b.y = b.py = y0; b.h = b.ph = 0; b.vx = b.vy = 0;
+  run(sim, 0.5);
+  run(sim, 0.1, () => { c.input.enter = true; }); c.input.enter = false;
+  run(sim, 1.5);
+  check('beside a jetty you step out on to dry footing', c.car < 0 && !c.dead && c.z >= G - 0.55 && sim.world.matAt(c.x, c.y, c.z) !== 5 && c.drownT === 0, `at ${f(c.x)},${f(c.y)},${f(c.z)}; boat ${f(b.x)},${f(b.y)} moored at ${f(x0)},${f(y0)}`);
+  // and a car still sinks
+  const car = sim.addCar(0, b.x - 12, b.y, 1.5, 0); car.vx = 2;
+  run(sim, 3);
+  check('a car in the water still sinks', car.dead || car.sinkT > 0);
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

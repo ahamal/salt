@@ -5,7 +5,7 @@ import type { Recipe } from '../src/map/recipe';
 import { Shape, Mat, Edge } from '../src/sim/world';
 import { City, Rect, inset } from '../src/map/city';
 import type { Spot } from '../src/sim/mapgen';
-import { Places } from '../src/map/places';
+import { Places, moor } from '../src/map/places';
 
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0, y0, x1, y1 });
 const W = 192, H = 192, G = 3;
@@ -312,6 +312,9 @@ export const saltmarsh: Recipe = {
     };
     pad(32, 178, 11, 0);            // a tank on Gull Island
     pad(157, 142, 3, Math.PI / 2);  // a sports car on the Boardwalk
+    // boats: either side of the Funfair Pier, and at the quays on the river
+    moor(map, 158, 170, Math.PI / 2, 34); moor(map, 167, 176, Math.PI / 2, 35);
+    moor(map, 70, 97, 0, 35); moor(map, 140, 106, 0, 34); moor(map, 100, 106, 0, 35);
     pad(39, 179);   // Gull Island, beside the tank
     pad(139, 58);   // Exchange Plaza
     pad(46, 146);   // Docklands, by the Shed

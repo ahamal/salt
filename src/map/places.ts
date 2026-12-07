@@ -470,3 +470,27 @@ export class Places {
 }
 
 void DIRX; void DIRY;
+
+/**
+ * Moor a boat (a vehicle type with the boat flag) on the water at or near a cell: the nearest
+ * spot within two blocks where three cells in a row along its heading are open water with
+ * nothing over them. Returns false if there is none.
+ */
+export function moor(map: GameMap, x: number, y: number, h: number, type: number): boolean {
+  const w = map.world, G = w.ground;
+  const dx = Math.round(Math.cos(h)), dy = Math.round(Math.sin(h));
+  const open = (cx: number, cy: number) => {
+    if (!w.inb(cx, cy) || w.mat[w.idx(cx, cy, 1)] !== Mat.Water || w.shape[w.idx(cx, cy, 1)] !== Shape.Slab) return false;
+    for (let l = 2; l <= G; l++) if (w.shape[w.idx(cx, cy, l)]) return false;
+    return true;
+  };
+  for (let r = 0; r <= 2; r++)
+    for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++) {
+      if (Math.max(Math.abs(xx - x), Math.abs(yy - y)) !== r) continue;
+      if (!open(xx, yy) || !open(xx + dx, yy + dy) || !open(xx - dx, yy - dy)) continue;
+      if (map.parking.some(p => Math.abs(p.z - 1.5) < 0.5 && Math.hypot(p.x - xx - 0.5, p.y - yy - 0.5) < 2.2)) continue;
+      map.parking.push({ x: xx + 0.5, y: yy + 0.5, z: 1.5, h, type });
+      return true;
+    }
+  return false;
+}

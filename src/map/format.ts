@@ -3,12 +3,13 @@
 //
 // Layout: magic "BCBM", u16 version, then chunks of [4-char tag][u32 length][payload],
 // ending with a CSUM chunk holding an FNV-1a hash of every byte before it.
-import { World, Zone } from '../sim/world';
+import { World, Zone, Mat } from '../sim/world';
 import { Nav } from '../sim/nav';
 import type { GameMap, ParkSpot, Spot } from '../sim/mapgen';
 import { LaneGraph, LaneData } from '../sim/lanes';
 import type { P3 } from '../sim/nav';
 import type { PropPlace } from '../sim/defs';
+import { CARS } from '../sim/defs';
 
 export const MAP_VERSION = 3;
 const MAGIC = 0x4d424342; // "BCBM" little-endian
@@ -213,7 +214,8 @@ export function validateMap(map: GameMap): string[] {
   const reach = (p: P3) => { const n = nav.nodeAt(p.x, p.y, p.z); return n >= 0 && nav.reach[n] === 1; };
   map.spawns.forEach((p, i) => { if (!reach(p)) errs.push(`spawn ${i} at ${p.x},${p.y},${p.z} is unreachable`); });
   map.spots.forEach((p, i) => { if (!reach(p)) errs.push(`pickup socket ${i} (${p.cat}) at ${p.x},${p.y},${p.z} is unreachable`); });
-  map.parking.forEach((p, i) => { if (!reach(p)) errs.push(`parking socket ${i} at ${p.x},${p.y},${p.z} is unreachable`); });
+  // (a boat's mooring is on the water, where nobody walks: it must be water, and that is all)
+  map.parking.forEach((p, i) => { if (p.type !== undefined && CARS[p.type].boat) { map.world.surface(p.x, p.y, p.z + 0.3); if (map.world.hitMat !== Mat.Water) errs.push(`mooring ${i} at ${p.x},${p.y},${p.z} is not on water`); return; } if (!reach(p)) errs.push(`parking socket ${i} at ${p.x},${p.y},${p.z} is unreachable`); });
   // traffic must never reach a dead end or a junction it cannot leave
   const g = map.lanes;
   for (const sg of g.segs) {

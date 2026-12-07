@@ -105,7 +105,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
       for (const car of sim.cars) {
         if (car.dead || car.fireT >= 0 || car.sinkT > 0 || Math.abs(car.z - c.z) > 0.6) continue;
         if (car.hp < CARS[car.type].hp * 0.35) continue;
-        if (CARS[car.type].heli) continue; // bots do not fly
+        if (CARS[car.type].heli || CARS[car.type].boat) continue; // bots do not fly, or sail
         if (car.driver >= 0) continue;
         if (car.npc && (car.cop || Math.hypot(car.vx, car.vy) > 3.5)) continue;
         const d = Math.hypot(car.x - c.x, car.y - c.y);
@@ -152,7 +152,7 @@ function engage(sim: Sim, c: Char, b: Brain, tc: Char, skill: { err: number; rea
   const inp = c.input;
   const d = Math.hypot(tc.x - c.x, tc.y - c.y);
   // somebody in a helicopter is shot at through the air: any height, as long as nothing is in the way
-  const heli = sim.flying(tc);
+  const heli = sim.aloof(tc);
   const visible = heli ? d < 13 && sim.los3(c.x, c.y, c.z + 0.6, tc.x, tc.y, tc.z + 0.4)
     : d < 11 && Math.abs(tc.z - c.z) < 0.9 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z) && !(tc.invisT > 0 && d > 4);
   if (!visible || !sim.canAttack(c)) { b.hadLos = false; return false; }
@@ -240,7 +240,7 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
     if (!engaged) {
       const tcar = sim.charCar(tc);
       // (under a helicopter there is nowhere to walk to but the ground beneath it)
-      walkTo(sim, c, b.walk, tc.x, tc.y, sim.flying(tc) ? c.z : tcar ? tcar.z : tc.z);
+      walkTo(sim, c, b.walk, tc.x, tc.y, sim.aloof(tc) ? c.z : tcar ? tcar.z : tc.z);
       // a tank: get to its door and drag the driver out (it has to be going slowly enough to grab)
       if (tcar && tcar.type === CAR_TANK && c.door === 0 && Math.abs(tcar.z - c.z) < 0.8 && sim.distToCar(tcar, c.x, c.y) < 1.1) inp.enter = sim.tick % 6 < 3;
       // dodge an incoming car

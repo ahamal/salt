@@ -827,8 +827,17 @@ export class Renderer {
       if (g && g.userData.color !== car.color && !car.dead) { this.drop(g); g = undefined; }
       if (!g) { g = this.makeCar(car); g.userData.color = car.color; this.carMeshes.set(car.id, g); }
       const x = lerp(car.px, car.x, alpha), y = lerp(car.py, car.y, alpha), z = lerp(car.pz, car.z, alpha);
-      g.position.set(x, z, y);
+      // a boat on the water rides a little low, rocks on the swell, and leaves a wake when it moves
+      const afloat = !!CARS[car.type].boat && car.wet && !car.dead;
+      g.position.set(x, z + (afloat ? -0.06 + Math.sin(time * 1.7 + car.id) * 0.025 : 0), y);
       g.rotation.set(0, -lerpAngle(car.ph, car.h, alpha), 0);
+      if (afloat) {
+        const bs = Math.hypot(car.vx, car.vy);
+        if (bs > 1 && Math.random() < Math.min(0.9, bs * 0.12)) {
+          const L2 = CARS[car.type].len / 2, sd = (Math.random() - 0.5) * CARS[car.type].wid;
+          this.smoke.add({ x: x - Math.cos(car.h) * L2 - Math.sin(car.h) * sd, y: y - Math.sin(car.h) * L2 + Math.cos(car.h) * sd, z: z + 0.05, vx: -car.vx * 0.15 + (Math.random() - 0.5), vy: -car.vy * 0.15 + (Math.random() - 0.5), vz: 0.5, life: 0.7, max: 0.7, size: 0.22, color: 0xe8f6ff, grow: 0.6, grav: 2 });
+        }
+      }
       const body = g.userData.body as THREE.Group;
       const def0 = CARS[car.type];
       body.rotation.z = car.pitch;

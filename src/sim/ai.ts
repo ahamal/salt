@@ -1162,7 +1162,7 @@ function copCarAI(sim: Sim, car: Car) {
     const tcar = sim.charCar(tc);
     // Ramming a tank only wrecks the police car. Pull up short and send the crew in on foot
     // to drag the driver out. (Under a helicopter, likewise: stop and let them shoot.)
-    if (tcar && ((tcar.type === CAR_TANK && dist < 7) || (sim.flying(tc) && dist < 9)) && cs.crew > 0) { cs.state = 'stop'; return; }
+    if (tcar && ((tcar.type === CAR_TANK && dist < 7) || (sim.aloof(tc) && dist < 9)) && cs.crew > 0) { cs.state = 'stop'; return; }
     const tsp = tcar ? Math.hypot(tcar.vx, tcar.vy) : 0;
     if (sim.tick % 45 === car.id % 45 || !d.route) setRoute(sim, d, tc.x, tc.y);
     if (dist < 4.5 && tsp < 3 && Math.abs(tc.z - car.z) < 1.5) { cs.state = 'stop'; return; }
@@ -1228,7 +1228,7 @@ function copAI(sim: Sim, c: Char) {
   }
   const tcar = sim.charCar(tc);
   // a helicopter in the air cannot be arrested: it is shot at, from wherever there is a clear line up to it
-  if (tcar && sim.flying(tc)) {
+  if (tcar && sim.aloof(tc)) {
     if (d < 12 && sim.los3(c.x, c.y, c.z + 0.6, tc.x, tc.y, tc.z + 0.4)) {
       if (sim.tick % 20 === c.id % 20) a.err = sim.rng.range(-0.12, 0.12);
       inp.face = Math.atan2(tc.y - c.y, tc.x - c.x) + a.err;

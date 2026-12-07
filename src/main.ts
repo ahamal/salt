@@ -162,7 +162,7 @@ const scr = { x: 0, y: 0 };
  * Whoever the cursor is on: the lockable character or car whose body is nearest the cursor
  * on screen, and no farther from it than a small radius in pixels. Nobody, if none is that close.
  */
-const PICK_PX = 34, PICK_CAR_PX = 58;
+const PICK_PX = 60, PICK_CAR_PX = 90;
 function pickUnder(c: Char, sx: number, sy: number) {
   const inp = c.input;
   inp.aimId = -1; inp.aimCar = false;

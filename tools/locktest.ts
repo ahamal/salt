@@ -142,5 +142,17 @@ const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
   sim.removeChar(cop); keys(0.2, true);
   check('keys only: a kill passes the lock to the enemy beside them only if close', c.lockId === -1);
 }
+{ // keys only: a broad arc ahead, the most nearly straight-ahead enemy first
+  const mk = () => { const m = make(); m.c.h = E; return m; };
+  const keys = (sim: Sim, c: Char, secs: number) => { for (let i = 0; i < Math.round(secs * 60); i++) { c.input.face = null; c.input.aimId = -2; c.input.fire = false; sim.step(); sim.events.length = 0; } };
+  let m = mk(); const side = dummy(m.sim, KIND_COP, 20.5 + 6 * Math.cos(0.7), 20.5 + 6 * Math.sin(0.7)); keys(m.sim, m.c, 0.1);
+  check('keys only: an enemy 40 degrees off straight ahead is marked', m.c.candId === side.id);
+  m = mk(); dummy(m.sim, KIND_COP, 14.5, 20.5); keys(m.sim, m.c, 0.1);
+  check('keys only: an enemy behind is not', m.c.candId === -1);
+  m = mk(); const beside = dummy(m.sim, KIND_COP, 20.5 + 2 * Math.cos(1.4), 20.5 + 2 * Math.sin(1.4)); keys(m.sim, m.c, 0.1);
+  check('keys only: somebody right beside you is marked even well off to the side', m.c.candId === beside.id);
+  m = mk(); const ahead = dummy(m.sim, KIND_COP, 27.5, 20.5); dummy(m.sim, KIND_COP, 20.5 + 4 * Math.cos(0.8), 20.5 + 4 * Math.sin(0.8)); keys(m.sim, m.c, 0.1);
+  check('keys only: straight ahead beats nearer but off to the side', m.c.candId === ahead.id);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

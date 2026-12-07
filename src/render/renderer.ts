@@ -115,6 +115,8 @@ export class Renderer {
   mode: 'top' | 'chase' = 'top';
   private recentreT = 0;
   private coverK = 0;
+  /** Bracket drawn round the human player's locked target. */
+  private lockMark!: THREE.Group;
   /** Chase camera tilt in radians from straight down: it steepens towards top-down while a building hides the player. */
   private tilt = 0.7; private tiltWant = 0.7; private tiltClearT = 0;
   /** Player-adjustable multipliers for camera turn speed, distance and shake. */
@@ -525,6 +527,27 @@ export class Renderer {
     this.sun.position.set(this.cam.x - 14, this.cam.z + 34, this.cam.y - 20);
     this.sun.target.position.set(this.cam.x, this.cam.z, this.cam.y);
     this.world.update(time);
+    // soft-lock bracket: four corners that spin slowly round the locked target
+    {
+      if (!this.lockMark) {
+        this.lockMark = new THREE.Group();
+        const m = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+        for (let i = 0; i < 4; i++) {
+          const arc = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 8, 1, i * Math.PI / 2 + 0.3, Math.PI / 2 - 0.6).rotateX(-Math.PI / 2), m);
+          arc.renderOrder = 20; this.lockMark.add(arc);
+        }
+        this.scene.add(this.lockMark);
+      }
+      const hc = sim.humanChar();
+      const lk = hc && !hc.dead ? sim.lockPos(hc) : null;
+      this.lockMark.visible = !!lk;
+      if (lk && hc) {
+        const sc = hc.lockCar ? 1.9 : 1;
+        this.lockMark.position.set(lk.x, lk.z + 0.08, lk.y);
+        this.lockMark.scale.setScalar(sc * (1 + 0.06 * Math.sin(time * 9)));
+        this.lockMark.rotation.y = time * 1.6;
+      }
+    }
     const viewR = this.viewW * (chase ? 1.5 : 0.75) + (chase ? 14 : 6);
     const near = (x: number, y: number) => Math.abs(x - this.cam.x) < viewR && Math.abs(y - this.cam.y) < viewR;
     // while the roof overhead is dissolved, things standing on it would float over the player: hide them

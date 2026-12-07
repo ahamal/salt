@@ -65,9 +65,11 @@ export interface Input {
   throttle: number; steer: number; handbrake: boolean; horn: boolean;
   /** Hold to sprint on foot (uses stamina); tap roll to dodge, vault a rail, or put out fire. */
   sprint: boolean; roll: boolean;
+  /** Tap to lock on to the next nearby target (when the match allows auto-target). */
+  lock: boolean;
 }
 export function emptyInput(): Input {
-  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false };
+  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, lock: false };
 }
 
 export const KIND_PLAYER = 0, KIND_PED = 1, KIND_COP = 2;
@@ -78,6 +80,8 @@ export interface Char {
   vx: number; vy: number; vz: number; grounded: boolean; fallFrom: number;
   hp: number; armor: number; dead: boolean; deadT: number; car: number;
   ammo: number[]; wp: number; cd: number; speed: number;
+  /** Soft lock: id of the locked character or car (-1 none), the aim angle when it was taken, and timers. */
+  lockId: number; lockCar: boolean; lockFace: number; lockLost: number; lockIdle: number; lockHold: number; pLock: boolean;
   burnT: number; burnBy: number; invulnT: number; invisT: number; ddT: number; stunT: number; hitCd: number;
   lastBy: number; lastByT: number; drownT: number;
   input: Input; pEnter: boolean; pJump: boolean; pNext: number; pSpecial: boolean;
@@ -181,9 +185,11 @@ export interface MatchCfg {
   viewRange: number;
   /** Ease a human driver's car onto its lane when they are not steering. */
   steerAssist: boolean;
+  /** Soft lock: firing with nobody under the reticle picks the nearest visible enemy and keeps facing them. */
+  autoTarget: boolean;
 }
 export function defaultCfg(): MatchCfg {
-  return { mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true, aimAssist: 0.16, viewRange: 19, steerAssist: true };
+  return { mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true, aimAssist: 0.16, viewRange: 19, steerAssist: true, autoTarget: true };
 }
 
 export type Ev =

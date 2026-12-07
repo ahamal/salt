@@ -92,7 +92,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockFace: 0, lockLost: 0, lockIdle: 0, lockHold: 0, pLock: false,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -317,8 +317,12 @@ export class Sim {
     let mx = inp.mx, my = inp.my;
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
+    if (this.cfg.autoTarget && c.player >= 0 && !this.players[c.player].bot) this.updateLock(c, inp);
+    else c.lockId = -1;
     if (c.stunT <= 0) {
-      if (inp.face != null) c.h = inp.face;
+      const lk = c.lockId >= 0 ? this.lockPos(c) : null;
+      if (lk) c.h = Math.atan2(lk.y - c.y, lk.x - c.x); // a locked target holds the character's facing
+      else if (inp.face != null) c.h = inp.face;
       else if (ml > 0.1) {
         const want = Math.atan2(my, mx);
         c.h += clamp(angDiff(want, c.h), -12 * DT, 12 * DT);
@@ -461,20 +465,87 @@ export class Sim {
   /** Gentle aim assist for human players: nudge the shot towards a target near the crosshair. */
   private assist(c: Char, range: number): number {
     const cone = this.cfg.aimAssist;
+    const lk = c.lockId >= 0 ? this.lockPos(c) : null;
+    if (lk) { const t = Math.hypot(lk.x - c.x, lk.y - c.y) / 24; return Math.atan2(lk.y + lk.vy * t - c.y, lk.x + lk.vx * t - c.x); }
     if (!cone || c.player < 0 || this.players[c.player].bot) return c.h;
-    let best = c.h, bs = cone;
+    return this.assistAngle(c, range, cone, c.h) ?? c.h;
+  }
+
+  /** The aim-corrected angle to the target nearest the given aim direction within a cone, or null if nobody is there. */
+  private assistAngle(c: Char, range: number, cone: number, from: number): number | null {
+    let best: number | null = null, bs = cone;
     const consider = (x: number, y: number, z: number, vx: number, vy: number) => {
       const dx = x - c.x, dy = y - c.y;
       const dist = Math.hypot(dx, dy);
       if (dist > range + 1 || dist < 0.4 || Math.abs(z - c.z) > 0.8) return;
       const t = dist / 24;
       const a = Math.atan2(dy + vy * t, dx + vx * t);
-      const e = Math.abs(angDiff(a, c.h));
+      const e = Math.abs(angDiff(a, from));
       if (e < bs && this.world.los(c.x, c.y, c.z, x, y, z)) { bs = e; best = a; }
     };
     for (const o of this.chars) if (!o.dead && o.car < 0 && o.id !== c.id && !(o.invisT > 0)) consider(o.x, o.y, o.z, o.vx, o.vy);
     for (const car of this.cars) if (!car.dead && (car.driver >= 0 || car.npc)) consider(car.x, car.y, car.z, car.vx, car.vy);
     return best;
+  }
+
+  // ---- soft lock ---------------------------------------------------------------
+  /** Where the character's locked target is now, or null if it is gone. */
+  lockPos(c: Char): { x: number; y: number; z: number; vx: number; vy: number } | null {
+    if (c.lockId < 0) return null;
+    if (c.lockCar) { const car = this.carMap.get(c.lockId); return car && !car.dead && car.sinkT <= 0 ? car : null; }
+    const o = this.charMap.get(c.lockId);
+    return o && !o.dead && o.car < 0 && !(o.invisT > 0) ? o : null;
+  }
+
+  /**
+   * Pick the best thing to lock on to: close, in front of the aim, in range and in sight.
+   * Players come first; pedestrians are only taken when nobody else qualifies.
+   */
+  private pickLock(c: Char, aim: number, skip: number): boolean {
+    const range = WDEF[c.wp].range + 1;
+    let best = -1, bestCar = false, bs = 1e9;
+    const consider = (id: number, isCar: boolean, x: number, y: number, z: number, weight: number) => {
+      if (id === skip) return;
+      const dist = Math.hypot(x - c.x, y - c.y);
+      if (dist > range || dist < 0.4 || Math.abs(z - c.z) > 0.8) return;
+      const s = dist + Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) * 2 + weight;
+      if (s < bs && this.world.los(c.x, c.y, c.z, x, y, z)) { bs = s; best = id; bestCar = isCar; }
+    };
+    for (const o of this.chars) {
+      if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0) continue;
+      consider(o.id, false, o.x, o.y, o.z, o.kind === KIND_PLAYER ? 0 : o.kind === KIND_COP ? 1.5 : 100);
+    }
+    for (const car of this.cars) if (!car.dead && car.sinkT <= 0 && car.driver >= 0 && car.driver !== c.id && this.driverPlayer(car) >= 0) consider(car.id, true, car.x, car.y, car.z, 0.5);
+    if (best < 0) return false;
+    c.lockId = best; c.lockCar = bestCar; c.lockFace = aim; c.lockLost = 0; c.lockIdle = 0;
+    return true;
+  }
+
+  private updateLock(c: Char, inp: Input) {
+    const edge = inp.lock && !c.pLock; c.pLock = inp.lock;
+    c.lockHold = Math.max(0, c.lockHold - DT);
+    // skill shots stay manual: no lock for rockets or thrown weapons, or without an aim direction
+    const aim = inp.face;
+    if (aim == null || c.car >= 0 || c.stunT > 0 || c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov) { c.lockId = -1; return; }
+    const t = this.lockPos(c);
+    if (c.lockId >= 0) {
+      let drop = !t;
+      if (t) {
+        if (Math.hypot(t.x - c.x, t.y - c.y) > WDEF[c.wp].range + 2.5 || Math.abs(t.z - c.z) > 1.2) drop = true;
+        c.lockLost = this.world.los(c.x, c.y, c.z, t.x, t.y, t.z) ? 0 : c.lockLost + DT;
+        if (c.lockLost > 0.4) drop = true;
+        c.lockIdle = inp.fire ? 0 : c.lockIdle + DT;
+        if (c.lockIdle > 1.5) drop = true;
+        // moving the aim clearly away breaks the lock, and keeps it broken for a moment
+        if (Math.abs(angDiff(aim, c.lockFace)) > 0.5) { drop = true; c.lockHold = 0.8; }
+      }
+      if (drop && !edge) { c.lockId = -1; }
+    }
+    if (edge) { const cur = c.lockId; if (!this.pickLock(c, aim, cur) && !this.lockPos(c)) c.lockId = -1; c.lockHold = 0; return; }
+    if (c.lockId < 0 && inp.fire && c.lockHold <= 0) {
+      // only when the player is not already aiming at somebody
+      if (this.assistAngle(c, WDEF[c.wp].range, 0.14, aim) === null) this.pickLock(c, aim, -1);
+    }
   }
 
   private fireChar(c: Char) {

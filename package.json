@@ -11,7 +11,8 @@
     "v2test": "tsx tools/v2test.ts",
     "maps": "tsx tools/mapc.ts",
     "maptest": "tsx tools/maptest.ts",
-    "wantedtest": "tsx tools/wantedtest.ts"
+    "wantedtest": "tsx tools/wantedtest.ts",
+    "locktest": "tsx tools/locktest.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

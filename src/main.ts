@@ -10,14 +10,14 @@ import { Sound } from './render/audio';
 type State = 'menu' | 'play' | 'paused' | 'end';
 interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; camera: 'top' | 'chase'; name: string; muted: boolean;
   /** Feel settings: mouse sensitivity, camera turn speed, lean and distance multipliers, steering aid, screen shake. */
-  sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number;
+  sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number; autoTarget: boolean;
   /** Id of the map to play. */
   map: string }
 type Scheme = 'direct' | 'classic' | 'mouse';
 
 const LS = 'bcb-settings-v3';
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', camera: 'chase', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, map: 'saltmarsh' } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', camera: 'chase', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh' } as Settings,
   JSON.parse(localStorage.getItem(LS) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
@@ -56,14 +56,14 @@ function makeCfg(human: boolean): MatchCfg {
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
     fragLimit: [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
-    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: settings.camera === 'chase' ? 28 : 19, steerAssist: settings.assist,
+    seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: settings.camera === 'chase' ? 28 : 19, steerAssist: settings.assist, autoTarget: settings.autoTarget,
   };
 }
 
 let sim = new Sim(map, makeCfg(false));
 const renderer = new Renderer(canvas, sim);
 renderer.mode = settings.camera;
-const applyTune = () => { renderer.tune.turn = settings.camTurn; renderer.tune.dist = settings.camDist; renderer.tune.shake = settings.shake; sim.cfg.steerAssist = settings.assist; };
+const applyTune = () => { renderer.tune.turn = settings.camTurn; renderer.tune.dist = settings.camDist; renderer.tune.shake = settings.shake; sim.cfg.steerAssist = settings.assist; sim.cfg.autoTarget = settings.autoTarget; };
 applyTune();
 let state: State = 'menu';
 let endT = 0;
@@ -71,7 +71,7 @@ let watch = 0, watchT = 0;
 
 // ------------------------------------------------------------------ input
 const keys = new Set<string>();
-const mouse = { x: 0, y: 0, down: false, right: false };
+const mouse = { x: 0, y: 0, down: false, right: false, mid: false };
 let wheel = 0, lastNext = 0;
 let face = 0, faceChar = -1, turnHeld = 0;
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Enter', 'ControlLeft', 'ShiftLeft']);
@@ -87,8 +87,8 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play') setState('paused'); });
-canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; sound.init(); if (state === 'play') capture(); });
-window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
+canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; if (e.button === 1) { mouse.mid = true; e.preventDefault(); } sound.init(); if (state === 'play') capture(); });
+window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; if (e.button === 1) mouse.mid = false; });
 window.addEventListener('mousemove', e => {
   if (captured()) { aimDX += e.movementX * settings.sens; aimDY += e.movementY * settings.sens; }
   else { mouse.x = e.clientX; mouse.y = e.clientY; }
@@ -169,6 +169,7 @@ function applyInput(c: Char) {
   inp.special = k('ShiftLeft', 'ShiftRight', 'KeyK');
   inp.sprint = k('ShiftLeft', 'ShiftRight');
   inp.roll = k('KeyQ') || mouse.right;
+  inp.lock = k('KeyT') || mouse.mid;
   inp.horn = k('KeyH');
   let next = k('KeyX') ? 1 : k('KeyZ') ? -1 : 0;
   if (!next && wheel && !lastNext) { next = wheel; }
@@ -259,6 +260,7 @@ function feelSettings(): HTMLDetailsElement {
   box.appendChild(slider('Camera distance', 0.8, 1.4, 0.02, () => settings.camDist, v => (settings.camDist = v)));
   box.appendChild(slider('Screen shake', 0, 1, 0.05, () => settings.shake, v => (settings.shake = v)));
   box.appendChild(seg('Steering aid', [[true, 'On'], [false, 'Off']], () => settings.assist, v => (settings.assist = v), applyTune));
+  box.appendChild(seg('Auto-target', [[true, 'On'], [false, 'Off']], () => settings.autoTarget, v => (settings.autoTarget = v), applyTune));
   return box;
 }
 

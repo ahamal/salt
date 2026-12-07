@@ -94,7 +94,8 @@ export class RoadNet {
           for (let l = w.ground; l < z - 1; l++) if (this.lane.has(this.k(x, y, l)) || this.junc.has(this.k(x, y, l))) clear = false;
           if (this.lane.has(this.k(x, y, w.ground)) || this.junc.has(this.k(x, y, w.ground))) clear = false;
           // plain concrete, not a building wall with windows
-          if (clear) for (let l = w.ground; l < z - 1; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement);
+          // (down to whatever is there to stand on: over water that is the bed, not the air above the surface)
+          if (clear) for (let l = 1; l < z - 1; l++) if (w.getShape(x, y, l) !== Shape.Cube) w.set(x, y, l, Shape.Cube, Mat.Pavement);
         }
     }
   }
@@ -122,8 +123,9 @@ export class RoadNet {
         const dir = vert ? (a < half ? 2 : 0) : a < half ? 3 : 1;
         this.mark(x, y, lvl + (i % 2 ? 0.75 : 0.25), dir, PRIO[kind], false, vert);
         // solid parapets down both sides, so nothing slides off the edge of the ramp
-        if (a === 0) w.setEdge(x, y, lvl, vert ? 3 : 0, Edge.IronFence);
-        if (a === width - 1) w.setEdge(x, y, lvl, vert ? 1 : 2, Edge.IronFence);
+        // (put up when the map is finished, and only where there is a drop beside that stretch)
+        if (a === 0) this.parapet.push({ x, y, l: lvl, d: vert ? 3 : 0, h: lvl + (i % 2 ? 0.75 : 0.25) });
+        if (a === width - 1) this.parapet.push({ x, y, l: lvl, d: vert ? 1 : 2, h: lvl + (i % 2 ? 0.75 : 0.25) });
       }
     }
   }
@@ -144,13 +146,37 @@ export class RoadNet {
 
   /** Low rails along the open sides of an elevated or bridge road (not across lanes). */
   rails(x0: number, y0: number, x1: number, y1: number, z: number, type: number) {
+    this.railReq.push({ x0, y0, x1, y1, z, type });
+  }
+  private railReq: { x0: number; y0: number; x1: number; y1: number; z: number; type: number }[] = [];
+  private parapet: { x: number; y: number; l: number; d: number; h: number }[] = [];
+
+  /**
+   * Put up the rails and ramp parapets that were asked for, now that the ground is final. A
+   * rail goes on an edge of the rectangle only where the deck is level there and the other
+   * side is a drop: never across a road that carries on, never along a bank that is level
+   * with the bridge. (The old rule guessed which way a bridge ran from its shape, and a
+   * bridge wider than it was long got its rails across the carriageway.)
+   */
+  private fences() {
     const w = this.world;
-    const vert = y1 - y0 > x1 - x0;
-    if (vert) for (let y = y0; y <= y1; y++) { w.setEdge(x0, y, z, 3, type); w.setEdge(x1, y, z, 1, type); }
-    else for (let x = x0; x <= x1; x++) { w.setEdge(x, y0, z, 0, type); w.setEdge(x, y1, z, 2, type); }
+    const top = (x: number, y: number, z: number) => (x < 0 || y < 0 || x >= w.w || y >= w.h ? -9 : w.surface(x + 0.5, y + 0.5, z + 0.45));
+    for (const r of this.railReq)
+      for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
+        if (x !== r.x0 && x !== r.x1 && y !== r.y0 && y !== r.y1) continue;
+        if (w.getShape(x, y, r.z) || w.getShape(x, y, r.z - 1) !== Shape.Cube) continue; // only off a level deck
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DIRX[d], ny = y + DIRY[d];
+          if (nx >= r.x0 && nx <= r.x1 && ny >= r.y0 && ny <= r.y1) continue;
+          if (top(nx, ny, r.z) < r.z - 0.6) w.setEdge(x, y, r.z, d, r.type);
+        }
+      }
+    for (const p of this.parapet) if (top(p.x + DIRX[p.d], p.y + DIRY[p.d], p.l + 0.6) < p.h - 0.45) w.setEdge(p.x, p.y, p.l, p.d, Edge.IronFence);
+    this.railReq.length = 0; this.parapet.length = 0;
   }
 
   build(): LaneGraph {
+    this.fences();
     const cells = [...this.lane.values()], jc = [...this.junc.values()];
     // stable order so builds are byte-identical
     const ord = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => a.z - b.z || a.y - b.y || a.x - b.x;

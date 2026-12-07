@@ -26,6 +26,7 @@ import { Shape, Mat, Edge } from '../src/sim/world';
 import { City, Rect, inset } from '../src/map/city';
 import type { Spot } from '../src/sim/mapgen';
 import { Places, moor } from '../src/map/places';
+import { tidy } from '../src/map/tidy';
 
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0, y0, x1, y1 });
 const W = 192, H = 192, G = 3;
@@ -221,7 +222,8 @@ export const miami: Recipe = {
     {
       const X = 67;
       for (let y = 66; y <= 97; y++) { w.set(X, y, G + 1, Shape.Grate, Mat.GrateMesh); w.setEdge(X, y, G + 2, 3, Edge.Rail); }
-      for (const y of [66, 71, 78, 97]) if (c.base[c.i2(X, y)]) { w.set(X, y, G, Shape.Cube, Mat.Pavement); c.use[c.i2(X, y)] = 3; }
+      // a pier every few cells wherever no road runs beneath, down to the ground or the river bed
+      for (const y of [66, 71, 78, 82, 86, 89, 93, 97]) if (c.use[c.i2(X, y)] !== 1) { for (let l = 1; l <= G; l++) if (w.getShape(X, y, l) !== Shape.Cube) w.set(X, y, l, Shape.Cube, Mat.Pavement); c.use[c.i2(X, y)] = 3; }
       // a two-flight stair at each end
       w.set(X, 64, G, Shape.StairS, Mat.Stairs); c.use[c.i2(X, 64)] = 3;
       w.set(X, 65, G, Shape.Cube, Mat.Stairs); w.set(X, 65, G + 1, Shape.StairS, Mat.Stairs); c.use[c.i2(X, 65)] = 3;
@@ -325,12 +327,11 @@ export const miami: Recipe = {
     for (const y of [36, 40, 48]) {
       const x1 = Math.floor(beachW(y)) - 1;
       c.walk(R(x1 - 4, y, x1, y), Mat.Wood, G);
-      const id = c.newId(); for (const x of [x1 - 3, x1 - 1]) { w.set(x, y - 1, 2, Shape.Slab, Mat.Wall, 17); w.bId[c.i2(x, y - 1)] = id; }
     }
     // South Pointe: a park at the tip and a pier out over the ocean
     for (let y = 85; y <= 87; y++) for (let x = 156; x <= 168; x++) if (c.base[c.i2(x, y)] && c.use[c.i2(x, y)] === 0) c.walk(R(x, y, x, y), Mat.Grass);
     c.walk(R(168, 86, 181, 87), Mat.Wood, G);
-    for (let x = 174; x <= 181; x++) { w.setEdge(x, 86, G, 0, Edge.Rail); w.setEdge(x, 87, G, 2, Edge.Rail); }
+    net.rails(168, 86, 181, 87, G, Edge.Rail);
     c.kicker(179, 86, 1, 2);
 
     // ---------------------------------------------------------------- the keys
@@ -342,9 +343,10 @@ export const miami: Recipe = {
         block(R(x, 132, x, 132), G, 1, Mat.Plaza, 0, id);
         block(R(x, 133, x, 133), G, 1, Mat.Plaza, 0, id); w.set(x, 133, G + 1, Shape.Slab, Mat.Plaza);
         block(R(x, 134, x, 134), G, 2, Mat.Plaza, 0, id);
-        for (let y = 131; y <= 134; y++) if ((x + y) % 2 === 0) w.set(x, y, G + 4, Shape.Grate, Mat.GrateMesh);
+        for (let y = 131; y <= 134; y++) w.set(x, y, G + 4, Shape.Grate, Mat.GrateMesh);
       }
-      for (const x of [114, 127]) for (let l = G + 2; l < G + 4; l++) w.set(x, 134, l, Shape.Cube, Mat.Pavement);
+      // the roof stands on a row of columns along the back of the stand
+      for (const x of [114, 118, 123, 127]) for (let l = G + 2; l < G + 4; l++) w.set(x, 134, l, Shape.Cube, Mat.Pavement);
       w.set(113, 132, G, Shape.StairE, Mat.Stairs); c.use[c.i2(113, 132)] = 3;
     }
     // the lighthouse at the tip of Key Biscayne
@@ -353,14 +355,13 @@ export const miami: Recipe = {
     for (const y of [158, 162, 166]) {
       const x0 = Math.floor(shore(y)) + 1;
       c.walk(R(x0, y, x0 + 5, y), Mat.Wood, G);
-      const id = c.newId(); for (const x of [x0 + 1, x0 + 4]) { w.set(x, y - 1, 2, Shape.Slab, Mat.Wall, 17); w.bId[c.i2(x, y - 1)] = id; }
     }
     // Stiltsville: wooden houses on legs out in the bay, reached only from the air
     for (const [x, y, t] of [[104, 172, 11], [111, 178, 12], [106, 184, 14], [116, 170, 15]] as const) {
       const id = c.newId();
       for (let yy = y; yy <= y + 3; yy++) for (let xx = x; xx <= x + 3; xx++) {
         const leg = (xx === x || xx === x + 3) && (yy === y || yy === y + 3);
-        if (leg) w.set(xx, yy, 2, Shape.Cube, Mat.Wood);
+        if (leg) { w.set(xx, yy, 1, Shape.Cube, Mat.Wood); w.set(xx, yy, 2, Shape.Cube, Mat.Wood); }
         w.set(xx, yy, G, Shape.Cube, Mat.Wood); w.bId[c.i2(xx, yy)] = id; c.use[c.i2(xx, yy)] = 3;
       }
       for (let yy = y; yy <= y + 1; yy++) for (let xx = x; xx <= x + 1; xx++) w.set(xx, yy, G + 1, Shape.Cube, Mat.Wall, t);
@@ -624,6 +625,8 @@ export const miami: Recipe = {
             if (!ok) continue;
             const px = x + 0.5, py = y + 0.5, near = (o: { x: number; y: number; z: number }, d: number) => Math.abs(o.z - G) < 1 && Math.hypot(o.x - px, o.y - py) < d;
             if (map.props.some(o => near(o, 2.6)) || map.parking.some(o => near(o, 4)) || map.spots.some(o => near(o, 2.2)) || map.spawns.some(o => near(o, 2.6))) continue;
+            // not inside a place (a skate park, a school yard): it has its own layout
+            if (w.zones.some(zn => zn.type === 'place' && zn.params && zn.params.kind !== 'golf' && px > zn.x0 - 1.5 && px < zn.x1 + 2.5 && py > zn.y0 - 1.5 && py < zn.y1 + 2.5)) continue;
             map.parking.push({ x: px, y: py, z: G, h: -Math.PI / 2, type: 14 });
             return;
           }
@@ -634,6 +637,7 @@ export const miami: Recipe = {
     // (Fisher Island has no pad of its own: with no road to it, the only way there is to fly in and set down on its lawns)
     pad(121, 142);  // Virginia Key
     pad(165, 86);   // South Pointe
+    tidy(map);
     return map;
   },
 };

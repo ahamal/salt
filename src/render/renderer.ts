@@ -180,22 +180,55 @@ export class Renderer {
     const m = new THREE.InstancedMesh(this.box, new THREE.MeshLambertMaterial(), props.length);
     m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
     this.propMesh = m;
+    // a second box on each, the part that says what it is: the shrub in a planter, the head of a lamp, the plate of a sign
+    if (this.propTop) { this.scene.remove(this.propTop); this.propTop.dispose(); }
+    const t = new THREE.InstancedMesh(this.box, new THREE.MeshLambertMaterial(), props.length);
+    t.castShadow = true; t.frustumCulled = false;
+    this.propTop = t;
     for (const p of props) this.placeProp(p);
-    this.scene.add(m);
+    this.scene.add(m); this.scene.add(t);
   }
+  private propTop: THREE.InstancedMesh | null = null;
+  /** The second part of each kind of prop: size, height of its middle, colour, and how far forward of the middle it sits. Null for none. */
+  private static PROP_TOP: ([number, number, number, number, number, number] | null)[] = [
+    [0.5, 0.07, 0.16, 2.2, 0xfff2c0, 0.2],     // lamp: the head, out over the road
+    [0.05, 0.3, 0.36, 1.3, 0x2e6fd0, 0],       // sign: the plate
+    [0.42, 0.06, 0.42, 0.5, 0x1d3a26, 0],      // bin: the lid
+    [0.9, 0.3, 0.07, 0.42, 0x6a4c2c, 0],       // bench: the back (set to one side below)
+    [0.34, 0.1, 0.12, 0.32, 0xe0e0e0, 0],      // hydrant: the caps
+    [0.5, 0.36, 0.5, 0.5, 0x3f8f3a, 0],        // planter: the shrub
+    [0.24, 0.08, 0.24, 0.45, 0x222222, 0],     // bollard: a dark band
+    null,
+    [0.47, 0.06, 0.47, 0.5, 0x3a424a, 0],      // barrel: a hoop
+    [0.47, 0.12, 0.47, 0.4, 0xf1c40f, 0],      // fuel barrel: the warning band
+    [1.54, 0.08, 0.84, 0.8, 0x1f4a35, 0],      // dumpster: the lid
+    [0.36, 0.05, 0.36, 0.025, 0xff7a1a, 0],    // cone: its foot
+  ];
   private placeProp(p: Prop) {
     const m = this.propMesh;
     if (!m) return;
     const d = PROPS[p.type];
     if (p.st === 2) this.propS.set(0, 0, 0);
     else if (p.st === 1) this.propS.set(d.box[0] * 1.3, Math.min(0.14, d.box[1]), Math.max(d.box[2], d.box[1] * 0.6) * 1.1); // knocked flat
-    else this.propS.set(d.box[0], d.box[1], d.box[2]);
+    else this.propS.set(d.box[0], p.type === 5 ? 0.34 : d.box[1], d.box[2]); // (a planter's tub is low: the shrub stands above it)
     this.propP.set(p.x, p.z + this.propS.y / 2, p.y);
     this.propQ.setFromAxisAngle(Renderer.UP, -p.h + (p.st === 1 ? p.id * 1.7 : 0));
     m.setMatrixAt(p.id, this.propM.compose(this.propP, this.propQ, this.propS));
     m.setColorAt(p.id, this.propC.setHex(d.color).multiplyScalar(p.st === 1 ? 0.6 : 1));
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    const t = this.propTop, top = Renderer.PROP_TOP[p.type];
+    if (!t) return;
+    if (!top || p.st !== 0) this.propS.set(0, 0, 0);
+    else {
+      this.propS.set(top[0], top[1], top[2]);
+      const c = Math.cos(p.h), sn = Math.sin(p.h), side = p.type === 3 ? 0.14 : 0;
+      this.propP.set(p.x + c * top[5] - sn * side, p.z + top[3], p.y + sn * top[5] + c * side);
+      t.setColorAt(p.id, this.propC.setHex(top[4]));
+    }
+    t.setMatrixAt(p.id, this.propM.compose(this.propP, this.propQ, this.propS));
+    t.instanceMatrix.needsUpdate = true;
+    if (t.instanceColor) t.instanceColor.needsUpdate = true;
   }
 
   /** Point the view at a new match and drop everything from the old one. */

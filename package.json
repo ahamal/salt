@@ -22,7 +22,8 @@
     "placetest": "tsx tools/placetest.ts",
     "helitest": "tsx tools/helitest.ts",
     "lifetest": "tsx tools/lifetest.ts",
-    "peopletest": "tsx tools/peopletest.ts"
+    "peopletest": "tsx tools/peopletest.ts",
+    "mapaudit": "tsx tools/mapaudit.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

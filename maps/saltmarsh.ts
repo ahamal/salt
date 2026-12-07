@@ -6,6 +6,7 @@ import { Shape, Mat, Edge } from '../src/sim/world';
 import { City, Rect, inset } from '../src/map/city';
 import type { Spot } from '../src/sim/mapgen';
 import { Places, moor } from '../src/map/places';
+import { tidy } from '../src/map/tidy';
 
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0, y0, x1, y1 });
 const W = 192, H = 192, G = 3;
@@ -306,6 +307,8 @@ export const saltmarsh: Recipe = {
             if (!ok) continue;
             const px = x + 0.5, py = y + 0.5, near = (o: { x: number; y: number; z: number }, d: number) => Math.abs(o.z - G) < 1 && Math.hypot(o.x - px, o.y - py) < d;
             if (map.props.some(o => near(o, 2.6)) || map.parking.some(o => near(o, 4)) || map.spots.some(o => near(o, 2.2)) || map.spawns.some(o => near(o, 2.6))) continue;
+            // not inside a place (a skate park, a school yard): it has its own layout
+            if (w.zones.some(zn => zn.type === 'place' && zn.params && zn.params.kind !== 'golf' && px > zn.x0 - 1.5 && px < zn.x1 + 2.5 && py > zn.y0 - 1.5 && py < zn.y1 + 2.5)) continue;
             map.parking.push({ x: px, y: py, z: G, h, type });
             return;
           }
@@ -319,6 +322,7 @@ export const saltmarsh: Recipe = {
     pad(139, 58);   // Exchange Plaza
     pad(46, 146);   // Docklands, by the Shed
     pad(150, 124);  // Boardwalk, by the Bowl
+    tidy(map);
     return map;
   },
 };

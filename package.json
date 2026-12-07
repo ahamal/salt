@@ -13,7 +13,8 @@
     "maptest": "tsx tools/maptest.ts",
     "wantedtest": "tsx tools/wantedtest.ts",
     "locktest": "tsx tools/locktest.ts",
-    "phystest": "tsx tools/phystest.ts"
+    "phystest": "tsx tools/phystest.ts",
+    "cartest": "tsx tools/cartest.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

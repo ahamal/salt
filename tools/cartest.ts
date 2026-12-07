@@ -1,0 +1,153 @@
+// Car physics: walls, thin edges, shoves between cars, ground following, and a random-driving fuzz.
+import { World, Shape, Mat, Edge } from '../src/sim/world';
+import { Nav } from '../src/sim/nav';
+import { LaneGraph } from '../src/sim/lanes';
+import { Sim } from '../src/sim/sim';
+import { defaultCfg, Char, Car, CARS, KIND_PLAYER } from '../src/sim/defs';
+import { Rng } from '../src/sim/rng';
+import type { GameMap } from '../src/sim/mapgen';
+
+const G = 3;
+let fails = 0;
+function check(name: string, ok: boolean, detail = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); if (!ok) fails++; }
+const f = (n: number) => n.toFixed(2);
+function make(build: (w: World) => void = () => {}, size = 48): Sim {
+  const w = new World(size, size, 8, G);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) for (let l = 0; l < G; l++) w.set(x, y, l, Shape.Cube, Mat.Road);
+  build(w);
+  const map: GameMap = { world: w, nav: new Nav(w), lanes: new LaneGraph({ segs: [], conns: [], juncs: [] }, w.w), parking: [], spawns: [{ x: 2.5, y: 2.5, z: G }], spots: [], paveCells: [], props: [] };
+  return new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9, steerAssist: false });
+}
+/** A car with a driver we control directly. */
+function driven(sim: Sim, type: number, x: number, y: number, h: number): { car: Car; d: Char } {
+  const car = sim.addCar(type, x, y, G, h);
+  const d = sim.addChar(KIND_PLAYER, x, y, G); d.invulnT = 1e9; // a driver with no AI of its own
+  sim.enterCar(d, car);
+  return { car, d };
+}
+function drive(sim: Sim, d: Char, secs: number, thr: number, steer: number, hb = false) {
+  for (let i = 0; i < Math.round(secs * 60); i++) { d.input.throttle = thr; d.input.steer = steer; d.input.handbrake = hb; sim.step(); sim.events.length = 0; }
+}
+
+// ---- alongside a wall: can you steer away from it?
+for (const type of [1, 3, 7]) {
+  const sim = make(w => { for (let x = 5; x < 40; x++) for (let l = G; l < G + 2; l++) w.set(x, 20, l, Shape.Cube, Mat.Wall, 1); });
+  // drive at the wall at a shallow angle so the car ends up scraping along it, then steer away
+  const { car, d } = driven(sim, type, 10, 22.2, -0.25);
+  drive(sim, d, 1.5, 1, 0);
+  const yScrape = car.y, hScrape = car.h;
+  drive(sim, d, 1.5, 0.6, 1);
+  check(`${CARS[type].name}: scraping a wall, steering away gets you off it`, car.y > yScrape + 1, `y ${f(yScrape)} -> ${f(car.y)}, heading ${f(hScrape)} -> ${f(car.h)}`);
+}
+// ---- nose against a wall: reversing out works, and so does reversing with lock on
+{
+  const sim = make(w => { for (let y = 5; y < 40; y++) for (let l = G; l < G + 2; l++) w.set(30, y, l, Shape.Cube, Mat.Wall, 1); });
+  const { car, d } = driven(sim, 1, 24, 20.5, 0.3);
+  drive(sim, d, 2.0, 1, 0);
+  const xw = car.x;
+  drive(sim, d, 1.5, -1, 1);
+  check('nose in a wall at an angle: reverse with steering backs you out', car.x < xw - 0.8, `x ${f(xw)} -> ${f(car.x)}`);
+}
+// ---- thin edges
+{
+  const fence = (t: number) => (w: World) => { for (let y = 5; y < 40; y++) w.setEdge(25, y, G, 1, t); };
+  let sim = make(fence(Edge.IronFence));
+  let { car, d } = driven(sim, 1, 18, 20.5, 0);
+  drive(sim, d, 3, 1, 0);
+  check('an iron fence stops a car at full speed', car.x < 26 - CARS[1].len / 2 + 0.1, `x ${f(car.x)}`);
+  drive(sim, d, 2, -1, 0);
+  check('and it can reverse away afterwards', car.x < 23, `x ${f(car.x)}`);
+  // astride an edge (as after a landing or a shove): it must be able to drive off, either way
+  for (const dir of [1, -1]) {
+    sim = make(fence(Edge.IronFence));
+    ({ car, d } = driven(sim, 1, 26.0, 20.5, 0));
+    drive(sim, d, 2.5, dir, 0);
+    check(`a car left astride an iron fence can drive off it (${dir > 0 ? 'forwards' : 'backwards'})`, Math.abs(car.x - 26) > 1.6, `x ${f(car.x)}`);
+  }
+  sim = make(fence(Edge.Fence));
+  ({ car, d } = driven(sim, 1, 14, 20.5, 0));
+  drive(sim, d, 3, 1, 0);
+  check('a light fence gives way to a fast car', car.x > 27, `x ${f(car.x)}`);
+  sim = make(fence(Edge.Fence));
+  ({ car, d } = driven(sim, 1, 24.4, 20.5, 0));
+  drive(sim, d, 1.2, 0.35, 0);
+  check('but holds a slow one', car.x < 26 - CARS[1].len / 2 + 0.1, `x ${f(car.x)}`);
+}
+// ---- one car cannot shove another through an iron fence or a wall
+{
+  const sim = make(w => { for (let y = 5; y < 40; y++) w.setEdge(25, y, G, 1, Edge.IronFence); });
+  const parked = sim.addCar(1, 26 - CARS[1].len / 2 - 0.05, 20.5, G, 0);
+  const { car, d } = driven(sim, 8, 16, 20.5, 0); // a truck
+  drive(sim, d, 4, 1, 0);
+  check('a truck cannot ram a parked car through an iron fence', parked.x < 26 - CARS[1].len / 2 + 0.15, `parked car x ${f(parked.x)}, truck x ${f(car.x)}`);
+}
+// ---- ground following
+{
+  const sim = make(w => {
+    for (let y = 18; y < 23; y++) { w.set(20, y, G, Shape.LoE, Mat.Road); w.set(21, y, G, Shape.HiE, Mat.Road); for (let x = 22; x < 30; x++) w.set(x, y, G, Shape.Cube, Mat.Road); }
+    for (let y = 30; y < 35; y++) for (let x = 20; x < 24; x++) w.set(x, y, G, Shape.Slab, Mat.Plaza);
+  });
+  let { car, d } = driven(sim, 1, 15, 20.5, 0);
+  drive(sim, d, 2.2, 0.7, 0);
+  check('a car climbs a half-ramp pair on to a deck', Math.abs(car.z - (G + 1)) < 0.05 && car.grounded && car.x > 22, `x ${f(car.x)} z ${f(car.z)}`);
+  ({ car, d } = driven(sim, 1, 15, 32.5, 0));
+  let minZ = 99; for (let i = 0; i < 240; i++) { d.input.throttle = 0.8; sim.step(); sim.events.length = 0; minZ = Math.min(minZ, car.z); }
+  check('a car crosses a kerb-height slab and never dips below the road', minZ > G - 0.01 && car.x > 24, `lowest ${f(minZ)} x ${f(car.x)}`);
+}
+// ---- fuzz: an arena of walls, fences, slabs, ramps and other cars, driven at random
+{
+  const sim = make(w => {
+    const r = new Rng(3);
+    for (let i = 0; i < 26; i++) { const x = 6 + Math.floor(r.next() * 36), y = 6 + Math.floor(r.next() * 36); for (let l = G; l < G + 2; l++) w.set(x, y, l, Shape.Cube, Mat.Wall, 1); }
+    for (let i = 0; i < 16; i++) { const x = 6 + Math.floor(r.next() * 36), y = 6 + Math.floor(r.next() * 36); w.set(x, y, G, Shape.Slab, Mat.Plaza); }
+    for (let i = 0; i < 6; i++) { const x = 8 + Math.floor(r.next() * 30), y = 8 + Math.floor(r.next() * 30); if (!w.getShape(x, y, G) && !w.getShape(x + 1, y, G) && !w.getShape(x + 2, y, G)) { w.set(x, y, G, Shape.LoE, Mat.Road); w.set(x + 1, y, G, Shape.HiE, Mat.Road); } }
+    for (let i = 0; i < 90; i++) w.setEdge(6 + Math.floor(r.next() * 36), 6 + Math.floor(r.next() * 36), G, Math.floor(r.next() * 4), [Edge.Rail, Edge.Fence, Edge.IronFence, Edge.Wall][Math.floor(r.next() * 4)]);
+    for (let i = 0; i < 48; i++) for (let l = G; l < G + 2; l++) { w.set(i, 0, l, Shape.Cube, Mat.Wall); w.set(i, 47, l, Shape.Cube, Mat.Wall); w.set(0, i, l, Shape.Cube, Mat.Wall); w.set(47, i, l, Shape.Cube, Mat.Wall); }
+  });
+  const r = new Rng(41);
+  const cars: { car: Car; d: Char; type: number }[] = [];
+  for (const type of [0, 1, 3, 5, 6, 8, 9]) {
+    for (let tries = 0; tries < 200; tries++) {
+      const x = 4 + r.next() * 40, y = 4 + r.next() * 40;
+      const probe = sim.addCar(type, x, y, G, 0);
+      const ok = sim.carFits(probe, x, y, 0, G) && cars.every(o => Math.hypot(o.car.x - x, o.car.y - y) > 3.5);
+      sim.removeCar(probe); probe.deadT = 99;
+      if (ok) { cars.push({ ...driven(sim, type, x, y, 0), type }); break; }
+    }
+  }
+  let under = 0, bad = 0, inside = 0, airMax = 0; let note = '';
+  const air = new Map<number, number>();
+  const lastMove = cars.map(c => ({ x: c.car.x, y: c.car.y, t: 0 }));
+  let wedged = 0;
+  for (let t = 0; t < 60 * 60 * 5; t++) {
+    for (let k = 0; k < cars.length; k++) {
+      const { car, d } = cars[k];
+      if (car.dead) continue;
+      car.hp = CARS[car.type].hp; car.fireT = -1; // keep them running: this is about movement
+      // like any driver: after two seconds going nowhere, back up with some lock on for a couple of seconds
+      const lm = lastMove[k];
+      if (lm.t > 120 && lm.t % 240 < 150) { d.input.throttle = -1; d.input.steer = (k + Math.floor(lm.t / 240)) % 2 ? 1 : -1; d.input.handbrake = false; }
+      else if (t % 45 === (k * 7) % 45) { d.input.throttle = r.next() < 0.2 ? -1 : 1; d.input.steer = Math.round(r.next() * 2 - 1) * (r.next() < 0.7 ? 1 : 0); d.input.handbrake = r.next() < 0.08; }
+    }
+    sim.step(); sim.events.length = 0;
+    for (let k = 0; k < cars.length; k++) {
+      const { car } = cars[k];
+      if (car.dead) continue;
+      if (!Number.isFinite(car.x + car.y + car.z + car.h + car.vx + car.vy)) { bad++; if (!note) note = `not a number, car ${k}`; }
+      if (car.z < G - 0.05) { under++; if (!note) note = `${CARS[car.type].name} below the road at ${f(car.x)},${f(car.y)} z ${f(car.z)} t ${(t / 60).toFixed(1)}s`; }
+      if (car.grounded && !sim.carFits(car, car.x, car.y, car.h, car.z)) inside++;
+      const a = car.grounded ? 0 : (air.get(k) ?? 0) + 1; air.set(k, a); airMax = Math.max(airMax, a);
+      // wedged: ten seconds without moving a quarter of a block, including attempts to back out
+      const lm = lastMove[k];
+      if (Math.hypot(car.x - lm.x, car.y - lm.y) > 0.25) { lm.x = car.x; lm.y = car.y; lm.t = 0; }
+      else if (++lm.t === 600) { wedged++; if (!note) note = `${CARS[car.type].name} wedged at ${f(car.x)},${f(car.y)} heading ${f(car.h)} t ${(t / 60).toFixed(1)}s`; }
+    }
+  }
+  check('five minutes of seven cars driven at random: none falls through the road', under === 0, under ? note : '');
+  check('no position ever becomes not-a-number', bad === 0, note);
+  check('no car is left embedded in a wall', inside < 30, `${inside} car-ticks inside something`);
+  check('no car is airborne for more than three seconds', airMax < 180, `longest ${(airMax / 60).toFixed(1)} s`);
+  check('no car is wedged for ten seconds, backing-out attempts included', wedged === 0, wedged ? `${wedged} times; first: ${note}` : '');
+}
+console.log(fails ? `${fails} FAILED` : 'all passed');
+process.exit(fails ? 1 : 0);

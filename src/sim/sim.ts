@@ -971,28 +971,86 @@ export class Sim {
    * give way to a fast car, at a cost in speed and bodywork.
    */
   private carEdgeBlocked(car: Car, x: number, y: number, h: number, speed: number): boolean {
+    // Each of the car's circles against each edge line nearby, by the same rule as for people:
+    // barred if a circle's centre would cross the edge or the move takes it further into one.
+    // A car that is already astride an edge (after a jump, or a shove) can therefore always drive off.
     const w = this.world;
     const r = CARS[car.type].wid / 2 - 0.04;
+    const z = car.z, l = Math.floor(z + 0.05);
     const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
     this.carCircles(car, x, y, h, this.circ2);
-    const offs = [0, 0, r, 0, -r, 0, 0, r, 0, -r];
+    const c0 = this.circ, c1 = this.circ2;
+    // the cells the car covers, before and after
+    let lox = 1e9, hix = -1e9, loy = 1e9, hiy = -1e9;
     for (let i = 0; i < n; i++) {
-      for (let k = 0; k < 10; k += 2) {
-        const ox = this.circ[i * 2] + offs[k], oy = this.circ[i * 2 + 1] + offs[k + 1];
-        const nx = this.circ2[i * 2] + offs[k], ny = this.circ2[i * 2 + 1] + offs[k + 1];
-        const t = w.edgeBlocks(ox, oy, nx, ny, car.z, MOVER_CAR);
-        if (!t) continue;
-        if ((t === Edge.Rail || t === Edge.Fence) && speed >= 6) {
-          const e = w.hitEdge;
-          this.breakEdge(e.x, e.y, e.l, e.d);
-          car.vx *= 0.8; car.vy *= 0.8;
-          this.damageCar(car, 6, -1, true);
-          continue;
+      lox = Math.min(lox, c0[i * 2], c1[i * 2]); hix = Math.max(hix, c0[i * 2], c1[i * 2]);
+      loy = Math.min(loy, c0[i * 2 + 1], c1[i * 2 + 1]); hiy = Math.max(hiy, c0[i * 2 + 1], c1[i * 2 + 1]);
+    }
+    const gx0 = Math.floor(lox - r), gx1 = Math.floor(hix + r), gy0 = Math.floor(loy - r), gy1 = Math.floor(hiy + r);
+    const rearX = c0[0], rearY = c0[1], noseX = c0[(n - 1) * 2], noseY = c0[(n - 1) * 2 + 1];
+    for (let pass = 0; pass < 2; pass++) {
+      // pass 0: edges on lines of constant x (the east side of cell A-1,B); pass 1: constant y (the south side of cell B,A-1)
+      const a0 = pass === 0 ? gx0 + 1 : gy0 + 1, a1 = pass === 0 ? gx1 : gy1, b0 = pass === 0 ? gy0 : gx0, b1 = pass === 0 ? gy1 : gx1;
+      for (let A = a0; A <= a1; A++)
+        for (let B = b0; B <= b1; B++) {
+          const t = pass === 0 ? w.edgeAt(A - 1, B, l, 1) : w.edgeAt(B, A - 1, l, 2);
+          if (!w.edgeStops(t, l, z, MOVER_CAR)) continue;
+          const ex = w.hitEdge.x, ey = w.hitEdge.y, el = w.hitEdge.l, ed = w.hitEdge.d;
+          // in this edge's own frame it runs from (0,0) to (0,1)
+          const u = (px: number, py: number) => (pass === 0 ? px - A : py - A), v = (px: number, py: number) => (pass === 0 ? py - B : px - B);
+          // Already astride it? Then the car is through, however that happened, and the edge no longer holds it.
+          const ru = u(rearX, rearY), nu = u(noseX, noseY);
+          let astride = false;
+          if ((ru < 0) !== (nu < 0)) { const vc = v(rearX, rearY) + ((v(noseX, noseY) - v(rearX, rearY)) * -ru) / (nu - ru); astride = vc >= -r && vc <= 1 + r; }
+          for (let i = 0; i < n && !astride; i++) {
+            const pu = u(c0[i * 2], c0[i * 2 + 1]), pv = v(c0[i * 2], c0[i * 2 + 1]);
+            if (Math.hypot(pu, pv - Math.max(0, Math.min(1, pv))) < r - 0.03) astride = true;
+          }
+          if (astride) continue;
+          let bars = false;
+          for (let i = 0; i < n && !bars; i++) bars = segBars(u(c0[i * 2], c0[i * 2 + 1]), v(c0[i * 2], c0[i * 2 + 1]), u(c1[i * 2], c1[i * 2 + 1]), v(c1[i * 2], c1[i * 2 + 1]), r);
+          if (!bars) continue;
+          if ((t === Edge.Rail || t === Edge.Fence) && speed >= 6) {
+            this.breakEdge(ex, ey, el, ed);
+            car.vx *= 0.8; car.vy *= 0.8;
+            this.damageCar(car, 6, -1, true);
+            continue;
+          }
+          return true;
         }
-        return true;
-      }
     }
     return false;
+  }
+
+  /** Can this car be shoved to a new spot (by another car or a prop)? Walls and standing edges both say no. */
+  private carCanShift(car: Car, x: number, y: number): boolean {
+    return this.carFits(car, x, y, car.h, car.z) && !this.carEdgeBlocked(car, x, y, car.h, 0);
+  }
+
+  /**
+   * A car that has ended up partly inside something solid (it came down from a jump with
+   * its nose over a wall, say) is eased back out, away from whatever its circles are in.
+   */
+  private unstickCar(car: Car) {
+    const w = this.world, zt = car.z + CAR_STEP + 0.1;
+    const r = CARS[car.type].wid / 2 - 0.04;
+    const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
+    let px = 0, py = 0;
+    for (let i = 0; i < n; i++) {
+      const cx = this.circ[i * 2], cy = this.circ[i * 2 + 1];
+      if (w.surface(cx + r, cy, zt) > zt) px -= 1;
+      if (w.surface(cx - r, cy, zt) > zt) px += 1;
+      if (w.surface(cx, cy + r, zt) > zt) py -= 1;
+      if (w.surface(cx, cy - r, zt) > zt) py += 1;
+    }
+    const pl = Math.hypot(px, py);
+    if (pl < 1e-6) return;
+    px /= pl; py /= pl;
+    car.x += px * 0.06; car.y += py * 0.06;
+    // and stop driving further into it
+    const vn = car.vx * px + car.vy * py;
+    if (vn < 0) { car.vx -= px * vn; car.vy -= py * vn; }
+    car.sleeping = false;
   }
 
   breakEdge(x: number, y: number, l: number, d: number) {
@@ -1118,6 +1176,7 @@ export class Sim {
       car.vy = fy * vf + fx * vl;
     }
     // horizontal move with wall collision
+    if (car.grounded && !this.carFits(car, car.x, car.y, car.h, car.z)) this.unstickCar(car);
     const dx = car.vx * DT, dy = car.vy * DT;
     let impact = 0;
     const fit = (x: number, y: number, h: number) => this.carFits(car, x, y, h, car.z) && !this.carEdgeBlocked(car, x, y, h, sp0);
@@ -1138,7 +1197,8 @@ export class Sim {
       this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: impact });
     }
     // ground following, ramps and falling
-    const w = this.world, zt = car.z + CAR_STEP;
+    // (the same reach as carFits uses, so nothing the car was allowed on to is then missed as ground)
+    const w = this.world, zt = car.z + CAR_STEP + 0.1;
     const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
     // The car rides on the ground under its middle: when the middle runs off a
     // ramp or ledge it is airborne and keeps its climb rate, which is what makes jumps work.
@@ -1316,9 +1376,9 @@ export class Sim {
         const ma = da.mass, mb = db.mass;
         const ta = mb / (ma + mb), tb = ma / (ma + mb);
         const ax = a.x + nx * bestO * ta, ay = a.y + ny * bestO * ta;
-        if (this.carFits(a, ax, ay, a.h, a.z)) { a.x = ax; a.y = ay; }
+        if (this.carCanShift(a, ax, ay)) { a.x = ax; a.y = ay; }
         const bx = b.x - nx * bestO * tb, by = b.y - ny * bestO * tb;
-        if (this.carFits(b, bx, by, b.h, b.z)) { b.x = bx; b.y = by; }
+        if (this.carCanShift(b, bx, by)) { b.x = bx; b.y = by; }
         const vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
         if (vn < 0) {
           const jimp = (-(1 + 0.3) * vn) / (1 / ma + 1 / mb);
@@ -1722,7 +1782,7 @@ export class Sim {
         }
         // solid, or a breakable hit too slowly: the car stops against it
         const px = car.x - nx * o, py = car.y - ny * o;
-        if (this.carFits(car, px, py, car.h, car.z)) { car.x = px; car.y = py; }
+        if (this.carCanShift(car, px, py)) { car.x = px; car.y = py; }
         if (vn > 0) {
           car.vx -= nx * vn * 1.25; car.vy -= ny * vn * 1.25;
           if (vn > 2.8) { this.damageCar(car, Math.pow(vn - 2.8, 1.3) * 3.5, -1, true); this.events.push({ t: 'crash', x: p.x, y: p.y, z: p.z, v: vn }); }

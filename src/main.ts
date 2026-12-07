@@ -13,7 +13,7 @@ interface Settings { mode: Mode; bots: number; difficulty: number; cops: number;
   sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number; autoTarget: boolean;
   /** Id of the map to play. */
   map: string }
-type Scheme = 'direct' | 'classic' | 'mouse';
+type Scheme = 'direct' | 'mouse';
 
 const LS = 'bcb-settings-v3';
 const settings: Settings = Object.assign(
@@ -48,7 +48,8 @@ const sound = new Sound();
 sound.muted = settings.muted;
 
 function scheme(): Scheme {
-  return settings.scheme;
+  // a saved choice of a scheme that no longer exists falls back to mouse aim
+  return settings.scheme === 'direct' ? 'direct' : 'mouse';
 }
 
 function makeCfg(human: boolean): MatchCfg {
@@ -72,7 +73,7 @@ let watch = 0, watchT = 0;
 const keys = new Set<string>();
 const mouse = { x: 0, y: 0, down: false, right: false };
 let wheel = 0, lastNext = 0;
-let face = 0, faceChar = -1, turnHeld = 0;
+let face = 0, faceChar = -1;
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Enter', 'ControlLeft', 'ShiftLeft']);
 window.addEventListener('keydown', e => {
   if (state === 'play' && GAME_KEYS.has(e.code)) e.preventDefault();
@@ -107,7 +108,7 @@ const reticle = document.createElement('div');
 reticle.id = 'reticle';
 document.body.appendChild(reticle);
 const captured = () => document.pointerLockElement === canvas || debugCapture;
-const wantsCapture = () => settings.scheme === 'mouse';
+const wantsCapture = () => scheme() === 'mouse';
 function capture() {
   if (wantsCapture() && document.pointerLockElement !== canvas) {
     try { const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(() => {}); } catch { /* not available: the free cursor still works */ }
@@ -196,16 +197,7 @@ function applyInput(c: Char) {
   inp.steer = right - left;
   if (c.car >= 0) { face = c.h; aim.ang = c.h; aimDX = 0; aimDY = 0; return; }
   const sc = scheme();
-  if (sc === 'classic') {
-    // turning ramps up over a moment, so a tap makes a fine correction and a hold spins fast
-    if (sim.lockPos(c)) face = c.h; // locked on: stay facing the target, so the keys circle round it
-    const turn = right - left;
-    turnHeld = turn !== 0 ? Math.min(1, turnHeld + DT / 0.16) : 0;
-    face += turn * (2.6 + 3.2 * turnHeld) * DT;
-    const f = up - down;
-    inp.mx = Math.cos(face) * f; inp.my = Math.sin(face) * f;
-    inp.face = face;
-  } else if (sc === 'direct') {
+  if (sc === 'direct') {
     // push a direction and run that way, relative to the camera; hold fire to keep facing and strafe
     const yaw = renderer.cam.yaw;
     const f = up - down, r = right - left;
@@ -318,14 +310,14 @@ function buildMenu() {
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
-  card.appendChild(seg<Scheme>('Controls', [['mouse', 'Mouse aim'], ['direct', 'Keys only (push a direction)'], ['classic', 'Classic (turn + walk)']], () => settings.scheme, v => (settings.scheme = v), buildKeys));
+  card.appendChild(seg<Scheme>('Controls', [['mouse', 'Mouse aim'], ['direct', 'Keys only']], () => scheme(), v => (settings.scheme = v), buildKeys));
   card.appendChild(feelSettings());
   const keysEl = document.createElement('div'); keysEl.className = 'keys'; card.appendChild(keysEl);
   function buildKeys() {
     const sc = scheme();
     keysEl.innerHTML = [
-      sc === 'classic' ? '<b>W / S or ↑ ↓</b> walk forward / back' : sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : '<b>W A S D</b> move',
-      sc === 'classic' ? '<b>A / D or ← →</b> turn' : sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim at the ground under the cursor',
+      sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : '<b>W A S D</b> move',
+      sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim at the ground under the cursor',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>Shift</b> sprint (uses stamina)', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
@@ -434,7 +426,7 @@ function frame(now: number) {
     focus.vx = car ? car.vx : fc.vx; focus.vy = car ? car.vy : fc.vy; focus.inCar = !!car;
     focus.h = car ? car.h : fc.h;
     // with tank-style controls (and for bots on the menu screen) the camera simply stays behind the character
-    focus.turnWithFacing = fc.player !== sim.human || scheme() === 'classic';
+    focus.turnWithFacing = fc.player !== sim.human;
     focus.firing = fc.player === sim.human && fc.input.fire;
     focus.aimDriven = fc.player === sim.human && scheme() === 'mouse';
     focus.always = fc.player !== sim.human; // the menu's bot camera keeps turning

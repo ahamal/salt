@@ -536,9 +536,11 @@ export class Renderer {
       if (!this.lockMark) {
         this.lockMark = new THREE.Group();
         // drawn on the ground and hidden by whatever stands on it, so it reads as a ring round the feet
-        const m = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        // two sizes, one for people and one for cars, with the same line thickness
-        for (const r of [0.3, 0.8]) {
+        const m = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+        // two sizes, one for people and one for cars, with the same line thickness. The one for
+        // people sits just outside a player's own coloured ring (which ends at 0.4), so the two
+        // never share ground and cannot flicker against each other.
+        for (const r of [0.44, 0.8]) {
           const set = new THREE.Group();
           for (let i = 0; i < 4; i++) set.add(new THREE.Mesh(new THREE.RingGeometry(r, r + 0.07, r > 0.5 ? 14 : 8, 1, i * Math.PI / 2 + 0.3, Math.PI / 2 - 0.6).rotateX(-Math.PI / 2), m));
           this.lockMark.add(set);
@@ -559,7 +561,7 @@ export class Renderer {
         const hf = Math.max(0, Math.min(1, t.hp / full));
         const mat = (this.lockMark.children[0].children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
         mat.color.setHSL(hf * 0.33, 0.95, 0.52); mat.opacity = 0.95;
-        this.lockMark.position.set(lk.x, lk.z + 0.04, lk.y);
+        this.lockMark.position.set(lk.x, lk.z + 0.06, lk.y);
         this.lockMark.children[0].visible = !isCar; this.lockMark.children[1].visible = isCar;
         // the turn carries on from wherever the mark was resting when fire was pressed
         if (locked) this.lockMark.rotation.y += 1.6 * dt;

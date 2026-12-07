@@ -26,7 +26,7 @@ export function spawnCopCar(sim: Sim, target: Char, swat: boolean): boolean {
     // at one and two stars, one response in three is an officer on a motorbike
     const tp = sim.players[target.player];
     const bike = !swat && tp && tp.wanted <= 2 && sim.rng.chance(0.33);
-    const car = sim.addCar(swat ? CAR_SWAT : bike ? CAR_POLICEBIKE : CAR_COP, x, y, sim.world.surface(x, y, p.z + 0.6), DIRH[p.seg.dir]);
+    const car = sim.addCar(swat ? CAR_SWAT : bike ? CAR_POLICEBIKE : CAR_COP, x, y, sim.world.surface(x, y, p.z + 0.6), p.h);
     car.npc = true; car.drive = newDrive(p.seg.id); car.siren = true;
     car.cop = { target: target.player, state: 'drive', crew: swat ? 4 : bike ? 1 : 2, out: [], t: 0 };
     return true;

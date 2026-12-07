@@ -134,7 +134,7 @@ export function encodeMap(name: string, map: GameMap): Uint8Array {
   out.json('ZONE', w.zones);
   const g = map.lanes.data;
   out.json('LGRF', {
-    segs: g.segs.map(s2 => ({ ...s2, az: q(s2.az), bz: q(s2.bz) })),
+    segs: g.segs.map(s2 => (s2.pts ? { ...s2, len: q(s2.len), ax: q(s2.ax), ay: q(s2.ay), bx: q(s2.bx), by: q(s2.by), az: q(s2.az), bz: q(s2.bz), clen: q(s2.clen), pts: s2.pts.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z) })) } : { ...s2, az: q(s2.az), bz: q(s2.bz) })),
     conns: g.conns.map(c => ({ ...c, pts: c.pts.map(p => ({ x: q(p.x), y: q(p.y) })) })),
     juncs: g.juncs.map(j => ({ ...j, phase: q(j.phase) })),
   });

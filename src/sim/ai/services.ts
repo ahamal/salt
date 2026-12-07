@@ -45,7 +45,7 @@ export function spawnService(sim: Sim, kind: 'amb' | 'fire', tx: number, ty: num
   }
   if (!at) return false;
   at = at as { seg: LaneSeg; x: number; y: number; z: number };
-  const car = sim.addCar(kind === 'amb' ? CAR_AMBULANCE : CAR_FIRE, at.x, at.y, sim.world.surface(at.x, at.y, at.z + 0.6), DIRH[at.seg.dir]);
+  const car = sim.addCar(kind === 'amb' ? CAR_AMBULANCE : CAR_FIRE, at.x, at.y, sim.world.surface(at.x, at.y, at.z + 0.6), g.headingAt(at.seg, g.along(at.seg, at.x, at.y)));
   car.npc = true; car.drive = newDrive(at.seg.id); car.siren = true;
   car.svc = { kind, state: 'drive', tx, ty, crew: kind === 'amb' ? 2 : 0, out: [], t: 0, idle: 0 };
   return true;

@@ -1,7 +1,9 @@
 // Lane driving: following the lane graph, routes, junctions, overtaking and getting unstuck. Traffic, police, services and bots all drive with it.
 import type { Sim } from '../sim';
 import { DIRX, DIRY } from '../world';
-import { LaneSeg, Junction, lightGreen, TURN_STRAIGHT, TURN_U } from '../lanes';
+import { LaneSeg, LanePt, Junction, lightGreen, sigDir, TURN_STRAIGHT, TURN_U } from '../lanes';
+
+const LP: LanePt = { x: 0, y: 0, z: 0, hx: 0, hy: 0 };
 import { angDiff, clamp } from '../rng';
 import { DT, Car, Drive } from '../defs';
 import { CARS } from '../data/vehicles';
@@ -134,7 +136,13 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
     const along = g.along(seg, car.x, car.y);
     const rem = seg.len - along;
     const look = Math.min(1.3 + sp * 0.3, Math.max(0.6, rem + 0.6));
-    tx = seg.ax + DIRX[seg.dir] * (along + look); ty = seg.ay + DIRY[seg.dir] * (along + look);
+    if (seg.pts) {
+      g.pointAt(seg, along + look, LP);
+      tx = LP.x; ty = LP.y;
+      // a bend is taken at a speed that suits how tight it is: by how far the lane swings over the next four blocks
+      const h0 = g.headingAt(seg, along), swing = Math.abs(angDiff(g.headingAt(seg, Math.min(seg.len, along + 4)), h0));
+      if (swing > 0.05) vt = Math.min(vt, Math.max(3, Math.sqrt(16 / swing)));
+    } else { tx = seg.ax + DIRX[seg.dir] * (along + look); ty = seg.ay + DIRY[seg.dir] * (along + look); }
     if (rem < 2 + sp * 0.9) {
       if (d.next < 0 || g.conns[d.next].from !== seg.id) d.next = chooseConnector(sim, d, seg);
       if (d.next >= 0) {
@@ -145,7 +153,7 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
           const dist = rem - def.len / 2;
           const need = (sp * sp) / (2 * def.brake * 0.6) + 0.5;
           const atLine = dist > -0.2 && dist < need + 0.4;
-          if (atLine && j.signal && !lightGreen(sim.time, j.phase, seg.dir)) vt = 0;
+          if (atLine && j.signal && !lightGreen(sim.time, j.phase, sigDir(seg))) vt = 0;
           else if (atLine && c.yields && junctionBusy(sim, j, car)) vt = 0;
         }
         if (rem <= 0.3) { d.conn = d.next; d.ci = 0; d.next = -1; d.turnT = 0; }

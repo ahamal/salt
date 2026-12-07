@@ -34,10 +34,10 @@ export function spawnTraffic(sim: Sim, initial: boolean): boolean {
     const cls = sim.districtClass(x, y);
     if (cls) type = pickMix(TRAFFIC[cls], sim.rng.next());
     const dir = p.seg.dir;
-    const car = sim.addCar(type, x, y, sim.world.surface(x, y, p.z + 0.6), DIRH[dir]);
+    const car = sim.addCar(type, x, y, sim.world.surface(x, y, p.z + 0.6), p.h);
     car.npc = true;
     car.drive = newDrive(p.seg.id);
-    car.vx = DIRX[dir] * 3; car.vy = DIRY[dir] * 3;
+    if (p.seg.pts) { car.vx = Math.cos(p.h) * 3; car.vy = Math.sin(p.h) * 3; } else { car.vx = DIRX[dir] * 3; car.vy = DIRY[dir] * 3; }
     return true;
   }
   return false;

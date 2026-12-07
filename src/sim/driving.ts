@@ -346,7 +346,11 @@ export function updateCar(sim: Sim, car: Car) {
     if (steer === 0 && !hb && sim.cfg.steerAssist && drv.player >= 0 && !sim.players[drv.player].bot && car.grounded && Math.hypot(car.vx, car.vy) > 2) {
       const lanes = sim.map.lanes;
       const sg = lanes.segAt(car.x, car.y, car.z);
-      if (sg) {
+      if (sg && sg.pts) {
+        // a bent lane: the same easing, towards the lane's heading where the car is
+        const err = angDiff(lanes.headingAt(sg, lanes.along(sg, car.x, car.y)), car.h);
+        if (Math.abs(err) < 0.25) steer = clamp((err - clamp(lanes.lateral(sg, car.x, car.y) * 0.35, -0.15, 0.15)) * 2.2, -0.45, 0.45);
+      } else if (sg) {
         const err = angDiff(DIRH[sg.dir], car.h);
         if (Math.abs(err) < 0.25) {
           const lat = lanes.lateral(sg, car.x, car.y);

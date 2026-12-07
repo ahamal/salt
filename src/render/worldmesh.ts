@@ -5,7 +5,7 @@ import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp, is
 import type { Ev } from '../sim/defs';
 import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
-import { lightGreen } from '../sim/lanes';
+import { lightGreen, sigDir, LanePt } from '../sim/lanes';
 
 // (0 to 10 are the muted town colours; 11 to 17 are pastels for seaside fronts: pink, mint, sky, peach, lemon, lilac, white)
 const BUILDING = [0xb9a48c, 0x9c8f86, 0xa8553f, 0x7d8a99, 0xc2b280, 0x8a6f5a, 0x6e7f80, 0xb07d62, 0x9aa7ad, 0x7b6d8d, 0xa3a380,
@@ -438,7 +438,31 @@ export function buildWorld(map: GameMap): WorldMeshes {
     const ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
     marks.quad([[ax, ay, z(ax, ay)], [ax, by, z(ax, by)], [bx, by, z(bx, by)], [bx, ay, z(bx, ay)]], color);
   };
+  // a mark lying along a bent lane: centred at (cx, cy), running half-length hl along (ux, uy) and half-width hw across
+  const slip = (cx: number, cy: number, ux: number, uy: number, hl: number, hw: number, zr: number, color: number) => {
+    const vx = -uy, vy = ux;
+    const pt = (a: number, b: number) => { const x = cx + ux * a * hl + vx * b * hw, y = cy + uy * a * hl + vy * b * hw; const g = w.surface(x, y, zr + 0.6); return [x, y, (Math.abs(g - zr) < 1.2 ? g : zr) + e]; };
+    marks.quad([pt(-1, -1), pt(-1, 1), pt(1, 1), pt(1, -1)], color);
+  };
+  const LP: LanePt = { x: 0, y: 0, z: 0, hx: 0, hy: 0 };
   for (const sg of lg.segs) {
+    if (sg.pts) {
+      // a bent lane: the same paint, laid along the lane's own line
+      for (let a = 0.5; a < sg.len; a += 1) {
+        lg.pointAt(sg, a, LP);
+        const px = LP.x, py = LP.y, hx = LP.hx, hy = LP.hy, lx = hy, ly = -hx;
+        const nb = lg.segAt(px + lx, py + ly, LP.z + e);
+        if (!nb || nb === sg) continue;
+        const nh = lg.headingAt(nb, lg.along(nb, px + lx, py + ly)), dot = Math.cos(nh) * hx + Math.sin(nh) * hy;
+        if (dot > 0.7) slip(px + lx * 0.5, py + ly * 0.5, hx, hy, 0.22, 0.03, LP.z, 0xd8d8d8);
+        else if (dot < -0.7 && sg.id < nb.id) slip(px + lx * 0.5, py + ly * 0.5, hx, hy, 0.52, 0.04, LP.z, 0xd8b400);
+      }
+      if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) {
+        lg.pointAt(sg, sg.len - 0.07, LP);
+        slip(LP.x, LP.y, LP.hx, LP.hy, 0.06, 0.45, LP.z, 0xd8d8d8);
+      }
+      continue;
+    }
     const dx = DIRX[sg.dir], dy = DIRY[sg.dir];
     const lx = dy, ly = -dx; // left of the direction of travel
     for (let i = 0; i < sg.len; i++) {
@@ -592,6 +616,21 @@ export function buildWorld(map: GameMap): WorldMeshes {
   for (const j of lg.juncs) {
     if (!j.signal) continue;
     const seen = new Set<number>();
+    if (j.ins.some(o => lg.segs[o].pts)) {
+      // a junction with a bent approach: lamps go by the heading each lane arrives on
+      const head = (t: typeof lg.segs[0]) => { lg.pointAt(t, t.len - 0.01, LP); return [LP.hx, LP.hy]; };
+      const done: number[][] = [];
+      for (const sid of j.ins) {
+        const sg = lg.segs[sid], [ux, uy] = head(sg);
+        if (done.some(q => q[0] * ux + q[1] * uy > 0.9)) continue;
+        done.push([ux, uy]);
+        let right = sg;
+        for (const o of j.ins) { const t = lg.segs[o], [tx, ty] = head(t); if (tx * ux + ty * uy <= 0.9) continue; if ((t.bx - right.bx) * -uy + (t.by - right.by) * ux > 0) right = t; }
+        lightInfo.push({ inter: j.id, dir: sigDir(sg) });
+        lpos.push([right.bx - uy * 0.8 - ux * 0.2, right.by + ux * 0.8 - uy * 0.2, right.bz]);
+      }
+      continue;
+    }
     for (const sid of j.ins) {
       const sg = lg.segs[sid];
       if (seen.has(sg.dir)) continue;

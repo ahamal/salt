@@ -2,7 +2,7 @@
 // carriageway; where two roads on the same level cross, a junction appears.
 // build() turns everything into a lane graph.
 import { World, Shape, Mat, Edge, DIRX, DIRY } from '../sim/world';
-import { LaneCell, JuncCell, LaneGraph, buildLaneData } from '../sim/lanes';
+import { LaneCell, JuncCell, LaneGraph, LanePoly, buildLaneData } from '../sim/lanes';
 
 export type RoadKind = 'expressway' | 'avenue' | 'street' | 'oneway' | 'service' | 'ring';
 const PRIO: Record<RoadKind, number> = { expressway: 3, ring: 3, avenue: 2, street: 1, oneway: 1, service: 0 };
@@ -144,6 +144,67 @@ export class RoadNet {
     for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) w.set(x, y, z - 1, Shape.Cube, Mat.Grass);
   }
 
+  private polys: LanePoly[] = [];
+  private nPath = 0;
+  /**
+   * A road along a line of points (any angles, any spacing), `width` blocks wide: it may bend
+   * and curve. The points are joined by a smooth curve. The carriageway is every cell whose
+   * middle lies within half the width of that curve; the lanes are the curve offset to each
+   * side, one block a lane, driving on the right, or all one way for a one-way road (in the
+   * order of the points). With opts.closed the last point joins back to the first.
+   * Where it crosses another road on the same level, the shared cells become junction area.
+   */
+  path(kind: RoadKind, pts: { x: number; y: number }[], width: number, opts: RoadOpts & { closed?: boolean; smooth?: boolean } = {}) {
+    const w = this.world, z = opts.z ?? w.ground;
+    const line = opts.smooth === false ? resample(pts, !!opts.closed) : spline(pts, !!opts.closed);
+    // carriageway: cells within half the width of the line
+    const half = width / 2, mine = 2 + this.nPath++;
+    // a bend tighter than the road is wide would fold its inside lanes back on themselves
+    for (let i = 4; i < line.length - 4; i++) {
+      const a = line[i - 4], m = line[i], c = line[i + 4];
+      const cr = Math.abs((m.x - a.x) * (c.y - a.y) - (m.y - a.y) * (c.x - a.x));
+      const rad = cr < 1e-9 ? 1e9 : (Math.hypot(m.x - a.x, m.y - a.y) * Math.hypot(c.x - m.x, c.y - m.y) * Math.hypot(c.x - a.x, c.y - a.y)) / (2 * cr);
+      if (rad < half + 2) throw new Error(`road bends too tightly near ${m.x.toFixed(1)}, ${m.y.toFixed(1)}: radius ${rad.toFixed(1)} for a road ${width} wide (needs ${half + 2})`);
+    }
+    const cells = new Set<number>();
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i], b = line[i + 1];
+      const x0 = Math.floor(Math.min(a.x, b.x) - half), x1 = Math.floor(Math.max(a.x, b.x) + half), y0 = Math.floor(Math.min(a.y, b.y) - half), y1 = Math.floor(Math.max(a.y, b.y) + half);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        if (!w.inb(x, y) || cells.has(y * w.w + x)) continue;
+        const ex = b.x - a.x, ey = b.y - a.y, t = Math.max(0, Math.min(1, ((x + 0.5 - a.x) * ex + (y + 0.5 - a.y) * ey) / (ex * ex + ey * ey || 1)));
+        if (Math.hypot(x + 0.5 - a.x - ex * t, y + 0.5 - a.y - ey * t) <= half + 1e-6) cells.add(y * w.w + x);
+      }
+    }
+    for (const c of [...cells].sort((p, q) => p - q)) {
+      const x = c % w.w, y = Math.floor(c / w.w), key = this.k(x, y, z);
+      w.set(x, y, z - 1, Shape.Cube, Mat.Road);
+      for (let l = z; l < w.lv && l < z + 2; l++) if (w.getShape(x, y, l) && z === w.ground) w.set(x, y, l, Shape.Empty, 0);
+      this.foot.add(c);
+      // another road already here: the cell is junction area
+      const old = this.axis.get(key);
+      if (this.junc.has(key)) continue;
+      if (old !== undefined && old !== mine) { this.lane.delete(key); this.junc.set(key, { x, y, z }); continue; }
+      this.axis.set(key, mine);
+    }
+    // lanes: the line offset to the right of travel, half a block (or a whole one, past a median) plus one block a lane
+    const oneWay = kind === 'oneway' || kind === 'ring';
+    const n = oneWay ? Math.max(1, Math.floor(width)) : Math.max(1, Math.floor(width / 2));
+    const first = oneWay ? -(n - 1) / 2 : width % 2 === 1 && width >= 3 ? 1 : 0.5;
+    const offset = (src: { x: number; y: number }[], off: number) => src.map((q, i) => {
+      const a = src[Math.max(0, i - 1)], b = src[Math.min(src.length - 1, i + 1)];
+      let hx = b.x - a.x, hy = b.y - a.y;
+      if (opts.closed && (i === 0 || i === src.length - 1)) { hx = src[1].x - src[src.length - 2].x; hy = src[1].y - src[src.length - 2].y; }
+      const L = Math.hypot(hx, hy) || 1;
+      return { x: q.x - (hy / L) * off, y: q.y + (hx / L) * off, z };
+    });
+    const back = line.slice().reverse();
+    for (let i = 0; i < n; i++) {
+      this.polys.push({ pts: offset(line, first + i), prio: PRIO[kind], closed: opts.closed });
+      if (!oneWay) this.polys.push({ pts: offset(back, first + i), prio: PRIO[kind], closed: opts.closed });
+    }
+  }
+
   /** Low rails along the open sides of an elevated or bridge road (not across lanes). */
   rails(x0: number, y0: number, x1: number, y1: number, z: number, type: number) {
     this.railReq.push({ x0, y0, x1, y1, z, type });
@@ -181,8 +242,38 @@ export class RoadNet {
     // stable order so builds are byte-identical
     const ord = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => a.z - b.z || a.y - b.y || a.x - b.x;
     cells.sort(ord); jc.sort(ord);
-    return new LaneGraph(buildLaneData(cells, jc, this.world.w), this.world.w);
+    return new LaneGraph(buildLaneData(cells, jc, this.world.w, this.polys), this.world.w);
   }
+}
+
+/** Points every half block along straight lines joining the given points. */
+function resample(pts: { x: number; y: number }[], closed: boolean): { x: number; y: number }[] {
+  const src = closed ? pts.concat([pts[0]]) : pts, out: { x: number; y: number }[] = [];
+  for (let i = 0; i < src.length - 1; i++) {
+    const a = src[i], b = src[i + 1], n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 0.5));
+    for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  out.push({ ...src[src.length - 1] });
+  return out;
+}
+/** A smooth curve through the given points (Catmull-Rom), as points about half a block apart. */
+function spline(pts: { x: number; y: number }[], closed: boolean): { x: number; y: number }[] {
+  const n = pts.length, at = (i: number) => (closed ? pts[((i % n) + n) % n] : pts[Math.max(0, Math.min(n - 1, i))]);
+  const out: { x: number; y: number }[] = [];
+  const last = closed ? n : n - 1;
+  for (let i = 0; i < last; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const steps = Math.max(1, Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 0.5));
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps, t2 = t * t, t3 = t2 * t;
+      out.push({
+        x: 0.5 * (2 * p1.x + (p2.x - p0.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (3 * p1.x - p0.x - 3 * p2.x + p3.x) * t3),
+        y: 0.5 * (2 * p1.y + (p2.y - p0.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (3 * p1.y - p0.y - 3 * p2.y + p3.y) * t3),
+      });
+    }
+  }
+  out.push({ ...at(last) });
+  return out;
 }
 
 export { DIRX, DIRY };

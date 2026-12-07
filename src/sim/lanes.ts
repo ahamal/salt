@@ -1,7 +1,8 @@
-// Lane graph v2. Roads are straight, axis-aligned lane segments joined at
-// junctions by connectors (the path a vehicle follows through the junction).
+// Lane graph v2. Roads are lane segments joined at junctions by connectors (the path a
+// vehicle follows through the junction). Most segments are straight and square to the grid;
+// a segment with `pts` follows a line of points instead, so a road can bend and curve.
 // Segments carry heights, so a bridge can pass over a street.
-import { DIRX, DIRY } from './world';
+import { DIRX, DIRY, DIRH } from './world';
 import type { Rng } from './rng';
 
 /** One block of lane, as produced by a map recipe before the graph is built. */
@@ -18,7 +19,23 @@ export interface LaneSeg {
   fj: number; tj: number; clen: number;
   /** Connectors that start at this segment's end. */
   out: number[];
+  /**
+   * A bent or curved lane: its centre line as points from start to end. Absent for a straight
+   * lane square to the grid. len is then the length along the points, and dir the compass
+   * direction nearest its overall heading.
+   */
+  pts?: { x: number; y: number; z: number }[];
+  /** At a signalled junction with a bent approach: which of the two phases this lane goes on (0 or 1). Absent where the compass direction decides. */
+  grp?: number;
 }
+/** A lane's centre line as a map recipe gives it (already offset from the road's middle, in the direction of travel). */
+export interface LanePoly { pts: { x: number; y: number; z: number }[]; prio: number; closed?: boolean }
+/** Which signal phase a lane goes on: its group at a junction with bent approaches, else its compass direction. */
+export const sigDir = (s: LaneSeg) => (s.grp !== undefined ? s.grp : s.dir);
+const angd = (a: number, b: number) => { const d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); };
+/** Heading of a lane where it starts and where it ends. */
+const startH = (s: LaneSeg) => (s.pts ? Math.atan2(s.pts[1].y - s.pts[0].y, s.pts[1].x - s.pts[0].x) : DIRH[s.dir]);
+const endH = (s: LaneSeg) => { const p = s.pts; return p ? Math.atan2(p[p.length - 1].y - p[p.length - 2].y, p[p.length - 1].x - p[p.length - 2].x) : DIRH[s.dir]; };
 export const TURN_STRAIGHT = 0, TURN_RIGHT = 1, TURN_LEFT = 2, TURN_U = 3;
 export interface Connector {
   /** junc is -1 for a plain continuation between two segments of the same road (a change of slope). */
@@ -42,7 +59,7 @@ export function lightGreen(time: number, phase: number, dir: number): boolean {
 const zk = (z: number) => Math.round(z * 2);
 
 /** Build segments, junctions and connectors from painted lane and junction cells. */
-export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: number): LaneData {
+export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: number, polys: LanePoly[] = []): LaneData {
   const key = (x: number, y: number) => y * width + x;
   const cellAt = new Map<number, LaneCell[]>();
   for (const c of cells) { const k = key(c.x, c.y); const a = cellAt.get(k); if (a) a.push(c); else cellAt.set(k, [c]); }
@@ -129,6 +146,53 @@ export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: numb
   }
   for (const c of cells) if (!used.has(c)) run(c); // closed loops with no junction
 
+  // Bent and curved lanes: each is cut where it passes through junction area, and the pieces
+  // between are segments. polyJ: the junctions they touch, which get their connectors made
+  // from headings instead of compass directions (below).
+  const polyJ = new Set<number>();
+  for (const P of polys) {
+    let pts = P.pts;
+    const jOf = (q: { x: number; y: number; z: number }) => { const e = jFind(Math.floor(q.x), Math.floor(q.y), q.z); return e ? e.id : -1; };
+    let whole = false;
+    if (P.closed) {
+      // a loop: start the walk inside a junction, so no piece straddles the join
+      pts = pts.slice(0, -1);
+      const k = pts.findIndex(q => jOf(q) >= 0);
+      if (k < 0) whole = true;
+      else pts = pts.slice(k).concat(pts.slice(0, k));
+      pts = pts.concat([pts[0]]);
+    }
+    const ids = pts.map(jOf);
+    const piece = (a: number, b: number, from: number, to: number): number | undefined => {
+      const pp = pts.slice(a, b);
+      if (pp.length < 2) return undefined;
+      let len = 0;
+      for (let i = 1; i < pp.length; i++) len += Math.hypot(pp[i].x - pp[i - 1].x, pp[i].y - pp[i - 1].y);
+      if (len < 1) return undefined;
+      const A = pp[0], B = pp[pp.length - 1];
+      const hd = Math.atan2(B.y - A.y, B.x - A.x);
+      let dir = 0, bd = 9;
+      for (let d = 0; d < 4; d++) { const e = Math.abs(angd(hd, DIRH[d])); if (e < bd) { bd = e; dir = d; } }
+      const id = segs.length;
+      segs.push({ id, dir, len, prio: P.prio, ax: A.x, ay: A.y, az: A.z, bx: B.x, by: B.y, bz: B.z, from, to, fj: -1, tj: -1, clen: 0, out: [], pts: pp });
+      if (from >= 0) polyJ.add(from);
+      if (to >= 0) polyJ.add(to);
+      return id;
+    };
+    if (whole) {
+      // a loop with no junction on it: two halves, each running on into the other
+      const mid = pts.length >> 1, a = piece(0, mid + 1, -1, -1), b = piece(mid, pts.length, -1, -1);
+      if (a !== undefined && b !== undefined) { links.push([a, b]); links.push([b, a]); }
+      continue;
+    }
+    for (let i = 0; i < pts.length;) {
+      if (ids[i] >= 0) { i++; continue; }
+      const a = i;
+      while (i < pts.length && ids[i] < 0) i++;
+      piece(a, i, a > 0 ? ids[a - 1] : -1, i < pts.length ? ids[i] : -1);
+    }
+  }
+
   for (const s of segs) { if (s.to >= 0) juncs[s.to].ins.push(s.id); if (s.from >= 0) juncs[s.from].outs.push(s.id); }
 
   // connectors
@@ -136,8 +200,10 @@ export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: numb
   // plain continuations where a road changes slope
   for (const [a, b] of links) {
     const A = segs[a], B = segs[b];
+    const hb = startH(B);
     const c: Connector = { id: conns.length, junc: -1, from: a, to: b, turn: TURN_STRAIGHT, yields: false,
-      pts: [{ x: B.ax + DIRX[B.dir] * 0.5, y: B.ay + DIRY[B.dir] * 0.5 }, { x: B.ax + DIRX[B.dir] * 1.2, y: B.ay + DIRY[B.dir] * 1.2 }] };
+      pts: B.pts ? [{ x: B.ax + Math.cos(hb) * 0.5, y: B.ay + Math.sin(hb) * 0.5 }, { x: B.ax + Math.cos(hb) * 1.2, y: B.ay + Math.sin(hb) * 1.2 }]
+        : [{ x: B.ax + DIRX[B.dir] * 0.5, y: B.ay + DIRY[B.dir] * 0.5 }, { x: B.ax + DIRX[B.dir] * 1.2, y: B.ay + DIRY[B.dir] * 1.2 }] };
     conns.push(c);
     A.out.push(c.id);
   }
@@ -153,6 +219,7 @@ export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: numb
     sg.fj = f.from;
   }
   for (const j of juncs) {
+    if (polyJ.has(j.id)) { bentJunction(j, segs, conns); continue; }
     const outDirs = new Set(j.outs.map(o => segs[o].dir));
     j.signal = outDirs.size >= 3 && (j.x1 - j.x0 + 1) * (j.y1 - j.y0 + 1) >= 16;
     j.phase = (j.id * 7.3 + (j.x0 * 0.37 + j.y0 * 0.11)) % 18;
@@ -189,6 +256,68 @@ export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: numb
   return { segs, conns, juncs };
 }
 
+/**
+ * Connectors, signal and right of way for a junction that a bent lane runs into or out of.
+ * Here compass directions say too little, so everything goes by heading: the ways out are
+ * grouped by the heading they leave on, each way in gets one curved connector to the nearest
+ * lane of each group (not back the way it came, unless that is the only way), and a turn is
+ * named by how far the heading swings.
+ */
+function bentJunction(j: Junction, segs: LaneSeg[], conns: Connector[]) {
+  const groups: { h: number; outs: LaneSeg[] }[] = [];
+  for (const o of j.outs) {
+    const s = segs[o], h = startH(s);
+    const g = groups.find(q => Math.abs(angd(q.h, h)) < 0.6);
+    if (g) g.outs.push(s); else groups.push({ h, outs: [s] });
+  }
+  j.signal = groups.length >= 3 && (j.x1 - j.x0 + 1) * (j.y1 - j.y0 + 1) >= 16;
+  j.phase = (j.id * 7.3 + (j.x0 * 0.37 + j.y0 * 0.11)) % 18;
+  let maxPrio = 0;
+  for (const i of j.ins) maxPrio = Math.max(maxPrio, segs[i].prio);
+  // the two signal phases: lanes running the same way as the first approach, or against it, go together
+  if (j.ins.length) {
+    const h0 = endH(segs[j.ins[0]]);
+    for (const i of j.ins) { const d = Math.abs(angd(endH(segs[i]), h0)); segs[i].grp = d < Math.PI / 4 || d > (3 * Math.PI) / 4 ? 0 : 1; }
+  }
+  for (const i of j.ins) {
+    const a = segs[i], ha = endH(a);
+    let gs = groups.filter(g => Math.abs(angd(g.h, ha)) < 2.6);
+    if (!gs.length) gs = groups;
+    for (const g of gs) {
+      let best: LaneSeg | null = null;
+      // Lane for lane: the rightmost lane in takes the rightmost lane out, the next takes the next,
+      // so two lanes turning together do not both swing into the same one.
+      const rightOf = (x: number, y: number, h: number) => x * -Math.sin(h) + y * Math.cos(h);
+      const mine = rightOf(a.bx, a.by, ha);
+      let rank = 0;
+      for (const o of j.ins) { const t = segs[o]; if (t !== a && Math.abs(angd(endH(t), ha)) < 0.6 && rightOf(t.bx, t.by, ha) > mine + 0.2) rank++; }
+      const order = g.outs.slice().sort((p, q) => rightOf(q.ax, q.ay, g.h) - rightOf(p.ax, p.ay, g.h));
+      best = order[Math.min(rank, order.length - 1)] ?? null;
+      if (!best) continue;
+      const hb = startH(best), sw = angd(hb, ha);
+      const turn = Math.abs(sw) > 2.6 ? TURN_U : Math.abs(sw) < 0.5 ? TURN_STRAIGHT : sw > 0 ? TURN_RIGHT : TURN_LEFT;
+      // a smooth curve from the end of the way in to just inside the way out
+      const ex = best.ax + Math.cos(hb) * 0.5, ey = best.ay + Math.sin(hb) * 0.5;
+      const gap = Math.hypot(ex - a.bx, ey - a.by), k = gap * 0.4;
+      const c1x = a.bx + Math.cos(ha) * k, c1y = a.by + Math.sin(ha) * k, c2x = ex - Math.cos(hb) * k, c2y = ey - Math.sin(hb) * k;
+      const n = Math.max(1, Math.ceil(gap / 0.7));
+      const pts: { x: number; y: number }[] = [];
+      for (let q = 1; q <= n; q++) {
+        const t = q / n, u = 1 - t;
+        pts.push({ x: u * u * u * a.bx + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * ex, y: u * u * u * a.by + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ey });
+      }
+      pts.push({ x: ex + Math.cos(hb) * 1.2, y: ey + Math.sin(hb) * 1.2 });
+      const oncoming = j.ins.some(o => Math.abs(angd(endH(segs[o]), ha)) > 2.6);
+      const c: Connector = { id: conns.length, junc: j.id, from: a.id, to: best.id, turn, pts, yields: !j.signal && (a.prio < maxPrio || ((turn === TURN_LEFT || turn === TURN_U) && oncoming)) };
+      conns.push(c);
+      a.out.push(c.id);
+    }
+  }
+}
+
+/** A point on a lane: where, and which way the lane runs there (a unit vector). */
+export interface LanePt { x: number; y: number; z: number; hx: number; hy: number }
+
 export class LaneGraph {
   segs: LaneSeg[];
   conns: Connector[];
@@ -197,10 +326,35 @@ export class LaneGraph {
   private segIndex = new Map<number, number[]>();
   private juncIndex = new Map<number, number[]>();
   private cum: number[] = [];
+  /** For a bent lane: the distance along it at each of its points. */
+  private arc: (Float64Array | undefined)[] = [];
+  // the last bent-lane lookup, kept because along() and lateral() are nearly always asked together
+  private mS = -1; private mX = NaN; private mY = NaN; private mA = 0; private mL = 0;
 
   constructor(public data: LaneData, private width: number) {
     this.segs = data.segs; this.conns = data.conns; this.juncs = data.juncs;
     for (const s of this.segs) {
+      if (s.pts) {
+        const P = s.pts, A = new Float64Array(P.length);
+        for (let i = 1; i < P.length; i++) A[i] = A[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
+        this.arc[s.id] = A;
+        s.len = A[P.length - 1];
+        // every cell the lane passes within half a block of
+        const seen = new Set<number>(), o: LanePt = { x: 0, y: 0, z: 0, hx: 0, hy: 0 };
+        for (let d = 0; d <= s.len; d += 0.25) {
+          this.pointAt(s, d, o);
+          for (const side of [0, -0.45, 0.45]) {
+            const k = Math.floor(o.y + o.hx * side) * width + Math.floor(o.x - o.hy * side);
+            if (seen.has(k)) continue;
+            seen.add(k);
+            const a = this.segIndex.get(k);
+            if (a) a.push(s.id); else this.segIndex.set(k, [s.id]);
+          }
+        }
+        this.totalLen += s.len;
+        this.cum.push(this.totalLen);
+        continue;
+      }
       for (let i = 0; i < s.len; i++) {
         const k = Math.floor(s.ay + DIRY[s.dir] * (i + 0.5)) * width + Math.floor(s.ax + DIRX[s.dir] * (i + 0.5));
         const a = this.segIndex.get(k);
@@ -218,17 +372,58 @@ export class LaneGraph {
         }
   }
 
+  /** A bent lane: the nearest point of its centre line to (x, y), as a distance along (mA) and a signed distance to the right of it (mL). */
+  private project(s: LaneSeg, x: number, y: number) {
+    if (this.mS === s.id && this.mX === x && this.mY === y) return;
+    const P = s.pts!, A = this.arc[s.id]!, n = P.length;
+    let best = 1e18;
+    for (let i = 0; i < n - 1; i++) {
+      const px = P[i].x, py = P[i].y, ex = P[i + 1].x - px, ey = P[i + 1].y - py, L2 = ex * ex + ey * ey;
+      let t = ((x - px) * ex + (y - py) * ey) / L2;
+      // (the ends run on straight, so a position before the start or past the end still has a place)
+      if (t < 0 && i > 0) t = 0;
+      if (t > 1 && i < n - 2) t = 1;
+      const qx = px + ex * t - x, qy = py + ey * t - y, d2 = qx * qx + qy * qy;
+      if (d2 < best) { best = d2; const L = Math.sqrt(L2); this.mA = A[i] + t * L; this.mL = ((x - px) * -ey + (y - py) * ex) / L; }
+    }
+    this.mS = s.id; this.mX = x; this.mY = y;
+  }
   /** Distance travelled along a segment at a position (can be outside 0..len). */
   along(s: LaneSeg, x: number, y: number): number {
+    if (s.pts) { this.project(s, x, y); return this.mA; }
     return (x - s.ax) * DIRX[s.dir] + (y - s.ay) * DIRY[s.dir];
   }
-  /** Signed sideways offset from the lane centre line. */
+  /** Signed sideways offset from the lane centre line. (On a bent lane, positive is to the right of travel.) */
   lateral(s: LaneSeg, x: number, y: number): number {
+    if (s.pts) { this.project(s, x, y); return this.mL; }
     return s.dir === 0 || s.dir === 2 ? x - s.ax : y - s.ay;
   }
   zAt(s: LaneSeg, along: number): number {
     const t = along <= 0 ? 0 : along >= s.len ? 1 : along / s.len;
     return s.az + (s.bz - s.az) * t;
+  }
+  /** The point a given distance along a lane, and the lane's heading there. Beyond either end the lane runs on straight. */
+  pointAt(s: LaneSeg, along: number, out: LanePt): LanePt {
+    if (!s.pts) {
+      out.hx = DIRX[s.dir]; out.hy = DIRY[s.dir];
+      out.x = s.ax + out.hx * along; out.y = s.ay + out.hy * along; out.z = this.zAt(s, along);
+      return out;
+    }
+    const P = s.pts, A = this.arc[s.id]!, n = P.length;
+    let lo = 0, hi = n - 2;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (A[m] <= along) lo = m; else hi = m - 1; }
+    const L = A[lo + 1] - A[lo], t = (along - A[lo]) / L;
+    out.hx = (P[lo + 1].x - P[lo].x) / L; out.hy = (P[lo + 1].y - P[lo].y) / L;
+    out.x = P[lo].x + (P[lo + 1].x - P[lo].x) * t; out.y = P[lo].y + (P[lo + 1].y - P[lo].y) * t;
+    out.z = P[lo].z + (P[lo + 1].z - P[lo].z) * Math.max(0, Math.min(1, t));
+    return out;
+  }
+  private hp: LanePt = { x: 0, y: 0, z: 0, hx: 0, hy: 0 };
+  /** The heading (radians) of a lane a given distance along it. */
+  headingAt(s: LaneSeg, along: number): number {
+    if (!s.pts) return DIRH[s.dir];
+    this.pointAt(s, along, this.hp);
+    return Math.atan2(this.hp.hy, this.hp.hx);
   }
   onSeg(s: LaneSeg, x: number, y: number, z: number, tol: number): boolean {
     const a = this.along(s, x, y);
@@ -240,8 +435,16 @@ export class LaneGraph {
   segAt(x: number, y: number, z: number): LaneSeg | null {
     const a = this.segIndex.get(Math.floor(y) * this.width + Math.floor(x));
     if (!a) return null;
-    for (const id of a) { const s = this.segs[id]; if (Math.abs(this.zAt(s, this.along(s, x, y)) - z) < 0.9) return s; }
-    return null;
+    let near: LaneSeg | null = null, nd = 0.75;
+    for (const id of a) {
+      const s = this.segs[id];
+      if (Math.abs(this.zAt(s, this.along(s, x, y)) - z) >= 0.9) continue;
+      if (!s.pts) return s;
+      // bent lanes share cells with their neighbours: the one whose centre line is nearest
+      const d = Math.abs(this.lateral(s, x, y));
+      if (d < nd) { nd = d; near = s; }
+    }
+    return near;
   }
   juncAt(x: number, y: number, z: number): Junction | null {
     const a = this.juncIndex.get(Math.floor(y) * this.width + Math.floor(x));
@@ -261,6 +464,12 @@ export class LaneGraph {
         for (const id of a) {
           const s = this.segs[id];
           if (Math.abs(this.zAt(s, this.along(s, xx + 0.5, yy + 0.5)) - z) > 1.2) continue;
+          if (s.pts) {
+            // (the point of the lane itself nearest the middle of this cell, not the middle of the cell)
+            const q = this.pointAt(s, Math.max(0, Math.min(s.len, this.along(s, xx + 0.5, yy + 0.5))), this.hp);
+            out.push({ seg: s, x: q.x, y: q.y, d: Math.hypot(q.x - x, q.y - y) });
+            continue;
+          }
           out.push({ seg: s, x: xx + 0.5, y: yy + 0.5, d: Math.hypot(xx + 0.5 - x, yy + 0.5 - y) });
         }
       }
@@ -296,7 +505,7 @@ export class LaneGraph {
   }
 
   /** A random point on the lane network, uniform by length. */
-  randomPoint(rng: Rng): { seg: LaneSeg; x: number; y: number; z: number } {
+  randomPoint(rng: Rng): { seg: LaneSeg; x: number; y: number; z: number; h: number } {
     const r = rng.next() * this.totalLen;
     let lo = 0, hi = this.cum.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (this.cum[m] < r) lo = m + 1; else hi = m; }
@@ -304,6 +513,7 @@ export class LaneGraph {
     // service roads (yards, the island causeway) get no ambient traffic of their own
     for (let tries = 0; s.prio === 0 && tries < 8; tries++) s = this.segs[Math.floor(rng.next() * this.segs.length)];
     const a = Math.floor(rng.next() * s.len) + 0.5;
-    return { seg: s, x: s.ax + DIRX[s.dir] * a, y: s.ay + DIRY[s.dir] * a, z: this.zAt(s, a) };
+    if (s.pts) { const q = this.pointAt(s, Math.min(a, s.len - 0.1), this.hp); return { seg: s, x: q.x, y: q.y, z: q.z, h: Math.atan2(q.hy, q.hx) }; }
+    return { seg: s, x: s.ax + DIRX[s.dir] * a, y: s.ay + DIRY[s.dir] * a, z: this.zAt(s, a), h: DIRH[s.dir] };
   }
 }

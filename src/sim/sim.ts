@@ -17,9 +17,9 @@ const CAR_STEP = 0.5;
 const WANTED_AT = [20, 70, 150];
 /** Seconds a shed star stays on probation, and how much harder a wanted driver's ram hits a pursuer. */
 /** How close to the reticle (in blocks) an enemy must be for fire to lock on to them. */
-export const LOCK_SNAP = 2.2;
+export const LOCK_SNAP = 1.0;
 /** Without a reticle (keys only), the enemy must be within this angle of straight ahead. */
-export const KEY_CONE = 0.45;
+export const KEY_CONE = 0.3;
 /** After a kill the lock passes to an enemy within this many blocks of the one who fell. */
 export const LOCK_CHAIN = 4;
 export const PROBATION = 10, RAM_BONUS = 2.4, RAM_SELF = 0.5;
@@ -541,7 +541,7 @@ export class Sim {
       let s: number;
       if (aimDist > 0) {
         s = Math.hypot(x - rx, y - ry);
-        if (s > (isCar ? LOCK_SNAP + 0.8 : LOCK_SNAP)) return;
+        if (s > (isCar ? LOCK_SNAP + 0.6 : LOCK_SNAP)) return;
       } else {
         if (Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) > KEY_CONE) return;
         s = Math.hypot(x - c.x, y - c.y);

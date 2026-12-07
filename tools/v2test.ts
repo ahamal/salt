@@ -42,11 +42,11 @@ const f = (n: number) => n.toFixed(2);
 // ---- slab and stair
 {
   const sim = room(w => { for (let y = 8; y < 12; y++) { w.set(10, y, G, Shape.Slab, Mat.Plaza); w.set(14, y, G, Shape.StairE, Mat.Stairs); w.set(15, y, G, Shape.Cube, Mat.Plaza); } });
-  let c = put(sim, 8.5, 9.5); walk(sim, 1, 0, 0.78);
+  let c = put(sim, 8.5, 9.5); walk(sim, 1, 0, 0.61);
   check('character steps up onto a slab', Math.abs(c.z - (G + 0.5)) < 0.02 && c.x > 10 && c.x < 11, `x ${f(c.x)} z ${f(c.z)}`);
   walk(sim, 1, 0, 0.7);
   check('character steps down off a slab', c.z === G && c.x > 11, `x ${f(c.x)} z ${f(c.z)}`);
-  c = put(sim, 12.5, 9.5); walk(sim, 1, 0, 1.2);
+  c = put(sim, 12.5, 9.5); walk(sim, 1, 0, 0.94);
   check('character climbs a stair block', Math.abs(c.z - (G + 1)) < 0.02 && c.x > 15, `x ${f(c.x)} z ${f(c.z)}`);
   // car and slab / stair
   const car = sim.addCar(1, 6, 10.5, G, 0); c = put(sim, 6, 11.5); sim.enterCar(c, car);
@@ -63,9 +63,9 @@ const f = (n: number) => n.toFixed(2);
   });
   let c = put(sim, 9.5, 9.5); walk(sim, 1, 0, 1.0);
   check('rail blocks a walking character', c.x < 11, `x ${f(c.x)}`);
-  c = put(sim, 9.5, 9.5); walk(sim, 1, 0, 1.0, 22);
+  c = put(sim, 9.5, 9.5); walk(sim, 1, 0, 1.0, 16);
   check('a jump clears a rail', c.x > 11.2, `x ${f(c.x)}`);
-  c = put(sim, 13.5, 9.5); walk(sim, 1, 0, 1.0, 22);
+  c = put(sim, 13.5, 9.5); walk(sim, 1, 0, 1.0, 16);
   check('a jump does not clear a fence', c.x < 15, `x ${f(c.x)}`);
   // bullets
   const shoot = (x: number) => { const cc = put(sim, x, 12.5); const t = sim.addChar(0, x + 3, 12.5, G); t.hp = 500; cc.input.face = 0; cc.h = 0; cc.wp = Wp.Pistol; cc.cd = 0; cc.input.fire = true; for (let i = 0; i < 40; i++) { sim.step(); } cc.input.fire = false; const hit = t.hp < 500; sim.removeChar(t); (sim as any).cleanup(); return hit; };
@@ -218,6 +218,7 @@ const f = (n: number) => n.toFixed(2);
     if (c.input.roll) rolled = true;
     sim.step(); sim.events.length = 0;
     if (c.x > 12 && c.x < 13) minZ = Math.min(minZ, c.z);
+    if (process.env.TRACE && t % 10 === 0) console.log(t, f(c.x), f(c.y), f(c.z), c.hp, c.input.jump, f(c.input.mx), f(c.input.my));
     if (Math.hypot(c.x - goal.x, c.y - goal.y) < 0.6) break;
   }
   const path = sim.nav.findPath(3.5, 11.5, G, goal.x, goal.y, goal.z)!;

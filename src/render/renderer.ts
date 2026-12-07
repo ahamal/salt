@@ -1,5 +1,6 @@
 // Three.js view of the simulation: low-poly placeholder models built from boxes,
 // a top-down perspective camera that rises with speed, particles and effects.
+import { World, Shape } from '../sim/world';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
 import { CARS, CAR_COP, CAR_SWAT, CAR_TANK, Car, Char, Ev, Prop, PROPS, KIND_PLAYER, KIND_PED, KIND_COP, PT, WP_COUNT, Wp, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from '../sim/defs';
@@ -82,6 +83,9 @@ const PK_ICON: Record<number, [string, string]> = {
   [PT.Double]: ['x2', '#f06292'], [PT.CarMG]: ['CG', '#80cbc4'], [PT.CarMines]: ['MI', '#a1887f'], [PT.CarOil]: ['OIL', '#78909c'],
 };
 
+/** Chase camera tilts to try, lowest first, when looking for a clear view of the player. */
+const TILTS = [0.7, 0.5, 0.32, 0.14];
+
 export class Renderer {
   three: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -111,6 +115,8 @@ export class Renderer {
   mode: 'top' | 'chase' = 'top';
   private recentreT = 0;
   private coverK = 0;
+  /** Chase camera tilt in radians from straight down: it steepens towards top-down while a building hides the player. */
+  private tilt = 0.7; private tiltWant = 0.7; private tiltClearT = 0;
   /** Player-adjustable multipliers for camera turn speed, distance and shake. */
   tune = { turn: 1, dist: 1, shake: 1 };
   private yawRate = 0;
@@ -219,6 +225,23 @@ export class Renderer {
     if (!m) { m = new THREE.MeshBasicMaterial({ color }); this.glow.set(color, m); }
     return m;
   }
+  /** Is the player's head visible from where the chase camera would sit at this tilt? */
+  private sees(w: World, px: number, py: number, pz: number, fx: number, fy: number, dist: number, tilt: number): boolean {
+    const dx = -fx * Math.sin(tilt), dy = -fy * Math.sin(tilt), dz = Math.cos(tilt);
+    // two rays, either side of the head, so a single post or corner does not count
+    const sxn = -fy * 0.3, syn = fx * 0.3;
+    for (const s of [-1, 1]) {
+      let x = px + sxn * s, y = py + syn * s, z = pz + 1.0;
+      for (let d = 0.5; d < dist; d += 0.33) {
+        const qx = x + dx * d, qy = y + dy * d, qz = z + dz * d;
+        if (qz >= w.lv) break;
+        const sh = w.getShape(Math.floor(qx), Math.floor(qy), Math.floor(qz));
+        if (sh === Shape.Cube) return false;
+      }
+    }
+    return true;
+  }
+
   private xrayMat(color: number): THREE.MeshBasicMaterial {
     let m = this.xrays.get(color);
     if (!m) { m = this.xray.clone(); m.color.setHex(color); this.xrays.set(color, m); }
@@ -458,9 +481,21 @@ export class Renderer {
     this.cam.shake = Math.max(0, this.cam.shake - dt * 1.6);
     const sx = (Math.random() - 0.5) * this.cam.shake * this.tune.shake, sy = (Math.random() - 0.5) * this.cam.shake * this.tune.shake;
     if (chase) {
-      const tilt = 0.7; // radians away from straight down
       const dist = this.cam.h * 1.15;
       const fx = Math.cos(this.cam.yaw), fy = Math.sin(this.cam.yaw);
+      // If a building stands between the camera and the player, swing up towards top-down
+      // until the player is in view, and come back down once the lower angle has been clear a while.
+      if (focus) {
+        let want = TILTS[TILTS.length - 1];
+        for (const t of TILTS) if (this.sees(sim.world, focus.x, focus.y, focus.z, fx, fy, dist, t)) { want = t; break; }
+        if (want < this.tiltWant) { this.tiltWant = want; this.tiltClearT = 0; }
+        else if (want > this.tiltWant) {
+          this.tiltClearT += dt;
+          if (this.tiltClearT > 0.7) { this.tiltWant = TILTS[Math.max(0, TILTS.indexOf(this.tiltWant) - 1)]; this.tiltClearT = 0.35; }
+        } else this.tiltClearT = 0;
+        this.tilt = lerp(this.tilt, this.tiltWant, 1 - Math.exp(-(this.tiltWant < this.tilt ? 5 : 2.2) * dt));
+      }
+      const tilt = this.tilt; // radians away from straight down
       // keep the player close to the middle of the screen, with only a slight bias to the
       // road ahead, so what is behind them is visible too
       const ax = this.cam.x + fx * dist * 0.06 + sx, ay = this.cam.y + fy * dist * 0.06 + sy;

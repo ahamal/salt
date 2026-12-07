@@ -3,8 +3,8 @@ import type { P3 } from './nav';
 
 /** Movement tuning (blocks, seconds). */
 export const MOVE = {
-  run: 2.5, sprint: 3.6, sprintSecs: 5, refillSecs: 3.5, refillDelay: 0.8, windedUntil: 0.25,
-  jumpVz: 3.5, sprintJumpVz: 4.3, sprintJumpSpeed: 3.9,
+  run: 3.2, sprint: 4.5, sprintSecs: 5, refillSecs: 3.5, refillDelay: 0.8, windedUntil: 0.25,
+  jumpVz: 3.5, sprintJumpVz: 4.3, sprintJumpSpeed: 4.8,
   rollSecs: 0.35, rollDist: 3, rollImmune: 0.2, rollCooldown: 1.2, rollCost: 0.2,
 };
 

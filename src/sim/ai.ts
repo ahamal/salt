@@ -253,7 +253,8 @@ export function walkTo(sim: Sim, c: Char, st: WalkState, tx: number, ty: number,
     return;
   }
   st.rp -= DT;
-  if (!st.path || st.rp <= 0 || Math.hypot(st.gx - tx, st.gy - ty) > 2.5) {
+  // never plan afresh in mid-air: over a gap the route would start from the ground below
+  if (!st.path || (c.grounded && (st.rp <= 0 || Math.hypot(st.gx - tx, st.gy - ty) > 2.5))) {
     sim.nav.jumps = c.kind === KIND_PLAYER; // only players and bots can jump gaps or roll over rails
     st.path = sim.nav.findPath(c.x, c.y, c.z, tx, ty, tz, 2500);
     sim.nav.jumps = true;
@@ -526,7 +527,7 @@ export function copDeploy(sim: Sim, car: Car) {
     const c = sim.addChar(KIND_COP, x, y, car.z);
     c.swat = car.type === CAR_SWAT;
     c.color = c.swat ? 0x1c2833 : 0x1f4fd8;
-    c.speed = c.swat ? 2.45 : 2.3;
+    c.speed = c.swat ? 3.1 : 2.95; // a little slower than a running player
     c.grounded = false; c.fallFrom = car.z;
     if (c.swat) { c.armor = 100; c.wp = Wp.SMG; }
     c.ai = { car: car.id, target: cs.target, walk: newWalk(), err: 0, ret: false, bustT: 0 };

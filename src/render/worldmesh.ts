@@ -126,7 +126,8 @@ function cutaway<T extends THREE.Material>(mat: T, u: CutUniforms): T {
           if (uLineR > 0.0) {
             vec3 ab = uFocus - uCam;
             float t = clamp(dot(vWp - uCam, ab) / dot(ab, ab), 0.0, 1.0);
-            if (t < 0.985) keep = min(keep, smoothstep(uLineR * 0.55, uLineR, distance(vWp, uCam + ab * t)));
+            // between the camera and the player the wall only thins out, it never vanishes
+            if (t < 0.985) keep = min(keep, mix(0.55, 1.0, smoothstep(uLineR * 0.4, uLineR, distance(vWp, uCam + ab * t))));
           }
           if (keep < 1.0) {
             float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

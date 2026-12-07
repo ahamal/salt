@@ -198,13 +198,17 @@ function applyInput(c: Char) {
   if (c.car >= 0) { face = c.h; aim.ang = c.h; aimDX = 0; aimDY = 0; return; }
   const sc = scheme();
   if (sc === 'direct') {
-    // push a direction and run that way, relative to the camera; hold fire to keep facing and strafe
+    // Cursor aim: the ordinary mouse cursor stays free. You run the way you push, facing
+    // the way you run; while fire is held the character turns to shoot at the cursor, so
+    // you can strafe. The cursor also marks who fire would lock on to.
     const yaw = renderer.cam.yaw;
     const f = up - down, r = right - left;
     inp.mx = Math.cos(yaw) * f - Math.sin(yaw) * r;
     inp.my = Math.sin(yaw) * f + Math.cos(yaw) * r;
-    if (inp.fire) inp.face = c.h; else { inp.face = null; }
-    face = c.h;
+    pickUnder(c, mouse.x, mouse.y);
+    if (inp.fire) { face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); inp.face = face; }
+    else { inp.face = null; face = c.h; }
+    aim.ang = face;
   } else {
     // move relative to the camera, aim at the point on the ground under the cursor
     const lk = sim.lockPos(c);
@@ -332,7 +336,7 @@ function buildMenu() {
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
-  card.appendChild(seg<Scheme>('Controls', [['mouse', 'Mouse aim'], ['direct', 'Keys only']], () => scheme(), v => (settings.scheme = v), buildKeys));
+  card.appendChild(seg<Scheme>('Controls', [['mouse', 'Reticle aim (always face the reticle)'], ['direct', 'Cursor aim (face where you run, shoot at the cursor)']], () => scheme(), v => (settings.scheme = v), buildKeys));
   card.appendChild(feelSettings());
   const help = document.createElement('details'); help.className = 'feel'; card.appendChild(help);
   help.innerHTML = '<summary>How to play</summary>';
@@ -340,8 +344,8 @@ function buildMenu() {
   function buildKeys() {
     const sc = scheme();
     keysEl.innerHTML = [
-      sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : '<b>W A S D</b> move',
-      sc === 'direct' ? '<b>Fire</b> locks on to the marked enemy ahead of you' : '<b>Mouse</b> aim · put the cursor on someone and hold fire to lock on',
+      sc === 'direct' ? '<b>W A S D or arrows</b> run that way, facing where you run' : '<b>W A S D</b> move · the character always faces the reticle',
+      sc === 'direct' ? '<b>Mouse</b> point and hold fire to turn and shoot there · on someone, it locks on' : '<b>Mouse</b> steers the reticle · put it on someone and hold fire to lock on',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>Shift</b> sprint (uses stamina)', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',

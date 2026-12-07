@@ -39,11 +39,10 @@ Other scripts:
 | Drop mine or oil (in a car) | `Shift` |
 | Horn, mute, pause | `H`, `M`, `Esc` |
 
-The table shows the keys shared by all schemes. Three control schemes are in the menu:
+The table shows the keys shared by all schemes. Two control modes are in the menu, and both aim with the mouse:
 
-- **Mouse aim** (default): you aim at the ground under the cursor. With the chase camera the mouse is captured and steers a reticle that stays put in the world as the view turns (`Esc` releases it), and `WASD` moves relative to the view; with the top-down camera `W` runs toward the cursor, `S` backs away and `A`/`D` sidestep.
-- **Keys only**: push a direction and you run that way; hold fire to keep facing and strafe.
-- **Classic**: turn with `A`/`D`, walk with `W`/`S`.
+- **Reticle aim** (default): the mouse is captured and steers a reticle that stays put in the world as the view turns (`Esc` releases it and pauses). The character always faces the reticle.
+- **Cursor aim**: the ordinary cursor stays free. You run the way you push and face where you run; hold fire and the character turns to shoot at the cursor. In both modes, putting the cursor on someone marks them and holding fire locks on.
 
 Two cameras: **Chase** (default; tilted, and while you are moving it eases round behind the way you face) and **Top-down** (fixed, north up). `V` switches in play and `C` swings the chase camera behind you.
 

@@ -280,7 +280,8 @@ export const saltmarsh: Recipe = {
 
     const map = c.finish({ spawns: 40, street: 54, roof: 36, high: 12, car: 14 }, extra);
     // a tank on the island and sports cars on the Boardwalk
-    map.parking.push({ x: 32.5, y: 175.5, z: G, h: 0, type: 11 });
+    // (on the open ground south of the crate platform: it used to sit on the platform's own steps)
+    map.parking.push({ x: 32.5, y: 178.5, z: G, h: 0, type: 11 });
     map.parking.push({ x: 157.5, y: 142, z: G, h: Math.PI / 2, type: 3 });
     return map;
   },

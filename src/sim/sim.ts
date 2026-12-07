@@ -171,6 +171,14 @@ export class Sim {
     const car = this.addCar(type, s.x, s.y, s.z, s.h);
     // not where it does not fit, and not over a pickup: something lying under a parked car looks wrong and cannot be reached
     let bad = !this.carFits(car, car.x, car.y, car.h, car.z);
+    // and only on level ground: steps and ramps can be driven on to, so the fit test alone would let a car be parked across them
+    if (!bad) {
+      const d = CARS[type], c = Math.cos(s.h), sn = Math.sin(s.h);
+      for (const [lx, ly] of [[0, 0], [d.len / 2, d.wid / 2], [d.len / 2, -d.wid / 2], [-d.len / 2, d.wid / 2], [-d.len / 2, -d.wid / 2]]) {
+        const g = this.world.stackTop(s.x + c * lx * 0.95 - sn * ly * 0.95, s.y + sn * lx * 0.95 + c * ly * 0.95, s.z + 0.6);
+        if (Math.abs(g - s.z) > 0.05 || isRamp(this.world.hitShape)) { bad = true; break; }
+      }
+    }
     if (!bad) for (const pk of this.pickups) if (Math.abs(pk.z - car.z) < 0.8 && Math.abs(pk.x - car.x) < 3 && Math.abs(pk.y - car.y) < 3 && this.pointInCar(car, pk.x, pk.y, 0.3)) { bad = true; break; }
     if (bad) { this.cars.pop(); this.carMap.delete(car.id); return; }
     car.spot = i;

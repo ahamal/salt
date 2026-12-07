@@ -81,6 +81,29 @@ for (const type of [1, 3, 7]) {
   drive(sim, d, 4, 1, 0);
   check('a truck cannot ram a parked car through an iron fence', parked.x < 26 - CARS[1].len / 2 + 0.15, `parked car x ${f(parked.x)}, truck x ${f(car.x)}`);
 }
+// ---- spin from collisions
+{
+  // a parked sedan pointing east at (30, 20.5); another car drives north into it from below
+  const hitAt = (offset: number, speed = 1) => {
+    const sim = make();
+    const parked = sim.addCar(1, 30, 20.5, G, 0);
+    const { car, d } = driven(sim, 1, 30 + offset, 27, -Math.PI / 2);
+    let peak = 0;
+    for (let i = 0; i < 260; i++) { d.input.throttle = i < 120 ? speed : 0; d.input.handbrake = i >= 120; sim.step(); sim.events.length = 0; if (Math.abs(parked.w) > Math.abs(peak)) peak = parked.w; }
+    return { turn: parked.h, peak, moved: Math.hypot(parked.x - 30, parked.y - 20.5), rammer: car.h + Math.PI / 2 };
+  };
+  const tail = hitAt(-0.75), nose = hitAt(0.75), mid = hitAt(0);
+  check('a car hit on the tail swings round', Math.abs(tail.turn) > 0.35, `turned ${f(tail.turn)} rad, peak spin ${f(tail.peak)} rad/s`);
+  check('hit on the nose it swings the other way', Math.abs(nose.turn) > 0.35 && Math.sign(nose.turn) === -Math.sign(tail.turn), `turned ${f(nose.turn)} rad`);
+  check('hit square in the middle it is shoved, hardly turned', Math.abs(mid.turn) < 0.12 && mid.moved > 0.5, `turned ${f(mid.turn)} rad, moved ${f(mid.moved)}`);
+  check('the car that did the hitting is turned too', Math.abs(tail.rammer) > 0.05, `turned ${f(tail.rammer)} rad`);
+  const slow = hitAt(-0.75, 0.12);
+  check('a gentle bump turns nothing', Math.abs(slow.turn) < 0.02, `turned ${f(slow.turn)} rad`);
+  // the spin dies away and the car comes to rest
+  const sim = make(); const p = sim.addCar(1, 30, 20.5, G, 0); p.w = 4; p.sleeping = false;
+  for (let i = 0; i < 240; i++) { sim.step(); sim.events.length = 0; }
+  check('spin dies away and the car settles', p.w === 0 && p.sleeping && Math.abs(p.h) > 0.5, `turned ${f(p.h)} rad, asleep ${p.sleeping}`);
+}
 // ---- ground following
 {
   const sim = make(w => {
@@ -131,7 +154,7 @@ for (const type of [1, 3, 7]) {
     }
     sim.step(); sim.events.length = 0;
     for (let k = 0; k < cars.length; k++) {
-      const { car } = cars[k];
+      const { car, d: d0 } = cars[k];
       if (car.dead) continue;
       if (!Number.isFinite(car.x + car.y + car.z + car.h + car.vx + car.vy)) { bad++; if (!note) note = `not a number, car ${k}`; }
       if (car.z < G - 0.05) { under++; if (!note) note = `${CARS[car.type].name} below the road at ${f(car.x)},${f(car.y)} z ${f(car.z)} t ${(t / 60).toFixed(1)}s`; }
@@ -140,7 +163,7 @@ for (const type of [1, 3, 7]) {
       // wedged: ten seconds without moving a quarter of a block, including attempts to back out
       const lm = lastMove[k];
       if (Math.hypot(car.x - lm.x, car.y - lm.y) > 0.25) { lm.x = car.x; lm.y = car.y; lm.t = 0; }
-      else if (++lm.t === 600) { wedged++; if (!note) note = `${CARS[car.type].name} wedged at ${f(car.x)},${f(car.y)} heading ${f(car.h)} t ${(t / 60).toFixed(1)}s`; }
+      else if (++lm.t === 600) { if (process.env.DBG) { const w = sim.world; const cx = Math.floor(car.x), cy = Math.floor(car.y); for (let yy = cy - 2; yy <= cy + 2; yy++) { let row = ''; for (let xx = cx - 3; xx <= cx + 3; xx++) { const i = w.idx(xx, yy, G); row += (w.shape[i] ? 'S' + w.shape[i] : '..').padEnd(4) + (w.edgeMask[i] ? `e${w.edgeMask[i]}t${w.edgeType[i]}` : '    ') + ' '; } console.log(row); } for (const [nm, ddx, ddy] of [['back', -Math.cos(car.h) * 0.02, -Math.sin(car.h) * 0.02], ['fwd', Math.cos(car.h) * 0.02, Math.sin(car.h) * 0.02], ['backX', -0.02, 0], ['S', 0, 0.02], ['N', 0, -0.02]] as [string, number, number][]) console.log(nm, 'fits', sim.carFits(car, car.x + ddx, car.y + ddy, car.h, car.z), 'edge', (sim as any).carEdgeBlocked(car, car.x + ddx, car.y + ddy, car.h, 0)); console.log('car', car.x, car.y, car.h, car.z, 'v', car.vx, car.vy, 'w', car.w, 'grounded', car.grounded, 'in', d0.input.throttle, d0.input.steer, d0.input.handbrake); } wedged++; if (!note) note = `${CARS[car.type].name} wedged at ${f(car.x)},${f(car.y)} heading ${f(car.h)} t ${(t / 60).toFixed(1)}s; fits ${sim.carFits(car, car.x, car.y, car.h, car.z)}; others ${cars.filter(o => o.car !== car && Math.hypot(o.car.x - car.x, o.car.y - car.y) < 3).map(o => `${CARS[o.type].name}@${f(o.car.x)},${f(o.car.y)}`).join(' ')}`; }
     }
   }
   check('five minutes of seven cars driven at random: none falls through the road', under === 0, under ? note : '');

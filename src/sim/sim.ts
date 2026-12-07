@@ -17,6 +17,10 @@ const CAR_STEP = 0.5;
 /** A car's roof is this far above its wheels plus its body height; a character this far below a roof still lands on it. */
 /** How fast a tank's turret turns, radians a second. */
 export const TURRET_RATE = 2.6;
+/** How fast (rad/s) a car that is boxed in can still be turned by its driver. */
+export const WRIGGLE = 0.9;
+/** Collision spin: the closing speed below which there is none, how strongly a blow turns a car, the fastest it may spin (rad/s), and how quickly tyres scrub it off. */
+export const SPIN_MIN = 1.5, SPIN_GAIN = 0.45, SPIN_MAX = 5, SPIN_DAMP = 3.5;
 export const ROOF_BASE = 0.14, ROOF_STEP = 0.3;
 
 /**
@@ -128,7 +132,7 @@ export class Sim {
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
       vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
-      thr: 0, steer: 0, hb: false, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
+      thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
       mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
@@ -1141,7 +1145,7 @@ export class Sim {
       return;
     }
     const sp0 = Math.hypot(car.vx, car.vy);
-    if (car.sleeping && sp0 < 0.01 && car.grounded) return;
+    if (car.sleeping && sp0 < 0.01 && car.w === 0 && car.grounded) return;
 
     const fx = Math.cos(car.h), fy = Math.sin(car.h);
     let vf = car.vx * fx + car.vy * fy;
@@ -1175,6 +1179,12 @@ export class Sim {
       car.vx = fx * vf - fy * vl;
       car.vy = fy * vf + fx * vl;
     }
+    // spin from a collision turns the car on top of any steering, and dies away as the tyres bite
+    if (car.w !== 0) {
+      nh += car.w * DT;
+      car.w *= Math.exp(-(car.grounded ? SPIN_DAMP : 0.4) * DT);
+      if (Math.abs(car.w) < 0.03) car.w = 0;
+    }
     // horizontal move with wall collision
     if (car.grounded && !this.carFits(car, car.x, car.y, car.h, car.z)) this.unstickCar(car);
     const dx = car.vx * DT, dy = car.vy * DT;
@@ -1185,12 +1195,16 @@ export class Sim {
       this.damageCar(car, 4, -1, true);
     }
     if (fit(car.x + dx, car.y + dy, nh)) { car.x += dx; car.y += dy; car.h = nh; }
-    else if (fit(car.x + dx, car.y + dy, car.h)) { car.x += dx; car.y += dy; }
+    else if (fit(car.x + dx, car.y + dy, car.h)) { car.x += dx; car.y += dy; car.w *= 0.6; } // something is in the way of the swing
     else if (fit(car.x + dx, car.y, car.h)) { car.x += dx; impact = Math.abs(car.vy); car.vy *= -0.25; }
     else if (fit(car.x, car.y + dy, car.h)) { car.y += dy; impact = Math.abs(car.vx); car.vx *= -0.25; }
     else {
       impact = sp0; car.vx *= -0.3; car.vy *= -0.3;
-      if (fit(car.x, car.y, nh)) car.h = nh;
+      // Boxed in and pushing: let the wheel still swing the car a little, as it would while
+      // creeping, so a driver can wriggle out of a tight spot instead of being held rigid.
+      const wr = thr !== 0 && car.grounded ? car.h + clamp(steer, -1, 1) * WRIGGLE * DT * (thr > 0 ? 1 : -1) : nh;
+      if (fit(car.x, car.y, wr)) car.h = wr;
+      else if (fit(car.x, car.y, nh)) car.h = nh;
     }
     if (impact > 2.8) {
       this.damageCar(car, Math.pow(impact - 2.8, 1.3) * 3.5, -1, true);
@@ -1236,7 +1250,7 @@ export class Sim {
       car.sinkT = 0.01;
       this.events.push({ t: 'splash', x: car.x, y: car.y, z: car.z });
     }
-    if (!drv && !car.npc && Math.hypot(car.vx, car.vy) < 0.02 && car.grounded) { car.vx = 0; car.vy = 0; car.sleeping = true; }
+    if (!drv && !car.npc && Math.hypot(car.vx, car.vy) < 0.02 && car.w === 0 && car.grounded) { car.vx = 0; car.vy = 0; car.sleeping = true; }
   }
 
   /** ram: the damage comes from a collision or crash, not a weapon. speed is the closing speed of that collision. */
@@ -1364,13 +1378,17 @@ export class Sim {
         if (Math.abs(ddx) > reach || Math.abs(ddy) > reach || Math.abs(a.z - b.z) > 0.9) continue;
         const na = this.carCircles(a, a.x, a.y, a.h, a8), nb = this.carCircles(b, b.x, b.y, b.h, b8);
         const ra = da.wid / 2, rb = db.wid / 2;
-        let bestO = 0, nx = 0, ny = 0;
+        let bestO = 0, nx = 0, ny = 0, cpx = 0, cpy = 0;
         for (let p = 0; p < na; p++)
           for (let q = 0; q < nb; q++) {
             const ex = a8[p * 2] - b8[q * 2], ey = a8[p * 2 + 1] - b8[q * 2 + 1];
             const d = Math.hypot(ex, ey);
             const o = ra + rb - d;
-            if (o > bestO) { bestO = o; if (d > 1e-4) { nx = ex / d; ny = ey / d; } else { nx = 1; ny = 0; } }
+            if (o > bestO) {
+              bestO = o; if (d > 1e-4) { nx = ex / d; ny = ey / d; } else { nx = 1; ny = 0; }
+              // where the two bodies touch
+              cpx = b8[q * 2] + nx * (rb - o / 2); cpy = b8[q * 2 + 1] + ny * (rb - o / 2);
+            }
           }
         if (bestO <= 0) continue;
         const ma = da.mass, mb = db.mass;
@@ -1386,6 +1404,15 @@ export class Sim {
           b.vx -= (jimp / mb) * nx; b.vy -= (jimp / mb) * ny;
           a.sleeping = false; b.sleeping = false;
           const hit = -vn;
+          // Spin: a blow that does not pass through a car's centre turns it. Clip a tail and it
+          // swings round; hit square in the middle and it only gets shoved. Gentle bumps in a
+          // queue of traffic are left out so nobody is nudged off their line.
+          if (hit > SPIN_MIN) {
+            const ia = (ma * (da.len * da.len + da.wid * da.wid)) / 12, ib = (mb * (db.len * db.len + db.wid * db.wid)) / 12;
+            const jx = jimp * nx, jy = jimp * ny;
+            a.w = clamp(a.w + (((cpx - a.x) * jy - (cpy - a.y) * jx) / ia) * SPIN_GAIN, -SPIN_MAX, SPIN_MAX);
+            b.w = clamp(b.w - (((cpx - b.x) * jy - (cpy - b.y) * jx) / ib) * SPIN_GAIN, -SPIN_MAX, SPIN_MAX);
+          }
           if (hit > 2.2) {
             const pa = this.driverPlayer(a), pb = this.driverPlayer(b);
             // a wanted driver ramming a pursuer comes off better than the police car does

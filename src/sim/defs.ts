@@ -126,6 +126,8 @@ export interface Car {
   vx: number; vy: number; vz: number; grounded: boolean; pitch: number;
   hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null;
   thr: number; steer: number; hb: boolean;
+  /** Spin: how fast the car is being turned by a collision, radians a second. Tyres scrub it off. */
+  w: number;
   /** Tank only: the way the turret points, as a world angle; it follows the driver's aim. */
   turret: number;
   fireT: number; sinkT: number; dead: boolean; deadT: number; lastBy: number; lastByT: number;

@@ -1,10 +1,10 @@
-# Block City Brawl
+# Carjack City
 
 An original top-down 3D city combat game for the browser: you against bots in a
 living city with traffic, pedestrians and police. Steal cars, climb fire escapes
 to rooftops, grab weapons and power-ups, and win one of three match modes.
 
-The name, map and art are placeholders. Graphics are low-poly boxes generated in
+The map and art are placeholders. Graphics are low-poly boxes generated in
 code; there are no asset files.
 
 ## Run it

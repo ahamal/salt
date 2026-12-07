@@ -15,10 +15,10 @@ interface Settings { mode: Mode; bots: number; difficulty: number; cops: number;
   map: string }
 type Scheme = 'direct' | 'mouse';
 
-const LS = 'bcb-settings-v3';
+const LS = 'carjack-city-settings-v1', LS_OLD = 'bcb-settings-v3'; // settings saved under the game's old working title are carried over
 const settings: Settings = Object.assign(
   { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh' } as Settings,
-  JSON.parse(localStorage.getItem(LS) || '{}'),
+  JSON.parse(localStorage.getItem(LS) || localStorage.getItem(LS_OLD) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
 
@@ -296,10 +296,32 @@ function feelSettings(): HTMLDetailsElement {
   return box;
 }
 
+/** The CC monogram: two overlapping letter Cs, yellow then red, on a dark plate. */
+const LOGO = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 64 64" role="img" aria-label="Carjack City"><rect x="3" y="3" width="58" height="58" rx="13" fill="#14171c" stroke="#ffd23f" stroke-width="4"/><path d="M33.2 22.8 A13 13 0 1 0 33.2 41.2" fill="none" stroke="#ffd23f" stroke-width="7.5"/><path d="M50.2 22.8 A13 13 0 1 0 50.2 41.2" fill="none" stroke="#ff5e5b" stroke-width="7.5"/></svg>`;
+
 function buildMenu() {
   menuEl.innerHTML = '';
-  const card = document.createElement('div'); card.className = 'card'; menuEl.appendChild(card);
-  card.innerHTML = `<h1>BLOCK CITY <em>BRAWL</em></h1><p class="sub">Top-down city mayhem. You against bots — steal cars, climb rooftops, grab weapons, cause trouble.</p>`;
+  const home = document.createElement('div'); home.className = 'home'; menuEl.appendChild(home);
+
+  // left: who we are and the one button that matters
+  const hero = document.createElement('div'); hero.className = 'hero'; home.appendChild(hero);
+  hero.innerHTML = `<div class="brand">${LOGO()}<h1 class="wordmark">Carjack <em>City</em></h1></div>` +
+    `<p class="tagline">Steal it. Wreck it. Run.</p>` +
+    `<p class="sub">A top-down city where every car is yours if you want it. Grab one, grab a gun, shake the police by wrecking them, and settle the score with everyone else in town.</p>`;
+  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'PLAY'; go.onclick = () => startMatch();
+  hero.appendChild(go);
+  const summary = document.createElement('div'); summary.className = 'summary'; hero.appendChild(summary);
+  const foot = document.createElement('div'); foot.className = 'foot'; foot.textContent = 'Solo against bots for now · online play is on the way'; hero.appendChild(foot);
+  const setSummary = () => {
+    const map = mapList.find(m => m.id === settings.map);
+    summary.innerHTML = [{ dm: 'Deathmatch', points: 'Points', tag: 'Tag' }[settings.mode], map ? map.title : '', `${settings.bots} bot${settings.bots === 1 ? '' : 's'}`, settings.cops ? `police up to ${settings.cops}★` : 'no police']
+      .filter(Boolean).join(' <span>·</span> ');
+  };
+
+  // right: match setup
+  const card = document.createElement('div'); card.className = 'card setup'; home.appendChild(card);
+  card.innerHTML = '<h2>Match setup</h2>';
+  card.addEventListener('click', () => setSummary());
   const info = document.createElement('div'); info.className = 'modeinfo';
   const setInfo = () => { info.textContent = MODE_INFO[settings.mode]; };
   card.appendChild(seg<Mode>('Mode', [['dm', 'Deathmatch'], ['points', 'Points'], ['tag', 'Tag']], () => settings.mode, v => (settings.mode = v), setInfo));
@@ -312,24 +334,24 @@ function buildMenu() {
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
   card.appendChild(seg<Scheme>('Controls', [['mouse', 'Mouse aim'], ['direct', 'Keys only']], () => scheme(), v => (settings.scheme = v), buildKeys));
   card.appendChild(feelSettings());
-  const keysEl = document.createElement('div'); keysEl.className = 'keys'; card.appendChild(keysEl);
+  const help = document.createElement('details'); help.className = 'feel'; card.appendChild(help);
+  help.innerHTML = '<summary>How to play</summary>';
+  const keysEl = document.createElement('div'); keysEl.className = 'keys'; help.appendChild(keysEl);
   function buildKeys() {
     const sc = scheme();
     keysEl.innerHTML = [
       sc === 'direct' ? '<b>W A S D or arrows</b> run that way' : '<b>W A S D</b> move',
-      sc === 'direct' ? '<b>Hold fire</b> to keep facing and strafe' : '<b>Mouse</b> aim at the ground under the cursor',
+      sc === 'direct' ? '<b>Fire</b> locks on to the marked enemy ahead of you' : '<b>Mouse</b> aim · put the cursor on someone and hold fire to lock on',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>Shift</b> sprint (uses stamina)', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
       '<b>E or Enter</b> get in / out of a car', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
       '<b>C</b> swing camera behind you',
+      '<b>Wanted stars</b> go away when you wreck the police cars chasing you',
       wantsCapture() ? 'The mouse is captured while you play: it steers a reticle on the ground. <b>Esc</b> releases it and pauses.' : '',
     ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
   }
-  buildKeys();
-  const act = document.createElement('div'); act.className = 'actions'; card.appendChild(act);
-  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'START'; go.onclick = () => startMatch();
-  act.appendChild(go);
+  buildKeys(); setSummary();
 }
 
 function buildEnd() {
@@ -350,7 +372,7 @@ function buildEnd() {
 function buildPause() {
   pauseEl.innerHTML = '';
   const card = document.createElement('div'); card.className = 'card'; card.style.width = 'min(380px, 92vw)'; pauseEl.appendChild(card);
-  card.innerHTML = '<h1>Paused</h1><p class="sub">Esc to resume</p>';
+  card.innerHTML = `<div class="pausehead">${LOGO('small')}<h1>Paused</h1></div><p class="sub">Carjack City · Esc to resume</p>`;
   const act = document.createElement('div'); act.className = 'actions'; act.style.flexWrap = 'wrap'; card.appendChild(act);
   const mk = (t: string, f: () => void, cls = '') => { const b = document.createElement('button'); b.textContent = t; b.className = cls; b.onclick = f; act.appendChild(b); };
   mk('RESUME', () => setState('play'), 'go');

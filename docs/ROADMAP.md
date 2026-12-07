@@ -1,6 +1,6 @@
 # Roadmap
 
-Working notes for taking Block City Brawl from a bots-only prototype to a polished online game.
+Working notes for taking Carjack City from a bots-only prototype to a polished online game.
 Written 2026-12-06. Phase 2 has its own full specification in [PHASE2_CITY_SPEC.md](PHASE2_CITY_SPEC.md).
 Reference research lives in `reports/`.
 

@@ -439,8 +439,12 @@ function pedAI(sim: Sim, c: Char) {
   c.speed = 0.9;
   const dx = a.tx - c.x, dy = a.ty - c.y;
   const d = Math.hypot(dx, dy);
-  if (d < 0.25 || (a.stall = (a.stall ?? 0) + (Math.hypot(c.vx, c.vy) < 0.2 ? DT : -a.stall)) > 1.5) {
-    a.stall = 0;
+  // Move on to the next pavement cell on arriving, on standing still too long, or after
+  // three seconds of trying: a lamp post or planter may be sitting right where we were headed,
+  // and circling it for ever is how pedestrians used to get stuck.
+  a.tt = (a.tt ?? 0) + DT;
+  if (d < 0.25 || a.tt > 3 || (a.stall = (a.stall ?? 0) + (Math.hypot(c.vx, c.vy) < 0.2 ? DT : -a.stall)) > 1.5) {
+    a.stall = 0; a.tt = 0;
     const cx = Math.floor(c.x), cy = Math.floor(c.y);
     if (a.cross > 0) a.cross--;
     const tryDir = (dir: number) => pedWalkable(sim, cx + DIRX[dir], cy + DIRY[dir]);

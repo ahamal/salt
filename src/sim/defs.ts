@@ -91,6 +91,8 @@ export interface Char {
   candId: number; candCar: boolean;
   /** The car whose roof the character is standing on (-1 none); it carries them along. */
   onCar: number;
+  /** Which way round an obstacle the character is sliding (+1, -1, or 0 for undecided), and for how much longer that choice holds. */
+  slide: number; slideT: number;
   /** Where the locked target last was, so the lock can pass to whoever is beside them when they die. */
   lockX: number; lockY: number;
   burnT: number; burnBy: number; invulnT: number; invisT: number; ddT: number; stunT: number; hitCd: number;

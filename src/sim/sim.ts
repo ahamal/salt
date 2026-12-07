@@ -116,7 +116,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, lockX: 0, lockY: 0,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -487,6 +487,7 @@ export class Sim {
         if (this.canStand(px, py, c.z)) { c.x = px; c.y = py; }
       }
     }
+    if (c.slideT > 0) c.slideT -= DT;
     this.charProps(c);
     const w = this.world;
     let g = w.surface(c.x, c.y, c.z + STEP);
@@ -1747,8 +1748,28 @@ export class Sim {
       const ex = c.x - qx, ey = c.y - qy;
       const d = Math.hypot(ex, ey);
       if (d >= r || d < 1e-4) return;
-      const px = qx + (ex / d) * r, py = qy + (ey / d) * r;
+      const nx = ex / d, ny = ey / d;
+      const px = qx + nx * r, py = qy + ny * r;
       if (this.canMove(c, px, py)) { c.x = px; c.y = py; }
+      // Pushing straight at it gets you nowhere, so slide round: take the side you are
+      // already leaning towards, or a fixed one per character when dead centre.
+      const il = Math.hypot(c.input.mx, c.input.my);
+      if (il > 0.1 && c.stunT <= 0 && c.rollT <= 0) {
+        const mx = c.input.mx / il, my = c.input.my / il;
+        const into = -(mx * nx + my * ny);
+        if (into > 0.25) {
+          const tx = -ny, ty = nx;
+          const lean = mx * tx + my * ty;
+          // a choice of side is kept for a couple of seconds, so nobody dithers between the two
+          const side = c.slideT > 0 && c.slide !== 0 ? c.slide : Math.abs(lean) > 0.15 ? Math.sign(lean) : (c.id & 1 ? 1 : -1);
+          const run = (c.sprinting ? MOVE.sprint : c.speed) * DT * into * 0.85;
+          // if a wall closes off that side, go round the other way, and remember it
+          for (const sd of [side, -side]) {
+            const sx = c.x + tx * sd * run, sy = c.y + ty * sd * run;
+            if (this.canMove(c, sx, sy)) { c.x = sx; c.y = sy; c.slide = sd; c.slideT = 2; break; }
+          }
+        }
+      }
     });
   }
 

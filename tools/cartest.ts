@@ -81,6 +81,46 @@ for (const type of [1, 3, 7]) {
   drive(sim, d, 4, 1, 0);
   check('a truck cannot ram a parked car through an iron fence', parked.x < 26 - CARS[1].len / 2 + 0.15, `parked car x ${f(parked.x)}, truck x ${f(car.x)}`);
 }
+// ---- the collision shape is the drawn body: cars pressed together do not sink into each other
+{
+  /** Deepest any point on B's outline sits inside A's body, in blocks (0 if none). */
+  const sink = (A: Car, B: Car) => {
+    const da = CARS[A.type], db = CARS[B.type]; let worst = 0;
+    const ca = Math.cos(A.h), sa = Math.sin(A.h), cb = Math.cos(B.h), sb = Math.sin(B.h);
+    for (let k = 0; k < 80; k++) {
+      const u = (k % 20) / 19 * 2 - 1, side = Math.floor(k / 20);
+      const lx = side === 0 ? u * db.len / 2 : side === 1 ? u * db.len / 2 : side === 2 ? db.len / 2 : -db.len / 2;
+      const ly = side === 0 ? db.wid / 2 : side === 1 ? -db.wid / 2 : u * db.wid / 2;
+      const px = B.x + cb * lx - sb * ly, py = B.y + sb * lx + cb * ly;
+      const ax = (px - A.x) * ca + (py - A.y) * sa, ay = -(px - A.x) * sa + (py - A.y) * ca;
+      const inside = Math.min(da.len / 2 - Math.abs(ax), da.wid / 2 - Math.abs(ay));
+      if (inside > worst) worst = inside;
+    }
+    return worst;
+  };
+  const cases: [string, number, number, number][] = [['nose into a side', 30, 26, -Math.PI / 2], ['corner into a corner', 31.6, 25, -2.2], ['a glancing angle along the side', 26, 22.2, -0.35], ['nose to tail', 24, 20.5, 0]];
+  for (const [name, x, y, h] of cases) {
+    const sim = make();
+    const parked = sim.addCar(1, 30, 20.5, G, 0);
+    const { car, d } = driven(sim, 1, x, y, h);
+    let worst = 0;
+    for (let i = 0; i < 240; i++) { d.input.throttle = 0.8; sim.step(); sim.events.length = 0; worst = Math.max(worst, sink(parked, car), sink(car, parked)); }
+    // corners are rounded by 0.2 for collisions, so a sharp drawn corner pressed into a flat side can show up to 0.2 x (sqrt 2 - 1) = 0.08 of overlap
+    check(`${name}: the two bodies do not sink into each other`, worst < 0.11, `deepest ${f(worst)} blocks`);
+  }
+  // and a person pushed by a car's corner stays outside the body
+  const sim = make(); const h = sim.humanChar()!; h.invulnT = 1e9;
+  const { car, d } = driven(sim, 1, 24, 20.5, 0.5);
+  h.x = 27.2; h.y = 22.3; h.z = G; let deep = 0;
+  for (let i = 0; i < 200; i++) {
+    d.input.throttle = 0.25; sim.step(); sim.events.length = 0;
+    const c0 = Math.cos(car.h), s0 = Math.sin(car.h), lx = (h.x - car.x) * c0 + (h.y - car.y) * s0, ly = -(h.x - car.x) * s0 + (h.y - car.y) * c0;
+    const gapX = Math.abs(lx) - CARS[1].len / 2, gapY = Math.abs(ly) - CARS[1].wid / 2;
+    const dist = gapX > 0 || gapY > 0 ? Math.hypot(Math.max(gapX, 0), Math.max(gapY, 0)) : Math.max(gapX, gapY);
+    deep = Math.max(deep, 0.2 - dist);
+  }
+  check('a person shoved by a slow car stays outside its body, corners included', deep < 0.06, `deepest ${f(deep)} blocks into the car's outline`);
+}
 // ---- spin from collisions
 {
   // a parked sedan pointing east at (30, 20.5); another car drives north into it from below
@@ -127,7 +167,7 @@ for (const type of [1, 3, 7]) {
     for (let i = 0; i < 90; i++) w.setEdge(6 + Math.floor(r.next() * 36), 6 + Math.floor(r.next() * 36), G, Math.floor(r.next() * 4), [Edge.Rail, Edge.Fence, Edge.IronFence, Edge.Wall][Math.floor(r.next() * 4)]);
     for (let i = 0; i < 48; i++) for (let l = G; l < G + 2; l++) { w.set(i, 0, l, Shape.Cube, Mat.Wall); w.set(i, 47, l, Shape.Cube, Mat.Wall); w.set(0, i, l, Shape.Cube, Mat.Wall); w.set(47, i, l, Shape.Cube, Mat.Wall); }
   });
-  const r = new Rng(41);
+  const r = new Rng(Number(process.env.SEED ?? 41));
   const cars: { car: Car; d: Char; type: number }[] = [];
   for (const type of [0, 1, 3, 5, 6, 8, 9]) {
     for (let tries = 0; tries < 200; tries++) {

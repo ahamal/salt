@@ -20,8 +20,88 @@ export const TURRET_RATE = 2.6;
 /** How fast (rad/s) a car that is boxed in can still be turned by its driver. */
 export const WRIGGLE = 0.9;
 /** Collision spin: the closing speed below which there is none, how strongly a blow turns a car, the fastest it may spin (rad/s), and how quickly tyres scrub it off. */
-export const SPIN_MIN = 1.5, SPIN_GAIN = 0.45, SPIN_MAX = 5, SPIN_DAMP = 3.5;
+export const SPIN_RAMP = 3;
+export const SPIN_MIN = 1.5, SPIN_GAIN = 0.42, SPIN_MAX = 5, SPIN_DAMP = 3.5;
 export const ROOF_BASE = 0.14, ROOF_STEP = 0.3;
+
+/** How much a car body's corners are rounded off for collisions, in blocks. */
+const CORNER = 0.2;
+const BOX_HIT = { depth: 0, nx: 0, ny: 0, cx: 0, cy: 0 };
+/**
+ * Do two rectangles overlap? Each is a centre, a heading, a length along the heading and a
+ * width across it. On a hit, out holds how deep, the direction that pushes the first away
+ * from the second, and a point where they touch.
+ */
+function boxOverlap(ax: number, ay: number, ah: number, al: number, aw: number, bx: number, by: number, bh: number, bl: number, bw: number, out: typeof BOX_HIT): boolean {
+  const ac = Math.cos(ah), as = Math.sin(ah), bc = Math.cos(bh), bs = Math.sin(bh);
+  const dx = ax - bx, dy = ay - by;
+  let best = 1e9, nx = 0, ny = 0;
+  // the four face directions: if the boxes are apart along any one of them, they do not touch
+  for (let k = 0; k < 4; k++) {
+    const ux = k === 0 ? ac : k === 1 ? -as : k === 2 ? bc : -bs, uy = k === 0 ? as : k === 1 ? ac : k === 2 ? bs : bc;
+    const ra = (al / 2) * Math.abs(ac * ux + as * uy) + (aw / 2) * Math.abs(-as * ux + ac * uy);
+    const rb = (bl / 2) * Math.abs(bc * ux + bs * uy) + (bw / 2) * Math.abs(-bs * ux + bc * uy);
+    const d = dx * ux + dy * uy;
+    const o = ra + rb - Math.abs(d);
+    if (o <= 0) return false;
+    if (o < best) { best = o; const sg = d >= 0 ? 1 : -1; nx = ux * sg; ny = uy * sg; }
+  }
+  // where they touch: the corners of each that lie inside the other
+  let cx = 0, cy = 0, cn = 0;
+  for (let k = 0; k < 4; k++) {
+    const sl = k & 1 ? 1 : -1, sw = k & 2 ? 1 : -1;
+    let px = ax + ac * sl * al / 2 - as * sw * aw / 2, py = ay + as * sl * al / 2 + ac * sw * aw / 2;
+    let lx = (px - bx) * bc + (py - by) * bs, ly = -(px - bx) * bs + (py - by) * bc;
+    if (Math.abs(lx) <= bl / 2 + 0.01 && Math.abs(ly) <= bw / 2 + 0.01) { cx += px; cy += py; cn++; }
+    px = bx + bc * sl * bl / 2 - bs * sw * bw / 2; py = by + bs * sl * bl / 2 + bc * sw * bw / 2;
+    lx = (px - ax) * ac + (py - ay) * as; ly = -(px - ax) * as + (py - ay) * ac;
+    if (Math.abs(lx) <= al / 2 + 0.01 && Math.abs(ly) <= aw / 2 + 0.01) { cx += px; cy += py; cn++; }
+  }
+  out.depth = best; out.nx = nx; out.ny = ny;
+  if (cn) { out.cx = cx / cn; out.cy = cy / cn; } else { out.cx = (ax + bx) / 2; out.cy = (ay + by) / 2; }
+  return true;
+}
+
+/**
+ * Two rectangles with their corners rounded by radius c. Each is treated as a smaller
+ * rectangle grown outwards by c, so they touch when the smaller ones come within 2c.
+ */
+function roundBoxOverlap(ax: number, ay: number, ah: number, al: number, aw: number, bx: number, by: number, bh: number, bl: number, bw: number, c: number, out: typeof BOX_HIT): boolean {
+  const ial = al - 2 * c, iaw = aw - 2 * c, ibl = bl - 2 * c, ibw = bw - 2 * c;
+  // cores overlapping outright: the plain rectangle test, plus the rounding
+  if (boxOverlap(ax, ay, ah, ial, iaw, bx, by, bh, ibl, ibw, out)) { out.depth += 2 * c; return true; }
+  // otherwise the nearest approach of the two cores is between a corner of one and the other's outline
+  const ac = Math.cos(ah), as = Math.sin(ah), bc = Math.cos(bh), bs = Math.sin(bh);
+  // Two passes: find the nearest approach, then average every pairing that is about as near.
+  // Flat faces meeting squarely touch along a line, and the contact belongs in its middle;
+  // taking just one end of it would hand out a twist that is not there.
+  let best = 2 * c, pax = 0, pay = 0, pbx = 0, pby = 0, cnt = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let k = 0; k < 8; k++) {
+      const fromA = k < 4, sl = k & 1 ? 1 : -1, sw = k & 2 ? 1 : -1;
+      // a corner of one core...
+      const px = fromA ? ax + ac * sl * ial / 2 - as * sw * iaw / 2 : bx + bc * sl * ibl / 2 - bs * sw * ibw / 2;
+      const py = fromA ? ay + as * sl * ial / 2 + ac * sw * iaw / 2 : by + bs * sl * ibl / 2 + bc * sw * ibw / 2;
+      // ...and the nearest point of the other core to it
+      const ox = fromA ? bx : ax, oy = fromA ? by : ay, oc = fromA ? bc : ac, os = fromA ? bs : as, ol = fromA ? ibl : ial, ow = fromA ? ibw : iaw;
+      const lx = (px - ox) * oc + (py - oy) * os, ly = -(px - ox) * os + (py - oy) * oc;
+      const qlx = Math.max(-ol / 2, Math.min(ol / 2, lx)), qly = Math.max(-ow / 2, Math.min(ow / 2, ly));
+      const qx = ox + oc * qlx - os * qly, qy = oy + os * qlx + oc * qly;
+      const d = Math.hypot(px - qx, py - qy);
+      if (pass === 0) { if (d < best) best = d; }
+      else if (d <= best + 0.015) { cnt++; if (fromA) { pax += px; pay += py; pbx += qx; pby += qy; } else { pax += qx; pay += qy; pbx += px; pby += py; } }
+    }
+    if (pass === 0 && best >= 2 * c) return false;
+  }
+  if (!cnt || best < 1e-6) return false;
+  pax /= cnt; pay /= cnt; pbx /= cnt; pby /= cnt;
+  const sep = Math.hypot(pax - pbx, pay - pby);
+  if (sep < 1e-6) return false;
+  out.depth = 2 * c - best;
+  out.nx = (pax - pbx) / sep; out.ny = (pay - pby) / sep;
+  out.cx = (pax + pbx) / 2; out.cy = (pay + pby) / 2;
+  return true;
+}
 
 /**
  * One thin edge occupying x = 0, 0 <= y <= 1, against a circle of radius r moving from
@@ -1363,7 +1443,6 @@ export class Sim {
 
   private collideCars() {
     const cars = this.cars;
-    const a8 = this.circ, b8 = this.circ2;
     for (let i = 0; i < cars.length; i++) {
       const a = cars[i];
       if (a.dead || a.sinkT > 0) continue;
@@ -1376,21 +1455,12 @@ export class Sim {
         const reach = (da.len + db.len) / 2 + 0.2;
         const ddx = a.x - b.x, ddy = a.y - b.y;
         if (Math.abs(ddx) > reach || Math.abs(ddy) > reach || Math.abs(a.z - b.z) > 0.9) continue;
-        const na = this.carCircles(a, a.x, a.y, a.h, a8), nb = this.carCircles(b, b.x, b.y, b.h, b8);
-        const ra = da.wid / 2, rb = db.wid / 2;
-        let bestO = 0, nx = 0, ny = 0, cpx = 0, cpy = 0;
-        for (let p = 0; p < na; p++)
-          for (let q = 0; q < nb; q++) {
-            const ex = a8[p * 2] - b8[q * 2], ey = a8[p * 2 + 1] - b8[q * 2 + 1];
-            const d = Math.hypot(ex, ey);
-            const o = ra + rb - d;
-            if (o > bestO) {
-              bestO = o; if (d > 1e-4) { nx = ex / d; ny = ey / d; } else { nx = 1; ny = 0; }
-              // where the two bodies touch
-              cpx = b8[q * 2] + nx * (rb - o / 2); cpy = b8[q * 2 + 1] + ny * (rb - o / 2);
-            }
-          }
-        if (bestO <= 0) continue;
+        // The two bodies as the rectangles they are drawn as, with the corners rounded off a
+        // little so cars slip past each other in traffic. (They used to be rows of circles, which
+        // let two cars sink into each other's sides between the circles and at the corners.)
+        const hit = roundBoxOverlap(a.x, a.y, a.h, da.len, da.wid, b.x, b.y, b.h, db.len, db.wid, CORNER, BOX_HIT);
+        if (!hit) continue;
+        const bestO = BOX_HIT.depth, nx = BOX_HIT.nx, ny = BOX_HIT.ny, cpx = BOX_HIT.cx, cpy = BOX_HIT.cy;
         const ma = da.mass, mb = db.mass;
         const ta = mb / (ma + mb), tb = ma / (ma + mb);
         const ax = a.x + nx * bestO * ta, ay = a.y + ny * bestO * ta;
@@ -1410,8 +1480,10 @@ export class Sim {
           if (hit > SPIN_MIN) {
             const ia = (ma * (da.len * da.len + da.wid * da.wid)) / 12, ib = (mb * (db.len * db.len + db.wid * db.wid)) / 12;
             const jx = jimp * nx, jy = jimp * ny;
-            a.w = clamp(a.w + (((cpx - a.x) * jy - (cpy - a.y) * jx) / ia) * SPIN_GAIN, -SPIN_MAX, SPIN_MAX);
-            b.w = clamp(b.w - (((cpx - b.x) * jy - (cpy - b.y) * jx) / ib) * SPIN_GAIN, -SPIN_MAX, SPIN_MAX);
+            // it comes in gradually: a light knock barely turns a car, a hard one swings it
+            const gain = SPIN_GAIN * clamp((hit - SPIN_MIN) / SPIN_RAMP, 0, 1);
+            a.w = clamp(a.w + (((cpx - a.x) * jy - (cpy - a.y) * jx) / ia) * gain, -SPIN_MAX, SPIN_MAX);
+            b.w = clamp(b.w - (((cpx - b.x) * jy - (cpy - b.y) * jx) / ib) * gain, -SPIN_MAX, SPIN_MAX);
           }
           if (hit > 2.2) {
             const pa = this.driverPlayer(a), pb = this.driverPlayer(b);
@@ -1446,28 +1518,36 @@ export class Sim {
         if (Math.abs(c.x - car.x) > reach || Math.abs(c.y - car.y) > reach) continue;
         // above the bonnet line the car passes underneath (and its roof may catch them)
         if (c.z >= car.z + ROOF_BASE + def.hgt - ROOF_STEP || car.z - c.z > 0.7) continue;
-        if (!n) n = this.carCircles(car, car.x, car.y, car.h, a8);
-        const r = def.wid / 2 + CHAR_R;
-        for (let i = 0; i < n; i++) {
-          const ex = c.x - a8[i * 2], ey = c.y - a8[i * 2 + 1];
-          const d = Math.hypot(ex, ey);
-          if (d >= r) continue;
-          const nx = d > 1e-4 ? ex / d : 1, ny = d > 1e-4 ? ey / d : 0;
-          const appr = (car.vx - c.vx) * nx + (car.vy - c.vy) * ny;
-          if (sp > 3 && appr > 2.4 && c.hitCd <= 0 && c.grounded) {
-            c.hitCd = 0.5;
-            const heavy = def.mass >= 3;
-            const by = this.driverPlayer(car);
-            c.vx = car.vx * 1.15; c.vy = car.vy * 1.15; c.stunT = 0.9;
-            this.events.push({ t: 'crash', x: c.x, y: c.y, z: c.z, v: 3 });
-            this.hurt(c, heavy ? 999 : appr * 24, by, 'roadkill');
-            if (car.npc && car.drive) car.drive.panicT = 5;
-          } else {
-            // shoved aside, but never through a wall, fence or rail
-            const px = a8[i * 2] + nx * r, py = a8[i * 2 + 1] + ny * r;
-            if (this.canMove(c, px, py)) { c.x = px; c.y = py; }
-          }
-          break;
+        // the person as a circle against the car's rectangle
+        const cf = Math.cos(car.h), sf = Math.sin(car.h);
+        const lx = (c.x - car.x) * cf + (c.y - car.y) * sf, ly = -(c.x - car.x) * sf + (c.y - car.y) * cf;
+        // (the same rounded rectangle the cars use against each other)
+        const hl = def.len / 2 - CORNER, hw = def.wid / 2 - CORNER, rr = CHAR_R + CORNER;
+        const qx = clamp(lx, -hl, hl), qy = clamp(ly, -hw, hw);
+        let ex = lx - qx, ey = ly - qy, pen: number;
+        const d = Math.hypot(ex, ey);
+        if (d > 1e-6) {
+          if (d >= rr) continue;
+          ex /= d; ey /= d; pen = rr - d;
+        } else {
+          // centre inside the body: leave by the nearest face
+          const px = hl - Math.abs(lx), py = hw - Math.abs(ly);
+          if (px < py) { ex = lx >= 0 ? 1 : -1; ey = 0; pen = px + rr; } else { ex = 0; ey = ly >= 0 ? 1 : -1; pen = py + rr; }
+        }
+        const nx = ex * cf - ey * sf, ny = ex * sf + ey * cf;
+        const appr = (car.vx - c.vx) * nx + (car.vy - c.vy) * ny;
+        if (sp > 3 && appr > 2.4 && c.hitCd <= 0 && c.grounded) {
+          c.hitCd = 0.5;
+          const heavy = def.mass >= 3;
+          const by = this.driverPlayer(car);
+          c.vx = car.vx * 1.15; c.vy = car.vy * 1.15; c.stunT = 0.9;
+          this.events.push({ t: 'crash', x: c.x, y: c.y, z: c.z, v: 3 });
+          this.hurt(c, heavy ? 999 : appr * 24, by, 'roadkill');
+          if (car.npc && car.drive) car.drive.panicT = 5;
+        } else {
+          // shoved aside, but never through a wall, fence or rail
+          const px = c.x + nx * pen, py = c.y + ny * pen;
+          if (this.canMove(c, px, py)) { c.x = px; c.y = py; }
         }
       }
     }

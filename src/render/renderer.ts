@@ -524,10 +524,11 @@ export class Renderer {
     {
       if (!this.lockMark) {
         this.lockMark = new THREE.Group();
-        const m = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+        // drawn on the ground and hidden by whatever stands on it, so it reads as a ring round the feet
+        const m = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
         for (let i = 0; i < 4; i++) {
           const arc = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 8, 1, i * Math.PI / 2 + 0.3, Math.PI / 2 - 0.6).rotateX(-Math.PI / 2), m);
-          arc.renderOrder = 20; this.lockMark.add(arc);
+          this.lockMark.add(arc);
         }
         this.scene.add(this.lockMark);
       }
@@ -540,7 +541,7 @@ export class Renderer {
         const sc = (locked ? hc.lockCar : hc.candCar) ? 1.9 : 1;
         const mat = (this.lockMark.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
         mat.color.setHex(locked ? 0xff3b30 : 0xffffff); mat.opacity = locked ? 0.95 : 0.6;
-        this.lockMark.position.set(lk.x, lk.z + 0.08, lk.y);
+        this.lockMark.position.set(lk.x, lk.z + 0.04, lk.y);
         this.lockMark.scale.setScalar(sc * (locked ? 1 + 0.06 * Math.sin(time * 9) : 1.25));
         this.lockMark.rotation.y = locked ? time * 1.6 : Math.PI / 4;
       }

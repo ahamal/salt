@@ -7,7 +7,9 @@ import { CARS } from '../sim/defs';
 import type { GameMap } from '../sim/mapgen';
 import { lightGreen } from '../sim/lanes';
 
-const BUILDING = [0xb9a48c, 0x9c8f86, 0xa8553f, 0x7d8a99, 0xc2b280, 0x8a6f5a, 0x6e7f80, 0xb07d62, 0x9aa7ad, 0x7b6d8d, 0xa3a380];
+// (0 to 10 are the muted town colours; 11 to 17 are pastels for seaside fronts: pink, mint, sky, peach, lemon, lilac, white)
+const BUILDING = [0xb9a48c, 0x9c8f86, 0xa8553f, 0x7d8a99, 0xc2b280, 0x8a6f5a, 0x6e7f80, 0xb07d62, 0x9aa7ad, 0x7b6d8d, 0xa3a380,
+  0xf2a7b8, 0x9fe0c8, 0xa5d4f0, 0xf7c59f, 0xf5e6a3, 0xc9b6ec, 0xf5f1e6];
 const CONTAINER = [0xb03a2e, 0x2471a3, 0x239b56, 0xd68910, 0x7d3c98, 0xcaa20c];
 const TOP: Record<number, number> = {
   [Mat.Dirt]: 0x6b5a45, [Mat.Road]: 0x3b3d42, [Mat.Pavement]: 0x8f9296, [Mat.Grass]: 0x4f8a3c, [Mat.Water]: 0x1f5f8b,

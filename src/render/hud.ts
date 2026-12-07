@@ -326,6 +326,12 @@ export class Hud {
         dot(o.x, o.y, hex(p.color), p.idx === sim.human ? 7 : 6);
       }
       g.setTransform(1, 0, 0, 1, 0, 0);
+      // North, on the rim: the map turns with the view, so this is the one fixed bearing
+      const th = -(r.cam.yaw + Math.PI / 2), nx = S / 2 + Math.sin(th) * (S / 2 - 11), ny = S / 2 - Math.cos(th) * (S / 2 - 11);
+      g.fillStyle = 'rgba(16,18,22,0.9)'; g.beginPath(); g.arc(nx, ny, 9, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#ff5e5b'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = '#fff'; g.font = '700 11px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('N', nx, ny + 0.5);
     }
 
     // the full map: the whole city, north up, with the same marks as the minimap

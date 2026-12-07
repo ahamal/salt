@@ -44,11 +44,11 @@
   #weapon span:last-child { color: var(--hot); font-variant-numeric: tabular-nums; }
   #buffs { margin-top: 4px; font-size: 11px; color: #9be7ff; min-height: 14px; }
   #carinfo { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
-  #mini { right: 12px; bottom: 12px; padding: 4px; }
-  #mini canvas { display: block; width: 176px; height: 176px; border-radius: 3px; image-rendering: pixelated; }
+  #mini { right: 12px; bottom: 12px; padding: 4px; border-radius: 50%; }
+  #mini canvas { display: block; width: 176px; height: 176px; border-radius: 50%; image-rendering: pixelated; }
   .mapbtn { pointer-events: auto; cursor: pointer; font: inherit; font-size: 14px; line-height: 1; color: var(--ink); background: rgba(16, 18, 22, 0.85); border: 1px solid var(--line); border-radius: 4px; width: 24px; height: 24px; padding: 0; }
   .mapbtn:hover { background: var(--hot); color: #111; }
-  #mini .mapbtn { position: absolute; left: 8px; top: 8px; }
+  #mini .mapbtn { position: absolute; left: -2px; top: -2px; }
   #fullmap { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px; z-index: 6; }
   #fullmap canvas { display: block; width: min(78vh, 78vw); height: min(78vh, 78vw); border-radius: 3px; image-rendering: pixelated; }
   #fullmap .fmhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }

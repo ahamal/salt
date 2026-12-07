@@ -8,7 +8,7 @@ import { angDiff, clamp } from './rng';
 import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3, PROPS, PropT } from './defs';
 
 export function newDrive(seg = -1): Drive {
-  return { mode: 'lane', seg, conn: -1, ci: 0, next: -1, wp: [], wpi: 0, stuckT: 0, revT: 0, revSteer: 0, blockT: 0, creepT: 0, panicT: 0, turnT: 0, fails: 0, route: null, routeJ: -1 };
+  return { mode: 'lane', seg, conn: -1, ci: 0, next: -1, wp: [], wpi: 0, stuckT: 0, revT: 0, revSteer: 0, blockT: 0, creepT: 0, panicT: 0, haltT: 0, turnT: 0, fails: 0, route: null, routeJ: -1 };
 }
 
 /** Aim a driver's route at the junction nearest a point. */
@@ -189,15 +189,32 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
     if (ahead < 0.3 || ahead > probe + od.len / 2) continue;
     if (Math.abs(-dx * fy + dy * fx) < (def.wid + od.wid) / 2 + 0.05) { blocked = true; break; }
   }
-  if (careful && !blocked && d.panicT <= 0) {
+  // People. An ordinary driver stops for anybody in the way and slows for anybody about to
+  // step out. A frightened one does not stop, but still lifts off and swerves round them:
+  // fleeing a gunfight is no reason to mow down the pavement.
+  let swerve = 0;
+  if (careful && !blocked) {
+    const panic = d.panicT > 0;
+    const look = def.len / 2 + (panic ? 0.4 : 0.9) + sp * (panic ? 0.2 : 0.65);
     for (const o of sim.chars) {
       if (o.dead || o.car >= 0 || Math.abs(o.z - car.z) > 0.8) continue;
       const dx = o.x - car.x, dy = o.y - car.y;
+      if (Math.abs(dx) > look + 1 || Math.abs(dy) > look + 1) continue;
       const ahead = dx * fx + dy * fy;
-      if (ahead < 0.3 || ahead > probe) continue;
-      if (Math.abs(-dx * fy + dy * fx) < def.wid / 2 + 0.3) { blocked = true; break; }
+      if (ahead < 0.3 || ahead > look) continue;
+      const side = -dx * fy + dy * fx;
+      // where they will be by the time the car gets there
+      const t = ahead / Math.max(1.5, sp), sideThen = side + (-o.vx * fy + o.vy * fx) * t;
+      const inPath = Math.abs(side) < def.wid / 2 + 0.35, willBe = Math.abs(sideThen) < def.wid / 2 + 0.4;
+      if (!inPath && !willBe) continue;
+      if (panic) { vt = Math.min(vt, 2.6); swerve = side >= 0 ? -0.8 : 0.8; }
+      else if (inPath) { blocked = true; break; }
+      else vt = Math.min(vt, 1.2);
     }
   }
+  if (swerve) steer = clamp(steer + swerve, -1, 1);
+  // having just hit somebody, an ordinary driver stops dead for a moment
+  if (d.haltT > 0) { d.haltT -= DT; if (careful) vt = 0; }
   if (blocked) {
     d.blockT += DT;
     if (d.creepT > 0) { d.creepT -= DT; vt = Math.min(vt, 1.6); }
@@ -316,6 +333,20 @@ function spawnTraffic(sim: Sim, initial: boolean): boolean {
     car.drive = newDrive(p.seg.id);
     car.vx = DIRX[dir] * 3; car.vy = DIRY[dir] * 3;
     return true;
+  }
+  return false;
+}
+
+/** Is a car on the move near this spot, and heading roughly for it? */
+function carComing(sim: Sim, x: number, y: number, z: number, r: number): boolean {
+  for (const car of sim.cars) {
+    if (car.dead || Math.abs(car.x - x) > r || Math.abs(car.y - y) > r || Math.abs(car.z - z) > 0.8) continue;
+    const sp = Math.hypot(car.vx, car.vy);
+    if (sp < 1.2) continue;
+    // closing on the spot, and it will pass within a lane's width of it
+    const dx = x - car.x, dy = y - car.y, along = (dx * car.vx + dy * car.vy) / sp;
+    if (along < -0.5) continue;
+    if (Math.abs(-dx * car.vy + dy * car.vx) / sp < 1.3) return true;
   }
   return false;
 }
@@ -521,6 +552,8 @@ function pedAI(sim: Sim, c: Char) {
     // do not run into water
     const nx = c.x + Math.cos(ang) * 0.7, ny = c.y + Math.sin(ang) * 0.7;
     if (sim.world.matAt(nx, ny, c.z) === Mat.Water) { a.turn = (a.turn ?? 0) + 1.2; ang += 1.2; }
+    // nor off the pavement into the path of a moving car: turn along the kerb instead
+    else if (pedWalkable(sim, Math.floor(c.x), Math.floor(c.y)) && !pedWalkable(sim, Math.floor(nx), Math.floor(ny)) && carComing(sim, nx, ny, c.z, 7)) { a.turn = (a.turn ?? 0) + (c.id & 1 ? 1.3 : -1.3); ang += c.id & 1 ? 1.3 : -1.3; }
     steerAround(sim, c, Math.cos(ang), Math.sin(ang), false, AVOID);
     inp.mx = AVOID.x; inp.my = AVOID.y;
     if (a.t <= 0) { a.mode = 'walk'; a.turn = 0; a.tx = Math.floor(c.x) + 0.5; a.ty = Math.floor(c.y) + 0.5; a.cross = 0; }
@@ -550,7 +583,7 @@ function pedAI(sim: Sim, c: Char) {
         for (let k = 1; k <= 6; k++) {
           const xx = cx + DIRX[dir] * k, yy = cy + DIRY[dir] * k;
           if (!sim.world.inb(xx, yy)) break;
-          if (pedWalkable(sim, xx, yy)) { if (k > 1) { a.cross = k; crossed = true; } break; }
+          if (pedWalkable(sim, xx, yy)) { if (k > 1 && !carComing(sim, cx + 0.5 + DIRX[dir] * k * 0.5, cy + 0.5 + DIRY[dir] * k * 0.5, c.z, 6 + k)) { a.cross = k; crossed = true; } break; }
           if (sim.world.mat[sim.world.idx(xx, yy, sim.world.ground - 1)] !== Mat.Road || sim.world.shape[sim.world.idx(xx, yy, sim.world.ground)]) break;
         }
       }

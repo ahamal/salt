@@ -1929,8 +1929,12 @@ export class Sim {
           c.vx = car.vx * 1.15; c.vy = car.vy * 1.15; c.stunT = 0.9;
           this.events.push({ t: 'crash', x: c.x, y: c.y, z: c.z, v: 3 });
           // a bicycle knocks people down more than it kills them
-          this.hurt(c, heavy ? 999 : appr * 24 * (def.bike === 2 ? 0.3 : def.bike ? 0.7 : 1), by, 'roadkill');
-          if (car.npc && car.drive) car.drive.panicT = 5;
+          // City traffic and police are not trying to kill: at town speeds they knock people
+          // down and hurt them, and only a fast hit is fatal. A car a player is driving is a weapon.
+          const k = def.bike === 2 ? 0.3 : def.bike ? 0.7 : 1;
+          this.hurt(c, car.npc ? (heavy && appr > 4.5 ? 999 : Math.max(4, (appr - 2) * 18 * k)) : heavy ? 999 : appr * 24 * k, by, 'roadkill');
+          // the driver stops dead, shaken (it used to send them speeding off in a panic, into the next person)
+          if (car.npc && car.drive && !car.cop) { car.drive.haltT = 1.6; car.drive.panicT = 0; }
         } else {
           // shoved aside, but never through a wall, fence or rail
           const px = c.x + nx * pen, py = c.y + ny * pen;

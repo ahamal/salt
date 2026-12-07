@@ -131,6 +131,8 @@ export interface Drive {
   seg: number; conn: number; ci: number; next: number;
   wp: { x: number; y: number }[]; wpi: number;
   stuckT: number; revT: number; revSteer: number; blockT: number; creepT: number; panicT: number; turnT: number; fails: number;
+  /** Seconds left stopped after hitting somebody. */
+  haltT: number;
   /** Driving distance from every junction to the goal junction, or null when wandering. */
   route: Float32Array | null; routeJ: number;
 }

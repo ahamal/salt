@@ -44,7 +44,9 @@ The table shows the keys shared by all schemes. Two control modes are in the men
 - **Reticle aim**: the mouse is captured and steers a reticle that stays put in the world as the view turns (`Esc` releases it and pauses). The character always faces the reticle.
 - **Cursor aim** (default): the ordinary cursor stays free. You run the way you push and face where you run; hold fire and the character turns to shoot at the cursor. In both modes, putting the cursor on someone marks them and holding fire locks on.
 
-Two cameras: **Chase** (default; tilted, and while you are moving it eases round behind the way you face) and **Top-down** (fixed, north up). `V` switches in play and `C` swings the chase camera behind you.
+In a tank the turret follows the mouse in either mode, wherever the hull is driving; on a bike the rider aims a pistol or SMG the same way.
+
+The camera is a tilted chase view: while you are moving it eases round behind the way you face, and `C` swings it behind you.
 
 ## Modes
 

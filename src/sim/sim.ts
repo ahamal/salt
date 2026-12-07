@@ -344,7 +344,6 @@ export class Sim {
         if (c.winded && c.stamina >= MOVE.windedUntil) c.winded = false;
       }
     }
-    if (ml > 0.1 && Math.cos(Math.atan2(my, mx) - c.h) < -0.3) sp *= 0.6;
     // roll: a quick dodge that also carries you over a rail and puts out fire
     if (rollEdge && c.kind === KIND_PLAYER && c.rollT <= 0 && c.rollCd <= 0 && c.grounded && c.stunT <= 0 && c.climb === 0 && c.stamina >= MOVE.rollCost * 0.5) {
       c.rollT = MOVE.rollSecs; c.rollCd = MOVE.rollCooldown;

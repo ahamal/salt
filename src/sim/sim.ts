@@ -1003,13 +1003,19 @@ export class Sim {
     // the middle of each side, each end, then the four quarters, so a whole crew can find room
     const opts = [[fy * side, -fx * side], [-fy * side, fx * side], [-fx * end, -fy * end], [fx * end, fy * end],
       [fy * side + fx * q, -fx * side + fy * q], [-fy * side + fx * q, fx * side + fy * q], [fy * side - fx * q, -fx * side - fy * q], [-fy * side - fx * q, fx * side - fy * q]];
-    // first choice is a side with nobody and nothing standing there; failing that, any side that can be stood on
-    for (const strict of [true, false]) for (const o of opts) {
+    // First choice is a spot with nobody and nothing standing there. Failing that, of the
+    // spots that can be stood on, the one with the most room round it.
+    let bx = 0, by = 0, room = -1;
+    for (const o of opts) {
       const x = car.x + o[0], y = car.y + o[1];
-      if (strict && !this.spotClear(x, y, car.z, c)) continue;
       // not on the far side of a wall or fence from the car
-      if (this.canStand(x, y, car.z) && !this.world.edgeBlocks(car.x, car.y, x, y, car.z, MOVER_CHAR)) { c.x = x; c.y = y; c.z = car.z; c.grounded = false; c.vz = 0; c.fallFrom = car.z; return true; }
+      if (!this.canStand(x, y, car.z) || this.world.edgeBlocks(car.x, car.y, x, y, car.z, MOVER_CHAR)) continue;
+      if (this.spotClear(x, y, car.z, c)) { bx = x; by = y; room = 99; break; }
+      let near = 9;
+      for (const p of this.chars) if (p !== c && !p.dead && p.car < 0 && Math.abs(p.z - car.z) < 0.8) near = Math.min(near, Math.hypot(p.x - x, p.y - y));
+      if (near > room) { room = near; bx = x; by = y; }
     }
+    if (room >= 0) { c.x = bx; c.y = by; c.z = car.z; c.grounded = false; c.vz = 0; c.fallFrom = car.z; return true; }
     c.x = car.x; c.y = car.y; c.z = car.z + def.hgt; c.grounded = false; c.vz = 0; c.fallFrom = c.z;
     return true;
   }

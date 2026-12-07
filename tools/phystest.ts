@@ -146,15 +146,28 @@ function canLeave(sim: Sim, c: Char): boolean {
   check('jumping as it arrives leaves you unhurt, whatever the timing within half a second', leads.filter(r => r.l <= 0.5).every(r => r.hp === 100), leads.map(r => `${r.l}s:${r.hp.toFixed(0)}${r.onRoof ? ' roof' : ''}`).join('  '));
   check('and at the right moment you land on its roof', leads.some(r => r.onRoof && r.hp === 100));
 }
-// ---- long props are solid along their whole length
+// ---- props are solid over their whole shape, and running into one slides you round it
 {
   const { sim, c } = make(() => {}, [{ type: PropT.Dumpster, x: 24, y: 20.5, z: G, h: 0 }, { type: PropT.Planter, x: 24, y: 25.5, z: G, h: 0 }]);
-  put(c, 21.5, 20.5); step(sim, c, 1.2, 1, 0);
-  check('a dumpster stops you at its end, not somewhere inside it', c.x < 23.1 && c.x > 22.9, `x ${f(c.x)} (end face at 23.25)`);
-  put(c, 24.1, 19.0); step(sim, c, 0.8, 0, 1);
-  check('and along its side', c.y < 20.0, `y ${f(c.y)} (side face at 20.10)`);
-  put(c, 24, 23.5); step(sim, c, 1.0, 0, 1);
-  check('a planter cannot be walked on to', c.z === G && c.y < 25.1, `y ${f(c.y)} z ${f(c.z)}`);
+  // nearest the character's centre gets to the dumpster's centre line (a bar from x 23.65 to 24.35) and to the planter
+  const track = (secs: number, mx: number, my: number) => {
+    let bar = 9, pl = 9;
+    for (let i = 0; i < Math.round(secs * 60); i++) {
+      step(sim, c, 1 / 60, mx, my);
+      bar = Math.min(bar, Math.hypot(c.x - Math.max(23.65, Math.min(24.35, c.x)), c.y - 20.5));
+      pl = Math.min(pl, Math.hypot(c.x - 24, c.y - 25.5));
+    }
+    return { bar, pl };
+  };
+  put(c, 21.5, 20.5); let m = track(2.0, 1, 0);
+  check('running at the end of a dumpster: never inside it', m.bar > 0.58, `closest ${f(m.bar)} (body 0.2 + half-width 0.4)`);
+  check('and you slide round it and carry on', c.x > 25, `x ${f(c.x)}`);
+  put(c, 24.1, 19.0); m = track(2.0, 0, 1);
+  check('running at its side: never inside it, and round you go', m.bar > 0.58 && c.y > 21.2, `closest ${f(m.bar)} y ${f(c.y)}`);
+  put(c, 24, 23.5); m = track(2.0, 0, 1);
+  check('a planter is never walked on to or through', c.z === G && m.pl > 0.48, `closest ${f(m.pl)} z ${f(c.z)}`);
+  put(c, 24, 23.5); step(sim, c, 1.5);
+  check('standing beside a prop does not move you', Math.abs(c.x - 24) < 0.01 && Math.abs(c.y - 23.5) < 0.01);
 }
 // ---- vehicles: no target marker, and the tank's turret
 {

@@ -738,7 +738,14 @@ export class Renderer {
         this.scene.add(m);
         this.pickupMeshes.set(pk.id, m);
       }
-      m.position.set(pk.x, pk.z + 0.3 + Math.sin(time * 3 + pk.id) * 0.07, pk.y);
+      // a car standing over a pickup would swallow it: it rises to hover above the roof instead
+      let lift = 0;
+      for (const car of sim.cars) {
+        if (Math.abs(car.x - pk.x) > 2 || Math.abs(car.y - pk.y) > 2 || Math.abs(car.z - pk.z) > 0.8) continue;
+        if (sim.pointInCar(car, pk.x, pk.y, 0.3)) { lift = Math.max(lift, car.z - pk.z + CARS[car.type].hgt + 0.4); }
+      }
+      const cur = m.userData.lift = (m.userData.lift ?? lift) + (lift - (m.userData.lift ?? lift)) * 0.2;
+      m.position.set(pk.x, pk.z + 0.3 + cur + Math.sin(time * 3 + pk.id) * 0.07, pk.y);
       m.rotation.y = Math.sin(time * 1.5 + pk.id) * 0.5;
       const s = pk.type >= PT.CarMG ? 0.75 : 0.5;
       m.scale.set(s, 0.12, s);

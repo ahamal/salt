@@ -272,7 +272,17 @@ export function buildWorld(map: GameMap): WorldMeshes {
       const cx = sg.ax + dx * (i + 0.5), cy = sg.ay + dy * (i + 0.5);
       const zA = lg.zAt(sg, i), zB = lg.zAt(sg, i + 1);
       const sx = sg.ax + dx * i, sy = sg.ay + dy * i; // where this block of lane starts
-      const z = (px: number, py: number) => zA + (zB - zA) * Math.max(0, Math.min(1, (px - sx) * dx + (py - sy) * dy)) + e;
+      // The lane graph only knows a lane's height at its two ends, and a long lane is not one
+      // even slope (an expressway is flat, then drops at its ramp). So the paint takes the height
+      // of the road surface itself, looked up just inside the block so a corner on a boundary
+      // reads this block and not the next; the lane's own estimate says roughly where to look.
+      const z = (px: number, py: number) => {
+        const est = zA + (zB - zA) * Math.max(0, Math.min(1, (px - sx) * dx + (py - sy) * dy));
+        const qx = px + (cx - px) * 0.04, qy = py + (cy - py) * 0.04;
+        let g = w.surface(qx, qy, Math.max(zA, zB, est) + 0.6);
+        if (Math.abs(g - est) > 1.2) g = est; // nothing sensible there: fall back on the estimate
+        return g + e;
+      };
       const nb = lg.segAt(cx + lx, cy + ly, Math.max(zA, zB) + e);
       if (!nb) continue;
       const ex = cx + lx * 0.5, ey = cy + ly * 0.5; // midpoint of the shared edge
@@ -282,7 +292,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
     // stop line where the lane meets a junction that controls it
     if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) {
       const bx = sg.bx - dx * 0.07, by = sg.by - dy * 0.07;
-      strip(bx - dx * 0.06 - lx * 0.45, by - dy * 0.06 - ly * 0.45, bx + dx * 0.06 + lx * 0.45, by + dy * 0.06 + ly * 0.45, sg.bz + e, 0xd8d8d8);
+      const sz = w.surface(bx, by, sg.bz + 0.6);
+      strip(bx - dx * 0.06 - lx * 0.45, by - dy * 0.06 - ly * 0.45, bx + dx * 0.06 + lx * 0.45, by + dy * 0.06 + ly * 0.45, (Math.abs(sz - sg.bz) < 1.2 ? sz : sg.bz) + e, 0xd8d8d8);
     }
   }
 

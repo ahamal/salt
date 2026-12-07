@@ -235,7 +235,10 @@ export class Sim {
       type = r < 0.22 ? 0 : r < 0.44 ? 1 : r < 0.55 ? 3 : r < 0.67 ? 4 : r < 0.79 ? 5 : r < 0.87 ? 6 : r < 0.95 ? CAR_MOTO : CAR_BICYCLE;
     }
     const car = this.addCar(type, s.x, s.y, s.z, s.h);
-    if (!this.carFits(car, car.x, car.y, car.h, car.z)) { this.cars.pop(); this.carMap.delete(car.id); return; }
+    // not where it does not fit, and not over a pickup: something lying under a parked car looks wrong and cannot be reached
+    let bad = !this.carFits(car, car.x, car.y, car.h, car.z);
+    if (!bad) for (const pk of this.pickups) if (Math.abs(pk.z - car.z) < 0.8 && Math.abs(pk.x - car.x) < 3 && Math.abs(pk.y - car.y) < 3 && this.pointInCar(car, pk.x, pk.y, 0.3)) { bad = true; break; }
+    if (bad) { this.cars.pop(); this.carMap.delete(car.id); return; }
     car.spot = i;
     car.sleeping = true;
   }

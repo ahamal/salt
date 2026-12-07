@@ -13,7 +13,7 @@ import type { PropPlace } from '../sim/defs';
 import type { GameMap } from '../sim/mapgen';
 import type { City, Rect } from './city';
 
-export type PlaceKind = 'police' | 'hospital' | 'fire' | 'school' | 'university' | 'bank' | 'court' | 'cityhall' | 'museum' | 'church' | 'cemetery'
+export type PlaceKind = 'billboard' | 'police' | 'hospital' | 'fire' | 'school' | 'university' | 'bank' | 'court' | 'cityhall' | 'museum' | 'church' | 'cemetery'
   | 'gas' | 'bodyshop' | 'dealer' | 'mall' | 'motel' | 'site' | 'substation' | 'depot' | 'skate' | 'tower' | 'beachbar' | 'golf' | 'club' | 'diner' | 'market' | 'cinema';
 
 const BUS = 7, SPORTS = 3;
@@ -408,6 +408,25 @@ export class Places {
     }
     w.set(x + 1, y + 1, G, Shape.Slab, Mat.Wood); this.own(x + 1, y + 1, id);
     this.zone('beachbar', name, { x0: x, y0: y, x1: x + 2, y1: y + 2 }, null, { px: x + 1.5, py: y + 3.5 });
+  }
+
+  /**
+   * A billboard: a big painted board on legs, facing one way (0 north, 1 east, 2 south, 3 west).
+   * On open ground it stands on a solid post; on a roof it stands on the roof. What it says is
+   * invented: no real brand, person or place of business.
+   */
+  billboard(x: number, y: number, dir: number, text: string, colour: number, ink = 0xfff7e0) {
+    const c = this.c, w = c.w;
+    if (!c.base[c.i2(x, y)]) return;
+    let top = w.topLevel(x, y) + 1;
+    const onRoof = top > c.base[c.i2(x, y)];
+    if (!onRoof) {
+      if (c.use[c.i2(x, y)] === 1) return; // never in a carriageway
+      for (let l = top; l < top + 3; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement);
+      this.own(x, y, c.newId());
+      top += 3;
+    }
+    w.zones.push({ type: 'place', name: text, x0: x, y0: y, x1: x, y1: y, l0: 0, l1: 11, params: { kind: 'billboard', bx: x + 0.5, by: y + 0.5, bz: top, dir, colour, ink } });
   }
 
   /** A painted court (basketball, tennis) on open ground. */

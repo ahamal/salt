@@ -152,6 +152,28 @@ export interface WorldMeshes {
   onBreak(e: Extract<Ev, { t: 'break' }>): void;
 }
 
+/** A billboard's face: its message in big letters on a flat colour, with a border. */
+function boardTexture(text: string, colour: number, ink: number): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 384; c.height = 160;
+  const g = c.getContext('2d')!;
+  const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+  g.fillStyle = hex(ink); g.fillRect(0, 0, 384, 160);
+  g.fillStyle = hex(colour); g.fillRect(8, 8, 368, 144);
+  g.fillStyle = hex(ink);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  // one line or two, as large as will fit
+  const words = text.split(' ');
+  let lines = [text];
+  if (text.length > 12 && words.length > 1) { const half = Math.ceil(words.length / 2); lines = [words.slice(0, half).join(' '), words.slice(half).join(' ')]; }
+  let size = lines.length === 1 ? 84 : 58;
+  for (;;) { g.font = `900 ${size}px "Arial Black", Impact, system-ui, sans-serif`; if (size <= 20 || Math.max(...lines.map(l => g.measureText(l).width)) <= 340) break; size -= 4; }
+  lines.forEach((l, i) => g.fillText(l, 192, 80 + (i - (lines.length - 1) / 2) * size * 1.05));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** The sign on each kind of place's roof: five rows of five dots, the plate's colour, the dots' colour. */
 const SIGNS: Record<string, [string[], number, number]> = {
   hospital: [['..#..', '..#..', '#####', '..#..', '..#..'], 0xf5f1e6, 0xd22b2b],
@@ -368,6 +390,26 @@ export function buildWorld(map: GameMap): WorldMeshes {
   water.position.set(W / 2, 1.5, H / 2);
   water.receiveShadow = true;
   group.add(water);
+
+  // billboards: a board on two legs, with its message painted on both faces
+  for (const zn of w.zones) {
+    if (zn.type !== 'place' || !zn.params || zn.params.kind !== 'billboard') continue;
+    const q = zn.params, bx = q.bx as number, by = q.by as number, bz = q.bz as number, dir = q.dir as number;
+    const bw = 3.6, bh = 1.5, lift = 0.7;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.12), ([0, 1, 2, 3].map(() => new THREE.MeshLambertMaterial({ color: 0x2b2f33 })) as THREE.Material[]).concat([
+      new THREE.MeshBasicMaterial({ map: boardTexture(zn.name, q.colour as number, q.ink as number) }),
+      new THREE.MeshBasicMaterial({ map: boardTexture(zn.name, q.colour as number, q.ink as number) })]));
+    // the board's faces look along the way it faces and back; in the scene, sim y is depth
+    board.position.set(bx, bz + lift + bh / 2, by);
+    board.rotation.y = dir === 0 || dir === 2 ? 0 : Math.PI / 2;
+    board.castShadow = true;
+    group.add(board);
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, lift, 0.12), new THREE.MeshLambertMaterial({ color: 0x2b2f33 }));
+      leg.position.set(bx + (dir === 0 || dir === 2 ? s * bw * 0.36 : 0), bz + lift / 2, by + (dir === 0 || dir === 2 ? 0 : s * bw * 0.36));
+      group.add(leg);
+    }
+  }
 
   // trees
   if (trees.length) {

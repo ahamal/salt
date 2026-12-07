@@ -531,6 +531,23 @@ export const miami: Recipe = {
         });
       }
     }
+    // billboards: on posts beside the big roads, and on roofs in the centre and along the strip
+    const ADS: [string, number][] = [['COLA SOL', 0xc0392b], ['HOTEL FLAMINGO BAY', 0xe84393], ['TROPIC AIR', 0x0984e3], ['RADIO 102 NEON NIGHTS', 0x6c5ce7], ['EL GALLO COFFEE', 0x6d4c41],
+      ['SUN LOTION No. 8', 0xe67e22], ['ATLANTIC CRUISES', 0x00838f], ['CARLITO USED CARS', 0x2d3436], ['BANCO DEL MAR', 0x1e5631], ['MIAMI STAY A WHILE', 0xd63031],
+      ['VOTE HONEST EDDIE', 0x2e4053], ['GATOR TOURS', 0x27ae60], ['BIG TONY PIZZA', 0xb71c1c], ['SURF CITY BOARDS', 0x00b894], ['LA PERLA CIGARS', 0x4e342e], ['MOONLIGHT MOTEL', 0x341f97]];
+    let adN = 0;
+    const ad = (x: number, y: number, dir: number) => { const [t, col] = ADS[adN++ % ADS.length]; pl.billboard(x, y, dir, t, col); };
+    for (const [x, y, d] of [[58, 34, 1], [51, 66, 3], [58, 112, 1], [51, 146, 3], [83, 34, 1], [89, 52, 3], [89, 128, 3], [33, 90, 1], [27, 146, 3], [10, 60, 1], [67, 12, 2], [99, 60, 0], [152, 16, 3], [161, 50, 1], [161, 70, 1], [133, 150, 3]] as const) ad(x, y, d);
+    // roofs: every so often a flat roof three storeys or more in the centre or on the Beach carries one
+    for (let y = 8; y < 184; y += 7) for (let x = 58; x < 170; x += 9) {
+      const d = districtOf(x, y);
+      if (d !== 'downtown' && d !== 'brickell' && d !== 'deco' && d !== 'midbeach' && d !== 'parkwest') continue;
+      const t = w.topLevel(x, y);
+      if (t < G + 2 || !w.bId[c.i2(x, y)] || w.getShape(x, y, t) !== Shape.Cube) continue;
+      let flat = true; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (w.topLevel(x + dx, y + dy) !== t) flat = false;
+      if (flat && (x * 7 + y * 13) % 3 === 0) ad(x, y, (x + y) % 2 ? 1 : 2);
+    }
+
     // the ragged edges the lots left along every shore: sand, not paving
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const i = c.i2(x, y);

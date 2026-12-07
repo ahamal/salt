@@ -44,8 +44,29 @@ export class Nav {
     this.build();
   }
 
+  /**
+   * A cell that a free-form solid touches. The node is whatever is stood on at the cell's
+   * middle (the ground, or a solid's top), at the level that height falls in, and only if a
+   * body fits there: nothing rising more than a stride within reach of the middle, headroom above.
+   */
+  private nodeOkSolid(x: number, y: number, l: number): number {
+    const w = this.world, mx = x + 0.5, my = y + 0.5;
+    const h = w.surface(mx, my, l + 1);
+    const o = w.hitSolid;
+    if (o) { if (Math.floor(h - 1e-6) !== l || o.roof) return 0; }
+    else {
+      if (w.hitL !== l) return 0;
+      const m = w.hitMat;
+      if (m === Mat.Water || m === Mat.Tree || (w.hitI >= 0 && w.shape[w.hitI] === Shape.Slope && m === Mat.Tile)) return 0;
+    }
+    if (w.hitSloped() && w.gradAt(mx, my, l + 1, GR) > SLIDE_GRADE) return 0;
+    for (let d = 0; d < 4; d++) if (w.surface(mx + DIRX[d] * 0.22, my + DIRY[d] * 0.22, h + STEP) > h + CLIMB) return 0;
+    if (w.ceiling(mx, my, h) < h + 0.9) return 0;
+    return 1;
+  }
   private nodeOk(x: number, y: number, l: number): number {
     const w = this.world;
+    if (w.sN !== null && w.sN[y * this.W + x]) return this.nodeOkSolid(x, y, l);
     const i = w.idx(x, y, l);
     const s = w.shape[i];
     if (!s) return 0;
@@ -115,7 +136,45 @@ export class Nav {
   nodePos(id: number): P3 {
     const { W, H } = this;
     const x = id % W, y = Math.floor(id / W) % H, l = Math.floor(id / (W * H));
+    if (this.world.sN !== null && this.world.sN[y * W + x]) return { x: x + 0.5, y: y + 0.5, z: this.world.surface(x + 0.5, y + 0.5, l + 1) };
     return { x: x + 0.5, y: y + 0.5, z: l + Math.max(0, this.world.topAt(id, 0.5, 0.5)) };
+  }
+
+  /**
+   * A link between two neighbouring cells where free-form solids are about: the line from one
+   * middle to the other is walked in short paces, and at each the ground must be within a
+   * stride (or a hop, or a harmless drop) with room for a body's width. Adds the link to the
+   * scratch list if there is one; returns the new count.
+   */
+  private solidLink(x: number, y: number, l: number, d: number, nx: number, ny: number, n: number): number {
+    const w = this.world, W = this.W;
+    let cur = w.surface(x + 0.5, y + 0.5, l + 1);
+    const zA = cur, et = w.edgeAt(x, y, Math.floor(zA + 0.05), d);
+    if (et === Edge.Fence || et === Edge.IronFence || et === Edge.Wall || et === Edge.Ladder) return n;
+    if (et === Edge.Rail && !this.jumps) return n;
+    const dx = DIRX[d], dy = DIRY[d];
+    let cost = 1.1 + (et === Edge.Rail ? 1.5 : 0), fell = 0;
+    for (let k = 1; k <= 5; k++) {
+      const px = x + 0.5 + dx * k * 0.2, py = y + 0.5 + dy * k * 0.2;
+      const h = w.surface(px, py, cur + STEP);
+      if (h > cur + STEP) return n;                       // a wall
+      if (h > cur + CLIMB) { if (!this.jumps || h > cur + 1.05) return n; cost += 1.3; }   // a hop up
+      else if (w.hitSloped() && h > cur + 0.02) { w.gradAt(px, py, cur + STEP, GR); if (GR.gx * dx + GR.gy * dy > MAX_GRADE_FOOT) return n; }
+      // room for the body either side of the line
+      if (w.surface(px - dy * 0.2, py + dx * 0.2, h + STEP) > h + CLIMB || w.surface(px + dy * 0.2, py - dx * 0.2, h + STEP) > h + CLIMB) return n;
+      if (h < cur - STEP - 0.02) fell += cur - h;
+      cur = h;
+    }
+    if (fell > 2.05) return n;
+    if (fell > 1.45) cost = 4.5; else if (fell > 0) cost = 2.5;
+    w.surface(nx + 0.5, ny + 0.5, cur + 0.05);
+    if (w.hitL < 0) return n;
+    const nid = this.own(w.idx(nx, ny, w.hitL));
+    if (!this.ok[nid] || w.ceiling(nx + 0.5 - dx * 0.5, ny + 0.5 - dy * 0.5, Math.max(zA, cur)) < Math.max(zA, cur) + 0.9) return n;
+    if (w.mat[nid] === Mat.Road) cost += 0.6;
+    this.nb[n] = nid; this.nbCost[n] = cost;
+    void W;
+    return n + 1;
   }
 
   private neighbours(id: number): number {
@@ -127,6 +186,7 @@ export class Nav {
     for (let d = 0; d < 4; d++) {
       const nx = x + DIRX[d], ny = y + DIRY[d];
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      if (w.sN !== null && (w.sN[y * W + x] || w.sN[ny * W + nx]) && w.edgeAt(x, y, l + 1, d) !== Edge.Ladder) { n = this.solidLink(x, y, l, d, nx, ny, n); continue; }
       const hA = s === Shape.Slope ? w.surface(x + EFX[d], y + EFY[d], l + 0.999) : l + shapeTop(s, EFX[d], EFY[d]);
       const od = (d + 2) & 3;
       // thin edges on the shared boundary

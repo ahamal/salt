@@ -1,6 +1,7 @@
 // People on foot: standing, moving against walls, edges and ladders, and bumping into one another.
 import { Mat, Edge, Shape, MOVER_CHAR } from './world';
-import { diagNear, NEAR } from './collide';
+import { diagNear, polyNear, NEAR } from './collide';
+import { solidTop } from './world';
 import { STEP, CLIMB, AIR_CLIMB } from './nav';
 import { angDiff, clamp } from './rng';
 import { DT, MOVE, Char, Car, KIND_PLAYER, KIND_COP } from './defs';
@@ -38,16 +39,37 @@ export function canMove(sim: Sim, c: Char, nx: number, ny: number): boolean {
   const zt = z + STEP, lim = z + (c.grounded ? CLIMB : AIR_CLIMB);
   sim.blkD = false;
   if (w.surface(nx, ny, zt) > lim) return false;
-  const slopes = w.corner !== null;
+  const slopes = w.corner !== null || w.sN !== null;
   // Sloping ground too steep to walk up: each small step would rise less than a stride, so the
   // height test above never refuses it. The slope itself has to.
-  if (slopes && c.grounded && w.shape[w.hitI] === Shape.Slope) {
+  if (slopes && c.grounded && w.hitSloped()) {
     // (it is the climb along the way being walked that counts: a steep bank can still be crossed on the slant)
     const g = w.gradAt(nx, ny, zt, GR), ml = Math.hypot(nx - c.x, ny - c.y);
     if (g > MAX_GRADE_FOOT && ml > 1e-9 && ((nx - c.x) * GR.gx + (ny - c.y) * GR.gy) / ml > MAX_GRADE_FOOT) return false;
   }
   const gx0 = Math.floor(nx - r), gx1 = Math.floor(nx + r), gy0 = Math.floor(ny - r), gy1 = Math.floor(ny + r);
   const ccx = Math.floor(nx), ccy = Math.floor(ny);
+  // Free-form solids: the body against each one's outline, wherever it stands as a wall here
+  // (more than a stride above the feet at the point of it nearest the body).
+  if (w.sN !== null) {
+    for (let cy = Math.max(0, gy0); cy <= gy1 && cy < w.h; cy++)
+      for (let cx = Math.max(0, gx0); cx <= gx1 && cx < w.w; cx++) {
+        const cell = cy * w.w + cx, n = w.sN[cell];
+        for (let q = 0; q < n; q++) {
+          const s = w.solids[w.sList![w.sAt![cell] + q]];
+          if (s.zmax! <= lim || s.z0 >= z + 0.9) continue;
+          if (nx < s.x0! - r || nx > s.x1! + r || ny < s.y0! - r || ny > s.y1! + r) continue;
+          const d1 = polyNear(s.px, s.py, nx, ny);
+          if (d1 >= r - 1e-4) continue;
+          const qx = NEAR.x, qy = NEAR.y;
+          // (a top that is not flat is a wall only where it is high: the low end of a ramp is walked on to)
+          if (s.top !== 0 && solidTop(s, qx + (s.cx - qx) * 0.01, qy + (s.cy - qy) * 0.01) <= lim) continue;
+          if (d1 === 0) return false;
+          const d0 = polyNear(s.px, s.py, c.x, c.y);
+          if (d1 < d0 - 1e-7) { sim.blkX = NEAR.x; sim.blkY = NEAR.y; sim.blk = true; sim.blkD = true; return false; }
+        }
+      }
+  }
   const dl0 = Math.floor(lim + 1e-3), dl1 = Math.floor(zt);
   for (let cy = gy0; cy <= gy1; cy++)
     for (let cx = gx0; cx <= gx1; cx++) {
@@ -304,9 +326,9 @@ export function updateChar(sim: Sim, c: Char) {
     const a = 1 - Math.exp(-16 * DT);
     // on ground too steep to stand on there is no walking: the body slides down the slope
     let sliding = false;
-    if (sim.world.corner && c.climb === 0 && c.onCar < 0) {
+    if ((sim.world.corner || sim.world.sN) && c.climb === 0 && c.onCar < 0) {
       const g = sim.world.gradAt(c.x, c.y, c.z + 0.3, GR);
-      if (g > SLIDE_GRADE && sim.world.shape[sim.world.hitI] === Shape.Slope) {
+      if (g > SLIDE_GRADE && sim.world.hitSloped()) {
         sliding = true; c.sprinting = false;
         c.vx += (-GR.gx / g * SLIDE_SPEED - c.vx) * a * 0.5; c.vy += (-GR.gy / g * SLIDE_SPEED - c.vy) * a * 0.5;
       }

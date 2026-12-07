@@ -309,3 +309,104 @@ export function boxVsTri(ax: number, ay: number, ah: number, al: number, aw: num
   out.cx = pbx; out.cy = pby;
   return true;
 }
+
+/** Distance from a point to a convex polygon (0 inside it; corners clockwise on the map). The nearest point of it is left in NEAR, and the side it lies on in NEAR_SIDE. */
+export let NEAR_SIDE = 0;
+export function polyNear(px: number[], py: number[], x: number, y: number): number {
+  const n = px.length;
+  let best = Infinity, inside = true;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = px[j], ay = py[j], ex = px[i] - ax, ey = py[i] - ay;
+    if (ex * (y - ay) - ey * (x - ax) < 0) inside = false;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey)));
+    const qx = ax + ex * t, qy = ay + ey * t, d = Math.hypot(x - qx, y - qy);
+    if (d < best) { best = d; NEAR.x = qx; NEAR.y = qy; NEAR_SIDE = i; }
+  }
+  if (inside) { NEAR.x = x; NEAR.y = y; return 0; }
+  return best;
+}
+
+const PNX = new Float64Array(40), PNY = new Float64Array(40);
+/**
+ * A rounded box against a convex polygon (corners clockwise on the map; side i runs from
+ * corner i - 1 to corner i). closed[i] says side i backs on to more wall and never pushes.
+ * The many-sided counterpart of boxVsTri.
+ */
+export function boxVsPoly(ax: number, ay: number, ah: number, al: number, aw: number, r: number, px: number[], py: number[], closed: boolean[] | undefined, out: Hit): boolean {
+  const ac = Math.cos(ah), as = Math.sin(ah), hl = al / 2, hw = aw / 2, n = px.length;
+  for (let k = 0; k < 4; k++) {
+    const sl = k & 1 ? 1 : -1, sw = k & 2 ? 1 : -1;
+    CX[k] = ax + ac * sl * hl - as * sw * hw; CY[k] = ay + as * sl * hl + ac * sw * hw;
+  }
+  let deep = true;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ex = px[i] - px[j], ey = py[i] - py[j], len = Math.hypot(ex, ey);
+    PNX[i] = ey / len; PNY[i] = -ex / len;
+    let near = 1e9;
+    for (let k = 0; k < 4; k++) { const d = (CX[k] - px[j]) * PNX[i] + (CY[k] - py[j]) * PNY[i]; if (d < near) near = d; }
+    if (near >= r) return false;
+    if (near >= 0) deep = false;
+  }
+  if (deep) {
+    for (let a = 0; a < 2 && deep; a++) {
+      const ux = a ? -as : ac, uy = a ? ac : as, half = a ? hw : hl;
+      let lo = 1e9, hi = -1e9;
+      for (let v = 0; v < n; v++) { const d = (px[v] - ax) * ux + (py[v] - ay) * uy; if (d < lo) lo = d; if (d > hi) hi = d; }
+      if (lo >= half || hi <= -half) deep = false;
+    }
+  }
+  const open = (i: number) => !closed || !closed[i];
+  if (deep) {
+    let best = 1e9, be = -1;
+    for (let pass = 0; pass < 2 && be < 0; pass++)
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        if (!pass && !open(i)) continue;
+        let far = -1e9;
+        for (let k = 0; k < 4; k++) { const d = -((CX[k] - px[j]) * PNX[i] + (CY[k] - py[j]) * PNY[i]); if (d > far) far = d; }
+        if (far < best) { best = far; be = i; }
+      }
+    const bj = (be + n - 1) % n;
+    out.depth = best + r; out.nx = PNX[be]; out.ny = PNY[be];
+    let sx = 0, sy = 0, m = 0;
+    for (let k = 0; k < 4; k++) { const d = -((CX[k] - px[bj]) * PNX[be] + (CY[k] - py[bj]) * PNY[be]); if (d >= best - 0.02) { sx += CX[k]; sy += CY[k]; m++; } }
+    out.cx = sx / m; out.cy = sy / m;
+    return true;
+  }
+  let bestD = r, pax = 0, pay = 0, pbx = 0, pby = 0, cnt = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let k = 0; k < 4; k++) {
+      const x = CX[k], y = CY[k];
+      let dn = 1e9, qx = 0, qy = 0, qe = 0;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const ex = px[i] - px[j], ey = py[i] - py[j];
+        const t = Math.max(0, Math.min(1, ((x - px[j]) * ex + (y - py[j]) * ey) / (ex * ex + ey * ey)));
+        const d = Math.hypot(x - px[j] - ex * t, y - py[j] - ey * t);
+        if (d < dn - 1e-9 || (d < dn + 1e-9 && open(i) && !open(qe))) { dn = d; qx = px[j] + ex * t; qy = py[j] + ey * t; qe = i; }
+      }
+      if (!open(qe)) continue;
+      if ((x - qx) * PNX[qe] + (y - qy) * PNY[qe] < -1e-9) continue;
+      if (pass === 0) { if (dn < bestD) bestD = dn; }
+      else if (dn <= bestD + 0.01) { cnt++; pax += x; pay += y; pbx += qx; pby += qy; }
+    }
+    // the polygon's corners against the body: corner v lies between side v and side v + 1
+    for (let v = 0; v < n; v++) {
+      if (!open(v) || !open((v + 1) % n)) continue;
+      const vx = px[v], vy = py[v];
+      const lx = (vx - ax) * ac + (vy - ay) * as, ly = -(vx - ax) * as + (vy - ay) * ac;
+      const qlx = Math.max(-hl, Math.min(hl, lx)), qly = Math.max(-hw, Math.min(hw, ly));
+      const ux = ax + ac * qlx - as * qly, uy = ay + as * qlx + ac * qly;
+      const d = Math.hypot(ux - vx, uy - vy);
+      if (pass === 0) { if (d < bestD) bestD = d; }
+      else if (d <= bestD + 0.01) { cnt++; pax += ux; pay += uy; pbx += vx; pby += vy; }
+    }
+    if (pass === 0 && bestD >= r) return false;
+  }
+  if (!cnt) return false;
+  pax /= cnt; pay /= cnt; pbx /= cnt; pby /= cnt;
+  const sep = Math.hypot(pax - pbx, pay - pby);
+  if (sep < 1e-7) return false;
+  out.depth = r - bestD;
+  out.nx = (pax - pbx) / sep; out.ny = (pay - pby) / sep;
+  out.cx = pbx; out.cy = pby;
+  return true;
+}

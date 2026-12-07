@@ -1,6 +1,7 @@
 // Vehicles on the ground: driving, the body against the world (docs/PHYSICS.md), crashes into each other and into people, glass, the body shop.
 import { Mat, Shape, Edge, gripOf, DIRH, MOVER_CAR, isRamp, rampDir } from './world';
-import { boxVsTri, diagTri } from './collide';
+import { boxVsTri, boxVsPoly, diagTri } from './collide';
+import { solidTop } from './world';
 import { angDiff, clamp } from './rng';
 import { DT, Char, Car, KIND_COP } from './defs';
 import { CAR_ICECREAM } from './data/vehicles';
@@ -213,6 +214,28 @@ export function carContact(sim: Sim, car: Car, breakSp: number): number {
       if (x0 > cx || !backs(sim, cx - 1, cy, 1)) open |= OPEN_W;
       if (boxVsRect(car.x, car.y, car.h, cl, cwd, r, x0, y0, x1, y1, open, car.x, car.y, th) && th.depth > best) { best = th.depth; out.depth = th.depth; out.nx = th.nx; out.ny = th.ny; out.cx = th.cx; out.cy = th.cy; }
     }
+  // free-form solids: the body against each one's outline, where it stands as a wall for this car
+  if (w.sN !== null) {
+    const lim = z + sim.cStep, seen = sim.cSeen;
+    let ns = 0;
+    for (let cy = Math.max(0, gy0); cy <= gy1 && cy < w.h; cy++)
+      for (let cx = Math.max(0, gx0); cx <= gx1 && cx < w.w; cx++) {
+        const cell = cy * w.w + cx, n = w.sN[cell];
+        for (let q = 0; q < n; q++) {
+          const k = w.sList![w.sAt![cell] + q], s = w.solids[k];
+          if (s.zmax! <= lim || s.z0 >= z + 0.9) continue;
+          let dup = false;
+          for (let e = 0; e < ns; e++) if (seen[e] === k) { dup = true; break; }
+          if (dup) continue;
+          if (ns < seen.length) seen[ns++] = k;
+          if (car.x + ex < s.x0! || car.x - ex > s.x1! || car.y + ey < s.y0! || car.y - ey > s.y1!) continue;
+          if (!boxVsPoly(car.x, car.y, car.h, cl, cwd, r, s.px, s.py, s.shared, th)) continue;
+          // a top that is not flat (a ramp, a dome) is driven on to where it starts low and rises gently: a wall only if, a little way in, it is already above what the wheels mount
+          if (s.top !== 0 && solidTop(s, th.cx - th.nx * 0.35, th.cy - th.ny * 0.35) <= lim) continue;
+          if (th.depth > best) { best = th.depth; out.depth = th.depth; out.nx = th.nx; out.ny = th.ny; out.cx = th.cx; out.cy = th.cy; }
+        }
+      }
+  }
   // thin edges: rails, fences and walls standing on the lines between cells
   const l = Math.floor(z + 0.05);
   for (let pass = 0; pass < 2; pass++) {

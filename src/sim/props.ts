@@ -63,7 +63,7 @@ export function updateProps(sim: Sim) {
       if (!roundBlocked(sim, p.x, ny, pr, zt, p.x, p.y) && !w.edgeBlocks(p.x, p.y, p.x, ny, p.z, MOVER_CAR)) p.y = ny; else p.vy *= -0.3;
       const g = w.surface(p.x, p.y, zt);
       // on sloping ground it rides up with the surface, and anything round or loose runs downhill
-      if (w.corner && w.hitI >= 0 && w.shape[w.hitI] === Shape.Slope && p.vz <= 0 && p.z <= g + 0.01) {
+      if ((w.corner || w.sN) && w.hitSloped() && p.vz <= 0 && p.z <= g + 0.01) {
         if (g > p.z) p.z = g;
         const gr = w.gradAt(p.x, p.y, zt, PG);
         if (gr > ROLL_GRADE) { p.vx -= PG.gx * 7.5 * DT; p.vy -= PG.gy * 7.5 * DT; }
@@ -80,10 +80,10 @@ export function updateProps(sim: Sim) {
       if (!air && Math.abs(p.vx) + Math.abs(p.vy) < 0.05) { p.vx = 0; p.vy = 0; }
       p.moved = true;
       bucket(sim, p);
-    } else if (w.corner && p.st === 0 && (sim.tick + p.id) % 30 === 0 && PROPS[p.type].cls >= PC_PUSH) {
+    } else if ((w.corner || w.sN) && p.st === 0 && (sim.tick + p.id) % 30 === 0 && PROPS[p.type].cls >= PC_PUSH) {
       // standing still on a slope: a barrel or a crate does not stay put on a steep one
       const gr = w.gradAt(p.x, p.y, p.z + 0.4, PG);
-      if (gr > ROLL_GRADE && w.shape[w.hitI] === Shape.Slope) { p.vx = -PG.gx / gr * 0.3; p.vy = -PG.gy / gr * 0.3; }
+      if (gr > ROLL_GRADE && w.hitSloped()) { p.vx = -PG.gx / gr * 0.3; p.vy = -PG.gy / gr * 0.3; }
     }
   }
   // put broken things back once nobody is around to see it

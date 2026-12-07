@@ -3,7 +3,7 @@
 //
 // Layout: magic "BCBM", u16 version, then chunks of [4-char tag][u32 length][payload],
 // ending with a CSUM chunk holding an FNV-1a hash of every byte before it.
-import { World, Zone, Mat, Shape } from '../sim/world';
+import { World, Zone, Mat, Shape, Solid } from '../sim/world';
 import { Nav } from '../sim/nav';
 import type { GameMap, ParkSpot, Spot } from '../sim/gamemap';
 import { LaneGraph, LaneData } from '../sim/lanes';
@@ -113,6 +113,9 @@ export function encodeMap(name: string, map: GameMap): Uint8Array {
     }
   }
 
+  // free-form solids (only on maps that have any)
+  if (w.solids.length) out.json('SOLD', w.solids.map(o => ({ px: o.px.map(q), py: o.py.map(q), z0: q(o.z0), z1: q(o.z1), top: o.top, a: o.a, b: o.b, cx: q(o.cx), cy: q(o.cy), r: q(o.r), h: q(o.h), mat: o.mat, tint: o.tint, group: o.group, ...(o.roof ? { roof: true } : {}) })));
+
   const edge = new Writer();
   let ne = 0;
   for (let i = 0; i < w.edgeMask.length; i++) if (w.edgeMask[i]) ne++;
@@ -200,6 +203,9 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
       const n = c.u32();
       w.corner = new Uint32Array(w.w * w.h * w.lv);
       for (let k = 0; k < n; k++) { const i = c.u32(); w.corner[i] = c.u32(); }
+    } else if (tag === 'SOLD') {
+      for (const o of c.json<Solid[]>()) w.addSolid(o);
+      w.indexSolids();
     } else if (tag === 'EDGE') {
       const n = c.u32();
       for (let k = 0; k < n; k++) { const i = c.u32(); w.edgeMask[i] = c.u8(); w.edgeType[i] = c.u8(); }

@@ -66,6 +66,48 @@ export interface Zone {
   params?: Record<string, number | string>;
 }
 
+/** How a free-form solid's top is shaped. */
+export const TOP_FLAT = 0, TOP_PLANE = 1, TOP_DOME = 2, TOP_TENT = 3;
+/**
+ * A free-form solid: a convex polygon in plan (any angles, corners in order going clockwise
+ * as seen on the map, where y runs south), solid from z0 up to its top. The top is flat at
+ * z1; or a tilted plane (z1 at the point (cx, cy), rising a per block east and b per block
+ * south); or a dome (a spheroid of radius r and height h over (cx, cy), standing on z1); or a
+ * tent (rising from z1 at the walls to z1 + h at the point (cx, cy)). See docs/FREEFORM.md.
+ */
+export interface Solid {
+  px: number[]; py: number[];
+  z0: number; z1: number; top: number;
+  a: number; b: number; cx: number; cy: number; r: number; h: number;
+  mat: number; tint: number;
+  /** Solids of one building share a group number (0: none). */
+  group: number;
+  /** Nobody is routed over its top (a roof with no way off but to jump). */
+  roof?: boolean;
+  /** Worked out by World.indexSolids: highest point, bounding box, and for each side whether it backs on to another solid from the ground up past the height of a vehicle (so nothing driving along ever meets it). */
+  zmax?: number; x0?: number; y0?: number; x1?: number; y1?: number; shared?: boolean[];
+  /** For a tent: how far the middle point is from each side. */
+  ed?: number[];
+}
+/** Is (x, y) inside the solid's plan? */
+export function inSolid(s: Solid, x: number, y: number): boolean {
+  if (x < s.x0! || x > s.x1! || y < s.y0! || y > s.y1!) return false;
+  const px = s.px, py = s.py, n = px.length;
+  for (let i = 0, j = n - 1; i < n; j = i++) if ((px[i] - px[j]) * (y - py[j]) - (py[i] - py[j]) * (x - px[j]) < 0) return false;
+  return true;
+}
+/** Height of the solid's top at (x, y), which should be inside its plan. */
+export function solidTop(s: Solid, x: number, y: number): number {
+  if (s.top === TOP_FLAT) return s.z1;
+  if (s.top === TOP_PLANE) return Math.max(s.z0, s.z1 + s.a * (x - s.cx) + s.b * (y - s.cy));
+  if (s.top === TOP_DOME) { const d = Math.hypot(x - s.cx, y - s.cy) / s.r; return d >= 1 ? s.z1 : s.z1 + s.h * Math.sqrt(1 - d * d); }
+  // a tent: each side's share of the way to the middle point, and the least of them is where we are
+  const px = s.px, py = s.py, n = px.length, ed = s.ed!;
+  let t = 1;
+  for (let i = 0, j = n - 1; i < n; j = i++) { const ex = px[i] - px[j], ey = py[i] - py[j], d = (ex * (y - py[j]) - ey * (x - px[j])) / Math.hypot(ex, ey) / ed[i]; if (d < t) t = d; }
+  return s.z1 + s.h * Math.max(0, t);
+}
+
 // Directions: 0 N (-y), 1 E (+x), 2 S (+y), 3 W (-x)
 export const DIRX = [0, 1, 0, -1];
 export const DIRY = [-1, 0, 1, 0];
@@ -142,6 +184,74 @@ export class World {
   corner: Uint32Array | null = null;
   /** True once the map has any diagonal wall (so maps with none skip the tests for them). */
   diag = false;
+  /** Free-form solids (see Solid), and for each ground cell which of them touch it: sAt[cell] is where its list starts in sList, sN[cell] how many. Null on a map with none. */
+  solids: Solid[] = [];
+  sAt: Int32Array | null = null; sN: Uint8Array | null = null; sList: Uint16Array | null = null;
+  /** The solid the last surface() answer came from, or null if it came from the grid. */
+  hitSolid: Solid | null = null;
+
+  /** Add a free-form solid. Call indexSolids() when all are in. */
+  addSolid(s: Partial<Solid> & { px: number[]; py: number[]; z0: number; z1: number; mat: number }): Solid {
+    const o: Solid = { top: TOP_FLAT, a: 0, b: 0, cx: 0, cy: 0, r: 0, h: 0, tint: 0, group: 0, ...s };
+    // (everything to 1/64 of a block, as the map file keeps it, so a built map and a loaded one are the same solids)
+    const r64 = (v: number) => Math.round(v * 64) / 64;
+    o.px = o.px.map(r64); o.py = o.py.map(r64); o.z0 = r64(o.z0); o.z1 = r64(o.z1); o.a = Math.round(o.a * 4096) / 4096; o.b = Math.round(o.b * 4096) / 4096; o.cx = r64(o.cx); o.cy = r64(o.cy); o.r = r64(o.r); o.h = r64(o.h);
+    // corners must run clockwise on the map: turn them round if they were given the other way
+    let area = 0; const n = o.px.length;
+    for (let i = 0, j = n - 1; i < n; j = i++) area += o.px[j] * o.py[i] - o.px[i] * o.py[j];
+    if (area < 0) { o.px = o.px.slice().reverse(); o.py = o.py.slice().reverse(); }
+    this.solids.push(o);
+    return o;
+  }
+  /** Work out each solid's box, top and shared sides, and which cells each touches. */
+  indexSolids() {
+    const S = this.solids;
+    if (!S.length) { this.sAt = this.sN = null; this.sList = null; return; }
+    const cells: number[][] = [];
+    for (let k = 0; k < S.length; k++) {
+      const s = S[k], n = s.px.length;
+      s.x0 = Math.min(...s.px); s.x1 = Math.max(...s.px); s.y0 = Math.min(...s.py); s.y1 = Math.max(...s.py);
+      if (s.top === TOP_TENT) { s.ed = []; for (let i = 0, j = n - 1; i < n; j = i++) { const ex = s.px[i] - s.px[j], ey = s.py[i] - s.py[j]; s.ed[i] = Math.max(1e-6, (ex * (s.cy - s.py[j]) - ey * (s.cx - s.px[j])) / Math.hypot(ex, ey)); } }
+      s.zmax = s.top === TOP_FLAT ? s.z1 : s.top === TOP_DOME || s.top === TOP_TENT ? s.z1 + s.h : Math.max(...s.px.map((x, i) => solidTop(s, x, s.py[i])));
+      for (let y = Math.max(0, Math.floor(s.y0)); y <= Math.min(this.h - 1, Math.floor(s.y1)); y++)
+        for (let x = Math.max(0, Math.floor(s.x0)); x <= Math.min(this.w - 1, Math.floor(s.x1)); x++) (cells[y * this.w + x] ??= []).push(k);
+    }
+    this.sAt = new Int32Array(this.w * this.h); this.sN = new Uint8Array(this.w * this.h);
+    const list: number[] = [];
+    for (let c = 0; c < this.w * this.h; c++) { const a = cells[c]; if (!a) continue; this.sAt[c] = list.length; this.sN[c] = Math.min(255, a.length); for (let q = 0; q < a.length && q < 255; q++) list.push(a[q]); }
+    this.sList = Uint16Array.from(list);
+    // a side is shared where, just outside its middle, another solid stands from the same footing to above a vehicle's height
+    for (const s of S) {
+      const n = s.px.length; s.shared = [];
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const ex = s.px[i] - s.px[j], ey = s.py[i] - s.py[j], L = Math.hypot(ex, ey) || 1;
+        const mx = (s.px[i] + s.px[j]) / 2 + (ey / L) * 0.03, my = (s.py[i] + s.py[j]) / 2 - (ex / L) * 0.03;
+        let sh = false;
+        const c = Math.floor(my) * this.w + Math.floor(mx);
+        if (mx >= 0 && my >= 0 && mx < this.w && my < this.h) for (let q = 0; q < this.sN[c] && !sh; q++) { const o = S[this.sList[this.sAt[c] + q]]; if (o !== s && o.z0 <= s.z0 + 0.01 && inSolid(o, mx, my) && solidTop(o, mx, my) >= Math.min(s.z1, s.z0 + 1.5) - 0.01) sh = true; }
+        s.shared[i] = sh;
+      }
+    }
+  }
+  /** The solids touching cell (cx, cy): how many, with their numbers from sList[sAt[cell]]. */
+  solidsAt(cx: number, cy: number): number { return this.sN && cx >= 0 && cy >= 0 && cx < this.w && cy < this.h ? this.sN[cy * this.w + cx] : 0; }
+  /**
+   * The highest free-form solid top at (x, y) that a probe coming down from zTop meets, if it
+   * is above `best` (the grid's own answer). A solid whose underside is above the probe is
+   * overhead, not underfoot. Sets hitMat, hitL and hitSolid when a solid wins.
+   */
+  private solidSurface(x: number, y: number, zTop: number, best: number): number {
+    const c = Math.floor(y) * this.w + Math.floor(x), n = this.sN![c], at = this.sAt![c];
+    for (let q = 0; q < n; q++) {
+      const s = this.solids[this.sList![at + q]];
+      if (s.z0 > zTop || s.zmax! <= best || !inSolid(s, x, y)) continue;
+      const t = solidTop(s, x, y);
+      if (t > best) { best = t; this.hitMat = s.mat; this.hitL = Math.floor(t - 1e-6); this.hitI = -1; this.hitSolid = s; }
+    }
+    return best;
+  }
+  /** Is the ground the last surface() or gradAt() found sloping ground (a slope cell, or a solid whose top is not flat)? */
+  hitSloped(): boolean { return this.hitSolid ? this.hitSolid.top !== TOP_FLAT : this.hitI >= 0 && this.shape[this.hitI] === Shape.Slope; }
 
   // Outputs of the last surface() call.
   hitMat = 0;
@@ -225,6 +335,19 @@ export class World {
   gradAt(x: number, y: number, zTop: number, out: { gx: number; gy: number }): number {
     out.gx = 0; out.gy = 0;
     this.surface(x, y, zTop);
+    const o = this.hitSolid;
+    if (o) {
+      if (o.top === TOP_PLANE) { out.gx = o.a; out.gy = o.b; }
+      else if (o.top === TOP_DOME) { const dx = x - o.cx, dy = y - o.cy, d = Math.hypot(dx, dy), u = d / o.r; if (d > 1e-6 && u < 1) { const k = (-o.h * u) / (o.r * Math.sqrt(Math.max(1e-4, 1 - u * u))) / d; out.gx = dx * k; out.gy = dy * k; } }
+      else if (o.top === TOP_TENT) {
+        // the side we are nearest to (as a share of the way to the middle) is the face we are on
+        const px = o.px, py = o.py, n = px.length; let t = 9, bi = 0, bj = 0;
+        for (let i2 = 0, j = n - 1; i2 < n; j = i2++) { const ex = px[i2] - px[j], ey = py[i2] - py[j], d = (ex * (y - py[j]) - ey * (x - px[j])) / Math.hypot(ex, ey) / o.ed![i2]; if (d < t) { t = d; bi = i2; bj = j; } }
+        const ex = px[bi] - px[bj], ey = py[bi] - py[bj], L = Math.hypot(ex, ey), k = o.h / o.ed![bi];
+        out.gx = (-ey / L) * k; out.gy = (ex / L) * k;
+      }
+      return Math.hypot(out.gx, out.gy);
+    }
     const i = this.hitI;
     if (i < 0) return 0;
     const s = this.shape[i];
@@ -254,6 +377,13 @@ export class World {
    * (a wall for the caller). Sets hitMat and hitL.
    */
   surface(x: number, y: number, zTop: number): number {
+    if (this.sN === null) return this.gridSurface(x, y, zTop);
+    this.hitSolid = null;
+    const g = this.gridSurface(x, y, zTop);
+    return x >= 0 && y >= 0 && x < this.w && y < this.h && this.sN[Math.floor(y) * this.w + Math.floor(x)] ? this.solidSurface(x, y, zTop, g) : g;
+  }
+  /** surface(), looking at the blocks only. */
+  gridSurface(x: number, y: number, zTop: number): number {
     const cx = Math.floor(x), cy = Math.floor(y);
     if (cx < 0 || cy < 0 || cx >= this.w || cy >= this.h) {
       this.hitMat = Mat.Wall; this.hitL = this.lv - 1; this.hitI = -1;
@@ -328,6 +458,7 @@ export class World {
     if (cx < 0 || cy < 0 || cx >= this.w || cy >= this.h) return true;
     const l = Math.floor(z);
     if (l < 0) return true;
+    if (this.sN !== null) { const c = cy * this.w + cx, n = this.sN[c]; for (let q = 0; q < n; q++) { const o = this.solids[this.sList![this.sAt![c] + q]]; if (z >= o.z0 && z < o.zmax! && inSolid(o, x, y) && z < solidTop(o, x, y)) return true; } }
     if (l >= this.lv) return false;
     const s = this.shape[(l * this.h + cy) * this.w + cx];
     if (!s) return false;
@@ -341,11 +472,13 @@ export class World {
   ceiling(x: number, y: number, z: number): number {
     const cx = Math.floor(x), cy = Math.floor(y);
     if (cx < 0 || cy < 0 || cx >= this.w || cy >= this.h) return Infinity;
-    for (let l = Math.max(0, Math.floor(z + 0.05) + 1); l < this.lv; l++) {
+    let low = Infinity;
+    if (this.sN !== null) { const c = cy * this.w + cx, n = this.sN[c]; for (let q = 0; q < n; q++) { const o = this.solids[this.sList![this.sAt![c] + q]]; if (o.z0 > z + 0.05 && o.z0 < low && inSolid(o, x, y)) low = o.z0; } }
+    for (let l = Math.max(0, Math.floor(z + 0.05) + 1); l < this.lv && l < low; l++) {
       const i = (l * this.h + cy) * this.w + cx, s = this.shape[i];
       if (s && (s < Shape.Slope || this.topAt(i, x - cx, y - cy) >= 0)) return l;
     }
-    return Infinity;
+    return low;
   }
 
   // ---------------------------------------------------------------- edges

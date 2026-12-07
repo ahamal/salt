@@ -438,6 +438,8 @@ export class Sim {
   /** For a cell in state 4 (sloping ground, split into patches): one bit per patch that is wall, row by row from the north-west. */
   cMask = new Uint16Array(400);
   cLat = new Float32Array(25);
+  /** Solids already tested in this look at a car (one solid lies under many cells). */
+  cSeen = new Int32Array(48);
   // the car being tested: height, whether it stands on level ground (the quick case), and its centreline
   cZ = 0; cFlat = false; cAir = false; cRx = 0; cRy = 0; cUx = 0; cUy = 0; cSpan = 0; cSlope = false;
   cHit: Hit = newHit(); tHit: Hit = newHit();
@@ -462,9 +464,9 @@ export class Sim {
   /** Is the ground at this spot a slope cell? (Never, on a map with none.) */
   onSlope(x: number, y: number, z: number): boolean {
     const w = this.world;
-    if (!w.corner) return false;
+    if (!w.corner && !w.sN) return false;
     w.surface(x, y, z + 0.3);
-    return w.hitI >= 0 && w.shape[w.hitI] === Shape.Slope;
+    return w.hitSloped();
   }
   /**
    * Can somebody standing at a see somebody standing at b? On level ground this is the old
@@ -472,7 +474,7 @@ export class Sim {
    * there the line is drawn through the air from eye to eye.
    */
   sees(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
-    if (this.world.corner && Math.abs(az - bz) < 4 && (this.onSlope(ax, ay, az) || this.onSlope(bx, by, bz))) return this.los3(ax, ay, az + 0.6, bx, by, bz + 0.6);
+    if ((this.world.corner || this.world.sN) && Math.abs(az - bz) < 4 && (this.onSlope(ax, ay, az) || this.onSlope(bx, by, bz))) return this.los3(ax, ay, az + 0.6, bx, by, bz + 0.6);
     return this.world.los(ax, ay, az, bx, by, bz);
   }
   /** Is there a clear line through the air between two points at different heights? */

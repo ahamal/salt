@@ -70,9 +70,9 @@ export function assistAngle(sim: Sim, c: Char, range: number, cone: number, from
 const HG = { gx: 0, gy: 0 };
 function hillAim(sim: Sim, c: Char, aim: number): number {
   const w = sim.world;
-  if (!w.corner || !c.grounded) return 0;
+  if ((!w.corner && !w.sN) || !c.grounded) return 0;
   w.gradAt(c.x, c.y, c.z + 0.3, HG);
-  if (w.hitI < 0 || w.shape[w.hitI] !== Shape.Slope) return 0;
+  if (!w.hitSloped()) return 0;
   return clamp(HG.gx * Math.cos(aim) + HG.gy * Math.sin(aim), -1.2, 1.2);
 }
 

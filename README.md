@@ -88,8 +88,9 @@ src/
 maps/               the map recipes: Saltmarsh, Miami, the old island, the road test
 tests/              the test suites (npm test)
 tools/              the map compiler and headless soaks and reports
-docs/               design notes: physics, vehicles, city life, the roadmap; research/ holds
-                    the reference research on the games that inspired the mechanics
+docs/               design notes: physics, vehicles, city life, the roadmap, and the plan for
+                    sloped ground, domes, curved roads and a proto Kathmandu (HIFI_WORLD.md);
+                    research/ holds the reference research on the games that inspired the mechanics
 ```
 
 The simulation runs at a fixed 60 ticks a second from a seeded random generator, so a match

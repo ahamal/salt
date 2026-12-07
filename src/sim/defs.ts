@@ -145,6 +145,8 @@ export interface Car {
   mg: number; mines: number; oil: number; cwp: number; cd: number; slipT: number;
   /** Somebody is at the door getting in: the car is held still while this is above zero. */
   holdT: number;
+  /** Above zero for a moment after the car's middle was on a staircase: it may finish coming down. */
+  stairT: number;
   /** A door standing open: which side, how far (0..1), and how much longer somebody is holding it. */
   doorSide: number; door: number; doorT: number;
   spot: number; idleT: number; sleeping: boolean; siren: boolean; horn: number; skid: number;

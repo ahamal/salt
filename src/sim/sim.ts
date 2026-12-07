@@ -215,7 +215,7 @@ export class Sim {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
       vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
-      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
+      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, stairT: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
     this.carMap.set(car.id, car);
@@ -993,7 +993,10 @@ export class Sim {
     const def = CARS[car.type];
     const fx = Math.cos(car.h), fy = Math.sin(car.h);
     const side = def.wid / 2 + 0.36, end = def.len / 2 + 0.36;
-    const opts = [[fy * side, -fx * side], [-fy * side, fx * side], [-fx * end, -fy * end], [fx * end, fy * end]];
+    const q = def.len * 0.3;
+    // the middle of each side, each end, then the four quarters, so a whole crew can find room
+    const opts = [[fy * side, -fx * side], [-fy * side, fx * side], [-fx * end, -fy * end], [fx * end, fy * end],
+      [fy * side + fx * q, -fx * side + fy * q], [-fy * side + fx * q, fx * side + fy * q], [fy * side - fx * q, -fx * side - fy * q], [-fy * side - fx * q, fx * side - fy * q]];
     // first choice is a side with nobody and nothing standing there; failing that, any side that can be stood on
     for (const strict of [true, false]) for (const o of opts) {
       const x = car.x + o[0], y = car.y + o[1];
@@ -1203,45 +1206,72 @@ export class Sim {
     }
     return n;
   }
-  /**
-   * Is a point on the edge of a car's body (px, py), belonging to the body circle centred
-   * at (cx, cy), somewhere the car cannot be? Either the surface there is too high to mount,
-   * or the point has gone in through the side of a ramp: a slope is only driven on to from
-   * its foot or its top, and its flanks are walls to a car standing beside it. Stairs are
-   * for feet: a car on the level is stopped by them on every side (one that has come over
-   * the top of a flight, and so is already on it, may bump its way down).
-   */
-  private carPointBlocked(px: number, py: number, cx: number, cy: number, z: number, zt: number, onStair = false): boolean {
+  // What the middle of a car is standing on, read by carGround(): a staircase, or a slope
+  // (its rise per block, and the direction it rises in).
+  private cgStair = false; private cgK = 0; private cgX = 0; private cgY = 0;
+  private cgOx = 0; private cgOy = 0;
+  private carGround(car: Car, x: number, y: number, zt: number) {
     const w = this.world;
-    const g = w.surface(px, py, zt);
-    if (g > zt) return true;
-    if (w.hitL < 0 || g <= z + 0.05) return false;
-    const sh = w.shape[w.idx(Math.floor(px), Math.floor(py), w.hitL)];
-    if (!isRamp(sh)) return false;
-    if (sh >= Shape.StairN && sh <= Shape.StairW) return !onStair;
-    if (g <= z + 0.2) return false;
-    // a slope that rises north or south has its flanks to east and west, and the other way about
-    return (rampDir(sh) & 1) === 0 ? Math.floor(px) !== Math.floor(cx) : Math.floor(py) !== Math.floor(cy);
+    // a car that has lately had its middle on a flight of stairs is on its way down them
+    this.cgOx = x; this.cgOy = y; this.cgStair = car.stairT > 0; this.cgK = 0;
+    w.surface(x, y, zt);
+    if (w.hitL < 0) return;
+    const sh = w.shape[w.idx(Math.floor(x), Math.floor(y), w.hitL)];
+    if (!isRamp(sh)) return;
+    if (sh >= Shape.StairN) { this.cgStair = true; car.stairT = 0.6; return; }
+    const d = rampDir(sh);
+    this.cgK = sh <= Shape.RampW ? 1 : 0.5;
+    this.cgX = d === 1 ? 1 : d === 3 ? -1 : 0; this.cgY = d === 2 ? 1 : d === 0 ? -1 : 0;
   }
 
-  /** Is the middle of a car at this spot on a staircase? */
-  private onStairs(x: number, y: number, zt: number): boolean {
+  /**
+   * Is a point on the edge of a car's body (px, py), belonging to the body circle centred
+   * at (cx, cy), somewhere the car cannot be? Call carGround() for the car's middle first.
+   *
+   * - A surface more than a step above the car's own height stops it. On a slope the height
+   *   allowed rises with the slope, so the nose of a long vehicle (a bus is over three blocks)
+   *   can be further up a ramp than its middle, and can reach the deck at the top.
+   * - The flank of a ramp is a wall to a car beside it: a slope is driven on to from its
+   *   foot or its top.
+   * - Stairs are for feet: a car on the level is stopped by them on every side (one that
+   *   has come over the top of a flight, and so is already on it, may bump its way down).
+   */
+  private carPointBlocked(px: number, py: number, cx: number, cy: number, z: number, zt: number): boolean {
     const w = this.world;
-    w.surface(x, y, zt);
-    if (w.hitL < 0) return false;
-    const sh = w.shape[w.idx(Math.floor(x), Math.floor(y), w.hitL)];
-    return sh >= Shape.StairN && sh <= Shape.StairW;
+    const g = w.surface(px, py, zt);
+    if (w.hitL < 0 || g <= z + 0.05) return false;
+    const sh = w.shape[w.idx(Math.floor(px), Math.floor(py), w.hitL)];
+    const ramp = isRamp(sh), stair = ramp && sh >= Shape.StairN;
+    if (stair) return !this.cgStair;
+    if (g > zt) {
+      // how much higher the ground may fairly be here: uphill of the car's middle along the
+      // slope it stands on, or along the slope this point is on
+      let rise = 0;
+      const ox = px - this.cgOx, oy = py - this.cgOy;
+      if (this.cgK > 0) rise = Math.max(rise, (ox * this.cgX + oy * this.cgY) * this.cgK);
+      if (ramp) {
+        const d = rampDir(sh), k = sh <= Shape.RampW ? 1 : 0.5;
+        rise = Math.max(rise, (ox * (d === 1 ? 1 : d === 3 ? -1 : 0) + oy * (d === 2 ? 1 : d === 0 ? -1 : 0)) * k);
+      }
+      if (g > zt + rise) return true;
+    }
+    if (!ramp || g <= z + 0.2) return false;
+    // a slope that rises north or south has its flanks to east and west, and the other way about
+    const across = (rampDir(sh) & 1) === 0 ? Math.floor(px) !== Math.floor(cx) : Math.floor(py) !== Math.floor(cy);
+    // it is only a flank if the ground this part of the car stands on is lower: on a ramp
+    // several cells wide the next cell across is the same slope at the same height
+    return across && g > w.surface(cx, cy, zt) + 0.15;
   }
 
   carFits(car: Car, x: number, y: number, h: number, z: number): boolean {
     // a little above the step height, so the nose of a long car can ride up a half ramp
     const w = this.world, zt = z + CAR_STEP + 0.1;
-    const os = this.onStairs(car.x, car.y, car.z + CAR_STEP + 0.1);
+    this.carGround(car, x, y, zt);
     const r = CARS[car.type].wid / 2 - 0.04;
     const n = this.carCircles(car, x, y, h, this.circ);
     for (let i = 0; i < n; i++) {
       const cx = this.circ[i * 2], cy = this.circ[i * 2 + 1];
-      if (this.carPointBlocked(cx + r, cy, cx, cy, z, zt, os) || this.carPointBlocked(cx - r, cy, cx, cy, z, zt, os) || this.carPointBlocked(cx, cy + r, cx, cy, z, zt, os) || this.carPointBlocked(cx, cy - r, cx, cy, z, zt, os)) return false;
+      if (this.carPointBlocked(cx + r, cy, cx, cy, z, zt) || this.carPointBlocked(cx - r, cy, cx, cy, z, zt) || this.carPointBlocked(cx, cy + r, cx, cy, z, zt) || this.carPointBlocked(cx, cy - r, cx, cy, z, zt)) return false;
     }
     return true;
   }
@@ -1314,15 +1344,15 @@ export class Sim {
   private unstickCar(car: Car) {
     const w = this.world, zt = car.z + CAR_STEP + 0.1;
     const r = CARS[car.type].wid / 2 - 0.04;
-    const os = this.onStairs(car.x, car.y, zt);
+    this.carGround(car, car.x, car.y, zt);
     const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
     let px = 0, py = 0;
     for (let i = 0; i < n; i++) {
       const cx = this.circ[i * 2], cy = this.circ[i * 2 + 1];
-      if (this.carPointBlocked(cx + r, cy, cx, cy, car.z, zt, os)) px -= 1;
-      if (this.carPointBlocked(cx - r, cy, cx, cy, car.z, zt, os)) px += 1;
-      if (this.carPointBlocked(cx, cy + r, cx, cy, car.z, zt, os)) py -= 1;
-      if (this.carPointBlocked(cx, cy - r, cx, cy, car.z, zt, os)) py += 1;
+      if (this.carPointBlocked(cx + r, cy, cx, cy, car.z, zt)) px -= 1;
+      if (this.carPointBlocked(cx - r, cy, cx, cy, car.z, zt)) px += 1;
+      if (this.carPointBlocked(cx, cy + r, cx, cy, car.z, zt)) py -= 1;
+      if (this.carPointBlocked(cx, cy - r, cx, cy, car.z, zt)) py += 1;
     }
     const pl = Math.hypot(px, py);
     if (pl < 1e-6) return;
@@ -1402,6 +1432,7 @@ export class Sim {
     } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; empty = false; }
     else if (car.driver >= 0) car.driver = -1;
     if (car.doorT > 0) car.doorT -= DT;
+    if (car.stairT > 0) car.stairT -= DT;
     car.door += ((car.doorT > 0 ? 1 : 0) - car.door) * 0.3;
     if (car.holdT > 0) { car.holdT -= DT; thr = 0; hb = true; car.vx *= 0.85; car.vy *= 0.85; }
 

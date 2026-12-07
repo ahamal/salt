@@ -639,8 +639,11 @@ export function copDeploy(sim: Sim, car: Car) {
     let s = spots[i % 4];
     for (let k = 0; k < 4; k++) { const q = spots[(i + k) % 4]; if (sim.canStand(car.x + q[0], car.y + q[1], car.z) && sim.spotClear(car.x + q[0], car.y + q[1], car.z)) { s = q; break; } }
     let x = car.x + s[0], y = car.y + s[1];
-    if (!sim.canStand(x, y, car.z)) { x = car.x; y = car.y; }
+    const tight = !sim.canStand(x, y, car.z) || !sim.spotClear(x, y, car.z);
+    if (tight) { x = car.x; y = car.y; }
     const c = sim.addChar(KIND_COP, x, y, car.z);
+    // no room at any door: anywhere free round the car, or on its roof as a last resort
+    if (tight) sim.placeBeside(c, car);
     c.swat = car.type === CAR_SWAT;
     c.color = c.swat ? 0x1c2833 : 0x1f4fd8;
     c.speed = c.swat ? 3.1 : 2.95; // a little slower than a running player

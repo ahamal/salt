@@ -231,5 +231,19 @@ for (const type of [1, 3, 7]) {
   for (let i = 0; i < 240; i++) { dn.d.input.throttle = 0.6; dn.d.input.steer = 0; s3.step(); s3.events.length = 0; }
   check('a car driven off the top comes down the flight and out at the bottom', dn.car.y > 22 && dn.car.z < G + 0.1, `y ${f(dn.car.y)} z ${f(dn.car.z)}`);
 }
+// ---- a road ramp several lanes wide is driven up anywhere across its width, and at an angle
+{
+  // rises north over two blocks (low half then high half) to a deck one level up, four cells wide
+  const build = (w: World) => { for (let x = 22; x < 26; x++) { w.set(x, 21, G, Shape.LoN, Mat.Road); w.set(x, 20, G, Shape.HiN, Mat.Road); for (let y = 10; y < 20; y++) w.set(x, y, G, Shape.Cube, Mat.Road); } };
+  for (const [x, h, name] of [[24.0, -Math.PI / 2, 'straddling two lanes'], [23.5, -Math.PI / 2, 'in one lane'], [23.2, -Math.PI / 2 + 0.3, 'at an angle']] as [number, number, string][]) {
+    for (const type of [1, 7]) {
+      const sim = make(build);
+      const { car, d } = driven(sim, type, x, 25, h);
+      let top = 0;
+      for (let i = 0; i < 180; i++) { d.input.throttle = 1; d.input.steer = 0; sim.step(); sim.events.length = 0; if (car.y < 19.5) top = Math.max(top, car.z); }
+      check(`${CARS[type].name} climbs a wide road ramp ${name}`, top > G + 0.9, `reached z ${f(top)}`);
+    }
+  }
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

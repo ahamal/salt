@@ -61,14 +61,19 @@ const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
   run(sim, c, 0.3, E, true, 7);
   check('of two enemies, the one nearest the reticle is locked', c.lockId === far.id, `lock ${c.lockId}`);
 }
-{ // a kill ends it until fire is pressed again
+{ // a kill passes the lock to the enemy beside the one who fell
   const { sim, c } = make();
-  const a = dummy(sim, KIND_COP, 24.5, 20.5), b = dummy(sim, KIND_COP, 24.5, 22.0);
+  const a = dummy(sim, KIND_COP, 24.5, 20.5), b = dummy(sim, KIND_COP, 24.5, 23.0), far = dummy(sim, KIND_COP, 20.5, 14.5);
+  const ped = dummy(sim, KIND_PED, 25.0, 20.0);
   run(sim, c, 0.3, E, true);
-  sim.removeChar(a); run(sim, c, 0.5, E, true);
-  check('when the target dies, holding fire does not jump to another', c.lockId === -1 && c.candId === b.id, `lock ${c.lockId}`);
-  run(sim, c, 0.05, E, false); run(sim, c, 0.1, E, true);
-  check('pressing fire again snaps to the next one', c.lockId === b.id);
+  sim.removeChar(a); run(sim, c, 0.2, E, true);
+  check('when the target dies and fire is held, the lock passes to the enemy beside them', c.lockId === b.id, `lock ${c.lockId} (b ${b.id} ped ${ped.id})`);
+  sim.removeChar(b); run(sim, c, 0.3, E, true);
+  check('but not to one far from where they fell, or to a bystander', c.lockId === -1, `lock ${c.lockId} (far ${far.id})`);
+  const two = make(); const x = dummy(two.sim, KIND_COP, 24.5, 20.5), y = dummy(two.sim, KIND_COP, 24.5, 22.0);
+  run(two.sim, two.c, 0.3, E, true); run(two.sim, two.c, 0.5, E, false);
+  two.sim.removeChar(x); run(two.sim, two.c, 0.3, E, false);
+  check('with fire released, nothing is locked after a kill', two.c.lockId === -1 && two.c.candId === y.id);
 }
 { // flick to switch
   const { sim, c } = make();

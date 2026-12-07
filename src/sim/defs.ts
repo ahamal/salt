@@ -86,6 +86,8 @@ export interface Char {
   lockId: number; lockCar: boolean; lockLost: number; lockIdle: number; pFire: boolean;
   /** The target that pressing fire would lock on to right now (-1 none), for the preview bracket. */
   candId: number; candCar: boolean;
+  /** Where the locked target last was, so the lock can pass to whoever is beside them when they die. */
+  lockX: number; lockY: number;
   burnT: number; burnBy: number; invulnT: number; invisT: number; ddT: number; stunT: number; hitCd: number;
   lastBy: number; lastByT: number; drownT: number;
   input: Input; pEnter: boolean; pJump: boolean; pNext: number; pSpecial: boolean;

@@ -18,6 +18,8 @@ const WANTED_AT = [20, 70, 150];
 /** Seconds a shed star stays on probation, and how much harder a wanted driver's ram hits a pursuer. */
 /** How close to the reticle (in blocks) an enemy must be for fire to lock on to them. */
 export const LOCK_SNAP = 2.2;
+/** After a kill the lock passes to an enemy within this many blocks of the one who fell. */
+export const LOCK_CHAIN = 4;
 export const PROBATION = 10, RAM_BONUS = 2.4, RAM_SELF = 0.5;
 
 export class Sim {
@@ -94,7 +96,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, lockX: 0, lockY: 0,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -518,7 +520,11 @@ export class Sim {
     for (const car of this.cars) if (!car.dead && car.sinkT <= 0 && car.driver >= 0 && car.driver !== c.id && this.driverPlayer(car) >= 0 && ok(car.x, car.y, car.z)) each(car.id, true, car.x, car.y, 0.5);
   }
 
-  private setLock(c: Char, id: number, isCar: boolean) { c.lockId = id; c.lockCar = isCar; c.lockLost = 0; c.lockIdle = 0; }
+  private setLock(c: Char, id: number, isCar: boolean) {
+    c.lockId = id; c.lockCar = isCar; c.lockLost = 0; c.lockIdle = 0;
+    const t = this.targetPos(id, isCar);
+    if (t) { c.lockX = t.x; c.lockY = t.y; }
+  }
 
   /**
    * The target fire would snap to: the one nearest the reticle and within LOCK_SNAP blocks
@@ -542,6 +548,17 @@ export class Sim {
       if (s < bs) { bs = s; best = id; bestCar = isCar; }
     });
     c.candId = best; c.candCar = bestCar;
+  }
+
+  /** After a kill: lock the nearest enemy within LOCK_CHAIN blocks of where the last target fell (never a pedestrian). */
+  private chainLock(c: Char) {
+    let best = -1, bestCar = false, bs = LOCK_CHAIN;
+    this.lockCandidates(c, (id, isCar, x, y, weight) => {
+      if (weight >= 100) return;
+      const s = Math.hypot(x - c.lockX, y - c.lockY);
+      if (s < bs) { bs = s; best = id; bestCar = isCar; }
+    });
+    if (best >= 0) this.setLock(c, best, bestCar);
   }
 
   /** Move the lock to the next target lying in a given direction from the current one (a flick of the aim). */
@@ -570,7 +587,14 @@ export class Sim {
     const t = this.lockPos(c);
     if (c.lockId >= 0) {
       let drop = !t;
+      // the target is dead: while fire is still held, pass the lock to the enemy beside them
+      if (!t && inp.fire) {
+        c.lockId = -1;
+        this.chainLock(c);
+        if (c.lockId >= 0) return;
+      }
       if (t) {
+        c.lockX = t.x; c.lockY = t.y;
         if (Math.hypot(t.x - c.x, t.y - c.y) > WDEF[c.wp].range + 2.5 || Math.abs(t.z - c.z) > 1.2) drop = true;
         c.lockLost = this.world.los(c.x, c.y, c.z, t.x, t.y, t.z) ? 0 : c.lockLost + DT;
         if (c.lockLost > 0.4) drop = true;

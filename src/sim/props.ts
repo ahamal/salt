@@ -1,5 +1,5 @@
 // Street props: the grid they are kept in, knocking them over, pushing them about, and what they do to people and cars.
-import { Mat, MOVER_CAR } from './world';
+import { Mat, Shape, MOVER_CAR } from './world';
 import { clamp } from './rng';
 import { DT, Char, Car, Prop } from './defs';
 import { CARS } from './data/vehicles';
@@ -39,6 +39,10 @@ export function breakProp(sim: Sim, p: Prop, by: number) {
   if (p.type === PropT.Hydrant) sim.events.push({ t: 'splash', x: p.x, y: p.y, z: p.z });
 }
 
+const PG = { gx: 0, gy: 0 };
+/** Loose props roll down sloping ground steeper than this. */
+export const ROLL_GRADE = 0.3;
+
 export function updateProps(sim: Sim) {
   const w = sim.world;
   for (const p of sim.props) {
@@ -58,6 +62,12 @@ export function updateProps(sim: Sim) {
       if (!roundBlocked(sim, nx, p.y, pr, zt, p.x, p.y) && !w.edgeBlocks(p.x, p.y, nx, p.y, p.z, MOVER_CAR)) p.x = nx; else p.vx *= -0.3;
       if (!roundBlocked(sim, p.x, ny, pr, zt, p.x, p.y) && !w.edgeBlocks(p.x, p.y, p.x, ny, p.z, MOVER_CAR)) p.y = ny; else p.vy *= -0.3;
       const g = w.surface(p.x, p.y, zt);
+      // on sloping ground it rides up with the surface, and anything round or loose runs downhill
+      if (w.corner && w.hitI >= 0 && w.shape[w.hitI] === Shape.Slope && p.vz <= 0 && p.z <= g + 0.01) {
+        if (g > p.z) p.z = g;
+        const gr = w.gradAt(p.x, p.y, zt, PG);
+        if (gr > ROLL_GRADE) { p.vx -= PG.gx * 7.5 * DT; p.vy -= PG.gy * 7.5 * DT; }
+      }
       // thrown, or off a ledge: it flies and comes down
       const air = p.z > g + 0.01 || p.vz > 0;
       if (air) {
@@ -70,6 +80,10 @@ export function updateProps(sim: Sim) {
       if (!air && Math.abs(p.vx) + Math.abs(p.vy) < 0.05) { p.vx = 0; p.vy = 0; }
       p.moved = true;
       bucket(sim, p);
+    } else if (w.corner && p.st === 0 && (sim.tick + p.id) % 30 === 0 && PROPS[p.type].cls >= PC_PUSH) {
+      // standing still on a slope: a barrel or a crate does not stay put on a steep one
+      const gr = w.gradAt(p.x, p.y, p.z + 0.4, PG);
+      if (gr > ROLL_GRADE && w.shape[w.hitI] === Shape.Slope) { p.vx = -PG.gx / gr * 0.3; p.vy = -PG.gy / gr * 0.3; }
     }
   }
   // put broken things back once nobody is around to see it

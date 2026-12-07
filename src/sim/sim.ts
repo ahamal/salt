@@ -9,7 +9,7 @@
 //   rules       pickups, wanted, score  ai/         the city and the bots
 // The methods on Sim that just call one of these are its public face, used by the AI, the
 // renderer, the tests and the console; inside the systems, they call each other directly.
-import { World, Mat, MOVER_CHAR, isRamp } from './world';
+import { World, Mat, Shape, MOVER_CHAR, isRamp } from './world';
 import type { Zone } from './world';
 import { Nav } from './nav';
 import { GameMap } from './gamemap';
@@ -366,7 +366,7 @@ export class Sim {
   canStand(x: number, y: number, z: number): boolean { return canStand(this, x, y, z); }
 
   /** Set by canMove when a wall cell refused the move: the nearest point of that cell to the character. */
-  blk = false; blkX = 0; blkY = 0;
+  blk = false; blkX = 0; blkY = 0; blkD = false;
 
   /**
    * Can this character move from where it is to (nx, ny)? Checks solids and thin edges.
@@ -435,6 +435,9 @@ export class Sim {
   cgx = 0; cgy = 0; cw = 0; chh = 0;
   cState = new Uint8Array(400);
   cRect = new Float32Array(1600);
+  /** For a cell in state 4 (sloping ground, split into patches): one bit per patch that is wall, row by row from the north-west. */
+  cMask = new Uint16Array(400);
+  cLat = new Float32Array(25);
   // the car being tested: height, whether it stands on level ground (the quick case), and its centreline
   cZ = 0; cFlat = false; cAir = false; cRx = 0; cRy = 0; cUx = 0; cUy = 0; cSpan = 0; cSlope = false;
   cHit: Hit = newHit(); tHit: Hit = newHit();
@@ -456,6 +459,22 @@ export class Sim {
 
 
 
+  /** Is the ground at this spot a slope cell? (Never, on a map with none.) */
+  onSlope(x: number, y: number, z: number): boolean {
+    const w = this.world;
+    if (!w.corner) return false;
+    w.surface(x, y, z + 0.3);
+    return w.hitI >= 0 && w.shape[w.hitI] === Shape.Slope;
+  }
+  /**
+   * Can somebody standing at a see somebody standing at b? On level ground this is the old
+   * rule (the same level, nothing between). On a hillside two people are rarely level, so
+   * there the line is drawn through the air from eye to eye.
+   */
+  sees(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    if (this.world.corner && Math.abs(az - bz) < 4 && (this.onSlope(ax, ay, az) || this.onSlope(bx, by, bz))) return this.los3(ax, ay, az + 0.6, bx, by, bz + 0.6);
+    return this.world.los(ax, ay, az, bx, by, bz);
+  }
   /** Is there a clear line through the air between two points at different heights? */
   los3(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
     const w = this.world, d = Math.hypot(x1 - x0, y1 - y0, z1 - z0), n = Math.max(1, Math.ceil(d / 0.3));
@@ -476,7 +495,7 @@ export class Sim {
   // ---------------------------------------------------------------- helicopters
   /** The ground under a helicopter: the highest surface beneath its body that it is not below. */
   heliGround(car: Car, def: CarDef, from = car.z): number { return heliGround(this, car, def, from); }
-  heliWater = false;
+  heliWater = false; heliTilt = 0;
 
 
 

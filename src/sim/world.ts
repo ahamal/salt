@@ -20,12 +20,21 @@ export enum Shape {
   Grate = 19,
   /** Solid until broken by a shot or a car. */
   Glass = 20,
+  /**
+   * Ground that slopes any way: the top surface is set by a height at each of the cell's four
+   * corners (World.corner), and lies between them. Solid only where that surface is above the
+   * cell's floor; elsewhere every query carries on down into the cell below.
+   */
+  Slope = 21,
+  /** Diagonal walls: a full-height block cut corner to corner, the solid half named by its corner. */
+  DiagNW = 22, DiagNE = 23, DiagSE = 24, DiagSW = 25,
 }
 
 export enum Mat {
   None = 0, Dirt, Road, Pavement, Grass, Water, Parking, Alley, Plaza,
   Wall, Stairs, Tree, Container, Wood, Ramp, Sand,
   Cobble, Gravel, MetalDeck, RoofTar, RoofGravel, Tile, Ballast, GrateMesh, GlassPane,
+  Brick, Whitewash, Gilt, Timber, Stone,
 }
 
 /** Tyre grip multiplier by surface. */
@@ -33,6 +42,7 @@ const GRIP: number[] = [];
 GRIP[Mat.Road] = 1; GRIP[Mat.Pavement] = 1; GRIP[Mat.Parking] = 1; GRIP[Mat.Alley] = 0.95; GRIP[Mat.Plaza] = 1;
 GRIP[Mat.Cobble] = 0.9; GRIP[Mat.Wood] = 0.9; GRIP[Mat.MetalDeck] = 0.8; GRIP[Mat.GrateMesh] = 0.8; GRIP[Mat.Gravel] = 0.7;
 GRIP[Mat.Dirt] = 0.65; GRIP[Mat.Grass] = 0.6; GRIP[Mat.Ballast] = 0.6; GRIP[Mat.Sand] = 0.5;
+GRIP[Mat.Brick] = 0.9; GRIP[Mat.Whitewash] = 0.75; GRIP[Mat.Gilt] = 0.8; GRIP[Mat.Timber] = 0.9; GRIP[Mat.Stone] = 0.85;
 export function gripOf(mat: number): number {
   return GRIP[mat] ?? 1;
 }
@@ -63,6 +73,19 @@ export function isRamp(shape: number): boolean {
 export function isSolidBox(shape: number): boolean {
   return shape === Shape.Cube || shape === Shape.Grate || shape === Shape.Glass;
 }
+
+export function isSlope(shape: number): boolean {
+  return shape === Shape.Slope;
+}
+export function isDiag(shape: number): boolean {
+  return shape >= Shape.DiagNW && shape <= Shape.DiagSW;
+}
+/** Is the local point (fx, fy) in the solid half of a diagonal wall? */
+export function diagIn(shape: number, fx: number, fy: number): boolean {
+  return shape === Shape.DiagNW ? fx + fy < 1 : shape === Shape.DiagNE ? fy < fx : shape === Shape.DiagSE ? fx + fy > 1 : fy > fx;
+}
+/** Corner heights are stored in 32nds of a block, as a byte offset by this much, so they run from -4 to just under +4 blocks from the cell's floor. */
+export const SLOPE_Q = 32, SLOPE_BIAS = 128;
 
 /** Direction (0..3) a ramp or stair rises towards. */
 export function rampDir(shape: number): number {
@@ -108,10 +131,19 @@ export class World {
   /** Building id per ground cell (0 = none). */
   bId: Uint16Array;
   zones: Zone[] = [];
+  /**
+   * Corner heights of slope cells, four bytes packed NW, NE, SE, SW from the low byte up (see
+   * SLOPE_Q). Null until the first slope is set, so a map with none carries nothing extra.
+   */
+  corner: Uint32Array | null = null;
+  /** True once the map has any diagonal wall (so maps with none skip the tests for them). */
+  diag = false;
 
   // Outputs of the last surface() call.
   hitMat = 0;
   hitL = 0;
+  /** Index of the cell the last surface() or stackTop() answer came from, or -1. */
+  hitI = -1;
   // Output of the last edgeBlocks() call that returned non-zero.
   hitEdge = { x: 0, y: 0, l: 0, d: 0 };
 
@@ -141,6 +173,7 @@ export class World {
   set(x: number, y: number, l: number, shape: number, mat: number, tint = 0, kit = 0) {
     if (!this.inb(x, y) || l < 0 || l >= this.lv) return;
     const i = this.idx(x, y, l);
+    if (shape >= Shape.DiagNW) this.diag = true;
     this.shape[i] = shape;
     this.mat[i] = mat;
     this.tint[i] = tint;
@@ -150,6 +183,61 @@ export class World {
     if (!this.inb(x, y) || l < 0 || l >= this.lv) return 0;
     return this.shape[this.idx(x, y, l)];
   }
+  /**
+   * Make a cell a slope whose top is at nw, ne, se, sw above its floor at those corners (in
+   * blocks; they may be below the floor or above the cell's top, where the cells below and
+   * above take over). Neighbours that share a corner must be given the same height there.
+   */
+  setSlope(x: number, y: number, l: number, nw: number, ne: number, se: number, sw: number, mat: number, tint = 0, kit = 0) {
+    if (!this.inb(x, y) || l < 0 || l >= this.lv) return;
+    if (!this.corner) this.corner = new Uint32Array(this.w * this.h * this.lv);
+    const q = (v: number) => Math.max(0, Math.min(255, Math.round(v * SLOPE_Q) + SLOPE_BIAS));
+    const i = this.idx(x, y, l);
+    this.shape[i] = Shape.Slope; this.mat[i] = mat; this.tint[i] = tint; this.kit[i] = kit;
+    this.corner[i] = (q(nw) | (q(ne) << 8) | (q(se) << 16) | (q(sw) << 24)) >>> 0;
+  }
+  /** Height of corner k (0 NW, 1 NE, 2 SE, 3 SW) of a slope cell above its floor, in blocks. */
+  cornerH(i: number, k: number): number {
+    return (((this.corner![i] >>> (k * 8)) & 255) - SLOPE_BIAS) / SLOPE_Q;
+  }
+  /** Height of a slope cell's surface above its floor at local (fx, fy), not limited to the cell: 0 or less means it is not here, 1 or more that it carries on in the cell above. */
+  slopeT(i: number, fx: number, fy: number): number {
+    const c = this.corner![i];
+    const a = (c & 255) - SLOPE_BIAS, b = ((c >>> 8) & 255) - SLOPE_BIAS, cc = ((c >>> 16) & 255) - SLOPE_BIAS, d = (c >>> 24) - SLOPE_BIAS;
+    return (a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + cc * fx * fy + d * (1 - fx) * fy) / SLOPE_Q;
+  }
+  /** Top of cell i above its floor (0..1) at a local point, for any shape; -1 where the cell has nothing at that point. */
+  topAt(i: number, fx: number, fy: number): number {
+    const s = this.shape[i];
+    if (!s) return -1;
+    if (s === Shape.Slope) { const t = this.slopeT(i, fx, fy); return t <= 0 ? -1 : t < 1 ? t : 1; }
+    if (s >= Shape.DiagNW) return diagIn(s, fx, fy) ? 1 : -1;
+    return shapeTop(s, fx, fy);
+  }
+  /**
+   * Which way and how steeply the surface found by surface(x, y, zTop) rises: out.gx, out.gy
+   * are the rise per block east and south. Returns the grade (their length). Flat ground is 0.
+   */
+  gradAt(x: number, y: number, zTop: number, out: { gx: number; gy: number }): number {
+    out.gx = 0; out.gy = 0;
+    this.surface(x, y, zTop);
+    const i = this.hitI;
+    if (i < 0) return 0;
+    const s = this.shape[i];
+    if (s === Shape.Slope) {
+      const fx = x - Math.floor(x), fy = y - Math.floor(y);
+      const a = this.cornerH(i, 0), b = this.cornerH(i, 1), c = this.cornerH(i, 2), d = this.cornerH(i, 3);
+      out.gx = (1 - fy) * (b - a) + fy * (c - d); out.gy = (1 - fx) * (d - a) + fx * (c - b);
+      return Math.hypot(out.gx, out.gy);
+    }
+    if (isRamp(s)) {
+      const k = (s >= Shape.LoN && s <= Shape.HiW) ? 0.5 : 1, dd = rampDir(s);
+      out.gx = DIRX[dd] * k; out.gy = DIRY[dd] * k;
+      return k;
+    }
+    return 0;
+  }
+
   /** Highest non-empty level in a column, or -1. */
   topLevel(x: number, y: number): number {
     for (let l = this.lv - 1; l >= 0; l--) if (this.shape[this.idx(x, y, l)]) return l;
@@ -164,7 +252,7 @@ export class World {
   surface(x: number, y: number, zTop: number): number {
     const cx = Math.floor(x), cy = Math.floor(y);
     if (cx < 0 || cy < 0 || cx >= this.w || cy >= this.h) {
-      this.hitMat = Mat.Wall; this.hitL = this.lv - 1;
+      this.hitMat = Mat.Wall; this.hitL = this.lv - 1; this.hitI = -1;
       return 99;
     }
     let l = Math.floor(zTop);
@@ -173,13 +261,20 @@ export class World {
       const i = (l * this.h + cy) * this.w + cx;
       const s = this.shape[i];
       if (!s) continue;
+      if (s >= Shape.Slope) {
+        // a slope or a diagonal wall is only there over part of its cell: elsewhere, look below
+        const t = this.topAt(i, x - cx, y - cy);
+        if (t < 0) continue;
+        this.hitMat = this.mat[i]; this.hitL = l; this.hitI = i;
+        return l + t;
+      }
       this.hitMat = this.mat[i];
-      this.hitL = l;
+      this.hitL = l; this.hitI = i;
       if (s === Shape.Cube || s === Shape.Grate || s === Shape.Glass) return l + 1;
       if (s === Shape.Slab) return l + 0.5;
       return l + rampT(s, x - cx, y - cy);
     }
-    this.hitMat = Mat.None; this.hitL = -1;
+    this.hitMat = Mat.None; this.hitL = -1; this.hitI = -1;
     return 0;
   }
 
@@ -193,19 +288,33 @@ export class World {
    */
   stackTop(x: number, y: number, zProbe: number): number {
     const cx = Math.floor(x), cy = Math.floor(y);
-    if (cx < 0 || cy < 0 || cx >= this.w || cy >= this.h) { this.hitMat = Mat.Wall; this.hitL = this.lv - 1; this.hitShape = Shape.Cube; return 99; }
+    if (cx < 0 || cy < 0 || cx >= this.w || cy >= this.h) { this.hitMat = Mat.Wall; this.hitL = this.lv - 1; this.hitShape = Shape.Cube; this.hitI = -1; return 99; }
     let l = Math.floor(zProbe);
     if (l >= this.lv) l = this.lv - 1;
     const col = cy * this.w + cx, lay = this.w * this.h;
     const start = l;
-    for (; l >= 0; l--) if (this.shape[l * lay + col]) break;
-    if (l < 0) { this.hitMat = Mat.None; this.hitL = -1; this.hitShape = 0; return 0; }
+    const fx = x - cx, fy = y - cy;
+    // (t: the top of the cell at this point above its floor, for the shapes that are not there all over)
+    let t = 0;
+    for (; l >= 0; l--) {
+      const s0 = this.shape[l * lay + col];
+      if (!s0) continue;
+      if (s0 < Shape.Slope) break;
+      t = this.topAt(l * lay + col, fx, fy);
+      if (t >= 0) break;
+    }
+    if (l < 0) { this.hitMat = Mat.None; this.hitL = -1; this.hitShape = 0; this.hitI = -1; return 0; }
     let s = this.shape[l * lay + col];
     // started inside a full block: climb while there is more on top
-    if (l === start) while ((s === Shape.Cube || s === Shape.Grate || s === Shape.Glass) && l + 1 < this.lv && this.shape[(l + 1) * lay + col]) { l++; s = this.shape[l * lay + col]; }
-    this.hitMat = this.mat[l * lay + col]; this.hitL = l; this.hitShape = s;
+    if (l === start) while ((s === Shape.Cube || s === Shape.Grate || s === Shape.Glass || (s >= Shape.Slope && t >= 1)) && l + 1 < this.lv && this.shape[(l + 1) * lay + col]) {
+      const sn = this.shape[(l + 1) * lay + col];
+      if (sn >= Shape.Slope) { const tn = this.topAt((l + 1) * lay + col, fx, fy); if (tn < 0) break; t = tn; }
+      l++; s = sn;
+    }
+    this.hitMat = this.mat[l * lay + col]; this.hitL = l; this.hitShape = s; this.hitI = l * lay + col;
     if (s === Shape.Cube || s === Shape.Grate || s === Shape.Glass) return l + 1;
     if (s === Shape.Slab) return l + 0.5;
+    if (s >= Shape.Slope) return l + t;
     return l + rampT(s, x - cx, y - cy);
   }
 
@@ -220,6 +329,7 @@ export class World {
     if (!s) return false;
     if (s === Shape.Cube || s === Shape.Grate || s === Shape.Glass) return true;
     if (s === Shape.Slab) return z < l + 0.5;
+    if (s >= Shape.Slope) return z < l + this.topAt((l * this.h + cy) * this.w + cx, x - cx, y - cy);
     return z < l + rampT(s, x - cx, y - cy);
   }
 
@@ -227,7 +337,10 @@ export class World {
   ceiling(x: number, y: number, z: number): number {
     const cx = Math.floor(x), cy = Math.floor(y);
     if (cx < 0 || cy < 0 || cx >= this.w || cy >= this.h) return Infinity;
-    for (let l = Math.max(0, Math.floor(z + 0.05) + 1); l < this.lv; l++) if (this.shape[(l * this.h + cy) * this.w + cx]) return l;
+    for (let l = Math.max(0, Math.floor(z + 0.05) + 1); l < this.lv; l++) {
+      const i = (l * this.h + cy) * this.w + cx, s = this.shape[i];
+      if (s && (s < Shape.Slope || this.topAt(i, x - cx, y - cy) >= 0)) return l;
+    }
     return Infinity;
   }
 

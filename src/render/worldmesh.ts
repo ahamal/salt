@@ -1,7 +1,7 @@
 // Builds static Three.js meshes for the block world.
 // Sim (x, y, z-up) maps to Three (x, z, y): Three's Y axis is height.
 import * as THREE from 'three';
-import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp } from '../sim/world';
+import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp, isDiag } from '../sim/world';
 import type { Ev } from '../sim/defs';
 import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
@@ -17,6 +17,7 @@ const TOP: Record<number, number> = {
   [Mat.Ramp]: 0xd9a514, [Mat.Sand]: 0xcdbb8a,
   [Mat.Cobble]: 0x8b7d6b, [Mat.Gravel]: 0x9a958a, [Mat.MetalDeck]: 0x6f7b85, [Mat.RoofTar]: 0x3f4247, [Mat.RoofGravel]: 0x7d7a73,
   [Mat.Tile]: 0xa9573f, [Mat.Ballast]: 0x5e5a55, [Mat.GrateMesh]: 0x55606a, [Mat.GlassPane]: 0x9fd3e6,
+  [Mat.Brick]: 0x9c4a32, [Mat.Whitewash]: 0xf2efe6, [Mat.Gilt]: 0xc99a2e, [Mat.Timber]: 0x5a3b24, [Mat.Stone]: 0x9e958a,
 };
 const WHITE = new THREE.Color(0xffffff);
 const EDGE_COLOR = [0, 0xb8bec4, 0x8a6b45, 0x24282d, 0x8d8f92, 0xd9a514, 0x5b4630];
@@ -69,6 +70,46 @@ class Builder {
     return new THREE.Mesh(g, mat);
   }
 }
+
+/**
+ * Smooth surfaces (sloping ground, domes, roofs): triangles that share their corners, so the
+ * light falls across them as one curved surface instead of showing every facet.
+ */
+class SmoothBuilder {
+  pos: number[] = [];
+  col: number[] = [];
+  idx: number[] = [];
+  private at = new Map<string, number>();
+  private c = new THREE.Color();
+  private vert(q: number[], color: number): number {
+    const key = `${Math.round(q[0] * 256)},${Math.round(q[1] * 256)},${Math.round(q[2] * 256)}`;
+    let i = this.at.get(key);
+    if (i === undefined) {
+      i = this.pos.length / 3;
+      this.at.set(key, i);
+      this.pos.push(q[0], q[2], q[1]);
+      this.c.setHex(color);
+      this.col.push(this.c.r, this.c.g, this.c.b);
+    }
+    return i;
+  }
+  /** Three corners in sim coordinates, anticlockwise seen from outside, each with its colour. */
+  tri(a: number[], b: number[], c: number[], ca: number, cb: number, cc: number) {
+    this.idx.push(this.vert(a, ca), this.vert(b, cb), this.vert(c, cc));
+  }
+  get empty() { return this.idx.length === 0; }
+  mesh(mat: THREE.Material): THREE.Mesh {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    return new THREE.Mesh(g, mat);
+  }
+}
+
+/** How finely a slope cell's top is drawn: this many strips each way. The physics splits it the same. */
+const SLOPE_DRAW = 4;
 
 function windowTexture(): THREE.Texture {
   const c = document.createElement('canvas');
@@ -224,7 +265,7 @@ const SIGNS: Record<string, [string[], number, number]> = {
 export function buildWorld(map: GameMap): WorldMeshes {
   const w = map.world;
   const W = w.w, H = w.h, LV = w.lv, G = w.ground;
-  const flat = new Builder(), walls = new Builder(), marks = new Builder();
+  const flat = new Builder(), walls = new Builder(), marks = new Builder(), smooth = new SmoothBuilder();
   const cut: CutUniforms = { uFocus: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uCutH: { value: 1e6 }, uCover: { value: 0 }, uOverR: { value: 7 }, uLineR: { value: 0 } };
   const glass: { x: number; y: number; l: number }[] = [];
   const edges: { x: number; y: number; l: number; d: number; t: number }[] = [];
@@ -324,6 +365,66 @@ export function buildWorld(map: GameMap): WorldMeshes {
             const ax = x + sd.a[0], ay = y + sd.a[1], bx = x + sd.b[0], by = y + sd.b[1];
             flat.quad([[ax, ay, ha], [ax, ay, l], [bx, by, l], [bx, by, hb]], side);
           }
+        } else if (s === Shape.Slope) {
+          // Sloping ground. A steep surface runs through a stack of slope cells that all hold
+          // the same corners; the whole of it is drawn once, from the top cell of the stack.
+          if (l + 1 < LV && w.shape[w.idx(x, y, l + 1)] === Shape.Slope) continue;
+          let lb = l;
+          while (lb > 0 && w.shape[w.idx(x, y, lb - 1)] === Shape.Slope) lb--;
+          const N = SLOPE_DRAW;
+          const hAt = (fx: number, fy: number) => Math.max(lb, l + w.slopeT(i, fx, fy));
+          const base = new THREE.Color(matColor(m, tint, true)), tmp = new THREE.Color();
+          // (a little lighter the higher it stands, so a dome or a hill reads as a form from above)
+          const shade = (h: number) => tmp.copy(base).multiplyScalar(1 + Math.min(0.3, Math.max(0, h - G) * 0.035)).getHex();
+          for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
+            const f0 = k / N, f1 = (k + 1) / N, g0 = j / N, g1 = (j + 1) / N;
+            const a = hAt(f0, g0), b = hAt(f0, g1), c = hAt(f1, g1), d = hAt(f1, g0);
+            if (Math.max(a, b, c, d) <= lb + 1e-6) continue; // not here: the cell below shows its own top
+            const pa = [x + f0, y + g0, a], pb = [x + f0, y + g1, b], pc = [x + f1, y + g1, c], pd = [x + f1, y + g0, d];
+            const ca = shade(a), cb = shade(b), cc = shade(c), cd = shade(d);
+            // split along the diagonal that keeps the surface smoothest
+            if (Math.abs(a - c) <= Math.abs(b - d)) { smooth.tri(pa, pb, pc, ca, cb, cc); smooth.tri(pa, pc, pd, ca, cc, cd); }
+            else { smooth.tri(pa, pb, pd, ca, cb, cd); smooth.tri(pb, pc, pd, cb, cc, cd); }
+          }
+          // sides: wherever the ground beyond this edge is lower than the slope's own edge
+          const side = matColor(m, tint, false);
+          for (const sd of SIDE) {
+            for (let k = 0; k < N; k++) {
+              const t0 = k / N, t1 = (k + 1) / N;
+              const fa = [sd.a[0] + (sd.b[0] - sd.a[0]) * t0, sd.a[1] + (sd.b[1] - sd.a[1]) * t0], fb = [sd.a[0] + (sd.b[0] - sd.a[0]) * t1, sd.a[1] + (sd.b[1] - sd.a[1]) * t1];
+              const ha = hAt(fa[0], fa[1]), hb = hAt(fb[0], fb[1]);
+              if (ha <= lb + 0.004 && hb <= lb + 0.004) continue;
+              // what stands beyond the edge, at the middle of this piece
+              const mx = x + (fa[0] + fb[0]) / 2 + sd.dx * 0.01, my = y + (fa[1] + fb[1]) / 2 + sd.dy * 0.01;
+              const top = Math.max(ha, hb), beyond = w.inb(Math.floor(mx), Math.floor(my)) ? w.surface(mx, my, top + 0.01) : 0;
+              if (beyond >= (ha + hb) / 2 - 0.004) continue;
+              flat.quad([[x + fa[0], y + fa[1], ha], [x + fa[0], y + fa[1], lb], [x + fb[0], y + fb[1], lb], [x + fb[0], y + fb[1], hb]], side);
+            }
+          }
+        } else if (isDiag(s)) {
+          // a diagonal wall: a block cut corner to corner
+          const kd = s - Shape.DiagNW, top = matColor(m, tint, true), sideC = matColor(m, tint, false);
+          const CXs = [x, x + 1, x + 1, x], CYs = [y, y, y + 1, y + 1], skip = (kd + 2) & 3;
+          const v: number[][] = [];
+          for (let q = 0; q < 4; q++) if (q !== skip) v.push([CXs[q], CYs[q]]);
+          // (corners run NW, NE, SE, SW; seen from above that is clockwise, so the top is wound the other way)
+          if (!(l + 1 < LV && w.shape[w.idx(x, y, l + 1)])) {
+            const up = l + 1 - G, c = new THREE.Color(top);
+            if (up > 0) c.multiplyScalar(Math.min(1.3, 0.9 + up * 0.05));
+            flat.quad([[v[0][0], v[0][1], l + 1], [v[2][0], v[2][1], l + 1], [v[1][0], v[1][1], l + 1], [v[1][0], v[1][1], l + 1]], c.getHex());
+          }
+          for (let e2 = 0; e2 < 3; e2++) {
+            const a = v[e2], b = v[(e2 + 1) % 3];
+            const slant = a[0] !== b[0] && a[1] !== b[1];
+            if (!slant) {
+              // a square side: hidden if the cell beyond it is a full block
+              const ox = a[0] === b[0] ? (a[0] === x ? -1 : 1) : 0, oy = a[1] === b[1] ? (a[1] === y ? -1 : 1) : 0;
+              if (cube(x + ox, y + oy, l)) continue;
+            }
+            const p = [[b[0], b[1], l + 1], [b[0], b[1], l], [a[0], a[1], l], [a[0], a[1], l + 1]];
+            if (m === Mat.Wall && l >= 2) walls.quad(p, sideC, [[0, 1], [0, 0], [slant ? 1.414 : 1, 0], [slant ? 1.414 : 1, 1]]);
+            else flat.quad(p, sideC);
+          }
         }
       }
 
@@ -386,6 +487,11 @@ export function buildWorld(map: GameMap): WorldMeshes {
   wallMesh.receiveShadow = true; wallMesh.castShadow = true;
   const markMesh = marks.mesh(cutaway(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cut));
   group.add(flatMesh, wallMesh, markMesh);
+  if (!smooth.empty) {
+    const smoothMesh = smooth.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true));
+    smoothMesh.receiveShadow = true; smoothMesh.castShadow = true;
+    group.add(smoothMesh);
+  }
 
   // water surface
   const wc = document.createElement('canvas');

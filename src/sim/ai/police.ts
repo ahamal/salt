@@ -141,7 +141,7 @@ export function copAI(sim: Sim, c: Char) {
     if (!tc || Math.hypot(tc.x - c.x, tc.y - c.y) > 26) {
       a.target = -1;
       // anybody wanted who comes close is theirs to chase too
-      if ((sim.tick + c.id) % 30 === 0) for (const p of sim.players) { const o = p.wanted > 0 ? sim.playerChar(p) : null; if (o && Math.hypot(o.x - c.x, o.y - c.y) < 11 && sim.world.los(c.x, c.y, c.z, o.x, o.y, o.z)) { a.target = p.idx; break; } }
+      if ((sim.tick + c.id) % 30 === 0) for (const p of sim.players) { const o = p.wanted > 0 ? sim.playerChar(p) : null; if (o && Math.hypot(o.x - c.x, o.y - c.y) < 11 && sim.sees(c.x, c.y, c.z, o.x, o.y, o.z)) { a.target = p.idx; break; } }
       beatAI(sim, c);
       return;
     }
@@ -189,7 +189,8 @@ export function copAI(sim: Sim, c: Char) {
     a.bustT += DT;
     if (a.bustT > 0.75) { a.bustT = 0; sim.bust(tp!, c.id); return; }
   } else a.bustT = Math.max(0, a.bustT - DT);
-  const shoot = tp!.wanted >= 2 && d < 8 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z);
+  const shoot = tp!.wanted >= 2 && d < 8 && sim.sees(c.x, c.y, c.z, tc.x, tc.y, tc.z);
+  if (shoot && sim.world.corner && Math.abs(tc.z - c.z) > 0.3) { inp.tz = tc.z + 0.45; inp.td = d; }
   if (shoot) {
     if (sim.tick % 20 === c.id % 20) a.err = sim.rng.range(-0.16, 0.16);
     inp.face = Math.atan2(tc.y - c.y, tc.x - c.x) + a.err;

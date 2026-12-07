@@ -1,6 +1,9 @@
 // On-foot navigation over the block world (stairs, roofs, drops) and
 // road routing between intersections.
 import { World, Shape, Mat, Edge, shapeTop, isSolidBox, DIRX, DIRY } from './world';
+import { MAX_GRADE_FOOT, SLIDE_GRADE } from './tuning';
+
+const GR = { gx: 0, gy: 0 };
 
 const EFX = [0.5, 0.999, 0.5, 0.001];
 const EFY = [0.001, 0.5, 0.999, 0.5];
@@ -44,8 +47,18 @@ export class Nav {
   private nodeOk(x: number, y: number, l: number): number {
     const w = this.world;
     const i = w.idx(x, y, l);
-    if (!w.shape[i]) return 0;
-    if (l + 1 < this.LV && w.shape[w.idx(x, y, l + 1)]) return 0;
+    const s = w.shape[i];
+    if (!s) return 0;
+    if (s >= Shape.Slope) {
+      // sloping ground is stood on where its surface is in this cell at the middle, and is not too steep to stay on
+      if (s !== Shape.Slope || w.topAt(i, 0.5, 0.5) < 0) return 0;
+      if (w.gradAt(x + 0.5, y + 0.5, l + 0.999, GR) > SLIDE_GRADE) return 0;
+    }
+    if (l + 1 < this.LV) {
+      const j = w.idx(x, y, l + 1), up = w.shape[j];
+      // (a slope above whose surface does not reach the middle of the cell leaves this one open)
+      if (up && !(up === Shape.Slope && w.topAt(j, 0.5, 0.5) < 0)) return 0;
+    }
     const m = w.mat[i];
     return m === Mat.Water || m === Mat.Tree ? 0 : 1;
   }
@@ -72,7 +85,7 @@ export class Nav {
   nodePos(id: number): P3 {
     const { W, H } = this;
     const x = id % W, y = Math.floor(id / W) % H, l = Math.floor(id / (W * H));
-    return { x: x + 0.5, y: y + 0.5, z: l + shapeTop(this.world.shape[id], 0.5, 0.5) };
+    return { x: x + 0.5, y: y + 0.5, z: l + Math.max(0, this.world.topAt(id, 0.5, 0.5)) };
   }
 
   private neighbours(id: number): number {
@@ -84,7 +97,7 @@ export class Nav {
     for (let d = 0; d < 4; d++) {
       const nx = x + DIRX[d], ny = y + DIRY[d];
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const hA = l + shapeTop(s, EFX[d], EFY[d]);
+      const hA = s === Shape.Slope ? w.surface(x + EFX[d], y + EFY[d], l + 0.999) : l + shapeTop(s, EFX[d], EFY[d]);
       const od = (d + 2) & 3;
       // thin edges on the shared boundary
       const el = Math.floor(hA + 0.05);
@@ -105,8 +118,16 @@ export class Nav {
       const hB = w.surface(nx + EFX[od], ny + EFY[od], hA + STEP);
       if (hB <= hA + STEP && w.hitL >= 0) {
         nid = w.idx(nx, ny, w.hitL);
-        const drop = hA - hB;
-        if (!this.ok[nid]) nid = -1;
+        let drop = hA - hB;
+        // On sloping ground the two cells meet at one height, so the edge says nothing: it is the
+        // rise from middle to middle that tells a walkable slope from one too steep.
+        let steepUp = false;
+        if (this.ok[nid] && (s === Shape.Slope || w.shape[nid] === Shape.Slope)) {
+          const rise = Math.floor(nid / (W * H)) + Math.max(0, w.topAt(nid, 0.5, 0.5)) - (l + Math.max(0, w.topAt(id, 0.5, 0.5)));
+          if (rise > MAX_GRADE_FOOT + 0.02) steepUp = true;
+          else if (-rise > MAX_GRADE_FOOT + 0.02) drop = Math.max(drop, -rise, STEP + 0.05);
+        }
+        if (!this.ok[nid] || steepUp) nid = -1;
         // a rise too tall to walk up (a half-height block) is hopped on to, by those who can jump
         else if (-drop > CLIMB) cost = this.jumps && et !== Edge.Rail ? 2.4 : -1;
         else if (drop <= STEP + 0.02) cost = et === Edge.Rail && !this.jumps ? -1 : (s === Shape.Cube ? 1 : 1.2) + (et === Edge.Rail ? 1.5 : 0); // a rail is rolled over

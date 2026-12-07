@@ -363,7 +363,7 @@ export function fightAI(sim: Sim, c: Char) {
   if (!tc || tc.dead || tc.arrestT > 0 || a.t <= 0 || d > 17 || (a.post && Math.hypot(a.ox - c.x, a.oy - c.y) > 14)) { a.target = -1; calm(c); return; }
   c.speed = 2.3;
   inp.mx = 0; inp.my = 0;
-  const see = Math.abs(tc.z - c.z) < 2.5 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z);
+  const see = Math.abs(tc.z - c.z) < 2.5 && sim.sees(c.x, c.y, c.z, tc.x, tc.y, tc.z);
   if (see && d < 9) {
     a.t = Math.max(a.t, 4);
     if (sim.tick % 20 === c.id % 20) a.err = sim.rng.range(-0.2, 0.2);

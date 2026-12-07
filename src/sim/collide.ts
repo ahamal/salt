@@ -181,3 +181,131 @@ export function boxVsRect(ax: number, ay: number, ah: number, al: number, aw: nu
   out.cx = pbx; out.cy = pby;
   return true;
 }
+
+/** The three corners of a diagonal wall's solid half in cell (cx, cy), anticlockwise seen from above (x east, y south), into out[0..5]. */
+export function diagTri(shape: number, cx: number, cy: number, out: Float32Array | number[]) {
+  // corners of the cell: 0 NW, 1 NE, 2 SE, 3 SW; the solid half leaves out the corner opposite its name
+  const k = shape - 22; // DiagNW..DiagSW
+  const X = [cx, cx + 1, cx + 1, cx], Y = [cy, cy, cy + 1, cy + 1];
+  const skip = (k + 2) & 3;
+  let n = 0;
+  for (let i = 0; i < 4; i++) if (i !== skip) { out[n++] = X[i]; out[n++] = Y[i]; }
+}
+
+const TRI = new Float32Array(6);
+/** Distance from a point to a diagonal wall's solid half (0 inside it); the nearest point of it is left in NEAR. */
+export const NEAR = { x: 0, y: 0 };
+export function diagNear(shape: number, cx: number, cy: number, px: number, py: number): number {
+  diagTri(shape, cx, cy, TRI);
+  let best = Infinity, inside = true;
+  for (let i = 0; i < 3; i++) {
+    const ax = TRI[i * 2], ay = TRI[i * 2 + 1], bx = TRI[((i + 1) % 3) * 2], by = TRI[((i + 1) % 3) * 2 + 1];
+    const ex = bx - ax, ey = by - ay;
+    // the corners run clockwise on screen (y down), so the inside is on the right of each side
+    if (ex * (py - ay) - ey * (px - ax) < 0) inside = false;
+    const t = Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey)));
+    const qx = ax + ex * t, qy = ay + ey * t, d = Math.hypot(px - qx, py - qy);
+    if (d < best) { best = d; NEAR.x = qx; NEAR.y = qy; }
+  }
+  if (inside) { NEAR.x = px; NEAR.y = py; return 0; }
+  return best;
+}
+
+// Which side of its cell each side of a diagonal wall's solid half is, by shape (DiagNW..DiagSW)
+// and side number (the sides run corner to corner in diagTri's order): 0 a north or south
+// side, 1 an east or west side, 2 the slanting side.
+const TRI_SIDE = [[0, 2, 1], [0, 1, 2], [1, 0, 2], [2, 0, 1]];
+const TNX = new Float64Array(3), TNY = new Float64Array(3), TOPEN = [true, true, true];
+
+/**
+ * A rounded box against a diagonal wall: the triangle tri (from diagTri) of kind kd (0 NW ..
+ * 3 SW). closedNS and closedEW say that the square side on that axis backs on to more wall,
+ * so it never pushes (as with boxVsRect's open sides); the slanting side always can.
+ */
+export function boxVsTri(ax: number, ay: number, ah: number, al: number, aw: number, r: number, tri: Float32Array, kd: number, closedNS: boolean, closedEW: boolean, out: Hit): boolean {
+  const ac = Math.cos(ah), as = Math.sin(ah), hl = al / 2, hw = aw / 2;
+  for (let k = 0; k < 4; k++) {
+    const sl = k & 1 ? 1 : -1, sw = k & 2 ? 1 : -1;
+    CX[k] = ax + ac * sl * hl - as * sw * hw; CY[k] = ay + as * sl * hl + ac * sw * hw;
+  }
+  // outward normals of the three sides, and which of them may push
+  let deep = true;
+  for (let e = 0; e < 3; e++) {
+    const x0 = tri[e * 2], y0 = tri[e * 2 + 1], x1 = tri[((e + 1) % 3) * 2], y1 = tri[((e + 1) % 3) * 2 + 1];
+    const ex = x1 - x0, ey = y1 - y0, len = Math.hypot(ex, ey);
+    TNX[e] = ey / len; TNY[e] = -ex / len;
+    const sd = TRI_SIDE[kd][e];
+    TOPEN[e] = sd === 2 || (sd === 0 ? !closedNS : !closedEW);
+    // the body wholly beyond this side: not in the triangle
+    let near = 1e9;
+    for (let k = 0; k < 4; k++) { const d = (CX[k] - x0) * TNX[e] + (CY[k] - y0) * TNY[e]; if (d < near) near = d; }
+    if (near >= r) return false;
+    if (near >= 0) deep = false;
+  }
+  if (deep) {
+    // ...or the triangle wholly beyond one of the body's sides
+    for (let a = 0; a < 2 && deep; a++) {
+      const ux = a ? -as : ac, uy = a ? ac : as, half = a ? hw : hl;
+      let lo = 1e9, hi = -1e9;
+      for (let v = 0; v < 3; v++) { const d = (tri[v * 2] - ax) * ux + (tri[v * 2 + 1] - ay) * uy; if (d < lo) lo = d; if (d > hi) hi = d; }
+      if (lo >= half || hi <= -half) deep = false;
+    }
+  }
+  if (deep) {
+    // inside: leave by the open side that is nearest
+    let best = 1e9, be = -1;
+    for (let pass = 0; pass < 2 && be < 0; pass++)
+      for (let e = 0; e < 3; e++) {
+        if (!pass && !TOPEN[e]) continue;
+        let far = -1e9;
+        for (let k = 0; k < 4; k++) { const d = -((CX[k] - tri[e * 2]) * TNX[e] + (CY[k] - tri[e * 2 + 1]) * TNY[e]); if (d > far) far = d; }
+        if (far < best) { best = far; be = e; }
+      }
+    out.depth = best + r; out.nx = TNX[be]; out.ny = TNY[be];
+    let sx = 0, sy = 0, n = 0;
+    for (let k = 0; k < 4; k++) { const d = -((CX[k] - tri[be * 2]) * TNX[be] + (CY[k] - tri[be * 2 + 1]) * TNY[be]); if (d >= best - 0.02) { sx += CX[k]; sy += CY[k]; n++; } }
+    out.cx = sx / n; out.cy = sy / n;
+    return true;
+  }
+  // Not inside: the nearest approach is a corner of one against the outline of the other.
+  let bestD = r, pax = 0, pay = 0, pbx = 0, pby = 0, cnt = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let k = 0; k < 4; k++) {
+      const px = CX[k], py = CY[k];
+      // the nearest point of the triangle's outline to this corner, and the side it is on
+      let dn = 1e9, qx = 0, qy = 0, qe = 0;
+      for (let e = 0; e < 3; e++) {
+        const x0 = tri[e * 2], y0 = tri[e * 2 + 1], ex = tri[((e + 1) % 3) * 2] - x0, ey = tri[((e + 1) % 3) * 2 + 1] - y0;
+        const t = Math.max(0, Math.min(1, ((px - x0) * ex + (py - y0) * ey) / (ex * ex + ey * ey)));
+        const d = Math.hypot(px - x0 - ex * t, py - y0 - ey * t);
+        // (at a corner two sides are equally near: an open one takes it)
+        if (d < dn - 1e-9 || (d < dn + 1e-9 && TOPEN[e] && !TOPEN[qe])) { dn = d; qx = x0 + ex * t; qy = y0 + ey * t; qe = e; }
+      }
+      if (!TOPEN[qe]) continue;
+      // a corner behind the side it is nearest to is inside the triangle: the deep case would have caught the body
+      if ((px - qx) * TNX[qe] + (py - qy) * TNY[qe] < -1e-9) continue;
+      if (pass === 0) { if (dn < bestD) bestD = dn; }
+      else if (dn <= bestD + 0.01) { cnt++; pax += px; pay += py; pbx += qx; pby += qy; }
+    }
+    // the triangle's corners against the body: only a corner between two open sides sticks out
+    for (let v = 0; v < 3; v++) {
+      if (!TOPEN[v] || !TOPEN[(v + 2) % 3]) continue;
+      const vx = tri[v * 2], vy = tri[v * 2 + 1];
+      const lx = (vx - ax) * ac + (vy - ay) * as, ly = -(vx - ax) * as + (vy - ay) * ac;
+      const qlx = Math.max(-hl, Math.min(hl, lx)), qly = Math.max(-hw, Math.min(hw, ly));
+      const ux = ax + ac * qlx - as * qly, uy = ay + as * qlx + ac * qly;
+      const d = Math.hypot(ux - vx, uy - vy);
+      if (pass === 0) { if (d < bestD) bestD = d; }
+      else if (d <= bestD + 0.01) { cnt++; pax += ux; pay += uy; pbx += vx; pby += vy; }
+    }
+    if (pass === 0 && bestD >= r) return false;
+  }
+  if (!cnt) return false;
+  pax /= cnt; pay /= cnt; pbx /= cnt; pby /= cnt;
+  const sep = Math.hypot(pax - pbx, pay - pby);
+  if (sep < 1e-7) return false;
+  out.depth = r - bestD;
+  out.nx = (pax - pbx) / sep; out.ny = (pay - pby) / sep;
+  out.cx = pbx; out.cy = pby;
+  return true;
+}

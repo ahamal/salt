@@ -1,5 +1,6 @@
 // Vehicles on the ground: driving, the body against the world (docs/PHYSICS.md), crashes into each other and into people, glass, the body shop.
 import { Mat, Shape, Edge, gripOf, DIRH, MOVER_CAR, isRamp, rampDir } from './world';
+import { boxVsTri, diagTri } from './collide';
 import { angDiff, clamp } from './rng';
 import { DT, Char, Car, KIND_COP } from './defs';
 import { CAR_ICECREAM } from './data/vehicles';
@@ -7,7 +8,7 @@ import { CARS, CAR_TANK, CarDef } from './data/vehicles';
 import { lurePeds } from './ai/people';
 import { boxVsRect, OPEN_N, OPEN_E, OPEN_S, OPEN_W } from './collide';
 import type { Sim } from './sim';
-import { BOX_HIT, CAR_GRAVITY, CAR_ROUND, CAR_STEP, CHAR_R, CORNER, LAND_PITCH, LAND_ROLL, OVER, RAM_SELF, ROOF_BASE, ROOF_FIRE, ROOF_STEP, SPIN_DAMP, SPIN_GAIN, SPIN_MAX, SPIN_MIN, SPIN_RAMP, TURRET_RATE, WRIGGLE, roundBoxOverlap, wrapPi } from './tuning';
+import { BOX_HIT, CAR_GRAVITY, CAR_ROUND, CAR_STEP, CHAR_R, CORNER, MAX_GRADE_CAR, SLOPE_SUB, LAND_PITCH, LAND_ROLL, OVER, RAM_SELF, ROOF_BASE, ROOF_FIRE, ROOF_STEP, SPIN_DAMP, SPIN_GAIN, SPIN_MAX, SPIN_MIN, SPIN_RAMP, TURRET_RATE, WRIGGLE, roundBoxOverlap, wrapPi } from './tuning';
 import { creditWreck, damageCar, explodeCar, hurt, shedStar, spill } from './damage';
 import { updateHeli } from './heli';
 import { canMove, slideRound } from './onfoot';
@@ -46,7 +47,7 @@ export function cellState(sim: Sim, cx: number, cy: number): number {
     const t = clamp((cx + 0.5 - sim.cRx) * sim.cUx + (cy + 0.5 - sim.cRy) * sim.cUy, 0, sim.cSpan);
     const px = sim.cRx + sim.cUx * t, py = sim.cRy + sim.cUy * t;
     const g = w.stackTop(px, py, z + sim.cStep);
-    const sloped = sim.cSlope || isRamp(w.hitShape);
+    const sloped = sim.cSlope || isRamp(w.hitShape) || w.hitShape === Shape.Slope;
     // Higher ground under that part of the car (a kerb it is mounting, a slope it is climbing)
     // is what that part stands on. Lower ground counts only on a slope: off a ledge the body
     // overhangs, rigid, at the height of its middle.
@@ -54,6 +55,10 @@ export function cellState(sim: Sim, cx: number, cy: number): number {
     else if (sloped) ref = g;
   }
   const lim = ref + sim.cStep;
+  if (w.corner || w.diag) {
+    const sp = special(sim, cx, cy, ref, lim);
+    if (sp) { sim.cState[i] = sp; return sp; }
+  }
   const top = w.stackTop(cx + 0.5, cy + 0.5, lim);
   const sh = w.hitShape, l = w.hitL;
   if (l < 0 || !isRamp(sh)) st = top > lim + 1e-4 ? 2 : 1;
@@ -72,6 +77,64 @@ export function cellState(sim: Sim, cx: number, cy: number): number {
   }
   sim.cState[i] = st;
   return st;
+}
+
+/**
+ * A cell of sloping ground or a diagonal wall, as the car being tested meets it; 0 if the cell
+ * is neither. Sloping ground is split into SLOPE_SUB x SLOPE_SUB patches, and a patch is wall
+ * where it rises above what the wheels can mount, or is too steep to drive on and stands above
+ * the car's own ground (state 4, with the patches in cMask). A diagonal wall is state 5.
+ */
+function special(sim: Sim, cx: number, cy: number, ref: number, lim: number): number {
+  const w = sim.world;
+  if (cx < 0 || cy < 0 || cx >= w.w || cy >= w.h) return 0;
+  const i = (cy - sim.cgy) * sim.cw + (cx - sim.cgx);
+  const l0 = Math.max(0, Math.floor(ref) - 1), l1 = Math.min(w.lv - 1, Math.floor(lim) + 1);
+  let slope = false;
+  for (let l = l0; l <= l1; l++) {
+    const s = w.shape[w.idx(cx, cy, l)];
+    if (s === Shape.Slope) slope = true;
+    // a diagonal wall counts where it stands across the height of the body's lower edge
+    else if (s >= Shape.DiagNW && l + 1 > lim + 1e-4 && l <= Math.floor(lim)) { sim.cRect[i * 4] = s; return 5; }
+  }
+  if (!slope) return 0;
+  const N = SLOPE_SUB, L = sim.cLat;
+  for (let j = 0; j <= N; j++) for (let k = 0; k <= N; k++) L[j * (N + 1) + k] = w.stackTop(cx + Math.min(0.999, Math.max(0.001, k / N)), cy + Math.min(0.999, Math.max(0.001, j / N)), lim);
+  let mask = 0;
+  for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
+    const a = L[j * (N + 1) + k], b = L[j * (N + 1) + k + 1], c = L[(j + 1) * (N + 1) + k + 1], d = L[(j + 1) * (N + 1) + k];
+    const hi = Math.max(a, b, c, d);
+    let wall = hi > lim + 1e-4;
+    if (!wall && hi > ref + 0.05) {
+      const gx = (b + c - a - d) * 0.5 * N, gy = (c + d - a - b) * 0.5 * N;
+      wall = gx * gx + gy * gy > MAX_GRADE_CAR * MAX_GRADE_CAR;
+    }
+    if (wall) mask |= 1 << (j * N + k);
+  }
+  if (!mask) return 1;
+  if (mask === (1 << (N * N)) - 1) return 2;
+  sim.cMask[i] = mask;
+  return 4;
+}
+/** Is patch (k, j) of cell (cx, cy) wall? Any cell, in any state. */
+function patchWall(sim: Sim, cx: number, cy: number, k: number, j: number): boolean {
+  const st = cellState(sim, cx, cy);
+  if (st === 2) return true;
+  if (st !== 4) return false;
+  return (sim.cMask[(cy - sim.cgy) * sim.cw + (cx - sim.cgx)] & (1 << (j * SLOPE_SUB + k))) !== 0;
+}
+const TRI = new Float32Array(6);
+/**
+ * Is cell (cx, cy) wall all along its side d (0 N, 1 E, 2 S, 3 W)? Then whatever stands
+ * against that side has no open face there. A full wall is; so is a diagonal wall on the
+ * two sides its solid half reaches.
+ */
+function backs(sim: Sim, cx: number, cy: number, d: number): boolean {
+  const st = cellState(sim, cx, cy);
+  if (st === 2) return true;
+  if (st !== 5) return false;
+  const kd = sim.cRect[((cy - sim.cgy) * sim.cw + (cx - sim.cgx)) * 4] - Shape.DiagNW;
+  return d === (kd < 2 ? 0 : 2) || d === (kd === 0 || kd === 3 ? 3 : 1);
 }
 
 /**
@@ -98,7 +161,7 @@ export function carContact(sim: Sim, car: Car, breakSp: number): number {
   sim.cRx = car.x - ac * span; sim.cRy = car.y - as * span; sim.cUx = ac; sim.cUy = as; sim.cSpan = span * 2;
   // on level ground every part of the car stands at the height of its middle: nothing more to look up
   w.stackTop(car.x, car.y, z + sim.cStep);
-  sim.cSlope = isRamp(w.hitShape);
+  sim.cSlope = isRamp(w.hitShape) || w.hitShape === Shape.Slope;
   sim.cFlat = car.grounded && !sim.cSlope && Math.abs(car.pitch) < 0.03;
   let best = 0;
   const out = sim.cHit, th = sim.tHit;
@@ -106,14 +169,48 @@ export function carContact(sim: Sim, car: Car, breakSp: number): number {
     for (let cx = gx0; cx <= gx1; cx++) {
       const st = cellState(sim, cx, cy);
       if (st === 1) continue;
+      if (st === 4) {
+        // sloping ground: each run of wall patches along a row is one rectangle
+        const N = SLOPE_SUB, m = sim.cMask[(cy - sim.cgy) * sim.cw + (cx - sim.cgx)];
+        for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
+          if (!(m & (1 << (j * N + k)))) continue;
+          let k1 = k;
+          while (k1 + 1 < N && (m & (1 << (j * N + k1 + 1)))) k1++;
+          // a side is open unless every patch along it backs on to more wall
+          let open = 0, n = true, s = true;
+          for (let q = k; q <= k1; q++) {
+            if (!(j > 0 ? (m & (1 << ((j - 1) * N + q))) !== 0 : patchWall(sim, cx, cy - 1, q, N - 1))) n = false;
+            if (!(j < N - 1 ? (m & (1 << ((j + 1) * N + q))) !== 0 : patchWall(sim, cx, cy + 1, q, 0))) s = false;
+          }
+          if (!n) open |= OPEN_N;
+          if (!s) open |= OPEN_S;
+          if (!(k > 0 ? false : patchWall(sim, cx - 1, cy, N - 1, j))) open |= OPEN_W;
+          if (!(k1 < N - 1 ? false : patchWall(sim, cx + 1, cy, 0, j))) open |= OPEN_E;
+          if (boxVsRect(car.x, car.y, car.h, cl, cwd, r, cx + k / N, cy + j / N, cx + (k1 + 1) / N, cy + (j + 1) / N, open, car.x, car.y, th) && th.depth > best) { best = th.depth; out.depth = th.depth; out.nx = th.nx; out.ny = th.ny; out.cx = th.cx; out.cy = th.cy; }
+          k = k1;
+        }
+        continue;
+      }
+      if (st === 5) {
+        // a diagonal wall: the body against the solid half. Its two square sides are open
+        // unless the cell beyond is wall too; the slanting side always is.
+        const ds = sim.cRect[((cy - sim.cgy) * sim.cw + (cx - sim.cgx)) * 4];
+        diagTri(ds, cx, cy, TRI);
+        const kd = ds - Shape.DiagNW;
+        // the solid half touches two sides of its cell: N and W for NW, N and E for NE, S and E for SE, S and W for SW
+        const ns = kd < 2 ? 0 : 2, ew = kd === 0 || kd === 3 ? 3 : 1;
+        const cNS = backs(sim, cx, cy + (ns === 0 ? -1 : 1), ns === 0 ? 2 : 0), cEW = backs(sim, cx + (ew === 1 ? 1 : -1), cy, ew === 1 ? 3 : 1);
+        if (boxVsTri(car.x, car.y, car.h, cl, cwd, r, TRI, kd, cNS, cEW, th) && th.depth > best) { best = th.depth; out.depth = th.depth; out.nx = th.nx; out.ny = th.ny; out.cx = th.cx; out.cy = th.cy; }
+        continue;
+      }
       let x0 = cx, y0 = cy, x1 = cx + 1, y1 = cy + 1;
       if (st === 3) { const j = ((cy - sim.cgy) * sim.cw + (cx - sim.cgx)) * 4; x0 = sim.cRect[j]; y0 = sim.cRect[j + 1]; x1 = sim.cRect[j + 2]; y1 = sim.cRect[j + 3]; }
       // a side is open unless it lies on the cell's boundary and the cell beyond is wall too
       let open = 0;
-      if (y0 > cy || cellState(sim, cx, cy - 1) !== 2) open |= OPEN_N;
-      if (x1 < cx + 1 || cellState(sim, cx + 1, cy) !== 2) open |= OPEN_E;
-      if (y1 < cy + 1 || cellState(sim, cx, cy + 1) !== 2) open |= OPEN_S;
-      if (x0 > cx || cellState(sim, cx - 1, cy) !== 2) open |= OPEN_W;
+      if (y0 > cy || !backs(sim, cx, cy - 1, 2)) open |= OPEN_N;
+      if (x1 < cx + 1 || !backs(sim, cx + 1, cy, 3)) open |= OPEN_E;
+      if (y1 < cy + 1 || !backs(sim, cx, cy + 1, 0)) open |= OPEN_S;
+      if (x0 > cx || !backs(sim, cx - 1, cy, 1)) open |= OPEN_W;
       if (boxVsRect(car.x, car.y, car.h, cl, cwd, r, x0, y0, x1, y1, open, car.x, car.y, th) && th.depth > best) { best = th.depth; out.depth = th.depth; out.nx = th.nx; out.ny = th.ny; out.cx = th.cx; out.cy = th.cy; }
     }
   // thin edges: rails, fences and walls standing on the lines between cells

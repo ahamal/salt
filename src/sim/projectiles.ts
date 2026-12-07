@@ -1,5 +1,5 @@
 // Shots and hazards in flight: bullets, rockets, flames, thrown things, water, fire on the ground, mines and oil.
-import { MOVER_SHOT } from './world';
+import { MOVER_SHOT, Shape } from './world';
 import { DT, MOVE, PK_WATER, Proj, Mine, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from './defs';
 import { CARS } from './data/vehicles';
 import { PROPS, PropT, PC_VOLATILE } from './data/props';
@@ -11,6 +11,12 @@ import { breakGlass } from './driving';
 import { breakProp, nearProps } from './props';
 
 // ---------------------------------------------------------------- projectiles & hazards
+const HG = { gx: 0, gy: 0 };
+/** Is this point just under the surface of sloping ground (within a stride of it), and not inside a wall? */
+function onHill(sim: Sim, x: number, y: number, z: number): boolean {
+  const w = sim.world, g = w.surface(x, y, z + 0.6);
+  return w.hitI >= 0 && w.shape[w.hitI] === Shape.Slope && g <= z + 0.6;
+}
 export function projHit(sim: Sim, p: Proj): boolean {
   const w = sim.world;
   if (w.solidAt(p.x, p.y, p.z)) {
@@ -89,14 +95,24 @@ export function updateProjs(sim: Sim) {
     p.life -= DT;
     let dead = false;
     if (p.k === PK_GRENADE || p.k === PK_MOLOTOV) {
+      if (p.rest && w.corner) {
+        // lying on a slope, it rolls down it
+        const gr = w.gradAt(p.x, p.y, p.z + 0.3, HG);
+        if (gr > 0.3 && w.shape[w.hitI] === Shape.Slope) { p.x -= HG.gx / gr * 1.6 * DT; p.y -= HG.gy / gr * 1.6 * DT; p.z = w.surface(p.x, p.y, p.z + 0.3) + 0.05; }
+      }
       if (!p.rest) {
         p.vz -= 14 * DT;
         let nx = p.x + p.vx * DT, ny = p.y + p.vy * DT;
         let bumped = false;
-        if (w.solidAt(nx, p.y, p.z) || w.edgeBlocks(p.x, p.y, nx, p.y, p.z, MOVER_SHOT)) { p.vx *= -0.45; nx = p.x; bumped = true; }
-        if (w.solidAt(nx, ny, p.z) || w.edgeBlocks(nx, p.y, nx, ny, p.z, MOVER_SHOT)) { p.vy *= -0.45; ny = p.y; bumped = true; }
+        // (rising ground is not a wall: something thrown at a hillside lands on it and bounces up it)
+        const hill = w.corner !== null && onHill(sim, nx, ny, p.z);
+        if (!hill) {
+          if (w.solidAt(nx, p.y, p.z) || w.edgeBlocks(p.x, p.y, nx, p.y, p.z, MOVER_SHOT)) { p.vx *= -0.45; nx = p.x; bumped = true; }
+          if (w.solidAt(nx, ny, p.z) || w.edgeBlocks(nx, p.y, nx, ny, p.z, MOVER_SHOT)) { p.vy *= -0.45; ny = p.y; bumped = true; }
+        }
         p.x = nx; p.y = ny;
         p.z += p.vz * DT;
+        if (hill) { const gh = w.surface(p.x, p.y, p.z + 0.6); if (p.z < gh + 0.05) { p.z = gh + 0.05; if (p.vz > 0) p.vz = 0; } }
         const g = w.surface(p.x, p.y, p.z + 0.3);
         if (p.z <= g + 0.05 && p.vz < 0) {
           p.z = g + 0.05;

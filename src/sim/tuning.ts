@@ -13,6 +13,15 @@ export const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const NO_PLACES: Zone[] = [];
 export const OPEN_T = 0.1, PULL_T = 0.22, IN_T = 0.12, EXIT_T = 0.2;
 export const CAR_STEP = 0.5;
+// Sloping ground (slope cells only; the old straight ramps and stairs keep their own rules).
+/** The steepest slope a person walks up (rise per block; a stair is 1). */
+export const MAX_GRADE_FOOT = 1.0;
+/** The steepest slope a car drives up (a half ramp is 0.5). */
+export const MAX_GRADE_CAR = 0.6;
+/** Standing on a slope steeper than this, a person slides down it, at up to SLIDE_SPEED blocks a second. */
+export const SLIDE_GRADE = 1.15, SLIDE_SPEED = 3.6;
+/** A slope cell is split into this many patches each way when a car meets it. */
+export const SLOPE_SUB = 4;
 /** Downward pull on a car in the air, blocks/s^2. */
 export const CAR_GRAVITY = 11;
 /** A car's roof is this far above its wheels plus its body height; a character this far below a roof still lands on it. */

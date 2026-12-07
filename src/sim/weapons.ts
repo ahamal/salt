@@ -1,4 +1,5 @@
 // Weapons: what is held, where the muzzle is, aim assist, and firing on foot and from vehicles.
+import { Shape } from './world';
 import { angDiff, clamp } from './rng';
 import { DT, Char, Car, Proj, KIND_PLAYER, KIND_COP, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from './defs';
 import { Wp, WP_COUNT, WDEF } from './data/weapons';
@@ -65,6 +66,16 @@ export function assistAngle(sim: Sim, c: Char, range: number, cone: number, from
   return best;
 }
 
+/** With nothing aimed at, a shot fired from sloping ground runs along the slope instead of level into the hill. */
+const HG = { gx: 0, gy: 0 };
+function hillAim(sim: Sim, c: Char, aim: number): number {
+  const w = sim.world;
+  if (!w.corner || !c.grounded) return 0;
+  w.gradAt(c.x, c.y, c.z + 0.3, HG);
+  if (w.hitI < 0 || w.shape[w.hitI] !== Shape.Slope) return 0;
+  return clamp(HG.gx * Math.cos(aim) + HG.gy * Math.sin(aim), -1.2, 1.2);
+}
+
 export function fireChar(sim: Sim, c: Char, srcCar = -1) {
   const wp = c.wp, d = WDEF[wp];
   const mul = c.ddT > 0 ? 2 : 1;
@@ -82,7 +93,7 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
   const lk = c.lockId >= 0 ? lockPos(sim, c) : null;
   // (bots and police, who do not lock on, say where they are aiming instead)
   const slope = lk ? clamp((lk.z + (c.lockCar ? 0.3 : 0.45) - oz) / Math.max(0.4, Math.hypot(lk.x - ox, lk.y - oy)), -3, 3)
-    : c.input.tz != null ? clamp((c.input.tz - oz) / Math.max(0.4, c.input.td), -3, 3) : 0;
+    : c.input.tz != null ? clamp((c.input.tz - oz) / Math.max(0.4, c.input.td), -3, 3) : hillAim(sim, c, aim);
   if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
     for (let i = 0; i < d.pellets; i++) {
       const sp = d.speed * r.range(0.9, 1.1);

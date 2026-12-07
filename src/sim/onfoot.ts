@@ -1,12 +1,13 @@
 // People on foot: standing, moving against walls, edges and ladders, and bumping into one another.
-import { Mat, Edge, MOVER_CHAR } from './world';
+import { Mat, Edge, Shape, MOVER_CHAR } from './world';
+import { diagNear, NEAR } from './collide';
 import { STEP, CLIMB, AIR_CLIMB } from './nav';
 import { angDiff, clamp } from './rng';
 import { DT, MOVE, Char, Car, KIND_PLAYER, KIND_COP } from './defs';
 import { Wp } from './data/weapons';
 import { CARS } from './data/vehicles';
 import type { Sim } from './sim';
-import { CHAR_R, EXIT_T, ROOF_BASE, ROOF_STEP, segBars } from './tuning';
+import { CHAR_R, EXIT_T, MAX_GRADE_FOOT, ROOF_BASE, ROOF_STEP, SLIDE_GRADE, SLIDE_SPEED, segBars } from './tuning';
 import { hurt, takeAway } from './damage';
 import { doorStep, exitCar, freeDoor, tryEnter } from './doors';
 import { lockPos, updateLock } from './lockon';
@@ -14,6 +15,7 @@ import { charProps } from './props';
 import { canAttack, cycleCarWeapon, cycleWeapon, dropCarItem, fireCar, fireChar, fireElectro } from './weapons';
 
 // ---------------------------------------------------------------- characters
+const GR = { gx: 0, gy: 0 };
 export function canStand(sim: Sim, x: number, y: number, z: number): boolean {
   const w = sim.world, zt = z + STEP, lim = z + CLIMB;
   if (w.surface(x, y, zt) > lim) return false;
@@ -34,18 +36,46 @@ export function canMove(sim: Sim, c: Char, nx: number, ny: number): boolean {
   const w = sim.world, z = c.z, r = CHAR_R;
   // zt is how high to look for ground; lim is how high a surface may be and still be stepped on to
   const zt = z + STEP, lim = z + (c.grounded ? CLIMB : AIR_CLIMB);
+  sim.blkD = false;
   if (w.surface(nx, ny, zt) > lim) return false;
+  const slopes = w.corner !== null;
+  // Sloping ground too steep to walk up: each small step would rise less than a stride, so the
+  // height test above never refuses it. The slope itself has to.
+  if (slopes && c.grounded && w.shape[w.hitI] === Shape.Slope) {
+    const g = w.gradAt(nx, ny, zt, GR);
+    if (g > MAX_GRADE_FOOT && (nx - c.x) * GR.gx + (ny - c.y) * GR.gy > 0) return false;
+  }
   const gx0 = Math.floor(nx - r), gx1 = Math.floor(nx + r), gy0 = Math.floor(ny - r), gy1 = Math.floor(ny + r);
   const ccx = Math.floor(nx), ccy = Math.floor(ny);
+  const dl0 = Math.floor(lim + 1e-3), dl1 = Math.floor(zt);
   for (let cy = gy0; cy <= gy1; cy++)
     for (let cx = gx0; cx <= gx1; cx++) {
+      if (w.diag && cx >= 0 && cy >= 0 && cx < w.w && cy < w.h) {
+        // a diagonal wall: the body against the solid half, wherever in or beside the cell it is
+        let ds = dl0 < w.lv ? w.shape[w.idx(cx, cy, dl0)] : 0;
+        if (ds < Shape.DiagNW && dl1 !== dl0 && dl1 < w.lv) ds = w.shape[w.idx(cx, cy, dl1)];
+        if (ds >= Shape.DiagNW) {
+          const d1 = diagNear(ds, cx, cy, nx, ny);
+          if (d1 >= r - 1e-4) continue;
+          const d0 = diagNear(ds, cx, cy, c.x, c.y);
+          if (d1 < d0 - 1e-7) { sim.blkX = NEAR.x; sim.blkY = NEAR.y; sim.blk = true; sim.blkD = true; return false; }
+          continue;
+        }
+      }
       if (cx === ccx && cy === ccy) continue;
       // the nearest point of that cell to where the body would be
       const qx = nx < cx ? cx : nx > cx + 1 ? cx + 1 : nx, qy = ny < cy ? cy : ny > cy + 1 ? cy + 1 : ny;
       const d1 = Math.hypot(nx - qx, ny - qy);
       if (d1 >= r - 1e-4) continue;
       // (looked up a hair inside the cell, so a point on the boundary reads sim cell and not its neighbour)
-      if (w.surface(qx + (cx + 0.5 - qx) * 0.02, qy + (cy + 0.5 - qy) * 0.02, zt) <= lim) continue;
+      let hq = w.surface(qx + (cx + 0.5 - qx) * 0.02, qy + (cy + 0.5 - qy) * 0.02, zt);
+      if (slopes && hq <= lim && w.hitI >= 0 && w.shape[w.hitI] === Shape.Slope) {
+        // on sloping ground the nearest point is not the highest the body reaches: take the highest
+        // of the part of the cell under the body (on a slope, that is at one of that part's corners)
+        const ax = Math.max(cx + 0.001, nx - r), bx = Math.min(cx + 0.999, nx + r), ay = Math.max(cy + 0.001, ny - r), by = Math.min(cy + 0.999, ny + r);
+        hq = Math.max(hq, w.surface(ax, ay, zt), w.surface(bx, ay, zt), w.surface(bx, by, zt), w.surface(ax, by, zt));
+      }
+      if (hq <= lim) continue;
       // A body already touching a wall (after stepping off a stair beside it, say) must not be
       // stopped from moving away from it, or along it: only getting closer is barred.
       const px = c.x < cx ? cx : c.x > cx + 1 ? cx + 1 : c.x, py = c.y < cy ? cy : c.y > cy + 1 ? cy + 1 : c.y;
@@ -271,8 +301,19 @@ export function updateChar(sim: Sim, c: Char) {
     if (c.rollT <= 0) { c.vx *= 0.35; c.vy *= 0.35; }
   } else if (c.grounded) {
     const a = 1 - Math.exp(-16 * DT);
-    c.vx += (mx * sp - c.vx) * a;
-    c.vy += (my * sp - c.vy) * a;
+    // on ground too steep to stand on there is no walking: the body slides down the slope
+    let sliding = false;
+    if (sim.world.corner && c.climb === 0 && c.onCar < 0) {
+      const g = sim.world.gradAt(c.x, c.y, c.z + 0.3, GR);
+      if (g > SLIDE_GRADE && sim.world.shape[sim.world.hitI] === Shape.Slope) {
+        sliding = true; c.sprinting = false;
+        c.vx += (-GR.gx / g * SLIDE_SPEED - c.vx) * a * 0.5; c.vy += (-GR.gy / g * SLIDE_SPEED - c.vy) * a * 0.5;
+      }
+    }
+    if (!sliding) {
+      c.vx += (mx * sp - c.vx) * a;
+      c.vy += (my * sp - c.vy) * a;
+    }
     if (jumpEdge && c.stunT <= 0) {
       c.vz = c.sprinting ? MOVE.sprintJumpVz : MOVE.jumpVz; c.grounded = false; c.fallFrom = c.z; c.climb = 0;
       const f = c.sprinting ? MOVE.sprintJumpSpeed : Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
@@ -292,7 +333,18 @@ export function updateChar(sim: Sim, c: Char) {
     else {
       // what stopped it, if it was a wall: the nearest point of that wall
       const hit = sim.blk, bx = sim.blkX, by = sim.blkY;
-      if (canMove(sim, c, c.x + dx, c.y)) { c.x += dx; c.vy = 0; }
+      // against a diagonal wall the way on is along it, not along either axis
+      let along = false;
+      if (sim.blkD) {
+        const ex = c.x - bx, ey = c.y - by, el = Math.hypot(ex, ey);
+        if (el > 1e-5) {
+          const nx = ex / el, ny = ey / el, into = dx * nx + dy * ny;
+          const sx = dx - into * nx + nx * 0.002, sy = dy - into * ny + ny * 0.002;
+          if (Math.hypot(sx, sy) > 1e-4 && canMove(sim, c, c.x + sx, c.y + sy)) { c.x += sx; c.y += sy; along = true; }
+        }
+      }
+      if (along) { /* slid along the wall */ }
+      else if (canMove(sim, c, c.x + dx, c.y)) { c.x += dx; c.vy = 0; }
       else if (canMove(sim, c, c.x, c.y + dy)) { c.y += dy; c.vx = 0; }
       else {
         // Neither straight way is open: sim is the outside corner of a wall. Slide round it,

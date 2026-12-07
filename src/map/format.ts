@@ -3,7 +3,7 @@
 //
 // Layout: magic "BCBM", u16 version, then chunks of [4-char tag][u32 length][payload],
 // ending with a CSUM chunk holding an FNV-1a hash of every byte before it.
-import { World, Zone, Mat } from '../sim/world';
+import { World, Zone, Mat, Shape } from '../sim/world';
 import { Nav } from '../sim/nav';
 import type { GameMap, ParkSpot, Spot } from '../sim/gamemap';
 import { LaneGraph, LaneData } from '../sim/lanes';
@@ -101,6 +101,18 @@ export function encodeMap(name: string, map: GameMap): Uint8Array {
     }
   out.chunk('COLS', cols);
 
+  // sloping ground: the corner heights of every slope cell (only on maps that have any)
+  if (w.corner) {
+    const sl = new Writer();
+    let ns = 0;
+    for (let i = 0; i < w.shape.length; i++) if (w.shape[i] === Shape.Slope) ns++;
+    if (ns) {
+      sl.u32(ns);
+      for (let i = 0; i < w.shape.length; i++) if (w.shape[i] === Shape.Slope) { sl.u32(i); sl.u32(w.corner[i]); }
+      out.chunk('SLOP', sl);
+    }
+  }
+
   const edge = new Writer();
   let ne = 0;
   for (let i = 0; i < w.edgeMask.length; i++) if (w.edgeMask[i]) ne++;
@@ -181,8 +193,13 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
               const i = w.idx(x, y, l);
               w.shape[i] = s; w.mat[i] = m; w.kit[i] = kit; w.tint[i] = t;
             }
+            if (s >= Shape.DiagNW) w.diag = true;
           }
         }
+    } else if (tag === 'SLOP') {
+      const n = c.u32();
+      w.corner = new Uint32Array(w.w * w.h * w.lv);
+      for (let k = 0; k < n; k++) { const i = c.u32(); w.corner[i] = c.u32(); }
     } else if (tag === 'EDGE') {
       const n = c.u32();
       for (let k = 0; k < n; k++) { const i = c.u32(); w.edgeMask[i] = c.u8(); w.edgeType[i] = c.u8(); }

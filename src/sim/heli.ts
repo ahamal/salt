@@ -22,12 +22,15 @@ export function flying(sim: Sim, c: Char): Car | null {
 export function heliGround(sim: Sim, car: Car, def: CarDef, from = car.z): number {
   // (looked for from where it was before sim tick's fall, so a fast drop cannot pass through the ground between looks)
   const w = sim.world, c = Math.cos(car.h), s = Math.sin(car.h), zt = from + 0.1;
-  let g = 0, water = 0;
+  let g = 0, water = 0, lo = 99;
   for (const [lx, ly] of [[0, 0], [def.len * 0.3, 0], [-def.len * 0.3, 0], [0, def.wid * 0.4], [0, -def.wid * 0.4]]) {
     const h = w.surface(car.x + c * lx - s * ly, car.y + s * lx + c * ly, zt);
     if (w.hitMat === Mat.Water) water++;
     if (h <= zt && h > g) g = h;
+    if (h < lo) lo = h;
   }
+  // how uneven the ground under the skids is (it matters only on sloping ground)
+  sim.heliTilt = w.corner ? g - lo : 0;
   sim.heliWater = water >= 4;
   return g;
 }
@@ -100,6 +103,10 @@ export function updateHeli(sim: Sim, car: Car, def: CarDef, drv: Char | undefine
       if (car.dead) {
         // a wreck coming down from any height goes up again where it lands
         if (hit > 5 && car.over === 0) { car.over = 1; explode(sim, car.x, car.y, car.z + 0.3, 2.3, 80, sim.time - car.lastByT < 12 ? car.lastBy : -1, 'carexp', car.id); }
+      } else if (sim.heliTilt > 0.25 && sim.heliTilt < 1.2) {
+        // set down across a slope: the skids do not sit, and it is a hard landing however gently it came
+        damageCar(sim, car, 22 + Math.max(0, hit - HELI.hardLanding) * 16, -1, true);
+        sim.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: Math.max(hit, 3) });
       } else if (hit > HELI.hardLanding || slide > 5) {
         damageCar(sim, car, Math.max(0, hit - HELI.hardLanding) * 16 + Math.max(0, slide - 5) * 8, -1, true);
         sim.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: Math.max(hit, slide) });

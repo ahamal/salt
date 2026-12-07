@@ -158,7 +158,7 @@ function engage(sim: Sim, c: Char, b: Brain, tc: Char, skill: { err: number; rea
   // somebody in a helicopter is shot at through the air: any height, as long as nothing is in the way
   const heli = sim.aloof(tc);
   const visible = heli ? d < 13 && sim.los3(c.x, c.y, c.z + 0.6, tc.x, tc.y, tc.z + 0.4)
-    : d < 11 && Math.abs(tc.z - c.z) < 0.9 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z) && !(tc.invisT > 0 && d > 4);
+    : d < 11 && sim.sees(c.x, c.y, c.z, tc.x, tc.y, tc.z) && !(tc.invisT > 0 && d > 4);
   if (!visible || !sim.canAttack(c)) { b.hadLos = false; return false; }
   // A tank shrugs off anything but explosives: with nothing of the kind to hand, the thing
   // to do is get to it and drag the driver out (see the hunt), not stand and plink at it.
@@ -170,7 +170,7 @@ function engage(sim: Sim, c: Char, b: Brain, tc: Char, skill: { err: number; rea
     // only what flies straight will do up there; thrown things fall short
     if (c.wp === Wp.Grenade || c.wp === Wp.Molotov || c.wp === Wp.Flame || c.wp === Wp.Electro || c.wp === Wp.Shotgun) c.wp = c.ammo[Wp.SMG] > 0 ? Wp.SMG : c.ammo[Wp.Rocket] > 0 ? Wp.Rocket : Wp.Pistol;
     inp.tz = tc.z + 0.4; inp.td = d;
-  }
+  } else if (Math.abs(tc.z - c.z) > 0.3 && sim.world.corner) { inp.tz = tc.z + 0.45; inp.td = d; } // up or down a hillside
   const def = WDEF[c.wp];
   if (d > def.range + 0.5) { inp.face = Math.atan2(tc.y - c.y, tc.x - c.x); return true; }
   const t = def.speed > 0 ? d / def.speed : 0;

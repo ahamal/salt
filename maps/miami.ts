@@ -333,7 +333,7 @@ export const miami: Recipe = {
     for (let y = 85; y <= 87; y++) for (let x = 156; x <= 168; x++) if (c.base[c.i2(x, y)] && c.use[c.i2(x, y)] === 0) c.walk(R(x, y, x, y), Mat.Grass);
     c.walk(R(168, 86, 181, 87), Mat.Wood, G);
     net.rails(168, 86, 181, 87, G, Edge.Rail);
-    c.kicker(179, 86, 1, 2);
+    c.kicker(180, 86, 1, 2); // at the very end of the pier: off it and into the sea (a block short, it left a stub you could not climb back from)
 
     // ---------------------------------------------------------------- the keys
     // Miami Marine Stadium on Virginia Key: a stand stepping up from the water under a big roof

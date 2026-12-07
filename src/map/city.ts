@@ -389,6 +389,26 @@ export class City {
       const k1x = c.x + rx, k1y = c.y + ry, k2x = k1x + dx, k2y = k1y + dy;
       const ok = (x: number, y: number) => this.use[this.i2(x, y)] === USE.Walk && this.base[this.i2(x, y)] === this.G && w.topLevel(x, y) === this.G - 1 && w.mat[w.idx(x, y, this.G - 1)] === Mat.Pavement;
       if (!ok(k1x, k1y) || !ok(k2x, k2y)) continue;
+      // and not across a narrow way in: a gate in a fence, a gap between buildings. Where the
+      // ground behind the kerb is open only under the car, a car parked there shuts it to
+      // everybody on foot. (Beside a park or a plaza, open all along, there is room round it.)
+      const rd = [0, 1, 2, 3].find(d => DIRX[d] === rx && DIRY[d] === ry)!;
+      const open = (kx: number, ky: number) => {
+        const bx = kx + rx, by = ky + ry;
+        if (!w.inb(bx, by) || w.getShape(bx, by, this.G) || this.base[this.i2(bx, by)] !== this.G || w.edgeAt(kx, ky, this.G, rd)) return false;
+        const m = w.mat[w.idx(bx, by, this.G - 1)];
+        return m !== Mat.Water && this.use[this.i2(bx, by)] !== USE.Road;
+      };
+      const under = open(k1x, k1y) || open(k2x, k2y), round = open(k1x - dx, k1y - dy) || open(k2x + dx, k2y + dy);
+      if (under && !round) continue;
+      // nor across the front of a place that cars drive into (a body shop, a gas station, a fire
+      // station's bays): where its forecourt meets the kerb, it is a driveway
+      const drive = (kx: number, ky: number) => {
+        const bx = kx + rx, by = ky + ry;
+        if (!w.inb(bx, by) || w.getShape(bx, by, this.G) || w.mat[w.idx(bx, by, this.G - 1)] !== Mat.Parking) return false;
+        return w.zones.some(z => z.type === 'place' && bx >= z.x0 && bx <= z.x1 && by >= z.y0 && by <= z.y1);
+      };
+      if (drive(k1x, k1y) || drive(k2x, k2y)) continue;
       // not near a junction: the lane must run on for three cells both ways
       let clear = true;
       for (let k = -3; k <= 4; k++) if (!lane.has(this.i2(c.x + dx * k, c.y + dy * k))) clear = false;

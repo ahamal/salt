@@ -107,6 +107,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
         if (car.hp < CARS[car.type].hp * 0.35) continue;
         if (CARS[car.type].heli || CARS[car.type].boat) continue; // bots do not fly, or sail
         if (car.driver >= 0) continue;
+        if ((b.bad.get(-1 - car.id) ?? 0) > sim.time) continue; // one it could not get to a moment ago
         if (car.npc && (car.cop || Math.hypot(car.vx, car.vy) > 3.5)) continue;
         const d = Math.hypot(car.x - c.x, car.y - c.y);
         if (d < bc) { bc = d; best = car; }
@@ -191,9 +192,12 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
   const inp = c.input;
   const skill = SKILL[clamp(sim.cfg.difficulty, 0, 2)];
   const tc = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
-  let engaged = tc ? engage(sim, c, b, tc, skill) : false;
+  // On a ladder or in mid-air, finish getting there first: nobody can shoot from a ladder, and a
+  // bot that stopped climbing to fight slid back down out of sight, climbed, saw, stopped... for good.
+  const footed = c.grounded && c.climb === 0;
+  let engaged = tc && footed ? engage(sim, c, b, tc, skill) : false;
   // fight back against police who get close
-  if (!engaged && p.wanted > 0) {
+  if (!engaged && footed && p.wanted > 0) {
     let cop: Char | null = null, cd = 6;
     for (const o of sim.chars) {
       if (o.kind !== KIND_COP || o.dead) continue;
@@ -226,7 +230,12 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
   if (b.carId >= 0) {
     const car = sim.carMap.get(b.carId);
     b.carT -= DT;
-    if (!car || car.dead || car.fireT >= 0 || b.carT <= 0 || (car.driver >= 0 && car.driver !== c.id)) b.carId = -1;
+    if (!car || car.dead || car.fireT >= 0 || b.carT <= 0 || (car.driver >= 0 && car.driver !== c.id)) {
+      // out of time without getting in: something is in the way (a fence, a wall, a car parked across it). Leave it be for a while.
+      // (cars are kept in the same list as pickups, under negative keys)
+      if (car && b.carT <= 0) b.bad.set(-1 - car.id, sim.time + 30);
+      b.carId = -1;
+    }
     else {
       walkTo(sim, c, b.walk, car.x, car.y, car.z);
       if (sim.distToCar(car, c.x, c.y) < 1) inp.enter = c.door === 0 && sim.tick % 6 < 3;

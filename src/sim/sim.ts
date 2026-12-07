@@ -1323,7 +1323,8 @@ export class Sim {
       const boat = CARS[car.type].boat && car.wet;
       if (boat ? c.z - car.z < -0.8 || c.z - car.z > 2.6 : Math.abs(car.z - c.z) > 0.8) continue;
       const d = this.distToCar(car, c.x, c.y) - (boat ? 0.5 : 0);
-      if (d < bd) { bd = d; best = car; }
+      // not one on the far side of a fence or a wall, however close
+      if (d < bd && !this.world.edgeBlocks(c.x, c.y, car.x, car.y, c.z, MOVER_CHAR)) { bd = d; best = car; }
     }
     if (!best) return;
     if (CARS[best.type].boat && best.wet) {

@@ -39,8 +39,8 @@ const roleOf = (c: Char) => (c.ai && c.ai.role != null ? c.ai.role : -1);
   // stand in the middle of a district for a while and count who is put on its streets
   const tally = (name: string | null, secs: number) => {
     const sim = mk(); const c = sim.humanChar()!; c.invulnT = 1e9;
-    if (name) {
-      const zn = sim.world.zones.find(z => z.type === 'district' && z.name === name)!;
+    const zn = name ? sim.world.zones.find(z => z.type === 'district' && z.name === name)! : null;
+    if (zn) {
       const mx = (zn.x0 + zn.x1) / 2, my = (zn.y0 + zn.y1) / 2; let bd = 1e9;
       for (const i of sim.map.paveCells) { const x = (i % sim.world.w) + 0.5, y = Math.floor(i / sim.world.w) + 0.5, d = Math.hypot(x - mx, y - my); if (d < bd) { bd = d; c.x = c.px = x; c.y = c.py = y; } }
       c.z = c.pz = G;
@@ -50,7 +50,8 @@ const roleOf = (c: Char) => (c.ai && c.ai.role != null ? c.ai.role : -1);
     for (let i = 0; i < 60 * secs; i++) {
       sim.step(); sim.events.length = 0;
       // (keep them coming: the ones counted are taken off the street)
-      if (i % 20 === 0) for (const o of sim.chars) if (o.kind === KIND_PED && !ids.has(o.id) && roleOf(o) >= 0 && !o.ai.staff) { ids.add(o.id); n[roleOf(o)] = (n[roleOf(o)] ?? 0) + 1; all++; if (o.ai.follow != null) pairs++; }
+      // (only those standing in the district itself: people are put down all round the player, and some of them are next door)
+      if (i % 20 === 0) for (const o of sim.chars) if (o.kind === KIND_PED && !ids.has(o.id) && roleOf(o) >= 0 && !o.ai.staff && (!zn || (o.x >= zn.x0 && o.x <= zn.x1 + 1 && o.y >= zn.y0 && o.y <= zn.y1 + 1))) { ids.add(o.id); n[roleOf(o)] = (n[roleOf(o)] ?? 0) + 1; all++; if (o.ai.follow != null) pairs++; }
       if (i % 120 === 119) for (const o of sim.chars) if (o.kind === KIND_PED && !o.ai.staff) sim.removeChar(o);
     }
     return { n, all, pairs, share: (r: number) => (n[r] ?? 0) / Math.max(1, all) };
@@ -101,10 +102,11 @@ const roleOf = (c: Char) => (c.ai && c.ai.role != null ? c.ai.role : -1);
   run(sim, 1);
   check('a tough minds his own business', tough.ai.mode === 'walk' && me.hp === 100);
   scarePeds(sim, X, Y, 9, p.idx);
-  let shots = 0;
-  run(sim, 5, () => { me.hp = Math.max(me.hp, 30); for (const e of sim.events) if (e.t === 'shot') shots++; });
+  // (his aim wanders a little: at four paces most shots miss, so give him long enough to land one)
+  let shots = 0, hit = false;
+  run(sim, 10, () => { if (me.hp < 100) hit = true; me.hp = 100; for (const e of sim.events) if (e.t === 'shot') shots++; });
   let fired = 0; { const s2 = mk(); const m2 = stage(s2, X, Y); const t2 = newPed(s2, X + 4.5, Y, ROLE.tough); t2.ai.tx = t2.x; t2.ai.ty = t2.y; scarePeds(s2, X, Y, 9, 0); for (let i = 0; i < 300; i++) { s2.step(); for (const e of s2.events) if (e.t === 'shot') fired++; s2.events.length = 0; m2.hp = 100; } }
-  check('but shoots back at whoever fires near him', tough.ai.mode === 'fight' && fired > 3 && me.hp < 100, `${fired} shots in five seconds, your health ${f(me.hp)}`);
+  check('but shoots back at whoever fires near him', tough.ai.mode === 'fight' && fired > 3 && hit, `${fired} shots in five seconds; ${hit ? 'you were hit' : 'none hit you'} in ten`);
   // out of sight and out of range, he gives it up
   me.x = me.px = X + 40; me.y = me.py = Y;
   run(sim, 1);

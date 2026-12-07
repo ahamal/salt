@@ -277,15 +277,18 @@ export function walkTo(sim: Sim, c: Char, st: WalkState, tx: number, ty: number,
   // never plan afresh in mid-air: over a gap the route would start from the ground below
   if (!st.path || (c.grounded && (st.rp <= 0 || Math.hypot(st.gx - tx, st.gy - ty) > 2.5))) {
     sim.nav.jumps = c.kind === KIND_PLAYER; // only players and bots can jump gaps or roll over rails
-    st.path = sim.nav.findPath(c.x, c.y, c.z, tx, ty, tz, 2500);
+    st.path = sim.nav.findPath(c.x, c.y, c.z, tx, ty, tz, 4000);
     sim.nav.jumps = true;
     st.pi = 0; st.rp = 0.7 + sim.rng.next() * 0.5; st.gx = tx; st.gy = ty;
   }
   const path = st.path;
   if (!path) { inp.mx = 0; inp.my = 0; return; }
-  while (st.pi < path.length && Math.hypot(path[st.pi].x - c.x, path[st.pi].y - c.y) < 0.3) st.pi++;
+  // (a point is reached at its own height: the top of a ladder is not reached from halfway up it)
+  while (st.pi < path.length && Math.hypot(path[st.pi].x - c.x, path[st.pi].y - c.y) < 0.3 && Math.abs(path[st.pi].z - c.z) < 0.6) st.pi++;
   // cut corners: head for a later point when there is a clear straight walk to it
-  if (st.pi + 1 < path.length && sim.tick % 4 === c.id % 4) {
+  // (not while on a ladder or in the air: near the top of a ladder the ledge looks like a
+  // straight walk away, and turning for it lets go of the ladder)
+  if (st.pi + 1 < path.length && c.grounded && c.climb === 0 && sim.tick % 4 === c.id % 4) {
     for (let k = Math.min(path.length - 1, st.pi + 3); k > st.pi; k--) {
       const q = path[k];
       if (Math.abs(q.z - c.z) < 0.3 && clearWalk(sim, c.x, c.y, c.z, q.x, q.y)) { st.pi = k; break; }

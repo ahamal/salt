@@ -47,6 +47,18 @@ for (const id of ids) {
     const g = w.surface(nx + 0.5 - DIRX[b] * 0.499, ny + 0.5 - DIRY[b] * 0.499, foot + 0.7);
     if (Math.abs(g - foot) > 0.05) add(`${Shape[s0]} ramp whose foot is ${g < foot ? 'a step up from' : 'below'} the ground beside it`, x, y, l, `foot ${foot.toFixed(2)}, ground ${g.toFixed(2)}`);
   }
+  // ---- pits: anywhere you can get to on foot and not get back from to the street
+  {
+    const nav = m.nav as unknown as { ok: Uint8Array; reach: Uint8Array; jumps: boolean; nb: Int32Array; neighbours(id: number): number; flood(id: number): void; nodeAt(x: number, y: number, z: number): number; nodePos(id: number): { x: number; y: number; z: number } };
+    const s0 = m.spawns[0], start = nav.nodeAt(s0.x, s0.y, s0.z), N = w.w * w.h * w.lv;
+    nav.jumps = false; nav.flood(start); const fwd = nav.reach.slice();
+    const rev = new Map<number, number[]>();
+    for (let i = 0; i < N; i++) { if (!nav.ok[i] || !fwd[i]) continue; const n = nav.neighbours(i); for (let k = 0; k < n; k++) { const j = nav.nb[k]; let a = rev.get(j); if (!a) rev.set(j, (a = [])); a.push(i); } }
+    const back = new Uint8Array(N); const q = [start]; back[start] = 1;
+    while (q.length) { const j = q.pop()!; for (const i of rev.get(j) ?? []) if (!back[i]) { back[i] = 1; q.push(i); } }
+    nav.jumps = true;
+    for (let i = 0; i < N; i++) if (fwd[i] && !back[i]) { const p = nav.nodePos(i); add('a pit: you can get in on foot but not out', p.x - 0.5, p.y - 0.5, +p.z.toFixed(2)); }
+  }
   // ---- blocks over nothing
   // A block is held up if it stands on another, or is joined sideways at its own level to
   // one that is, within a span: a road deck between its piers, a canopy on its posts, a floor on its legs.

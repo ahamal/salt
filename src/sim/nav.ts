@@ -112,20 +112,24 @@ export class Nav {
         else if (drop <= STEP + 0.02) cost = et === Edge.Rail && !this.jumps ? -1 : (s === Shape.Cube ? 1 : 1.2) + (et === Edge.Rail ? 1.5 : 0); // a rail is rolled over
         else if (et === Edge.Rail) cost = -1;
         else if (drop <= 1.45) cost = 2.5;
+        // a two-level drop does no harm (MOVE.fallSafe), but is taken only when there is no better way down
+        else if (drop <= 2.05) cost = 4.5;
         else {
           // a ladder on the face below lets us climb down
           const bl = Math.floor(hB + 0.05);
           if (w.edgeAt(nx, ny, Math.floor(hA - 0.5), od) === Edge.Ladder && w.edgeAt(nx, ny, bl, od) === Edge.Ladder) cost = 1 + drop * 1.5;
         }
-        // jump link: the next cell is a real gap (a drop that would hurt, or water) but the
-        // one beyond it is a surface at our own height, with clear air between
-        if (cost < 0 && this.jumps && s !== Shape.Empty && drop > 1.45) {
+        // jump link: the next cell is a real gap (a drop, or water) but the one beyond it is a
+        // surface at our own height, with clear air between. Offered as well as the drop into
+        // the gap when that drop is a harmless one: the jump keeps the height.
+        if (this.jumps && s !== Shape.Empty && drop > 1.45) {
           const fx = x + DIRX[d] * 2, fy = y + DIRY[d] * 2;
           if (fx >= 0 && fy >= 0 && fx < W && fy < H) {
             const hC = w.surface(fx + 0.5, fy + 0.5, hA + STEP);
             const far = w.hitL >= 0 ? w.idx(fx, fy, w.hitL) : -1;
             const fe = w.edgeAt(fx, fy, Math.floor(hC + 0.05), od);
             if (far >= 0 && this.ok[far] && Math.abs(hC - hA) <= 0.3 && fe !== Edge.Fence && fe !== Edge.IronFence && fe !== Edge.Wall && w.ceiling(nx + 0.5, ny + 0.5, hA) > hA + 1) {
+              if (cost >= 0 && nid >= 0) { this.nb[n] = nid; this.nbCost[n] = cost + (w.mat[nid] === Mat.Road ? 0.6 : 0); n++; }
               nid = far; cost = 3.4;
             }
           }

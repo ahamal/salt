@@ -106,8 +106,6 @@ export const saltmarsh: Recipe = {
     c.walk(R(160, 157, 165, 186), Mat.Wood, G);
     for (let y = 159; y <= 186; y++) { w.setEdge(160, y, G, 3, Edge.Rail); w.setEdge(165, y, G, 1, Edge.Rail); }
     c.kicker(162, 184, 2, 2); // off the end of the pier
-    // towpath steps up to the street, either side of the canal bridge
-    for (const y of [49, 65, 72, 88]) { c.stair(75, y, 3, G - 1); c.stair(80, y, 1, G - 1); }
 
     // ---------------------------------------------------------------- the Commons
     {
@@ -268,6 +266,17 @@ export const saltmarsh: Recipe = {
       }
     }
 
+    // Towpath steps up to the street, either side of the canal, cut into the street-level cell
+    // beside the towpath so their foot meets the towpath and their head the street. (Set on the
+    // towpath itself they rose from the water, and walkers along it met them side on: each
+    // stretch between them was a dead end.) Cut once the districts are filled, so as not to
+    // change how the lots are laid out, at the nearest row where the street side is open.
+    {
+      const open = (x: number, y: number) => w.topLevel(x, y) === G - 1 && w.getShape(x, y, G - 1) === Shape.Cube && c.use[c.i2(x, y)] !== 3;
+      for (const y0 of [49, 65, 72, 88]) for (const [x, beyond, dir] of [[74, 73, 3], [81, 82, 1]] as const) {
+        for (const dy of [0, 1, -1, 2, -2, 3, -3]) { const y = y0 + dy; if (open(x, y) && open(beyond, y)) { c.stair(x, y, dir, G - 1); break; } }
+      }
+    }
     c.kerbParking(0.085);
 
     // ---------------------------------------------------------------- zones

@@ -16,6 +16,8 @@ const CHAR_R = 0.2;
 const CAR_STEP = 0.5;
 const WANTED_AT = [20, 70, 150];
 /** Seconds a shed star stays on probation, and how much harder a wanted driver's ram hits a pursuer. */
+/** How close to the reticle (in blocks) an enemy must be for fire to lock on to them. */
+export const LOCK_SNAP = 2.2;
 export const PROBATION = 10, RAM_BONUS = 2.4, RAM_SELF = 0.5;
 
 export class Sim {
@@ -92,7 +94,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pLock: false, pFire: false,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -318,7 +320,7 @@ export class Sim {
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
     if (this.cfg.autoTarget && c.player >= 0 && !this.players[c.player].bot) this.updateLock(c, inp);
-    else c.lockId = -1;
+    else { c.lockId = -1; c.candId = -1; }
     if (c.stunT <= 0) {
       const lk = c.lockId >= 0 ? this.lockPos(c) : null;
       if (lk) c.h = Math.atan2(lk.y - c.y, lk.x - c.x); // a locked target holds the character's facing
@@ -490,9 +492,15 @@ export class Sim {
   // ---- soft lock ---------------------------------------------------------------
   /** Where the character's locked target is now, or null if it is gone. */
   lockPos(c: Char): { x: number; y: number; z: number; vx: number; vy: number } | null {
-    if (c.lockId < 0) return null;
-    if (c.lockCar) { const car = this.carMap.get(c.lockId); return car && !car.dead && car.sinkT <= 0 ? car : null; }
-    const o = this.charMap.get(c.lockId);
+    return c.lockId < 0 ? null : this.targetPos(c.lockId, c.lockCar);
+  }
+  /** Where the target that fire would lock on to is now, or null if there is none. */
+  candPos(c: Char): { x: number; y: number; z: number; vx: number; vy: number } | null {
+    return c.candId < 0 ? null : this.targetPos(c.candId, c.candCar);
+  }
+  private targetPos(id: number, isCar: boolean) {
+    if (isCar) { const car = this.carMap.get(id); return car && !car.dead && car.sinkT <= 0 ? car : null; }
+    const o = this.charMap.get(id);
     return o && !o.dead && o.car < 0 && !(o.invisT > 0) ? o : null;
   }
 
@@ -513,19 +521,27 @@ export class Sim {
   private setLock(c: Char, id: number, isCar: boolean) { c.lockId = id; c.lockCar = isCar; c.lockLost = 0; c.lockIdle = 0; }
 
   /**
-   * Snap to the best target: the one nearest the aim direction, with nearer targets
-   * favoured. Players come first; pedestrians are only taken when nobody else qualifies.
+   * The target fire would snap to: the one nearest the reticle and within LOCK_SNAP blocks
+   * of it, so aiming at open ground stays a free shot. Pedestrians are only taken when no
+   * player or police officer qualifies. Without a reticle (keyboard-only aiming) it is the
+   * nearest target inside a narrow cone ahead.
    */
-  private pickLock(c: Char, aim: number, skip: number): boolean {
+  private findLock(c: Char, aim: number, aimDist: number): void {
     let best = -1, bestCar = false, bs = 1e9;
+    const rx = c.x + Math.cos(aim) * aimDist, ry = c.y + Math.sin(aim) * aimDist;
     this.lockCandidates(c, (id, isCar, x, y, weight) => {
-      if (id === skip) return;
-      const s = Math.hypot(x - c.x, y - c.y) * 0.5 + Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) * 3 + weight;
+      let s: number;
+      if (aimDist > 0) {
+        s = Math.hypot(x - rx, y - ry);
+        if (s > (isCar ? LOCK_SNAP + 0.8 : LOCK_SNAP)) return;
+      } else {
+        if (Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) > 0.35) return;
+        s = Math.hypot(x - c.x, y - c.y);
+      }
+      s += weight >= 100 ? 1000 : weight * 0.3;
       if (s < bs) { bs = s; best = id; bestCar = isCar; }
     });
-    if (best < 0) return false;
-    this.setLock(c, best, bestCar);
-    return true;
+    c.candId = best; c.candCar = bestCar;
   }
 
   /** Move the lock to the next target lying in a given direction from the current one (a flick of the aim). */
@@ -547,11 +563,10 @@ export class Sim {
    * holds for as long as fire is held, and letting go releases it. Tapping fire snaps again.
    */
   private updateLock(c: Char, inp: Input) {
-    const edge = inp.lock && !c.pLock; c.pLock = inp.lock;
     const fireEdge = inp.fire && !c.pFire; c.pFire = inp.fire;
     // skill shots stay manual: no lock for rockets or thrown weapons, or without an aim direction
     const aim = inp.face;
-    if (aim == null || c.car >= 0 || c.stunT > 0 || c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov) { c.lockId = -1; return; }
+    if (aim == null || c.car >= 0 || c.stunT > 0 || c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov) { c.lockId = -1; c.candId = -1; return; }
     const t = this.lockPos(c);
     if (c.lockId >= 0) {
       let drop = !t;
@@ -565,11 +580,14 @@ export class Sim {
       }
       if (drop) c.lockId = -1;
     }
-    if (edge) {
-      // the cycle key takes the next target, and gives a second and a half to start shooting
-      if (this.pickLock(c, aim, c.lockId)) c.lockIdle = -1.2;
-    } else if (c.lockId >= 0 && inp.lockDir != null && t) this.flickLock(c, t, inp.lockDir);
-    else if (c.lockId < 0 && fireEdge) this.pickLock(c, aim, -1);
+    if (c.lockId >= 0) {
+      c.candId = -1;
+      if (inp.lockDir != null && t) this.flickLock(c, t, inp.lockDir);
+      return;
+    }
+    // not locked: keep the preview current, and take it when fire is pressed
+    if (fireEdge || this.tick % 3 === c.id % 3) this.findLock(c, aim, inp.aimDist);
+    if (fireEdge && c.candId >= 0) { this.setLock(c, c.candId, c.candCar); c.candId = -1; }
   }
 
   private fireChar(c: Char) {

@@ -65,13 +65,13 @@ export interface Input {
   throttle: number; steer: number; handbrake: boolean; horn: boolean;
   /** Hold to sprint on foot (uses stamina); tap roll to dodge, vault a rail, or put out fire. */
   sprint: boolean; roll: boolean;
-  /** Tap to lock on to the next nearby target (when the match allows auto-target). */
-  lock: boolean;
+  /** How far from the character the reticle is, along `face` (0 when the control scheme has no reticle). */
+  aimDist: number;
   /** While locked: a flick of the aim in this world direction moves the lock to the next target that way. */
   lockDir: number | null;
 }
 export function emptyInput(): Input {
-  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, lock: false, lockDir: null };
+  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, aimDist: 0, lockDir: null };
 }
 
 export const KIND_PLAYER = 0, KIND_PED = 1, KIND_COP = 2;
@@ -83,7 +83,9 @@ export interface Char {
   hp: number; armor: number; dead: boolean; deadT: number; car: number;
   ammo: number[]; wp: number; cd: number; speed: number;
   /** Soft lock: id of the locked character or car (-1 none), the aim angle when it was taken, and timers. */
-  lockId: number; lockCar: boolean; lockLost: number; lockIdle: number; pLock: boolean; pFire: boolean;
+  lockId: number; lockCar: boolean; lockLost: number; lockIdle: number; pFire: boolean;
+  /** The target that pressing fire would lock on to right now (-1 none), for the preview bracket. */
+  candId: number; candCar: boolean;
   burnT: number; burnBy: number; invulnT: number; invisT: number; ddT: number; stunT: number; hitCd: number;
   lastBy: number; lastByT: number; drownT: number;
   input: Input; pEnter: boolean; pJump: boolean; pNext: number; pSpecial: boolean;
@@ -187,7 +189,7 @@ export interface MatchCfg {
   viewRange: number;
   /** Ease a human driver's car onto its lane when they are not steering. */
   steerAssist: boolean;
-  /** Lock-on: pressing fire snaps to the enemy nearest the aim and holds it while fire stays pressed. */
+  /** Lock-on: pressing fire snaps to the enemy beside the reticle and holds it while fire stays pressed. */
   autoTarget: boolean;
 }
 export function defaultCfg(): MatchCfg {

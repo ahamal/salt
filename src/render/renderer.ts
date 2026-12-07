@@ -539,13 +539,17 @@ export class Renderer {
         this.scene.add(this.lockMark);
       }
       const hc = sim.humanChar();
-      const lk = hc && !hc.dead ? sim.lockPos(hc) : null;
+      // red and spinning on a locked target; white, wider and still on the one fire would take
+      const locked = hc && !hc.dead ? sim.lockPos(hc) : null;
+      const lk = locked ?? (hc && !hc.dead ? sim.candPos(hc) : null);
       this.lockMark.visible = !!lk;
       if (lk && hc) {
-        const sc = hc.lockCar ? 1.9 : 1;
+        const sc = (locked ? hc.lockCar : hc.candCar) ? 1.9 : 1;
+        const mat = (this.lockMark.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        mat.color.setHex(locked ? 0xff3b30 : 0xffffff); mat.opacity = locked ? 0.95 : 0.6;
         this.lockMark.position.set(lk.x, lk.z + 0.08, lk.y);
-        this.lockMark.scale.setScalar(sc * (1 + 0.06 * Math.sin(time * 9)));
-        this.lockMark.rotation.y = time * 1.6;
+        this.lockMark.scale.setScalar(sc * (locked ? 1 + 0.06 * Math.sin(time * 9) : 1.25));
+        this.lockMark.rotation.y = locked ? time * 1.6 : Math.PI / 4;
       }
     }
     const viewR = this.viewW * (chase ? 1.5 : 0.75) + (chase ? 14 : 6);

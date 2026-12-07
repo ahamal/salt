@@ -71,7 +71,7 @@ let watch = 0, watchT = 0;
 
 // ------------------------------------------------------------------ input
 const keys = new Set<string>();
-const mouse = { x: 0, y: 0, down: false, right: false, mid: false };
+const mouse = { x: 0, y: 0, down: false, right: false };
 let wheel = 0, lastNext = 0;
 let face = 0, faceChar = -1, turnHeld = 0;
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Enter', 'ControlLeft', 'ShiftLeft']);
@@ -87,8 +87,8 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play') setState('paused'); });
-canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; if (e.button === 1) { mouse.mid = true; e.preventDefault(); } sound.init(); if (state === 'play') capture(); });
-window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; if (e.button === 1) mouse.mid = false; });
+canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; sound.init(); if (state === 'play') capture(); });
+window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
 window.addEventListener('mousemove', e => {
   if (captured()) { aimDX += e.movementX * settings.sens; aimDY += e.movementY * settings.sens; }
   else { mouse.x = e.clientX; mouse.y = e.clientY; }
@@ -170,7 +170,7 @@ function applyInput(c: Char) {
   inp.special = k('ShiftLeft', 'ShiftRight', 'KeyK');
   inp.sprint = k('ShiftLeft', 'ShiftRight');
   inp.roll = k('KeyQ') || mouse.right;
-  inp.lock = k('KeyT') || mouse.mid; inp.lockDir = null;
+  inp.lockDir = null; inp.aimDist = 0;
   inp.horn = k('KeyH');
   let next = k('KeyX') ? 1 : k('KeyZ') ? -1 : 0;
   if (!next && wheel && !lastNext) { next = wheel; }
@@ -216,9 +216,13 @@ function applyInput(c: Char) {
           flickX = 0; flickY = 0; flickCd = 0.25;
         }
       } else { steerReticle(c); flickX = 0; flickY = 0; flickCd = 0; }
-      face = aim.ang;
+      face = aim.ang; inp.aimDist = aim.dist;
     }
-    else { face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); aim.ang = face; }
+    else {
+      face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); aim.ang = face;
+      // free cursor: the reticle is the cursor, so measure how far out it is on the ground
+      if (renderer.groundPoint(mouse.x, mouse.y, c.z + 0.5, gp)) inp.aimDist = Math.max(0.3, Math.hypot(gp.x - c.x, gp.y - c.y));
+    }
     inp.face = face;
     // Chase camera: keys are relative to the view. Fixed top-down camera: keys are relative
     // to the character, so "up" runs towards the cursor and left/right sidestep around it.

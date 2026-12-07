@@ -242,15 +242,22 @@ export function buildWorld(map: GameMap): WorldMeshes {
   // road markings, drawn from the lane graph so they follow bridges and ramps
   const e = 0.015;
   const lg = map.lanes;
-  const strip = (x0: number, y0: number, x1: number, y1: number, z: number, color: number) =>
-    marks.quad([[Math.min(x0, x1), Math.min(y0, y1), z], [Math.min(x0, x1), Math.max(y0, y1), z], [Math.max(x0, x1), Math.max(y0, y1), z], [Math.max(x0, x1), Math.min(y0, y1), z]], color);
+  // Each corner of a marking takes its own height, so on a ramp the paint lies on the slope
+  // instead of floating above it as a flat tile.
+  const strip = (x0: number, y0: number, x1: number, y1: number, zAt: number | ((x: number, y: number) => number), color: number) => {
+    const z = typeof zAt === 'number' ? () => zAt : zAt;
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    marks.quad([[ax, ay, z(ax, ay)], [ax, by, z(ax, by)], [bx, by, z(bx, by)], [bx, ay, z(bx, ay)]], color);
+  };
   for (const sg of lg.segs) {
     const dx = DIRX[sg.dir], dy = DIRY[sg.dir];
     const lx = dy, ly = -dx; // left of the direction of travel
     for (let i = 0; i < sg.len; i++) {
       const cx = sg.ax + dx * (i + 0.5), cy = sg.ay + dy * (i + 0.5);
-      const z = Math.max(lg.zAt(sg, i), lg.zAt(sg, i + 1)) + e;
-      const nb = lg.segAt(cx + lx, cy + ly, z);
+      const zA = lg.zAt(sg, i), zB = lg.zAt(sg, i + 1);
+      const sx = sg.ax + dx * i, sy = sg.ay + dy * i; // where this block of lane starts
+      const z = (px: number, py: number) => zA + (zB - zA) * Math.max(0, Math.min(1, (px - sx) * dx + (py - sy) * dy)) + e;
+      const nb = lg.segAt(cx + lx, cy + ly, Math.max(zA, zB) + e);
       if (!nb) continue;
       const ex = cx + lx * 0.5, ey = cy + ly * 0.5; // midpoint of the shared edge
       if (nb.dir === sg.dir) strip(ex - dx * 0.22 - lx * 0.03, ey - dy * 0.22 - ly * 0.03, ex + dx * 0.22 + lx * 0.03, ey + dy * 0.22 + ly * 0.03, z, 0xd8d8d8);
@@ -352,15 +359,28 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const ecol = new THREE.Color();
   const scl = new THREE.Vector3(), pos = new THREE.Vector3(), quat = new THREE.Quaternion();
   edges.forEach((e, i) => {
-    const hgt = EDGE_H[e.t];
-    const thick = e.t === Edge.Wall || e.t === Edge.Door ? 0.14 : e.t === Edge.Ladder ? 0.05 : 0.07;
+    let hgt = EDGE_H[e.t];
+    let thick = e.t === Edge.Wall || e.t === Edge.Door ? 0.14 : e.t === Edge.Ladder ? 0.05 : 0.07;
     const len = e.t === Edge.Ladder ? 0.5 : 1;
+    let color = EDGE_COLOR[e.t] ?? 0x888888;
+    // An edge standing on a ramp follows the slope: its two ends sit at the ramp's height
+    // there, which shears the box into a parallelogram. The solid parapet that lines road
+    // ramps is drawn as a low concrete kerb wall rather than a tall dark fence.
+    const s = w.getShape(e.x, e.y, e.l);
+    let hA = 0, hB = 0;
+    if (isRamp(s)) {
+      const k = 0.001;
+      const [ax, ay, bx, by] = e.d === 0 ? [k, k, 1 - k, k] : e.d === 2 ? [k, 1 - k, 1 - k, 1 - k] : e.d === 1 ? [1 - k, k, 1 - k, 1 - k] : [k, k, k, 1 - k];
+      hA = rampT(s, ax, ay); hB = rampT(s, bx, by);
+      if (e.t === Edge.IronFence) { hgt = 0.5; thick = 0.16; color = 0x9a9ea3; }
+    }
     const inset = e.t === Edge.Ladder ? 0.47 : 0.5 - thick / 2;
-    pos.set(e.x + 0.5 + DIRX[e.d] * inset, e.l + hgt / 2, e.y + 0.5 + DIRY[e.d] * inset);
-    if (e.d === 0 || e.d === 2) scl.set(len, hgt, thick); else scl.set(thick, hgt, len);
-    m4.compose(pos, quat, scl);
+    const cx = e.x + 0.5 + DIRX[e.d] * inset, cz = e.y + 0.5 + DIRY[e.d] * inset, cy = e.l + (hA + hB) / 2 + hgt / 2;
+    // columns: the box's length axis (tilted by the rise), its height, its thickness
+    if (e.d === 0 || e.d === 2) m4.set(len, 0, 0, cx, hB - hA, hgt, 0, cy, 0, 0, thick, cz, 0, 0, 0, 1);
+    else m4.set(thick, 0, 0, cx, 0, hgt, hB - hA, cy, 0, 0, len, cz, 0, 0, 0, 1);
     edgeMesh.setMatrixAt(i, m4);
-    edgeMesh.setColorAt(i, ecol.setHex(EDGE_COLOR[e.t] ?? 0x888888));
+    edgeMesh.setColorAt(i, ecol.setHex(color));
     edgeAt.set(w.idx(e.x, e.y, e.l) * 4 + e.d, i);
   });
   edgeMesh.count = edges.length;

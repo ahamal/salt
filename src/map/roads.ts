@@ -93,7 +93,8 @@ export class RoadNet {
           let clear = true;
           for (let l = w.ground; l < z - 1; l++) if (this.lane.has(this.k(x, y, l)) || this.junc.has(this.k(x, y, l))) clear = false;
           if (this.lane.has(this.k(x, y, w.ground)) || this.junc.has(this.k(x, y, w.ground))) clear = false;
-          if (clear) for (let l = w.ground; l < z - 1; l++) w.set(x, y, l, Shape.Cube, Mat.Wall, 0);
+          // plain concrete, not a building wall with windows
+          if (clear) for (let l = w.ground; l < z - 1; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement);
         }
     }
   }
@@ -115,7 +116,7 @@ export class RoadNet {
         // i counts from the low end
         const along = up === 1 || up === 2 ? i : n - 1 - i;
         const x = vert ? x0 + a : x0 + along, y = vert ? y0 + along : y0 + a;
-        for (let l = w.ground; l < lvl; l++) w.set(x, y, l, Shape.Cube, Mat.Wall, 0);
+        for (let l = w.ground; l < lvl; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement); // solid concrete under the ramp
         w.set(x, y, lvl, shape, Mat.Road);
         for (let l = lvl + 1; l < w.lv && l < lvl + 3; l++) w.set(x, y, l, Shape.Empty, 0);
         const dir = vert ? (a < half ? 2 : 0) : a < half ? 3 : 1;

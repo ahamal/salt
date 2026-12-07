@@ -65,13 +65,16 @@ export interface Input {
   throttle: number; steer: number; handbrake: boolean; horn: boolean;
   /** Hold to sprint on foot (uses stamina); tap roll to dodge, vault a rail, or put out fire. */
   sprint: boolean; roll: boolean;
-  /** How far from the character the reticle is, along `face` (0 when the control scheme has no reticle). */
-  aimDist: number;
+  /**
+   * The character or car the player's cursor is on (picked on screen by the client), or -1
+   * for nobody. -2 means the control scheme has no cursor, and the game picks whoever is ahead.
+   */
+  aimId: number; aimCar: boolean;
   /** While locked: a flick of the aim in this world direction moves the lock to the next target that way. */
   lockDir: number | null;
 }
 export function emptyInput(): Input {
-  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, aimDist: 0, lockDir: null };
+  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, aimId: -2, aimCar: false, lockDir: null };
 }
 
 export const KIND_PLAYER = 0, KIND_PED = 1, KIND_COP = 2;

@@ -16,8 +16,6 @@ const CHAR_R = 0.2;
 const CAR_STEP = 0.5;
 const WANTED_AT = [20, 70, 150];
 /** Seconds a shed star stays on probation, and how much harder a wanted driver's ram hits a pursuer. */
-/** How close to the reticle (in blocks) an enemy must be for fire to lock on to them. */
-export const LOCK_SNAP = 1.0;
 /** Without a reticle (keys only), the enemy must be within this angle of straight ahead. */
 export const KEY_CONE = 0.3;
 /** After a kill the lock passes to an enemy within this many blocks of the one who fell. */
@@ -528,25 +526,30 @@ export class Sim {
     if (t) { c.lockX = t.x; c.lockY = t.y; }
   }
 
+  /** Everyone this character could lock on to right now (in range and in sight), for the client to pick from under the cursor. */
+  lockables(c: Char): { id: number; isCar: boolean; x: number; y: number; z: number }[] {
+    const out: { id: number; isCar: boolean; x: number; y: number; z: number }[] = [];
+    if (c.car >= 0 || c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov) return out;
+    this.lockCandidates(c, (id, isCar, x, y) => { const t = this.targetPos(id, isCar); if (t) out.push({ id, isCar, x, y, z: t.z }); });
+    return out;
+  }
+
   /**
-   * The target fire would snap to: the one nearest the reticle and within LOCK_SNAP blocks
-   * of it, so aiming at open ground stays a free shot. Pedestrians are only taken when no
-   * player or police officer qualifies. Without a reticle (keyboard-only aiming) it is the
+   * The target fire would snap to. With a cursor it is whoever the client says the cursor
+   * is on, provided they can really be hit from here. Without one (keys only) it is the
    * nearest target inside a narrow cone ahead.
    */
-  private findLock(c: Char, aim: number, aimDist: number): void {
+  private findLock(c: Char, aim: number, inp: Input): void {
     let best = -1, bestCar = false, bs = 1e9;
-    const rx = c.x + Math.cos(aim) * aimDist, ry = c.y + Math.sin(aim) * aimDist;
-    this.lockCandidates(c, (id, isCar, x, y, weight) => {
+    this.lockCandidates(c, (id, isCar, x, y) => {
       let s: number;
-      if (aimDist > 0) {
-        s = Math.hypot(x - rx, y - ry);
-        if (s > (isCar ? LOCK_SNAP + 0.6 : LOCK_SNAP)) return;
+      if (inp.aimId !== -2) {
+        if (id !== inp.aimId || isCar !== inp.aimCar) return;
+        s = 0;
       } else {
         if (Math.abs(angDiff(Math.atan2(y - c.y, x - c.x), aim)) > KEY_CONE) return;
         s = Math.hypot(x - c.x, y - c.y);
       }
-      s += weight >= 100 ? 1000 : weight * 0.3;
       if (s < bs) { bs = s; best = id; bestCar = isCar; }
     });
     c.candId = best; c.candCar = bestCar;
@@ -613,7 +616,7 @@ export class Sim {
       return;
     }
     // not locked: keep the preview current, and take it when fire is pressed
-    if (fireEdge || this.tick % 3 === c.id % 3) this.findLock(c, aim, inp.aimDist);
+    this.findLock(c, aim, inp);
     if (fireEdge && c.candId >= 0) { this.setLock(c, c.candId, c.candCar); c.candId = -1; }
   }
 

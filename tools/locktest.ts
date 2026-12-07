@@ -25,18 +25,26 @@ function dummy(sim: Sim, kind: number, x: number, y: number): Char {
   o.ai = kind === KIND_COP ? { car: -1, target: -1, walk: newWalk(), err: 0, ret: false, bustT: 0 } : { mode: 'walk', fx: x, fy: y, t: 1e9, dir: 0, off: 0 };
   return o;
 }
+/** Stand-in for the client: the cursor is `dist` blocks out along `face`, and is "on" the nearest lockable within half a block. */
+function pick(sim: Sim, c: Char, face: number, dist: number) {
+  c.input.aimId = dist > 0 ? -1 : -2; c.input.aimCar = false;
+  if (dist <= 0) return;
+  const rx = c.x + Math.cos(face) * dist, ry = c.y + Math.sin(face) * dist;
+  let bd = 0.5;
+  for (const t of sim.lockables(c)) { const d = Math.hypot(t.x - rx, t.y - ry); if (d < bd) { bd = d; c.input.aimId = t.id; c.input.aimCar = t.isCar; } }
+}
 function run(sim: Sim, c: Char, secs: number, face: number, fire: boolean, dist = 4, each?: (i: number) => void) {
-  for (let i = 0; i < Math.round(secs * 60); i++) { c.input.face = face; c.input.aimDist = dist; c.input.fire = fire; c.input.lockDir = null; each?.(i); sim.step(); sim.events.length = 0; }
+  for (let i = 0; i < Math.round(secs * 60); i++) { c.input.face = face; pick(sim, c, face, dist); c.input.fire = fire; c.input.lockDir = null; each?.(i); sim.step(); sim.events.length = 0; }
 }
 const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
 
 { // preview, snap, hold, release
   const { sim, c } = make();
   const cop = dummy(sim, KIND_COP, 24.5, 20.5);
-  run(sim, c, 0.2, E + 0.15, false);
+  run(sim, c, 0.2, E + 0.08, false);
   check('with the reticle beside an enemy, they are marked before any shot', c.candId === cop.id && c.lockId === -1, `preview ${c.candId}`);
-  check('the preview does not turn the character', Math.abs(c.h - (E + 0.15)) < 1e-6);
-  run(sim, c, 0.5, E + 0.15, true);
+  check('the preview does not turn the character', Math.abs(c.h - (E + 0.08)) < 1e-6);
+  run(sim, c, 0.5, E + 0.08, true);
   check('pressing fire locks the marked enemy', c.lockId === cop.id);
   check('the character faces the locked target', Math.abs(c.h - E) < 0.05, `facing ${c.h.toFixed(2)}`);
   check('and the shots land', cop.hp < 1e6, `damage ${(1e6 - cop.hp).toFixed(0)}`);
@@ -73,7 +81,7 @@ const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
   const two = make(); const x = dummy(two.sim, KIND_COP, 24.5, 20.5), y = dummy(two.sim, KIND_COP, 24.5, 21.3);
   run(two.sim, two.c, 0.3, E, true); run(two.sim, two.c, 0.5, E, false);
   two.sim.removeChar(x); run(two.sim, two.c, 0.3, E, false);
-  check('with fire released, nothing is locked after a kill', two.c.lockId === -1 && two.c.candId === y.id);
+  check('with fire released, nothing is locked after a kill', two.c.lockId === -1);
 }
 { // flick to switch
   const { sim, c } = make();
@@ -107,23 +115,26 @@ const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
   run(far.sim, far.c, 0.5, N, true, 11);
   check('nothing locks beyond weapon range', far.c.lockId === -1);
 }
-{ // pedestrians, and aiming without a reticle
+{ // hovering from one person to the next moves the indicator
   const { sim, c } = make();
-  const ped = dummy(sim, KIND_PED, 24.5, 20.5), cop = dummy(sim, KIND_COP, 24.5, 21.3);
-  run(sim, c, 0.3, E, true);
-  check('a pedestrian under the reticle is passed over for an enemy beside it', c.lockId === cop.id, `lock ${c.lockId} (ped ${ped.id})`);
-  const only = make(); const p2 = dummy(only.sim, KIND_PED, 24.5, 20.5);
-  run(only.sim, only.c, 0.3, E, true);
-  check('a pedestrian is taken when nobody else is near the reticle', only.c.lockId === p2.id);
+  const a = dummy(sim, KIND_COP, 24.5, 20.5), ped = dummy(sim, KIND_PED, 24.5, 21.6), b = dummy(sim, KIND_COP, 20.5, 24.5);
+  run(sim, c, 0.05, E, false); const h1 = c.candId;
+  run(sim, c, 0.05, Math.atan2(1.1, 4), false, Math.hypot(1.1, 4)); const h2 = c.candId;
+  run(sim, c, 0.05, S, false); const h3 = c.candId;
+  run(sim, c, 0.05, N, false); const h4 = c.candId;
+  check('the indicator moves to whoever the cursor is on, pedestrians included', h1 === a.id && h2 === ped.id && h3 === b.id, `${h1} ${h2} ${h3}`);
+  check('and goes away when the cursor is on nobody', h4 === -1);
+  run(sim, c, 0.3, E, true, 2.5);
+  check('a cursor a block and a half short of somebody marks nobody', c.lockId === -1 && c.candId === -1);
   const kb = make(); const k1 = dummy(kb.sim, KIND_COP, 25.5, 21.0); dummy(kb.sim, KIND_COP, 20.5, 23.5);
   run(kb.sim, kb.c, 0.3, E, true, 0);
-  check('keyboard aiming (no reticle) locks the enemy ahead, not one to the side', kb.c.lockId === k1.id);
+  check('keyboard aiming (no cursor) locks the enemy ahead, not one to the side', kb.c.lockId === k1.id);
 }
 { // keys only, running with no aim direction sent at all
   const { sim, c } = make();
   const cop = dummy(sim, KIND_COP, 25.5, 21.0); dummy(sim, KIND_COP, 20.5, 24.5);
   c.h = E;
-  const keys = (secs: number, fire: boolean) => { for (let i = 0; i < Math.round(secs * 60); i++) { c.input.face = null; c.input.aimDist = 0; c.input.fire = fire; c.input.mx = 0; c.input.my = 0; sim.step(); sim.events.length = 0; } };
+  const keys = (secs: number, fire: boolean) => { for (let i = 0; i < Math.round(secs * 60); i++) { c.input.face = null; c.input.aimId = -2; c.input.fire = fire; c.input.mx = 0; c.input.my = 0; sim.step(); sim.events.length = 0; } };
   keys(0.2, false);
   check('keys only: the enemy ahead is marked before any shot', c.candId === cop.id && c.lockId === -1, `preview ${c.candId}`);
   keys(0.3, true);

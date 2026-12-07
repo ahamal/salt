@@ -158,6 +158,24 @@ window.addEventListener('resize', () => renderer.resize());
 const k = (...codes: string[]) => codes.some(c => keys.has(c));
 const scr = { x: 0, y: 0 };
 
+/**
+ * Whoever the cursor is on: the lockable character or car whose body is nearest the cursor
+ * on screen, and no farther from it than a small radius in pixels. Nobody, if none is that close.
+ */
+const PICK_PX = 34, PICK_CAR_PX = 58;
+function pickUnder(c: Char, sx: number, sy: number) {
+  const inp = c.input;
+  inp.aimId = -1; inp.aimCar = false;
+  // radii are for a 900-pixel-tall view and scale with the window
+  const k = window.innerHeight / 900;
+  let bd = 1e9;
+  for (const t of sim.lockables(c)) {
+    if (!renderer.project(t.x, t.y, t.z + (t.isCar ? 0.3 : 0.45), scr)) continue;
+    const d = Math.hypot(scr.x - sx, scr.y - sy);
+    if (d <= (t.isCar ? PICK_CAR_PX : PICK_PX) * k && d < bd) { bd = d; inp.aimId = t.id; inp.aimCar = t.isCar; }
+  }
+}
+
 function applyInput(c: Char) {
   const inp = c.input;
   const up = k('ArrowUp', 'KeyW') ? 1 : 0, down = k('ArrowDown', 'KeyS') ? 1 : 0;
@@ -170,7 +188,7 @@ function applyInput(c: Char) {
   inp.special = k('ShiftLeft', 'ShiftRight', 'KeyK');
   inp.sprint = k('ShiftLeft', 'ShiftRight');
   inp.roll = k('KeyQ') || mouse.right;
-  inp.lockDir = null; inp.aimDist = 0;
+  inp.lockDir = null; inp.aimId = -2; inp.aimCar = false;
   inp.horn = k('KeyH');
   let next = k('KeyX') ? 1 : k('KeyZ') ? -1 : 0;
   if (!next && wheel && !lastNext) { next = wheel; }
@@ -217,12 +235,12 @@ function applyInput(c: Char) {
           flickX = 0; flickY = 0; flickCd = 0.25;
         }
       } else { steerReticle(c); flickX = 0; flickY = 0; flickCd = 0; }
-      face = aim.ang; inp.aimDist = aim.dist;
+      face = aim.ang;
+      if (renderer.project(c.x + Math.cos(aim.ang) * aim.dist, c.y + Math.sin(aim.ang) * aim.dist, c.z + 0.5, pt2)) pickUnder(c, pt2.x, pt2.y); else inp.aimId = -1;
     }
     else {
       face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); aim.ang = face;
-      // free cursor: the reticle is the cursor, so measure how far out it is on the ground
-      if (renderer.groundPoint(mouse.x, mouse.y, c.z + 0.5, gp)) inp.aimDist = Math.max(0.3, Math.hypot(gp.x - c.x, gp.y - c.y));
+      pickUnder(c, mouse.x, mouse.y);
     }
     inp.face = face;
     // Chase camera: keys are relative to the view. Fixed top-down camera: keys are relative

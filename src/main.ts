@@ -17,10 +17,12 @@ type Scheme = 'direct' | 'mouse';
 
 const LS = 'carjack-city-settings-v1', LS_OLD = 'bcb-settings-v3'; // settings saved under the game's old working title are carried over
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'mouse', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh' } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh' } as Settings,
   JSON.parse(localStorage.getItem(LS) || localStorage.getItem(LS_OLD) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
+// Cursor aim became the default; settings saved before that switch over to it once.
+if ((settings as Settings & { schemeV?: number }).schemeV !== 2) { settings.scheme = 'direct'; (settings as Settings & { schemeV?: number }).schemeV = 2; save(); }
 
 /** Fetch and decode a compiled map (built by `npm run maps`). */
 async function loadMap(id: string): Promise<LoadedMap> {
@@ -49,7 +51,7 @@ sound.muted = settings.muted;
 
 function scheme(): Scheme {
   // a saved choice of a scheme that no longer exists falls back to mouse aim
-  return settings.scheme === 'direct' ? 'direct' : 'mouse';
+  return settings.scheme === 'mouse' ? 'mouse' : 'direct';
 }
 
 function makeCfg(human: boolean): MatchCfg {
@@ -167,11 +169,14 @@ function pickUnder(c: Char, sx: number, sy: number) {
   inp.aimId = -1; inp.aimCar = false;
   // radii are for a 900-pixel-tall view and scale with the window
   const k = window.innerHeight / 900;
-  let bd = 1e9;
+  // a person within reach of the cursor always wins over a car, so someone standing by a car can be picked
+  let bd = 1e9, person = false;
   for (const t of sim.lockables(c)) {
     if (!renderer.project(t.x, t.y, t.z + (t.isCar ? 0.3 : 0.45), scr)) continue;
     const d = Math.hypot(scr.x - sx, scr.y - sy);
-    if (d <= (t.isCar ? PICK_CAR_PX : PICK_PX) * k && d < bd) { bd = d; inp.aimId = t.id; inp.aimCar = t.isCar; }
+    if (d > (t.isCar ? PICK_CAR_PX : PICK_PX) * k) continue;
+    if (t.isCar ? person || d >= bd : person && d >= bd) continue;
+    bd = d; person = !t.isCar; inp.aimId = t.id; inp.aimCar = t.isCar;
   }
 }
 
@@ -336,7 +341,7 @@ function buildMenu() {
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
-  card.appendChild(seg<Scheme>('Controls', [['mouse', 'Reticle aim (always face the reticle)'], ['direct', 'Cursor aim (face where you run, shoot at the cursor)']], () => scheme(), v => (settings.scheme = v), buildKeys));
+  card.appendChild(seg<Scheme>('Controls', [['direct', 'Cursor aim (face where you run, shoot at the cursor)'], ['mouse', 'Reticle aim (always face the reticle)']], () => scheme(), v => (settings.scheme = v), buildKeys));
   card.appendChild(feelSettings());
   const help = document.createElement('details'); help.className = 'feel'; card.appendChild(help);
   help.innerHTML = '<summary>How to play</summary>';

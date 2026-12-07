@@ -501,7 +501,7 @@ export class Sim {
     return c.candId < 0 ? null : this.targetPos(c.candId, c.candCar);
   }
   private targetPos(id: number, isCar: boolean) {
-    if (isCar) { const car = this.carMap.get(id); return car && !car.dead && car.sinkT <= 0 ? car : null; }
+    if (isCar) { const car = this.carMap.get(id); return car && !car.dead && car.sinkT <= 0 && car.fireT < 0 ? car : null; } // a car already burning needs no more shooting
     const o = this.charMap.get(id);
     return o && !o.dead && o.car < 0 && !(o.invisT > 0) ? o : null;
   }
@@ -517,7 +517,12 @@ export class Sim {
       if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0 || !ok(o.x, o.y, o.z)) continue;
       each(o.id, false, o.x, o.y, o.kind === KIND_PLAYER ? 0 : o.kind === KIND_COP ? 1.5 : 100);
     }
-    for (const car of this.cars) if (!car.dead && car.sinkT <= 0 && car.driver >= 0 && car.driver !== c.id && this.driverPlayer(car) >= 0 && ok(car.x, car.y, car.z)) each(car.id, true, car.x, car.y, 0.5);
+    // any car can be aimed at: traffic, parked or driven. Only one with a player at the wheel
+    // counts as an enemy (for passing the lock on after a kill).
+    for (const car of this.cars) {
+      if (car.dead || car.sinkT > 0 || car.fireT >= 0 || !ok(car.x, car.y, car.z)) continue;
+      each(car.id, true, car.x, car.y, this.driverPlayer(car) >= 0 ? 0.5 : 100);
+    }
   }
 
   private setLock(c: Char, id: number, isCar: boolean) {

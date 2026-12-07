@@ -154,5 +154,16 @@ const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
   m = mk(); const ahead = dummy(m.sim, KIND_COP, 27.5, 20.5); dummy(m.sim, KIND_COP, 20.5 + 4 * Math.cos(0.8), 20.5 + 4 * Math.sin(0.8)); keys(m.sim, m.c, 0.1);
   check('keys only: straight ahead beats nearer but off to the side', m.c.candId === ahead.id);
 }
+{ // cars: any car can be marked and locked, parked ones included
+  const { sim, c } = make();
+  const car = sim.addCar(1, 25.5, 20.5, G, Math.PI / 2);
+  const hover = (secs: number, fire: boolean) => { for (let i = 0; i < Math.round(secs * 60); i++) { c.input.face = E; c.input.aimId = car.id; c.input.aimCar = true; c.input.fire = fire; sim.step(); sim.events.length = 0; } };
+  hover(0.1, false);
+  check('a parked car under the cursor is marked', c.candId === car.id && c.candCar);
+  const hp0 = car.hp; hover(1.0, true);
+  check('fire locks on to it and the shots hit', c.lockId === car.id && c.lockCar && car.hp < hp0, `hp ${hp0} -> ${car.hp.toFixed(0)}`);
+  car.hp = 1; hover(1.0, true);
+  check('once it is burning the lock lets go', car.fireT >= 0 || car.dead ? c.lockId === -1 : false, `lock ${c.lockId}`);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

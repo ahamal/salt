@@ -5,7 +5,7 @@ import { Nav, STEP, CLIMB, AIR_CLIMB } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
 import {
-  DT, MOVE, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, CAR_MOTO, CAR_BICYCLE, HELI, Input, emptyInput, Char, Car, Proj,
+  DT, MOVE, ARREST_T, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, CAR_MOTO, CAR_BICYCLE, HELI, Input, emptyInput, Char, Car, Proj,
   FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, PROPS, PropT, CarDef, PC_SOLID, PC_BREAK, PC_PUSH, PC_VOLATILE, KIND_PLAYER, KIND_PED, KIND_COP,
   PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL,
 } from './defs';
@@ -141,7 +141,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, door: 0, doorT: 0, doorCar: -1, doorSide: 0, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, door: 0, doorT: 0, doorCar: -1, doorSide: 0, arrestT: 0, arrestBy: -1, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -451,6 +451,21 @@ export class Sim {
         if (c.grounded) { if (g < c.z - 0.05) c.grounded = false; else { const k = Math.exp(-7 * DT); c.vx *= k; c.vy *= k; } }
         else { c.vz -= 15 * DT; c.z += c.vz * DT; if (c.z <= g) { c.z = g; c.grounded = true; c.vz = 0; } }
       }
+      return;
+    }
+    // under arrest: face down and held there, until taken away or the officer holding them falls
+    if (c.arrestT > 0) {
+      c.arrestT -= DT;
+      c.vx = 0; c.vy = 0; c.sprinting = false; c.lockId = -1; c.candId = -1;
+      c.pEnter = c.input.enter; c.pJump = c.input.jump; c.pFire = c.input.fire;
+      // (still falls to the ground if dragged out of something in mid-air)
+      const g = this.world.surface(c.x, c.y, c.z + STEP);
+      if (c.z > g + 0.01) { c.vz -= 15 * DT; c.z = Math.max(g, c.z + c.vz * DT); c.grounded = c.z <= g + 0.001; } else { c.z = g; c.vz = 0; c.grounded = true; }
+      const cop = c.arrestBy >= 0 ? this.charMap.get(c.arrestBy) : undefined;
+      if (c.arrestBy >= 0 && (!cop || cop.dead)) {
+        c.arrestT = 0; c.stunT = 0.5;
+        if (c.player >= 0) this.events.push({ t: 'msg', text: 'LOOSE', player: c.player });
+      } else if (c.arrestT <= 0) this.takeAway(c);
       return;
     }
     if (c.cd > 0) c.cd -= DT;
@@ -2194,15 +2209,37 @@ export class Sim {
     }
   }
 
-  /** Arrested by police: counts as a death with no killer. */
-  bust(p: Player) {
+  /**
+   * Arrested by police. The officer drags the player out of whatever they are driving and
+   * puts them face down on the ground, then stands over them at pistol point for ARREST_T
+   * seconds. After that they are taken away, which counts as a death with no killer.
+   * Nothing vanishes: the car stays where it stopped, door open.
+   */
+  bust(p: Player, copId = -1) {
     const c = this.playerChar(p);
-    if (!c) return;
+    if (!c || c.arrestT > 0) return;
+    const cop = this.charMap.get(copId);
     const car = this.charCar(c);
-    if (car) { if (car.driver === c.id) car.driver = -1; c.car = -1; }
-    c.dead = true; c.deadT = 99;
+    if (car) {
+      // out through the door on the officer's side
+      const side = cop && (cop.x - car.x) * -Math.sin(car.h) + (cop.y - car.y) * Math.cos(car.h) < 0 ? -1 : 1;
+      this.throwOut(car, cop ?? c, CARS[car.type].bike || CARS[car.type].heli ? 0 : side);
+      if (c.car >= 0) { c.car = -1; if (car.driver === c.id) car.driver = -1; } // (nobody was at the wheel to throw out: a passenger, one day)
+      car.holdT = 1; car.vx *= 0.3; car.vy *= 0.3;
+      if (!CARS[car.type].bike && !CARS[car.type].heli) { car.doorSide = side; car.doorT = ARREST_T; }
+    }
+    c.arrestT = ARREST_T; c.arrestBy = cop ? cop.id : -1;
+    c.stunT = ARREST_T + 0.3; c.vx = 0; c.vy = 0; c.door = 0; c.lockId = -1; c.candId = -1; c.rollT = 0; c.burnT = 0;
     this.events.push({ t: 'msg', text: 'BUSTED', player: p.idx });
+  }
+
+  /** The end of an arrest: the player is taken away. */
+  private takeAway(c: Char) {
+    const p = this.players[c.player];
+    c.arrestT = 0;
+    c.dead = true; c.deadT = 99;
     this.onPlayerKilled(p, c, -2, 'busted');
+    p.respawnT = 1.4; // they have already sat out the arrest
   }
 
   // ---------------------------------------------------------------- projectiles & hazards
@@ -2649,6 +2686,7 @@ export class Sim {
     for (const p of this.players) {
       const c = this.playerChar(p);
       if (!c || cap <= 0) { p.heat = 0; p.wanted = 0; continue; }
+      if (c.arrestT > 0) continue; // nothing changes while they are held
       p.heat = Math.min(p.heat, WANTED_AT[cap - 1] + 45);
       let near = false;
       for (const o of this.chars) if (o.kind === KIND_COP && !o.dead && Math.hypot(o.x - c.x, o.y - c.y) < 10) { near = true; break; }

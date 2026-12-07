@@ -117,12 +117,13 @@ export class Hud {
       if (e.t === 'kill') {
         if (e.killer >= 0) this.addFeed(`${name(e.killer)} ${VERB[e.cause] ?? 'killed'} ${name(e.victim)}`);
         else this.addFeed(`${name(e.victim)} ${SELF[e.cause] ?? 'died'}`);
-        if (e.victim === sim.human) this.say(e.cause === 'busted' ? 'BUSTED' : 'WASTED', e.killer >= 0 ? `by ${sim.players[e.killer].name}` : '', 2.6, 3);
+        // (an arrest was announced when it was made, while the player lay on the ground: not again here)
+        if (e.victim === sim.human && e.cause !== 'busted') this.say('WASTED', e.killer >= 0 ? `by ${sim.players[e.killer].name}` : '', 2.6, 3);
         else if (e.killer === sim.human) this.say('FRAG', sim.players[e.victim].name, 1.2, 1);
       } else if (e.t === 'wreck') {
         if (e.player === sim.human) this.pendingMarks.push({ x: e.x, y: e.y, z: e.z + 0.6 });
       } else if (e.t === 'msg') {
-        if (e.player < 0 || e.player === sim.human) { if (e.text !== 'BUSTED') this.say(e.text, '', 1.8, 2); }
+        if (e.player < 0 || e.player === sim.human) { if (e.text === 'BUSTED') this.say('BUSTED', 'face down, hands where they can see them', 3.4, 3); else this.say(e.text, '', 1.8, 2); }
       } else if (e.t === 'pickup' && e.player === sim.human) {
         const n = e.pt < WP_COUNT ? WDEF[e.pt].name : ({ [PT.Health]: 'Health', [PT.Armor]: 'Armor', [PT.Invuln]: 'Invulnerable', [PT.Invis]: 'Invisible', [PT.Double]: 'Double damage', [PT.CarMG]: 'Car guns', [PT.CarMines]: 'Car mines', [PT.CarOil]: 'Oil slicks' } as Record<number, string>)[e.pt];
         this.hintT = 2; this.hint.textContent = `+ ${n}`;

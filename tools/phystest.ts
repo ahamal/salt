@@ -277,5 +277,40 @@ function canLeave(sim: Sim, c: Char): boolean {
     check('with a wall against the driver\'s door you use the other one', s2.c.car === car2.id);
   }
 }
+// ---- arrest: dragged out, put on the ground, held at pistol point, then taken away
+{
+  const setup = () => {
+    const { sim, c } = make();
+    sim.cfg.copCap = 2; c.invulnT = 0;
+    const p = sim.players[sim.human]; p.heat = 30; p.wanted = 1;
+    const car = sim.addCar(1, 20, 20, G, 0); sim.enterCar(c, car);
+    const [dx, dy] = sim.doorPoint(car, 1);
+    const cop = sim.addChar(KIND_COP, dx, dy + 0.15, G); cop.ai = { car: -1, target: p.idx, walk: { path: null, pi: 0, rp: 0, gx: 0, gy: 0 }, err: 0, ret: false, bustT: 0 };
+    return { sim, c, p, car, cop };
+  };
+  {
+    const { sim, c, p, car, cop } = setup();
+    let t = 0, kills = 0; const run = (n: number) => { for (let i = 0; i < n; i++) { p.heat = Math.max(p.heat, 30); sim.step(); for (const e of sim.events) if (e.t === 'kill') kills++; sim.events.length = 0; t++; } };
+    while (c.arrestT <= 0 && t < 200) run(1);
+    check('an officer at the door of a stopped car makes the arrest', c.arrestT > 0, `after ${f(t / 60)} s`);
+    check('the driver is out of the car and still there, not vanished', c.car < 0 && !c.dead && sim.distToCar(car, c.x, c.y) > 0.05 && car.driver < 0 && !car.dead, `pilot ${f(sim.distToCar(car, c.x, c.y))} from the car`);
+    const x0 = c.x, y0 = c.y;
+    c.input.mx = 1; c.input.fire = true;
+    run(90);
+    const d = Math.hypot(cop.x - c.x, cop.y - c.y), aim = Math.abs(Math.atan2(Math.sin(Math.atan2(c.y - cop.y, c.x - cop.x) - cop.h), Math.cos(Math.atan2(c.y - cop.y, c.x - cop.x) - cop.h)));
+    check('held on the ground: no moving, no shooting', Math.hypot(c.x - x0, c.y - y0) < 0.05 && c.stunT > 0 && sim.projs.length === 0);
+    check('the officer stands over them with the pistol on them', d > 0.4 && d < 1.2 && aim < 0.2 && !cop.dead, `${f(d)} away, aim off by ${f(aim)}`);
+    check('nobody has been taken away yet', !c.dead && kills === 0);
+    run(140);
+    check('after a few seconds they are taken away, and it counts against them', c.dead && kills === 1 && p.deaths === 1, `dead ${c.dead}, kills ${kills}`);
+  }
+  {
+    const { sim, c, p, cop } = setup();
+    let t = 0; while (c.arrestT <= 0 && t < 200) { p.heat = Math.max(p.heat, 30); sim.step(); sim.events.length = 0; t++; }
+    cop.hp = 1; sim.hurt(cop, 99, -1, 'shot');
+    for (let i = 0; i < 60; i++) { sim.step(); sim.events.length = 0; }
+    check('if the officer holding them is killed, they are loose again', !c.dead && c.arrestT === 0 && c.stunT <= 0);
+  }
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

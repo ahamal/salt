@@ -697,6 +697,12 @@ function copCarAI(sim: Sim, car: Car) {
   if (cs.state === 'drive') {
     if (!tc) { car.cop = null; car.siren = false; d.route = null; return; }
     const dist = Math.hypot(tc.x - car.x, tc.y - car.y);
+    // the arrest is made: police cars stop where they are instead of driving over the prisoner
+    if (tc.arrestT > 0) {
+      const vf = car.vx * Math.cos(car.h) + car.vy * Math.sin(car.h);
+      car.thr = vf > 0.5 ? -1 : 0; car.hb = vf <= 0.5; car.steer = 0;
+      return;
+    }
     const tcar = sim.charCar(tc);
     const tsp = tcar ? Math.hypot(tcar.vx, tcar.vy) : 0;
     if (sim.tick % 45 === car.id % 45 || !d.route) setRoute(sim, d, tc.x, tc.y);
@@ -740,18 +746,27 @@ function copAI(sim: Sim, c: Char) {
     return;
   }
   const d = Math.hypot(tc.x - c.x, tc.y - c.y);
+  // The arrest is made: stand over them with the pistol on them. The officer who made it
+  // stays a pace off; the rest close in to a few paces and cover. Nobody fires.
+  if (tc.arrestT > 0) {
+    const mine = tc.arrestBy === c.id, keep = mine ? 0.75 : 2.2;
+    inp.face = Math.atan2(tc.y - c.y, tc.x - c.x);
+    if (d > keep + 0.25 && Math.abs(tc.z - c.z) < 0.8) walkTo(sim, c, a.walk, tc.x, tc.y, tc.z);
+    else if (d < keep - 0.2) { inp.mx = -Math.cos(inp.face) * 0.6; inp.my = -Math.sin(inp.face) * 0.6; }
+    return;
+  }
   const tcar = sim.charCar(tc);
   if (tcar) {
     if (Math.hypot(tcar.vx, tcar.vy) < 2 && sim.distToCar(tcar, c.x, c.y) < 0.6 && Math.abs(tcar.z - c.z) < 0.7) {
       a.bustT += DT;
-      if (a.bustT > 0.7) { sim.bust(tp!); return; }
+      if (a.bustT > 0.7) { a.bustT = 0; sim.bust(tp!, c.id); return; }
     } else a.bustT = Math.max(0, a.bustT - DT);
     walkTo(sim, c, a.walk, tcar.x, tcar.y, tcar.z);
     return;
   }
   if (d < 0.7 && Math.abs(tc.z - c.z) < 0.6) {
     a.bustT += DT;
-    if (a.bustT > 0.75) { sim.bust(tp!); return; }
+    if (a.bustT > 0.75) { a.bustT = 0; sim.bust(tp!, c.id); return; }
   } else a.bustT = Math.max(0, a.bustT - DT);
   const shoot = tp!.wanted >= 2 && d < 8 && sim.world.los(c.x, c.y, c.z, tc.x, tc.y, tc.z);
   if (shoot) {

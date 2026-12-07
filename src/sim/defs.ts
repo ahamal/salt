@@ -10,6 +10,9 @@ export const MOVE = {
   rollSecs: 0.35, rollDist: 3, rollImmune: 0.2, rollCooldown: 1.2, rollCost: 0.2,
 };
 
+/** Seconds an arrested player is held on the ground before being taken away. */
+export const ARREST_T = 3.2;
+
 export const TICK = 60;
 export const DT = 1 / TICK;
 
@@ -132,6 +135,12 @@ export interface Char {
    * driver's, -1 the other, 0 when neither can be reached and the character gets in where they stand).
    */
   door: number; doorT: number; doorCar: number; doorSide: number;
+  /**
+   * Under arrest: seconds left face down on the ground with an officer (arrestBy) standing
+   * over them at pistol point. 0 when not arrested. When it runs out the player is taken
+   * away (a death with no killer). If the officer holding them is killed first, they are free.
+   */
+  arrestT: number; arrestBy: number;
   ai: any;
 }
 

@@ -126,10 +126,11 @@ export const miami: Recipe = {
     // I-95, elevated the length of the city
     net.road('street', 52, 8, 57, 13, { dir: 2 });
     net.ramp('expressway', 52, 14, 57, 19, 2, G);
-    net.road('expressway', 52, 20, 57, 162, { z: G + 3 });
-    net.ramp('expressway', 52, 163, 57, 168, 0, G);
-    net.road('street', 52, 169, 57, 183, { dir: 2 });
-    net.rails(52, 20, 57, 162, G + 3, Edge.Rail);
+    net.road('expressway', 52, 20, 57, 161, { z: G + 3 });
+    // (the south ramp comes down to meet the cross street at y 168: laid through it, its foot was flattened by that street)
+    net.ramp('expressway', 52, 162, 57, 167, 0, G);
+    net.road('street', 52, 168, 57, 183, { dir: 2 });
+    net.rails(52, 20, 57, 161, G + 3, Edge.Rail);
     // east-west, and the causeways they become
     net.road('avenue', 8, 8, 88, 12);              // 36th Street
     net.road('street', 68, 22, 160, 23);           // 15th Street, the Venetian Causeway, 17th Street on the Beach

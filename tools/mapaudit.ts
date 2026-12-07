@@ -2,7 +2,7 @@
 // standing in mid-air, buried in a wall or across a road; blocks and props hanging over
 // nothing; props and parked vehicles inside something or inside each other.
 import { RECIPES } from '../maps/index';
-import { Shape, Mat, Edge, DIRX, DIRY } from '../src/sim/world';
+import { Shape, Mat, Edge, DIRX, DIRY, isRamp, rampDir, shapeTop } from '../src/sim/world';
 import { PROPS, CARS } from '../src/sim/defs';
 const ids = process.argv[2] && !process.argv[2].startsWith('-') ? [process.argv[2]] : ['saltmarsh', 'miami'];
 const verbose = process.argv.includes('-v');
@@ -36,6 +36,16 @@ for (const id of ids) {
       if (!sb && fb > -8 && Math.abs(fb - fa) < 0.3 && laneA && laneB) { add(`${name} across a road`, x, y, l, 'dir ' + d); continue; }
       if (t === Edge.Rail && !sb && fb > -8 && Math.abs(fb - fa) < 0.3) { add('Rail on the flat (no drop beside it)', x, y, l, 'dir ' + d); continue; }
     }
+  }
+  // ---- vehicle ramps: the low end must meet the ground beside it, or nothing can drive on
+  // (the top may end in the air: that is a jump)
+  for (let l = 0; l < w.lv; l++) for (let y = 1; y < w.h - 1; y++) for (let x = 1; x < w.w - 1; x++) {
+    const s0 = sh(x, y, l); if (!isRamp(s0) || s0 >= Shape.StairN) continue;
+    const d = rampDir(s0), b = (d + 2) & 3;
+    const foot = l + shapeTop(s0, 0.5 + DIRX[b] * 0.499, 0.5 + DIRY[b] * 0.499);
+    const nx = x + DIRX[b], ny = y + DIRY[b];
+    const g = w.surface(nx + 0.5 - DIRX[b] * 0.499, ny + 0.5 - DIRY[b] * 0.499, foot + 0.7);
+    if (Math.abs(g - foot) > 0.05) add(`${Shape[s0]} ramp whose foot is ${g < foot ? 'a step up from' : 'below'} the ground beside it`, x, y, l, `foot ${foot.toFixed(2)}, ground ${g.toFixed(2)}`);
   }
   // ---- blocks over nothing
   // A block is held up if it stands on another, or is joined sideways at its own level to

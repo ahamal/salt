@@ -184,6 +184,7 @@ export class Hud {
         this.carBar.style.width = `${Math.max(0, (car.hp / def.hp) * 100)}%`;
         const parts: string[] = [];
         if (car.type === CAR_TANK) parts.push('CANNON');
+        if (def.bike) parts.push(c.wp === Wp.Pistol || c.wp === Wp.SMG ? WDEF[c.wp].name.toUpperCase() : 'PISTOL OR SMG ONLY');
         if (car.mg > 0) parts.push(`${car.cwp === 0 ? '▸' : ''}GUNS ${car.mg}`);
         if (car.mines > 0) parts.push(`${car.cwp === 1 ? '▸' : ''}MINES ${car.mines}`);
         if (car.oil > 0) parts.push(`${car.cwp === 2 ? '▸' : ''}OIL ${car.oil}`);

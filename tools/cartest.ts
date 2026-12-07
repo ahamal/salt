@@ -3,7 +3,7 @@ import { World, Shape, Mat, Edge } from '../src/sim/world';
 import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
-import { defaultCfg, Char, Car, CARS, KIND_PLAYER } from '../src/sim/defs';
+import { defaultCfg, Char, Car, CARS, KIND_PLAYER, CAR_MOTO, CAR_BICYCLE } from '../src/sim/defs';
 import { Rng } from '../src/sim/rng';
 import type { GameMap } from '../src/sim/mapgen';
 
@@ -243,6 +243,50 @@ for (const type of [1, 3, 7]) {
       for (let i = 0; i < 180; i++) { d.input.throttle = 1; d.input.steer = 0; sim.step(); sim.events.length = 0; if (car.y < 19.5) top = Math.max(top, car.z); }
       check(`${CARS[type].name} climbs a wide road ramp ${name}`, top > G + 0.9, `reached z ${f(top)}`);
     }
+  }
+}
+// ---- bikes: quick, fragile, and the rider is in the open
+{
+  const speedAfter = (type: number) => { const sim = make(); const { car, d } = driven(sim, type, 6, 24, 0); drive(sim, d, 2.5, 1, 0); return Math.hypot(car.vx, car.vy); };
+  const moto = speedAfter(CAR_MOTO), sedan = speedAfter(1), bicycle = speedAfter(CAR_BICYCLE);
+  check('a motorbike out-accelerates a sedan, and a bicycle is the slowest thing on the road', moto > sedan + 1 && bicycle < sedan - 1, `after 2.5 s: motorbike ${f(moto)}, sedan ${f(sedan)}, bicycle ${f(bicycle)}`);
+  {
+    const sim = make(); const { car, d } = driven(sim, CAR_MOTO, 20, 24, 0); d.invulnT = 0;
+    sim.damageCar(car, 10, -1);
+    check('shooting a bike hurts its rider', d.hp < 100 && d.car === car.id, `rider hp ${f(d.hp)}`);
+    sim.damageCar(car, 200, -1);
+    check('a rider killed in the saddle falls off rather than vanishing', d.dead && d.car < 0);
+  }
+  {
+    const sim = make(w => { for (let y = 18; y < 30; y++) for (let l = G; l < G + 2; l++) w.set(30, y, l, Shape.Cube, Mat.Wall, 1); });
+    const { car, d } = driven(sim, CAR_MOTO, 12, 24, 0); d.invulnT = 0;
+    let off = -1;
+    for (let i = 0; i < 240 && off < 0; i++) { d.input.throttle = 1; sim.step(); sim.events.length = 0; if (d.car < 0) off = i; }
+    check('riding flat out into a wall throws the rider off, hurt and dazed', off > 0 && d.hp < 100 && d.stunT > 0 && car.driver < 0, `off after ${f(off / 60)} s, hp ${f(d.hp)}`);
+    const s2 = make(w => { for (let y = 18; y < 30; y++) for (let l = G; l < G + 2; l++) w.set(30, y, l, Shape.Cube, Mat.Wall, 1); });
+    const slow = driven(s2, CAR_MOTO, 27.5, 24, 0); slow.d.invulnT = 0;
+    for (let i = 0; i < 90; i++) { slow.d.input.throttle = 0.35; s2.step(); s2.events.length = 0; }
+    check('a gentle bump against the wall does not', slow.d.car === slow.car.id, `hp ${f(slow.d.hp)}`);
+  }
+  {
+    const sim = make(); const { car, d } = driven(sim, CAR_BICYCLE, 20, 24, 0); d.invulnT = 1e9;
+    let boom = false;
+    sim.damageCar(car, 999, -1, true);
+    for (let i = 0; i < 180; i++) { sim.step(); for (const e of sim.events) if (e.t === 'boom') boom = true; sim.events.length = 0; }
+    check('a wrecked bicycle folds up without exploding, and the rider is off it', car.dead && !boom && d.car < 0 && !d.dead);
+  }
+  {
+    const sim = make(); const { car, d } = driven(sim, CAR_MOTO, 20, 24, 0);
+    const hp0 = car.hp; let shots = 0;
+    for (let i = 0; i < 60; i++) { d.input.fire = true; d.input.face = 0; sim.step(); for (const e of sim.events) if (e.t === 'shot') shots++; sim.events.length = 0; }
+    check('the rider can fire a pistol from the saddle without hitting their own bike', shots >= 2 && car.hp === hp0, `${shots} shots, bike hp ${car.hp}/${hp0}`);
+  }
+  {
+    const sim = make(); const car = sim.addCar(CAR_BICYCLE, 20, 24, G, 0);
+    const c = sim.addChar(KIND_PLAYER, 20, 24.6, G); c.grounded = true;
+    c.input.enter = true; sim.step(); c.input.enter = false;
+    let t = 1; while (c.car < 0 && t < 120) { sim.step(); sim.events.length = 0; t++; }
+    check('getting on a bike is quicker than getting into a car, but not instant', c.car === car.id && t > 3 && t < 22, `${f(t / 60)} s`);
   }
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');

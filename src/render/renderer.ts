@@ -274,7 +274,32 @@ export class Renderer {
     const base = 0.14;
     this.part(body, L, Hh * 0.55, Wd, 0, base + Hh * 0.275, 0, car.color).name = 'body';
     const boxy = car.type === 6 || car.type === 7 || car.type === 8 || car.type === CAR_SWAT;
-    if (car.type === CAR_TANK) {
+    if (def.bike) {
+      // two wheels, a frame and bars; the body box made above is the tank (motorbike) or top tube (bicycle)
+      const moto = def.bike === 1;
+      const main = body.getObjectByName('body') as THREE.Mesh;
+      main.scale.set(L * (moto ? 0.5 : 0.62), moto ? 0.2 : 0.05, moto ? 0.2 : 0.05);
+      main.position.set(moto ? 0.02 : 0, moto ? 0.36 : 0.34, 0);
+      const wr = moto ? 0.3 : 0.28, ww = moto ? 0.12 : 0.05;
+      for (const sx of [-1, 1]) this.part(body, wr, wr, ww, sx * (L / 2 - wr / 2), wr / 2, 0, 0x111111);
+      this.part(body, 0.06, 0.3, 0.06, L * 0.3, 0.38, 0, 0x2b2b2b, false);               // fork
+      this.part(body, 0.06, 0.05, moto ? 0.5 : 0.42, L * 0.3, 0.55, 0, 0x2b2b2b, false); // handlebar
+      this.part(body, moto ? 0.36 : 0.16, 0.07, moto ? 0.2 : 0.1, -L * 0.14, moto ? 0.47 : 0.46, 0, moto ? 0x1a1a1a : 0x3a2a1c, false); // seat
+      if (moto) {
+        this.part(body, L * 0.4, 0.16, 0.16, -0.02, 0.2, 0, 0x3a3f45, false); // engine
+        const hl = new THREE.Mesh(this.box, this.glowMat(0xfff3c4)); hl.scale.set(0.05, 0.09, 0.12); hl.position.set(L * 0.36, 0.5, 0); body.add(hl);
+        const tl = new THREE.Mesh(this.box, this.glowMat(0xc0392b)); tl.scale.set(0.05, 0.06, 0.1); tl.position.set(-L * 0.42, 0.42, 0); body.add(tl);
+      } else this.part(body, 0.05, 0.22, 0.05, -L * 0.14, 0.36, 0, car.color, false); // seat post
+      // the rider, shown whenever somebody is on it
+      const rider = new THREE.Group(); rider.name = 'rider'; rider.visible = false;
+      const sy = moto ? 0.5 : 0.5;
+      this.part(rider, 0.26, 0.12, 0.3, -L * 0.06, sy + 0.02, 0, 0x2a2f38);                 // legs, astride
+      this.part(rider, 0.2, 0.3, 0.32, -L * 0.12, sy + 0.22, 0, 0x9aa5b1).name = 'shirt';   // torso
+      this.part(rider, 0.2, 0.2, 0.2, -L * 0.1, sy + 0.47, 0, moto ? 0x1c1c1c : 0xe8b796);  // helmet or head
+      this.part(rider, 0.3, 0.06, 0.4, L * 0.1, sy + 0.24, 0, 0x9aa5b1, false).name = 'arms';
+      rider.rotation.z = -0.18; // leaning forward over the bars
+      body.add(rider);
+    } else if (car.type === CAR_TANK) {
       // turret and gun sit in their own group so they can swing round independently of the hull
       const turret = new THREE.Group(); turret.name = 'turret'; turret.position.x = -0.05; body.add(turret);
       this.part(turret, L * 0.5, 0.3, Wd * 0.62, 0, base + Hh * 0.55 + 0.15, 0, 0x3d4420);
@@ -301,7 +326,7 @@ export class Renderer {
       }
       if (car.type === 2) { const s = new THREE.Mesh(this.box, this.glowMat(0xffffff)); s.scale.set(0.2, 0.1, 0.36); s.position.set(-L * 0.06, base + Hh + 0.05, 0); body.add(s); }
     }
-    if (car.type !== CAR_TANK) {
+    if (car.type !== CAR_TANK && !def.bike) {
       // a door that swings out when somebody gets in or out: hinged at its front edge, hidden while shut
       const dl = L * 0.24;
       const hinge = new THREE.Group(); hinge.name = 'door'; hinge.visible = false;
@@ -611,6 +636,17 @@ export class Renderer {
         if (door.visible) { door.position.z = car.doorSide * (CARS[car.type].wid / 2 + 0.03); door.rotation.y = car.doorSide * car.door * 1.15; }
       }
       const dp = car.dead ? -1 : sim.driverPlayer(car);
+      const rider = body.getObjectByName('rider');
+      if (rider) {
+        rider.visible = !car.dead && (car.driver >= 0 || car.npc);
+        if (rider.visible) {
+          const col = dp >= 0 ? sim.players[dp].color : 0x9aa5b1;
+          if (rider.userData.col !== col) { rider.userData.col = col; const m = this.mat(col); (rider.getObjectByName('shirt') as THREE.Mesh).material = m; (rider.getObjectByName('arms') as THREE.Mesh).material = m; }
+        }
+        // lean into the turn
+        const turn = angDiffR(car.h, car.ph) * 60;
+        body.rotation.x += (Math.max(-0.5, Math.min(0.5, turn * 0.22 * Math.min(1, Math.hypot(car.vx, car.vy) / 4))) - body.rotation.x) * 0.2;
+      }
       const sil = g.userData.sil as THREE.Mesh;
       sil.visible = dp >= 0;
       if (dp >= 0) sil.material = this.xrayMat(sim.players[dp].color);

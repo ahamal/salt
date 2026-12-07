@@ -42,6 +42,12 @@ export function ptName(t: number): string {
 export interface CarDef {
   name: string; len: number; wid: number; hgt: number; max: number; accel: number; brake: number;
   turn: number; grip: number; mass: number; hp: number; colors: number[]; weight: number;
+  /**
+   * A two-wheeler: 1 a motorbike, 2 a bicycle. The rider sits in the open: shots and blasts
+   * that hit the bike hurt them, a hard knock throws them off, and they can fire a handgun
+   * while riding. There is no door and no roof to stand on.
+   */
+  bike?: 1 | 2;
 }
 const CIV = [0xc0392b, 0x2980b9, 0x27ae60, 0x8e44ad, 0xd35400, 0x7f8c8d, 0xecf0f1, 0x2c3e50, 0x16a085, 0xb7950b];
 export const CARS: CarDef[] = [
@@ -57,8 +63,10 @@ export const CARS: CarDef[] = [
   { name: 'Cop Car', len: 1.8, wid: 0.84, hgt: 0.5, max: 11.6, accel: 8.8, brake: 16, turn: 2.7, grip: 9.5, mass: 1.3, hp: 130, colors: [0x1b2631], weight: 4 },
   { name: 'SWAT Van', len: 2.1, wid: 0.95, hgt: 0.75, max: 9.2, accel: 5.8, brake: 13, turn: 2.1, grip: 8.5, mass: 2.5, hp: 240, colors: [0x17202a], weight: 0 },
   { name: 'Tank', len: 2.3, wid: 1.2, hgt: 0.7, max: 4.6, accel: 4.5, brake: 12, turn: 1.7, grip: 14, mass: 12, hp: 640, colors: [0x4b5320], weight: 0 },
+  { name: 'Motorbike', len: 1.15, wid: 0.42, hgt: 0.45, max: 13.2, accel: 11, brake: 16, turn: 3.3, grip: 8.5, mass: 0.4, hp: 55, colors: [0x111111, 0xc0392b, 0x1f618d, 0xf39c12], weight: 6, bike: 1 },
+  { name: 'Bicycle', len: 0.95, wid: 0.36, hgt: 0.4, max: 6.2, accel: 5, brake: 12, turn: 3.6, grip: 9, mass: 0.15, hp: 30, colors: [0xe74c3c, 0x2ecc71, 0x3498db, 0xecf0f1, 0xf1c40f], weight: 5, bike: 2 },
 ];
-export const CAR_COP = 9, CAR_SWAT = 10, CAR_TANK = 11;
+export const CAR_COP = 9, CAR_SWAT = 10, CAR_TANK = 11, CAR_MOTO = 12, CAR_BICYCLE = 13;
 
 // ---- inputs & entities ----------------------------------------------------------------
 export interface Input {

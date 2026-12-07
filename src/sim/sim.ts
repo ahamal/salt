@@ -5,7 +5,7 @@ import { Nav, STEP, CLIMB, AIR_CLIMB } from './nav';
 import { GameMap } from './mapgen';
 import { Rng, angDiff, clamp } from './rng';
 import {
-  DT, MOVE, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, Input, emptyInput, Char, Car, Proj,
+  DT, MOVE, Wp, WP_COUNT, WDEF, PT, ptName, CARS, CAR_COP, CAR_SWAT, CAR_TANK, CAR_MOTO, CAR_BICYCLE, Input, emptyInput, Char, Car, Proj,
   FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, PROPS, PropT, PC_SOLID, PC_BREAK, PC_PUSH, PC_VOLATILE, KIND_PLAYER, KIND_PED, KIND_COP,
   PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL,
 } from './defs';
@@ -227,7 +227,7 @@ export class Sim {
     let type = forceType;
     if (type < 0) {
       const r = this.rng.next();
-      type = r < 0.25 ? 0 : r < 0.5 ? 1 : r < 0.62 ? 3 : r < 0.76 ? 4 : r < 0.9 ? 5 : 6;
+      type = r < 0.22 ? 0 : r < 0.44 ? 1 : r < 0.55 ? 3 : r < 0.67 ? 4 : r < 0.79 ? 5 : r < 0.87 ? 6 : r < 0.95 ? CAR_MOTO : CAR_BICYCLE;
     }
     const car = this.addCar(type, s.x, s.y, s.z, s.h);
     if (!this.carFits(car, car.x, car.y, car.h, car.z)) { this.cars.pop(); this.carMap.delete(car.id); return; }
@@ -448,6 +448,7 @@ export class Sim {
     for (const car of this.cars) {
       if (car.dead || car.sinkT > 0) continue;
       const def = CARS[car.type];
+      if (def.bike) continue; // nothing to stand on
       if (Math.abs(x - car.x) > def.len / 2 + 0.1 || Math.abs(y - car.y) > def.len / 2 + 0.1) continue;
       const fx = Math.cos(car.h), fy = Math.sin(car.h);
       const lx = (x - car.x) * fx + (y - car.y) * fy, ly = -(x - car.x) * fy + (y - car.y) * fx;
@@ -506,8 +507,14 @@ export class Sim {
           if (c.doorT <= 0) this.exitCar(c, car);
           return;
         }
-        if (nextEdge) this.cycleCarWeapon(car);
-        if (inp.fire && this.canAttack(c)) this.fireCar(c, car);
+        if (CARS[car.type].bike) {
+          // a rider has their hands free enough for a handgun, fired where they aim (or straight ahead)
+          if (nextEdge) this.cycleWeapon(c, inp.wnext);
+          if (inp.fire && c.cd <= 0 && (c.wp === Wp.Pistol || c.wp === Wp.SMG) && this.canAttack(c)) { if (inp.face != null) c.h = inp.face; this.fireChar(c, car.id); }
+        } else {
+          if (nextEdge) this.cycleCarWeapon(car);
+          if (inp.fire && this.canAttack(c)) this.fireCar(c, car);
+        }
         if (specEdge) this.dropCarItem(c, car);
         if (enterEdge) { c.door = 5; c.doorT = EXIT_T; c.doorSide = this.freeDoor(car, c, true); this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z }); }
         return;
@@ -867,7 +874,7 @@ export class Sim {
     if (fireEdge && c.candId >= 0) { this.setLock(c, c.candId, c.candCar); c.candId = -1; }
   }
 
-  private fireChar(c: Char) {
+  private fireChar(c: Char, srcCar = -1) {
     const wp = c.wp, d = WDEF[wp];
     const mul = c.ddT > 0 ? 2 : 1;
     const by = c.kind === KIND_COP ? -2 : c.player;
@@ -881,7 +888,7 @@ export class Sim {
     const aim = this.assist(c, d.range);
     if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
       for (let i = 0; i < d.pellets; i++)
-        this.addProj(PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * (c.sprinting ? 2 : 1), d.speed * r.range(0.9, 1.1), d.life, d.dmg * mul, by, c.id, -1);
+        this.addProj(PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * (c.sprinting ? 2 : 1), d.speed * r.range(0.9, 1.1), d.life, d.dmg * mul, by, c.id, srcCar);
     } else if (wp === Wp.Rocket) {
       this.addProj(PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1);
     } else if (wp === Wp.Flame) {
@@ -1077,7 +1084,7 @@ export class Sim {
       c.doorT += DT;
       if (c.doorT > 3 || this.distToCar(car, c.x, c.y) > 2.5) return drop();
       const d = Math.hypot(dx - c.x, dy - c.y);
-      if (d < 0.14) { c.door = 2; c.doorT = OPEN_T; this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z }); return true; }
+      if (d < 0.14) { c.door = 2; c.doorT = def.bike ? 0.02 : OPEN_T; if (!def.bike) this.events.push({ t: 'door', x: car.x, y: car.y, z: car.z }); return true; }
       // head straight for the door once on its side of the car; otherwise go round the nearer end
       const lat = ((c.x - car.x) * lx + (c.y - car.y) * ly) * s, lon = (c.x - car.x) * fx + (c.y - car.y) * fy;
       let tx = dx, ty = dy;
@@ -1519,6 +1526,7 @@ export class Sim {
       else if (fit(car.x, car.y, nh)) car.h = nh;
     }
     if (impact > 2.8) {
+      if (impact > 4.5) this.spill(car, impact, -1);
       this.damageCar(car, Math.pow(impact - 2.8, 1.3) * 3.5, -1, true);
       this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: impact });
     }
@@ -1554,7 +1562,7 @@ export class Sim {
       if (car.z <= gz) {
         const hit = -car.vz;
         car.z = gz; car.grounded = true; car.vz = 0;
-        if (hit > 6.5) { this.damageCar(car, (hit - 6.5) * 7, -1, true); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
+        if (hit > 6.5) { this.spill(car, hit - 2, -1); this.damageCar(car, (hit - 6.5) * 7, -1, true); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
       }
     }
     if (sp0 > 0.3) this.carProps(car);
@@ -1579,9 +1587,45 @@ export class Sim {
       if (ram && car.cop && this.players[by].wanted > 0) dmg *= RAM_BONUS;
       if (car.drive) car.drive.panicT = 6;
     }
+    const bike = CARS[car.type].bike;
+    if (bike && !ram) {
+      // the rider is in the open: what hits the bike hits them
+      const drv = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
+      if (drv && !drv.dead) {
+        this.hurt(drv, dmg * 1.5, by, 'shot');
+        if (drv.dead) { drv.car = -1; car.driver = -1; }
+      }
+    }
     car.hp -= dmg;
     car.sleeping = false;
-    if (car.hp <= 0) { car.hp = 0; car.fireT = 1.7; car.rammed = ram; }
+    if (car.hp <= 0) {
+      car.hp = 0;
+      // a bicycle has nothing to burn: it just folds up
+      if (bike === 2) { this.spill(car, 0, by); car.dead = true; car.deadT = 0; car.npc = false; car.drive = null; this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: 4 }); }
+      else { car.fireT = 1.7; car.rammed = ram; }
+    }
+  }
+
+  /**
+   * A hard knock throws the rider off a bike. They land where the bike was, carried on at
+   * its speed, dazed, and hurt in proportion to the blow. Traffic riders become pedestrians.
+   */
+  spill(car: Car, hit: number, by: number) {
+    if (!CARS[car.type].bike) return;
+    let v: Char | undefined = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
+    if (v && v.dead) v = undefined;
+    if (!v && car.npc && !car.cop) {
+      v = this.addChar(KIND_PED, car.x, car.y, car.z);
+      v.color = 0x9aa5b1; v.speed = 2.4;
+      v.ai = { mode: 'flee', fx: car.x, fy: car.y, t: 6, dir: 0, off: 0, tx: car.x, ty: car.y, cross: 0 };
+    }
+    car.npc = false; car.drive = null; car.driver = -1;
+    if (!v) return;
+    v.car = -1; v.door = 0;
+    v.x = car.x; v.y = car.y; v.z = car.z + 0.25; v.px = v.x; v.py = v.y; v.pz = v.z;
+    v.vx = car.vx * 0.8; v.vy = car.vy * 0.8; v.vz = 2; v.grounded = false; v.fallFrom = car.z;
+    v.stunT = Math.max(v.stunT, 1.1);
+    if (hit > 0) this.hurt(v, Math.max(0, hit - 2.5) * 8, by, 'fall');
   }
 
   /**
@@ -1722,6 +1766,7 @@ export class Sim {
             // a wanted driver ramming a pursuer comes off better than the police car does
             const ka = b.cop && pa >= 0 && this.players[pa].wanted > 0 ? RAM_SELF : 1;
             const kb = a.cop && pb >= 0 && this.players[pb].wanted > 0 ? RAM_SELF : 1;
+            if (hit > 3.2) { this.spill(a, hit, pb); this.spill(b, hit, pa); }
             this.damageCar(a, (hit - 2.2) * 7 * tb * 2 * (ma > 8 ? 0.1 : 1) * ka, pb, true, hit);
             this.damageCar(b, (hit - 2.2) * 7 * ta * 2 * (mb > 8 ? 0.1 : 1) * kb, pa, true, hit);
             this.events.push({ t: 'crash', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: a.z, v: hit });
@@ -1774,7 +1819,8 @@ export class Sim {
           const by = this.driverPlayer(car);
           c.vx = car.vx * 1.15; c.vy = car.vy * 1.15; c.stunT = 0.9;
           this.events.push({ t: 'crash', x: c.x, y: c.y, z: c.z, v: 3 });
-          this.hurt(c, heavy ? 999 : appr * 24, by, 'roadkill');
+          // a bicycle knocks people down more than it kills them
+          this.hurt(c, heavy ? 999 : appr * 24 * (def.bike === 2 ? 0.3 : def.bike ? 0.7 : 1), by, 'roadkill');
           if (car.npc && car.drive) car.drive.panicT = 5;
         } else {
           // shoved aside, but never through a wall, fence or rail

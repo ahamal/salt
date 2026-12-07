@@ -5,7 +5,7 @@ import { Mat, Shape, Edge, DIRX, DIRY, DIRH } from './world';
 import { STEP, CLIMB } from './nav';
 import { LaneSeg, Junction, lightGreen, TURN_STRAIGHT, TURN_U } from './lanes';
 import { angDiff, clamp } from './rng';
-import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3 } from './defs';
+import { DT, CARS, CAR_COP, CAR_SWAT, Car, Char, Drive, KIND_PED, KIND_COP, KIND_PLAYER, Wp, P3, PROPS, PropT } from './defs';
 
 export function newDrive(seg = -1): Drive {
   return { mode: 'lane', seg, conn: -1, ci: 0, next: -1, wp: [], wpi: 0, stuckT: 0, revT: 0, revSteer: 0, blockT: 0, creepT: 0, panicT: 0, turnT: 0, fails: 0, route: null, routeJ: -1 };
@@ -415,6 +415,92 @@ export function scarePeds(sim: Sim, x: number, y: number, r: number) {
 }
 
 // ---------------------------------------------------------------- pedestrians
+/** Is this spot clear of street props, with room for a person to stand? */
+function spotClear(sim: Sim, x: number, y: number, z: number): boolean {
+  let clear = true;
+  sim.nearProps(x, y, 1.3, p => {
+    if (!clear || p.st !== 0 || p.type === PropT.Cone || Math.abs(p.z - z) > 0.6) return;
+    const def = PROPS[p.type];
+    const long = def.box[0] > def.box[2] * 1.4, half = long ? (def.box[0] - def.box[2]) / 2 : 0;
+    const ax = Math.cos(p.h), ay = Math.sin(p.h);
+    const al = clamp((x - p.x) * ax + (y - p.y) * ay, -half, half);
+    if (Math.hypot(x - p.x - ax * al, y - p.y - ay * al) < (long ? def.box[2] / 2 : def.r) + 0.32) clear = false;
+  });
+  // nor under a car that is standing there
+  if (clear) for (const car of sim.cars) {
+    if (car.dead || Math.abs(car.x - x) > 2.5 || Math.abs(car.y - y) > 2.5 || Math.abs(car.z - z) > 0.7 || Math.hypot(car.vx, car.vy) > 1.5) continue;
+    const def = CARS[car.type], cf = Math.cos(car.h), sf = Math.sin(car.h);
+    const lx = (x - car.x) * cf + (y - car.y) * sf, ly = -(x - car.x) * sf + (y - car.y) * cf;
+    if (Math.abs(lx) < def.len / 2 + 0.3 && Math.abs(ly) < def.wid / 2 + 0.3) { clear = false; break; }
+  }
+  return clear;
+}
+/** Places within a pavement cell a pedestrian might aim for, as offsets from its centre, most central first. */
+const SPOTS = [[0, 0], [0.28, 0], [-0.28, 0], [0, 0.28], [0, -0.28], [0.28, 0.28], [-0.28, 0.28], [0.28, -0.28], [-0.28, -0.28]];
+
+/**
+ * Look a stride or so ahead along the way a pedestrian means to walk, and if a street
+ * prop or a standing car is in the way, bend the heading to pass beside it. This is what
+ * keeps people from walking into a planter and pushing at it: they see it coming.
+ * Returns the heading to use, as a unit vector in out.
+ */
+const AVOID = { x: 0, y: 0 };
+function steerAround(sim: Sim, c: Char, dx: number, dy: number, keepToPavement: boolean, out: { x: number; y: number }) {
+  out.x = dx; out.y = dy;
+  const LOOK = 1.15;
+  // the nearest thing ahead: how far along our line it is, and how far to the side
+  let bestAhead = 9, bestLat = 0, bestR = 0, bestX = 0, bestY = 0;
+  const consider = (ox: number, oy: number, r: number) => {
+    const rx = ox - c.x, ry = oy - c.y;
+    const ahead = rx * dx + ry * dy, lat = -rx * dy + ry * dx;
+    const R = r + 0.34; // our own half-width plus a little air
+    if (ahead < -0.15 || ahead > LOOK + r || Math.abs(lat) >= R) return;
+    if (ahead < bestAhead) { bestAhead = ahead; bestLat = lat; bestR = R; bestX = ox; bestY = oy; }
+  };
+  sim.nearProps(c.x, c.y, 1.6, p => {
+    if (p.st !== 0 || p.type === PropT.Cone || Math.abs(p.z - c.z) > 0.6) return;
+    const def = PROPS[p.type];
+    if (def.box[0] > def.box[2] * 1.4) {
+      // a long thing (bench, dumpster): the part of it nearest to us
+      const half = (def.box[0] - def.box[2]) / 2, ax = Math.cos(p.h), ay = Math.sin(p.h);
+      const al = clamp((c.x - p.x) * ax + (c.y - p.y) * ay, -half, half);
+      consider(p.x + ax * al, p.y + ay * al, def.box[2] / 2);
+      // and its two ends, so we aim to clear the whole of it
+      consider(p.x + ax * half, p.y + ay * half, def.box[2] / 2); consider(p.x - ax * half, p.y - ay * half, def.box[2] / 2);
+    } else consider(p.x, p.y, def.r);
+  });
+  for (const car of sim.cars) {
+    if (car.dead || Math.abs(car.x - c.x) > 3 || Math.abs(car.y - c.y) > 3 || Math.abs(car.z - c.z) > 0.7) continue;
+    if (Math.hypot(car.vx, car.vy) > 1.5) continue; // moving traffic is the crossing logic's business
+    const def = CARS[car.type], cf = Math.cos(car.h), sf = Math.sin(car.h);
+    const hl = def.len / 2, hw = def.wid / 2;
+    // the nearest point of its body, and the two corners at the end nearer to us
+    const lx = (c.x - car.x) * cf + (c.y - car.y) * sf, ly = -(c.x - car.x) * sf + (c.y - car.y) * cf;
+    const qx = clamp(lx, -hl, hl), qy = clamp(ly, -hw, hw);
+    consider(car.x + cf * qx - sf * qy, car.y + sf * qx + cf * qy, 0.05);
+    const ex = lx >= 0 ? hl : -hl;
+    consider(car.x + cf * ex - sf * hw, car.y + sf * ex + cf * hw, 0.05); consider(car.x + cf * ex + sf * hw, car.y + sf * ex - cf * hw, 0.05);
+  }
+  const a = c.ai;
+  if (a.avT > 0) a.avT -= DT;
+  if (bestAhead > 8) return;
+  // pass on the side it is not on; dead ahead, keep whichever side we last chose, else one fixed per person
+  const px = -dy, py = dx; // our left
+  let side = a.avT > 0 && a.av ? a.av : Math.abs(bestLat) > 0.06 ? (bestLat > 0 ? -1 : 1) : (c.id & 1 ? 1 : -1);
+  if (keepToPavement) {
+    // do not step off the kerb to get round it, if the other side stays on the pavement
+    // (judged at the spot we would actually pass through: just clear of the thing, on that side of it)
+    const ok = (sd: number) => pedWalkable(sim, Math.floor(bestX + px * sd * bestR), Math.floor(bestY + py * sd * bestR));
+    if (!ok(side)) { if (ok(-side)) side = -side; else return; }
+  }
+  a.av = side; a.avT = 0.8;
+  // steer harder the nearer it is and the more squarely it blocks us
+  const need = (bestR - Math.abs(bestLat) * (Math.sign(bestLat) === -side ? 1 : -1)) / bestR;
+  const k = clamp(need, 0.25, 1.6) * clamp(1.5 - bestAhead / LOOK, 0.5, 1.5);
+  const nx = dx + px * side * k, ny = dy + py * side * k, nl = Math.hypot(nx, ny) || 1;
+  out.x = nx / nl; out.y = ny / nl;
+}
+
 function pedAI(sim: Sim, c: Char) {
   const a = c.ai, inp = c.input;
   if (c.car >= 0) return;
@@ -432,7 +518,8 @@ function pedAI(sim: Sim, c: Char) {
     // do not run into water
     const nx = c.x + Math.cos(ang) * 0.7, ny = c.y + Math.sin(ang) * 0.7;
     if (sim.world.matAt(nx, ny, c.z) === Mat.Water) { a.turn = (a.turn ?? 0) + 1.2; ang += 1.2; }
-    inp.mx = Math.cos(ang); inp.my = Math.sin(ang);
+    steerAround(sim, c, Math.cos(ang), Math.sin(ang), false, AVOID);
+    inp.mx = AVOID.x; inp.my = AVOID.y;
     if (a.t <= 0) { a.mode = 'walk'; a.turn = 0; a.tx = Math.floor(c.x) + 0.5; a.ty = Math.floor(c.y) + 0.5; a.cross = 0; }
     return;
   }
@@ -447,7 +534,8 @@ function pedAI(sim: Sim, c: Char) {
     a.stall = 0; a.tt = 0;
     const cx = Math.floor(c.x), cy = Math.floor(c.y);
     if (a.cross > 0) a.cross--;
-    const tryDir = (dir: number) => pedWalkable(sim, cx + DIRX[dir], cy + DIRY[dir]);
+    // a neighbouring cell is open if it is pavement and no rail, fence or wall stands on the line between
+    const tryDir = (dir: number) => pedWalkable(sim, cx + DIRX[dir], cy + DIRY[dir]) && !sim.world.edgeBlocks(cx + 0.5, cy + 0.5, cx + DIRX[dir] + 0.5, cy + DIRY[dir] + 0.5, c.z, 0);
     let dir = a.dir;
     if (a.cross > 0) { /* keep going straight across the road */ }
     else if (!tryDir(dir) || sim.rng.chance(0.06)) {
@@ -472,9 +560,26 @@ function pedAI(sim: Sim, c: Char) {
     a.dir = dir;
     const px = dir === 0 || dir === 2 ? a.off : 0, py = dir === 1 || dir === 3 ? a.off : 0;
     a.tx = cx + DIRX[dir] + 0.5 + px; a.ty = cy + DIRY[dir] + 0.5 + py;
+    // If a planter, bench or lamp post is standing where we were about to aim, aim for a clear
+    // part of that cell instead. If the cell has none, it is blocked: turn and try another way.
+    if (!spotClear(sim, a.tx, a.ty, c.z)) {
+      let found = false;
+      for (const sp of SPOTS) {
+        const tx = cx + DIRX[dir] + 0.5 + sp[0], ty = cy + DIRY[dir] + 0.5 + sp[1];
+        if (spotClear(sim, tx, ty, c.z)) { a.tx = tx; a.ty = ty; found = true; break; }
+      }
+      if (!found) { a.dir = (dir + (sim.rng.chance(0.5) ? 1 : 3)) & 3; a.tx = cx + 0.5; a.ty = cy + 0.5; }
+    }
     return;
   }
-  inp.mx = dx / d; inp.my = dy / d;
+  // head for the next cell, bending round anything standing in the way
+  // (not on the last half-step: there we just arrive)
+  // (looked afresh every third tick, staggered between people; a heading barely changes in between)
+  if (d <= 0.45) { inp.mx = dx / d; inp.my = dy / d; a.sx = undefined; }
+  else if (a.sx === undefined || (sim.tick + c.id) % 3 === 0) {
+    steerAround(sim, c, dx / d, dy / d, !(a.cross > 0), AVOID);
+    inp.mx = a.sx = AVOID.x; inp.my = a.sy = AVOID.y;
+  } else { inp.mx = a.sx; inp.my = a.sy; }
 }
 
 // ---------------------------------------------------------------- police

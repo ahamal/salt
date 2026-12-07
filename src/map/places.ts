@@ -426,6 +426,7 @@ export class Places {
       if (c.use[c.i2(x, y)] === 1) return; // never in a carriageway
       for (let l = top; l < top + 3; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement);
       this.own(x, y, c.newId());
+      c.noSteps.add(c.i2(x, y));
       top += 3;
     }
     w.zones.push({ type: 'place', name: text, x0: x, y0: y, x1: x, y1: y, l0: 0, l1: 11, params: { kind: 'billboard', bx: x + 0.5, by: y + 0.5, bz: top, dir, colour, ink } });

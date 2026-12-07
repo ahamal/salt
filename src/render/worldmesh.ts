@@ -391,7 +391,9 @@ export function buildWorld(map: GameMap): WorldMeshes {
   water.receiveShadow = true;
   group.add(water);
 
-  // billboards: a board on two legs, with its message painted on both faces
+  // billboards: a board on two legs, with its message painted on both faces. The legs stand
+  // wide apart where there is ground for both at the board's foot (a roof); on a post, they
+  // stand on the post's top, close together.
   for (const zn of w.zones) {
     if (zn.type !== 'place' || !zn.params || zn.params.kind !== 'billboard') continue;
     const q = zn.params, bx = q.bx as number, by = q.by as number, bz = q.bz as number, dir = q.dir as number;
@@ -404,9 +406,12 @@ export function buildWorld(map: GameMap): WorldMeshes {
     board.rotation.y = dir === 0 || dir === 2 ? 0 : Math.PI / 2;
     board.castShadow = true;
     group.add(board);
+    const ax = dir === 0 || dir === 2 ? 1 : 0, ay = 1 - ax;
+    const wide = [-1, 1].every(s => Math.abs(w.surface(bx + ax * s * bw * 0.36, by + ay * s * bw * 0.36, bz + 0.5) - bz) < 0.05);
+    const spread = wide ? bw * 0.36 : 0.32;
     for (const s of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, lift, 0.12), new THREE.MeshLambertMaterial({ color: 0x2b2f33 }));
-      leg.position.set(bx + (dir === 0 || dir === 2 ? s * bw * 0.36 : 0), bz + lift / 2, by + (dir === 0 || dir === 2 ? 0 : s * bw * 0.36));
+      leg.position.set(bx + ax * s * spread, bz + lift / 2, by + ay * s * spread);
       group.add(leg);
     }
   }

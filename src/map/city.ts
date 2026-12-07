@@ -54,6 +54,8 @@ export class City {
   private nextB = 1;
   /** Buildings that should get an outside ladder if a wall meets open ground. */
   private wantLadder = new Set<number>();
+  /** Columns that must never get roof steps on or up to them (billboard posts). */
+  noSteps = new Set<number>();
   /** Roofs that are public places: they get parapet rails on their street sides. */
   private roofId = new Set<number>();
 
@@ -449,6 +451,8 @@ export class City {
     for (const arr of pairs.values()) {
       if (!this.rng.chance(0.85)) continue;
       const c = this.rng.pick(arr);
+      // (not on a billboard's post, nor up on to one: decided after the draws, so the steps everywhere else stay as they were)
+      if (this.noSteps.has(this.i2(c.x, c.y)) || this.noSteps.has(this.i2(c.x + DIRX[c.d], c.y + DIRY[c.d]))) continue;
       if (w.getShape(c.x, c.y, c.l) === Shape.Empty) w.set(c.x, c.y, c.l, Shape.StairN + c.d, Mat.Stairs);
     }
   }

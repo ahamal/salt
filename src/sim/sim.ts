@@ -14,6 +14,11 @@ import { botsStep } from './bots';
 
 const CHAR_R = 0.2;
 // Getting into a car, dragging its driver out first, and getting out all take a moment (seconds).
+// Stunts. In the air a driver holding the handbrake rolls the car with the steering and
+// pitches it with throttle and brake (rad/s^2, capped at STUNT_MAX rad/s). A landing within
+// LAND_ROLL / LAND_PITCH of level is clean; past OVER the car is on its roof.
+const STUNT_ROLL = 26, STUNT_PITCH = 20, STUNT_MAX = 9.5, LAND_ROLL = 0.8, LAND_PITCH = 0.9, OVER = 2.0, ROOF_FIRE = 1.6;
+const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const OPEN_T = 0.1, PULL_T = 0.22, IN_T = 0.12, EXIT_T = 0.2;
 const CAR_STEP = 0.5;
 /** A car's roof is this far above its wheels plus its body height; a character this far below a roof still lands on it. */
@@ -213,7 +218,7 @@ export class Sim {
     const def = CARS[type];
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
-      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
+      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, airRoll: 0, airPitch: 0, stunted: false, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
       mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, stairT: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
@@ -1167,7 +1172,7 @@ export class Sim {
   private tryEnter(c: Char) {
     let best: Car | null = null, bd = 1.2;
     for (const car of this.cars) {
-      if (car.dead || car.sinkT > 0) continue;
+      if (car.dead || car.sinkT > 0 || car.over) continue;
       if (Math.abs(car.z - c.z) > 0.8) continue;
       const d = this.distToCar(car, c.x, c.y);
       if (d < bd) { bd = d; best = car; }
@@ -1441,6 +1446,15 @@ export class Sim {
     if (car.doorT > 0) car.doorT -= DT;
     if (car.stairT > 0) car.stairT -= DT;
     car.door += ((car.doorT > 0 ? 1 : 0) - car.door) * 0.3;
+    // on its roof: nothing the driver does reaches the road, it grinds to a halt, and before long it burns
+    if (car.over) {
+      thr = 0; steer = 0; hb = true;
+      if (car.grounded) {
+        car.vx *= 0.93; car.vy *= 0.93; car.w *= 0.9;
+        car.overT += DT;
+        if (car.overT > ROOF_FIRE && car.fireT < 0) { car.fireT = 2.2; if (car.drive) car.drive.panicT = 6; }
+      }
+    }
     if (car.holdT > 0) { car.holdT -= DT; thr = 0; hb = true; car.vx *= 0.85; car.vy *= 0.85; }
 
     if (car.fireT >= 0) {
@@ -1553,16 +1567,46 @@ export class Sim {
         car.z = gz;
         const span = def.len - def.wid;
         const tp = Math.abs(gFront - gRear) < 1.2 ? Math.atan2(gFront - gRear, span) : 0;
-        car.pitch += (tp - car.pitch) * 0.3;
-      } else { car.grounded = false; car.vz = clamp(car.vz, 0, 9); }
+        // on its wheels the body settles level with the road; on its roof it settles flat the other way up
+        if (car.over === 2) car.pitch += (Math.sign(car.pitch || 1) * Math.PI - car.pitch) * 0.25; else car.pitch += (tp - car.pitch) * 0.3;
+        if (car.over === 1) car.roll += (Math.sign(car.roll || 1) * Math.PI - car.roll) * 0.25; else car.roll += (0 - car.roll) * 0.25;
+      } else {
+        car.grounded = false; car.vz = clamp(car.vz, 0, 9);
+        car.airT = 0; car.airRoll = 0; car.airPitch = 0; car.pitchV = 0; car.rollV = 0; car.stunted = false;
+        // leaving the ground with one side still on it tips the car over towards the side in the air
+        const sp = Math.hypot(car.vx, car.vy);
+        if (sp > 3 && !car.over && car.type !== CAR_TANK) {
+          const lx = -Math.sin(car.h) * def.wid * 0.5, ly = Math.cos(car.h) * def.wid * 0.5;
+          const gl = w.surface(car.x + lx, car.y + ly, zt) >= car.z - 0.2, gr = w.surface(car.x - lx, car.y - ly, zt) >= car.z - 0.2;
+          if (gl !== gr) car.rollV = (gl ? -1 : 1) * clamp(sp * 0.45, 1.5, 4.5);
+        }
+      }
     } else {
       car.vz -= 15 * DT;
       car.z += car.vz * DT;
-      car.pitch += (clamp(car.vz * 0.05, -0.5, 0.4) - car.pitch) * 0.1;
+      car.airT += DT;
+      const human = !!drv && !drv.dead && drv.player >= 0 && !this.players[drv.player].bot;
+      if (hb && human && !car.over && car.type !== CAR_TANK && car.airT > 0.05) {
+        // stunt control: steering rolls, throttle tips the nose down and brake brings it up
+        car.rollV = clamp(car.rollV + steer * STUNT_ROLL * DT, -STUNT_MAX, STUNT_MAX);
+        car.pitchV = clamp(car.pitchV - thr * STUNT_PITCH * DT, -STUNT_MAX, STUNT_MAX);
+        car.stunted = true;
+      } else {
+        const r = wrapPi(car.roll), p = wrapPi(car.pitch);
+        // hands off, a car that comes round near level is caught and held there, nose following
+        // its flight; one that is the wrong way up keeps tumbling
+        // (a spin the driver started is caught at any speed; one they did not start, from a
+        // blast or a wheel off the edge, only once it has nearly stopped)
+        const catchV = car.stunted ? 99 : 2;
+        if (Math.abs(r) < 0.9 && Math.abs(car.rollV) < catchV) car.rollV += (-r * 40 - car.rollV * 10) * DT; else car.rollV *= 1 - (car.stunted ? 1.2 : 0.25) * DT;
+        if (Math.abs(p) < 0.9 && Math.abs(car.pitchV) < catchV) car.pitchV += ((clamp(car.vz * 0.05, -0.5, 0.4) - p) * 40 - car.pitchV * 10) * DT; else car.pitchV *= 1 - (car.stunted ? 1.2 : 0.25) * DT;
+      }
+      car.roll += car.rollV * DT; car.pitch += car.pitchV * DT;
+      car.airRoll += Math.abs(car.rollV) * DT; car.airPitch += Math.abs(car.pitchV) * DT;
       if (car.z <= gz) {
         const hit = -car.vz;
         car.z = gz; car.grounded = true; car.vz = 0;
-        if (hit > 6.5) { this.spill(car, hit - 2, -1); this.damageCar(car, (hit - 6.5) * 7, -1, true); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
+        this.land(car, hit);
       }
     }
     if (sp0 > 0.3) this.carProps(car);
@@ -1571,6 +1615,46 @@ export class Sim {
       this.events.push({ t: 'splash', x: car.x, y: car.y, z: car.z });
     }
     if (!drv && !car.npc && Math.hypot(car.vx, car.vy) < 0.02 && car.w === 0 && car.grounded) { car.vx = 0; car.vy = 0; car.sleeping = true; }
+  }
+
+  /**
+   * A car comes down. Near enough level and it drives on (a turn or more in the air is
+   * called out to the driver). On its side it slams back on to its wheels, damaged and
+   * slowed. Past that it is on its roof. A bike that lands any way but upright loses its rider.
+   */
+  private land(car: Car, hit: number) {
+    const def = CARS[car.type];
+    const r = wrapPi(car.roll), p = wrapPi(car.pitch);
+    const rolls = Math.floor((car.airRoll + 1.2) / (Math.PI * 2)), flips = Math.floor((car.airPitch + 1.2) / (Math.PI * 2));
+    car.rollV = 0; car.pitchV = 0; car.airT = 0; car.airRoll = 0; car.airPitch = 0;
+    if (car.over) { car.roll = r; car.pitch = p; return; } // already wrecked: it just bounces
+    const clean = Math.abs(r) < LAND_ROLL && Math.abs(p) < LAND_PITCH;
+    if (clean) {
+      car.roll = r; car.pitch = p;
+      if (hit > 6.5) { this.spill(car, hit - 2, -1); this.damageCar(car, (hit - 6.5) * 7, -1, true); this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: hit }); }
+      const pl = this.driverPlayer(car);
+      if (pl >= 0 && (rolls > 0 || flips > 0)) {
+        const parts: string[] = [];
+        if (rolls > 0) parts.push(rolls > 1 ? `BARREL ROLL x${rolls}` : 'BARREL ROLL');
+        if (flips > 0) parts.push(flips > 1 ? `FLIP x${flips}` : 'FLIP');
+        this.events.push({ t: 'msg', text: parts.join(' + '), player: pl });
+        this.addPoints(this.players[pl], 500 * (rolls + flips));
+      }
+      return;
+    }
+    this.events.push({ t: 'crash', x: car.x, y: car.y, z: car.z, v: Math.max(hit, 5) });
+    if (def.bike) {
+      // the bike clatters down and the rider goes over the bars
+      this.spill(car, Math.max(hit, 5), -1);
+      car.roll = 0; car.pitch = 0; car.vx *= 0.4; car.vy *= 0.4;
+      this.damageCar(car, 8 + hit, -1, true);
+      return;
+    }
+    this.damageCar(car, 22 + hit * 3, -1, true);
+    car.vx *= 0.55; car.vy *= 0.55;
+    if (Math.abs(r) > OVER) { car.over = 1; car.overT = 0; car.roll = r; car.pitch = Math.abs(p) > Math.PI / 2 ? p : 0; }
+    else if (Math.abs(p) > OVER) { car.over = 2; car.overT = 0; car.pitch = p; car.roll = 0; }
+    else { car.roll = r; car.pitch = p; } // on its side or nose: it drops back on to its wheels
   }
 
   /** ram: the damage comes from a collision or crash, not a weapon. speed is the closing speed of that collision. */
@@ -1711,6 +1795,14 @@ export class Sim {
       const a = Math.atan2(car.y - y, car.x - x);
       const m = CARS[car.type].mass;
       car.vx += (Math.cos(a) * 6 * f) / m; car.vy += (Math.sin(a) * 6 * f) / m;
+      // a close blast throws anything lighter than a truck into the air, turning over away from it
+      if (f > 0.4 && m < 3 && car.grounded && car.sinkT <= 0) {
+        const ch = Math.cos(car.h), sh = Math.sin(car.h);
+        const side = Math.cos(a) * -sh + Math.sin(a) * ch, fwd = Math.cos(a) * ch + Math.sin(a) * sh;
+        car.grounded = false; car.vz = Math.max(car.vz, (5.5 * f) / Math.sqrt(m));
+        car.airT = 0; car.airRoll = 0; car.airPitch = 0; car.stunted = false;
+        car.rollV = (side * 8 * f) / Math.sqrt(m); car.pitchV = (-fwd * 6 * f) / Math.sqrt(m);
+      }
       const wasAlive = car.fireT < 0;
       this.damageCar(car, dmg * 0.95 * f, by);
       if (wasAlive && car.fireT >= 0) car.fireT = this.rng.range(0.25, 0.7);

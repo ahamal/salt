@@ -265,6 +265,7 @@ export class Renderer {
   }
 
   // -------------------------------------------------------------- models
+  private tmpV = new THREE.Vector3();
   private makeCar(car: Car): THREE.Group {
     const def = CARS[car.type];
     const g = new THREE.Group();
@@ -629,6 +630,7 @@ export class Renderer {
       g.rotation.set(0, -lerpAngle(car.ph, car.h, alpha), 0);
       const body = g.userData.body as THREE.Group;
       body.rotation.z = car.pitch;
+      body.rotation.x = -car.roll;
       if (car.type === CAR_TANK) { const t = body.getObjectByName('turret'); if (t) t.rotation.y = -angDiffR(car.turret, lerpAngle(car.ph, car.h, alpha)); }
       const door = body.getObjectByName('door');
       if (door) {
@@ -645,7 +647,14 @@ export class Renderer {
         }
         // lean into the turn
         const turn = angDiffR(car.h, car.ph) * 60;
-        body.rotation.x += (Math.max(-0.5, Math.min(0.5, turn * 0.22 * Math.min(1, Math.hypot(car.vx, car.vy) / 4))) - body.rotation.x) * 0.2;
+        const lean = rider.userData.lean = (rider.userData.lean ?? 0) + (Math.max(-0.5, Math.min(0.5, turn * 0.22 * Math.min(1, Math.hypot(car.vx, car.vy) / 4))) - (rider.userData.lean ?? 0)) * 0.2;
+        body.rotation.x += lean;
+      }
+      // turn the body about its own middle, not about the road under it, so a roll does not dig it into the ground
+      {
+        const mid = 0.14 + CARS[car.type].hgt * 0.5;
+        this.tmpV.set(0, mid, 0).applyEuler(body.rotation);
+        body.position.set(-this.tmpV.x, mid - this.tmpV.y, -this.tmpV.z);
       }
       const sil = g.userData.sil as THREE.Mesh;
       sil.visible = dp >= 0;

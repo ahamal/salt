@@ -140,7 +140,19 @@ export interface CopState { target: number; state: 'drive' | 'stop' | 'wait' | '
 export interface Car {
   id: number; type: number; color: number;
   x: number; y: number; z: number; h: number; px: number; py: number; pz: number; ph: number;
-  vx: number; vy: number; vz: number; grounded: boolean; pitch: number;
+  vx: number; vy: number; vz: number; grounded: boolean;
+  /**
+   * How the body is turned over: pitch is nose up (+) or down, roll is tipped towards its
+   * left side (+) or right, both in radians with their rates of turn. They only run free in
+   * the air; on its wheels a car settles level (pitch follows the slope).
+   */
+  pitch: number; roll: number; pitchV: number; rollV: number;
+  /** 0 on its wheels; 1 lying on its roof after rolling over, 2 after going end over end. overT is how long it has lain there. */
+  over: number; overT: number;
+  /** This flight so far: seconds in the air and how far the body has turned each way. */
+  airT: number; airRoll: number; airPitch: number;
+  /** The driver has used stunt control this flight, so the car is caught level again when they let go. */
+  stunted: boolean;
   hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null;
   thr: number; steer: number; hb: boolean;
   /** Spin: how fast the car is being turned by a collision, radians a second. Tyres scrub it off. */

@@ -289,5 +289,63 @@ for (const type of [1, 3, 7]) {
     check('getting on a bike is quicker than getting into a car, but not instant', c.car === car.id && t > 3 && t < 22, `${f(t / 60)} s`);
   }
 }
+// ---- stunts: rolls and flips in the air, and what happens when the landing is wrong
+{
+  const launch = (type = 1, vz = 9) => { const sim = make(); const { car, d } = driven(sim, type, 10, 24, 0); d.player = sim.human; car.vx = 6; car.grounded = false; car.vz = vz; car.z = G + 0.05; return { sim, car, d }; };
+  const fly = (sim: Sim, car: Car, d: Char, hold: number, steer: number, thr: number) => {
+    const msgs: string[] = [];
+    for (let i = 0; i < 400 && (i < 3 || !car.grounded); i++) {
+      const on = i < hold;
+      d.input.handbrake = on; d.input.steer = on ? steer : 0; d.input.throttle = on ? thr : 0;
+      sim.step(); for (const e of sim.events) if (e.t === 'msg') msgs.push(e.text); sim.events.length = 0;
+    }
+    return msgs;
+  };
+  {
+    const { sim, car, d } = launch();
+    fly(sim, car, d, 0, 0, 0);
+    check('an ordinary jump with hands off lands level and drives on', car.over === 0 && Math.abs(car.roll) < 0.3 && Math.abs(car.pitch) < 0.6, `roll ${f(car.roll)} pitch ${f(car.pitch)}`);
+  }
+  {
+    // steering without the handbrake does nothing in the air: nobody rolls by accident
+    const { sim, car, d } = launch();
+    for (let i = 0; i < 400 && (i < 3 || !car.grounded); i++) { d.input.steer = 1; d.input.throttle = 1; sim.step(); sim.events.length = 0; }
+    check('steering in the air without the handbrake does not roll the car', car.over === 0 && Math.abs(car.roll) < 0.3, `roll ${f(car.roll)}`);
+  }
+  {
+    let roll = '', flip = '';
+    for (let hold = 20; hold <= 60 && (!roll || !flip); hold += 2) {
+      if (!roll) { const { sim, car, d } = launch(); const m = fly(sim, car, d, hold, 1, 0); if (car.over === 0 && m.some(x => x.includes('BARREL ROLL'))) roll = `held ${hold} ticks`; }
+      if (!flip) { const { sim, car, d } = launch(); const m = fly(sim, car, d, hold, 0, -1); if (car.over === 0 && m.some(x => x.includes('FLIP'))) flip = `held ${hold} ticks`; }
+    }
+    check('handbrake and steering in the air rolls the car right round to a clean landing', !!roll, roll);
+    check('handbrake and brake in the air flips it end over end to a clean landing', !!flip, flip);
+  }
+  {
+    const { sim, car, d } = launch();
+    car.roll = Math.PI * 0.95; // upside down in mid-air with nothing done about it
+    fly(sim, car, d, 0, 0, 0);
+    const hp = car.hp;
+    check('still upside down at the ground, it comes down on its roof', car.over === 1 && hp < CARS[1].hp, `over ${car.over}, roll ${f(car.roll)}, hp ${f(hp)}`);
+    const x0 = car.x;
+    drive(sim, d, 1, 1, 0);
+    check('a car on its roof cannot be driven', Math.abs(car.x - x0) < 2.5 && Math.hypot(car.vx, car.vy) < 0.5, `moved ${f(car.x - x0)}`);
+    drive(sim, d, 1.2, 0, 0);
+    check('and it catches fire', car.fireT >= 0 || car.dead);
+  }
+  {
+    const { sim, car, d } = launch(CAR_MOTO); d.invulnT = 0;
+    fly(sim, car, d, 22, 1, 0);
+    check('a bike that lands wrong throws its rider and stays rideable', d.car < 0 && car.over === 0 && !car.dead, `rider off ${d.car < 0}, hp ${f(d.hp)}`);
+  }
+  {
+    const sim = make(); const { car } = driven(sim, 1, 20, 24, 0);
+    sim.explode(20, 25.2, G + 0.3, 2.6, 30, -1, 'test');
+    check('a blast beside a car throws it into the air, turning over', !car.grounded && car.vz > 1 && Math.abs(car.rollV) > 1, `vz ${f(car.vz)} roll rate ${f(car.rollV)}`);
+    const bus = driven(sim, 7, 30, 30, 0).car;
+    sim.explode(30, 31.3, G + 0.3, 2.6, 30, -1, 'test');
+    check('a bus stays on the road', bus.grounded);
+  }
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

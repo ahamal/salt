@@ -34,6 +34,7 @@ Other scripts:
 | Turn / steer | `A` `D` or `←` `→` |
 | Fire | `J`, `Ctrl` or mouse click |
 | Jump, or handbrake in a car | `Space` |
+| Stunts: in the air, hold handbrake, then steer to roll and throttle or brake to flip | `Space` + drive keys |
 | Get in / out of a car | `E` or `Enter` |
 | Switch weapon | `X` / `Z` or mouse wheel |
 | Drop mine or oil (in a car) | `Shift` |

@@ -97,12 +97,13 @@ export class City {
   }
   /** Change the surface material of flat ground without changing its use. */
   paint(r: Rect, mat: number) {
-    this.each(r, (x, y) => { const z = this.base[this.i2(x, y)]; if (z > 0) this.w.set(x, y, z - 1, Shape.Cube, mat); });
+    // never over a carriageway: a park or plaza laid across a street leaves the road showing
+    this.each(r, (x, y) => { const z = this.base[this.i2(x, y)]; if (z > 0 && this.use[this.i2(x, y)] !== USE.Road) this.w.set(x, y, z - 1, Shape.Cube, mat); });
   }
   /** Walkable ground that parcels will not build on (paths, towpaths, promenades). */
   walk(r: Rect, mat: number = Mat.Pavement, z?: number) {
     if (z !== undefined) this.land(r, z, mat); else this.paint(r, mat);
-    this.each(r, (x, y) => { this.use[this.i2(x, y)] = USE.Walk; });
+    this.each(r, (x, y) => { if (this.use[this.i2(x, y)] !== USE.Road) this.use[this.i2(x, y)] = USE.Walk; });
   }
   reserve(r: Rect) {
     this.each(r, (x, y) => { if (this.use[this.i2(x, y)] === USE.Free) this.use[this.i2(x, y)] = USE.Built; });

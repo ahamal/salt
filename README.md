@@ -37,6 +37,7 @@ Other scripts:
 | Get in / out of a car | `E` or `Enter` |
 | Switch weapon | `X` / `Z` or mouse wheel |
 | Drop mine or oil (in a car) | `Shift` |
+| Full map (the match carries on) | `Tab`, or the button on the minimap |
 | Horn, mute, pause | `H`, `M`, `Esc` |
 
 The table shows the keys shared by all schemes. Two control modes are in the menu, and both aim with the mouse:

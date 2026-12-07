@@ -21,18 +21,30 @@ const SELF: Record<string, string> = {
 };
 const MODE_NAME = { dm: 'Deathmatch', points: 'Points', tag: 'Tag' };
 
+/** Size in pixels of the full map's drawing (it is scaled to fit the window). */
+const FULL = 720;
+
 export class Hud {
   root: HTMLElement;
   private scores: HTMLElement; private timer: HTMLElement; private wanted: HTMLElement; private feed: HTMLElement;
   private hpBar: HTMLElement; private arBar: HTMLElement; private hpLbl: HTMLElement; private weapon: HTMLElement; private buffs: HTMLElement;
   private carinfo: HTMLElement; private carBar: HTMLElement; private carLbl: HTMLElement;
   private big: HTMLElement; private hint: HTMLElement; private mini: CanvasRenderingContext2D;
+  private full!: HTMLElement; private fullG!: CanvasRenderingContext2D; private fullTitle!: HTMLElement;
+  /** Is the full map showing? The match carries on underneath it. */
+  mapOpen = false;
   private arrows: HTMLElement[] = []; private tags: HTMLElement[] = [];
   private feedItems: { e: HTMLElement; t: number }[] = [];
   private bigT = 0; private bigPri = 0;
   private scoreKey = '';
   private pt = { x: 0, y: 0 };
   private frame = 0;
+
+  /** Open or close the full map (no argument: switch). */
+  toggleMap(open = !this.mapOpen) {
+    this.mapOpen = open;
+    this.full.style.display = open ? '' : 'none';
+  }
 
   constructor(private mapImg: HTMLCanvasElement) {
     const root = (this.root = document.getElementById('hud')!);
@@ -58,6 +70,20 @@ export class Hud {
     mc.width = 176; mc.height = 176;
     this.mini = mc.getContext('2d')!;
     this.mini.imageSmoothingEnabled = false;
+    // a button on the minimap opens the whole map; Tab does the same (the mouse may be captured)
+    const mb = el('button', 'mapbtn', mini); mb.textContent = '⤢'; mb.title = 'Full map (Tab)';
+    // (a click here must not also fire the weapon)
+    for (const ev of ['mousedown', 'mouseup', 'click'] as const) mb.addEventListener(ev, e => { e.stopPropagation(); e.preventDefault(); if (ev === 'click') this.toggleMap(); });
+    this.full = el('div', 'panel', root); this.full.id = 'fullmap'; this.full.style.display = 'none';
+    const head = el('div', 'fmhead', this.full);
+    this.fullTitle = el('span', '', head);
+    const close = el('button', 'mapbtn', head); close.textContent = '✕'; close.title = 'Close (Tab)';
+    for (const ev of ['mousedown', 'mouseup', 'click'] as const) close.addEventListener(ev, e => { e.stopPropagation(); e.preventDefault(); if (ev === 'click') this.toggleMap(false); });
+    const fc = el('canvas', '', this.full) as HTMLCanvasElement;
+    fc.width = FULL; fc.height = FULL;
+    this.fullG = fc.getContext('2d')!;
+    const lg = el('div', 'fmlegend', this.full);
+    lg.innerHTML = '<i style="background:#ffe066"></i>weapons <i style="background:#ff6b6b"></i>health and armour <i style="background:#ff7ad9"></i>power-ups <i style="background:#7fe0d0"></i>car weapons <i style="background:#4d7dff"></i>police after someone else';
     this.hurt = el('div', '', root); this.hurt.id = 'hurt';
     for (let i = 0; i < 5; i++) { const m = el('div', 'hitmark', root); m.textContent = '✕'; m.style.display = 'none'; this.marks.push({ e: m, t: 0 }); }
     this.zone = el('div', '', root); this.zone.id = 'zone';
@@ -300,6 +326,48 @@ export class Hud {
         dot(o.x, o.y, hex(p.color), p.idx === sim.human ? 7 : 6);
       }
       g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    // the full map: the whole city, north up, with the same marks as the minimap
+    if (this.mapOpen && this.frame % 3 === 0) {
+      const g = this.fullG, W = sim.world.w, H = sim.world.h;
+      const k = FULL / Math.max(W, H), ox = (FULL - W * k) / 2, oy = (FULL - H * k) / 2;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.imageSmoothingEnabled = false;
+      g.fillStyle = '#0f2f47'; g.fillRect(0, 0, FULL, FULL);
+      g.drawImage(this.mapImg, 0, 0, W, H, ox, oy, W * k, H * k);
+      const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect(ox + x * k - size / 2, oy + y * k - size / 2, size, size); };
+      // district names, once each
+      g.font = '600 13px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const seen = new Set<string>();
+      for (const zn of sim.world.zones) {
+        if (zn.type !== 'district' || seen.has(zn.name)) continue;
+        seen.add(zn.name);
+        const tx = ox + ((zn.x0 + zn.x1 + 1) / 2) * k, ty = oy + ((zn.y0 + zn.y1 + 1) / 2) * k;
+        g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillText(zn.name.toUpperCase(), tx + 1, ty + 1);
+        g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText(zn.name.toUpperCase(), tx, ty);
+      }
+      for (const pk of sim.pickups) if (pk.active) dot(pk.x, pk.y, pk.type < WP_COUNT ? '#ffe066' : pk.type <= PT.Armor ? '#ff6b6b' : pk.type <= PT.Double ? '#ff7ad9' : '#7fe0d0', 4);
+      if (me && me.wanted > 0) {
+        for (const car of sim.cars) if (car.cop && !car.dead && car.cop.target !== me.idx) dot(car.x, car.y, Math.floor(sim.time * 4) % 2 ? '#4d7dff' : '#ff4d4d', 6);
+      }
+      for (const p of sim.players) {
+        const o = sim.playerChar(p);
+        if (!o || (o.invisT > 0 && p.idx !== sim.human)) continue;
+        const px = ox + o.x * k, py = oy + o.y * k, mine = p.idx === sim.human;
+        if (mine) {
+          // you: an arrowhead pointing the way you face, ringed so it is found at a glance
+          g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(px, py, 13 + Math.sin(sim.time * 4) * 2, 0, Math.PI * 2); g.stroke();
+          g.save(); g.translate(px, py); g.rotate(o.h);
+          g.fillStyle = '#000'; g.beginPath(); g.moveTo(10, 0); g.lineTo(-7, 7); g.lineTo(-3, 0); g.lineTo(-7, -7); g.closePath(); g.fill();
+          g.fillStyle = hex(p.color); g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, 5); g.lineTo(-2, 0); g.lineTo(-5, -5); g.closePath(); g.fill();
+          g.restore();
+        } else {
+          g.fillStyle = '#000'; g.fillRect(px - 5.5, py - 5.5, 11, 11);
+          dot(o.x, o.y, hex(p.color), 8);
+        }
+      }
+      this.fullTitle.textContent = `MAP · ${sim.cfg.mode === 'dm' ? 'Deathmatch' : sim.cfg.mode === 'points' ? 'Points' : 'Tag'} · Tab to close`;
     }
   }
 }

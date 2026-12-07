@@ -83,6 +83,8 @@ window.addEventListener('keydown', e => {
   keys.add(e.code);
   sound.init();
   if (e.code === 'Escape') { if (state === 'play') setState('paused'); else if (state === 'paused') setState('play'); }
+  if (e.code === 'Tab' && state === 'play') hud.toggleMap();
+  if (e.code === 'Escape' && hud.mapOpen) hud.toggleMap(false);
   if (e.code === 'KeyM') { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); }
   if (e.code === 'KeyC' && state === 'play') renderer.recentre();
 });

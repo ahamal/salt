@@ -95,12 +95,17 @@ const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
 { // line of sight
   const { sim, c } = make(true, true);
   const cop = dummy(sim, KIND_COP, 26.5, 20.5);
+  const hp0 = cop.hp;
   run(sim, c, 0.5, E, true, 6);
-  check('no lock through a wall', c.lockId === -1 && c.candId === -1);
+  check('somebody behind a wall can still be marked and locked on to', c.lockId === cop.id, `lock ${c.lockId}`);
+  check('but the shots stop at the wall', cop.hp === hp0, `hp ${hp0} -> ${cop.hp}`);
+  run(sim, c, 0.5, E, false, 0);
   cop.y = 29.5; cop.x = 22.5; const at = Math.atan2(9, 2); run(sim, c, 0.05, at, false, 9.2); run(sim, c, 0.3, at, true, 9.2);
   const had = c.lockId === cop.id;
   cop.x = 26.5; cop.y = 20.5; run(sim, c, 0.6, S, true, 9);
-  check('a target that goes behind a wall is dropped', had && c.lockId === -1, `had ${had} now ${c.lockId}`);
+  check('a target that goes behind a wall stays locked while fire is held', had && c.lockId === cop.id, `had ${had} now ${c.lockId}`);
+  run(sim, c, 0.5, S, false, 0); run(sim, c, 0.3, E, true, 0);
+  check('with no cursor the game does not pick somebody behind a wall', c.lockId === -1, `lock ${c.lockId}`);
 }
 { // limits
   const { sim, c } = make();
@@ -164,6 +169,35 @@ const N = -Math.PI / 2, E = 0, S = Math.PI / 2;
   check('fire locks on to it and the shots hit', c.lockId === car.id && c.lockCar && car.hp < hp0, `hp ${hp0} -> ${car.hp.toFixed(0)}`);
   car.hp = 1; hover(1.0, true);
   check('once it is burning the lock lets go', car.fireT >= 0 || car.dead ? c.lockId === -1 : false, `lock ${c.lockId}`);
+}
+{ // height: a target on a roof above, and one in the street below
+  const build = (w: World) => { for (let y = 17; y < 24; y++) for (let x = 24; x < 30; x++) for (let l = G; l < G + 2; l++) w.set(x, y, l, Shape.Cube, Mat.Wall, 1); };
+  const mk = () => { const w = new World(40, 40, 8, G); for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) for (let l = 0; l < G; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement); build(w);
+    const map: GameMap = { world: w, nav: new Nav(w), lanes: new LaneGraph({ segs: [], conns: [], juncs: [] }, w.w), parking: [], spawns: [{ x: 20.5, y: 20.5, z: G }], spots: [], paveCells: [], props: [] };
+    const sim = new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9, autoTarget: true }); const c = sim.humanChar()!; c.invulnT = 1e9; return { sim, c }; };
+  {
+    const { sim, c } = mk();
+    // on the edge of a roof two levels up, 4 blocks away
+    const cop = dummy(sim, KIND_COP, 24.4, 20.5); cop.z = G + 2; cop.grounded = true;
+    const hp0 = cop.hp;
+    run(sim, c, 1.0, E, true, 3.9);
+    check('somebody on a roof above can be locked on to', c.lockId === cop.id, `lock ${c.lockId}`);
+    check('and the shots go up to them', cop.hp < hp0, `hp ${hp0} -> ${cop.hp}`);
+  }
+  {
+    const { sim, c } = mk();
+    c.x = 24.4; c.y = 20.5; c.z = G + 2; c.grounded = true;
+    const cop = dummy(sim, KIND_COP, 20.5, 20.5);
+    const hp0 = cop.hp;
+    run(sim, c, 1.0, Math.PI, true, 3.9);
+    check('from a roof, somebody in the street below is shot at downwards', c.lockId === cop.id && cop.hp < hp0, `lock ${c.lockId}, hp ${hp0} -> ${cop.hp}`);
+  }
+  {
+    const { sim, c } = make();
+    const far = dummy(sim, KIND_COP, 20.5 + 15, 20.5);
+    run(sim, c, 0.4, E, true, 15);
+    check('somebody beyond the weapon\'s range can be locked on to', c.lockId === far.id, `lock ${c.lockId}`);
+  }
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

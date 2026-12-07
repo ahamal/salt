@@ -62,6 +62,8 @@ const WANTED_AT = [20, 70, 150];
 /** Seconds a shed star stays on probation, and how much harder a wanted driver's ram hits a pursuer. */
 /** Without a cursor (keys only), the enemy must be within this angle of straight ahead, or within KEY_NEAR blocks and anywhere in front. */
 export const KEY_CONE = 0.9, KEY_NEAR = 3;
+/** How far away, and how many levels above or below, somebody can be and still be marked and locked on to. */
+export const LOCK_REACH = 22, LOCK_HEIGHT = 9;
 /** After a kill the lock passes to an enemy within this many blocks of the one who fell. */
 export const LOCK_CHAIN = 4;
 export const PROBATION = 10, RAM_BONUS = 2.4, RAM_SELF = 0.5;
@@ -735,12 +737,20 @@ export class Sim {
     return o && !o.dead && o.car < 0 && !(o.invisT > 0) ? o : null;
   }
 
-  /** Everything this character could lock on to, with a weight (lower is preferred). */
-  private lockCandidates(c: Char, each: (id: number, isCar: boolean, x: number, y: number, weight: number) => void) {
+  /**
+   * Everything this character could lock on to, with a weight (lower is preferred).
+   * Anyone within LOCK_REACH can be marked and locked, whether or not a shot would reach
+   * them: behind a wall, out of the weapon's range, on a roof above or the street below.
+   * `strict` keeps to those who can really be hit from here (in range, in sight, near level);
+   * it is used where the game chooses the target itself and must not choose a useless one.
+   */
+  private lockCandidates(c: Char, each: (id: number, isCar: boolean, x: number, y: number, weight: number) => void, strict = false) {
     const range = WDEF[c.wp].range + 1;
     const ok = (x: number, y: number, z: number) => {
       const dist = Math.hypot(x - c.x, y - c.y);
-      return dist <= range && dist >= 0.4 && Math.abs(z - c.z) <= 0.8 && this.world.los(c.x, c.y, c.z, x, y, z);
+      if (dist < 0.4) return false;
+      if (!strict) return dist <= LOCK_REACH && Math.abs(z - c.z) <= LOCK_HEIGHT;
+      return dist <= range && Math.abs(z - c.z) <= 0.8 && this.world.los(c.x, c.y, c.z, x, y, z);
     };
     for (const o of this.chars) {
       if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0 || !ok(o.x, o.y, o.z)) continue;
@@ -760,7 +770,7 @@ export class Sim {
     if (t) { c.lockX = t.x; c.lockY = t.y; }
   }
 
-  /** Everyone this character could lock on to right now (in range and in sight), for the client to pick from under the cursor. */
+  /** Everyone this character could lock on to right now, for the client to pick from under the cursor. */
   lockables(c: Char): { id: number; isCar: boolean; x: number; y: number; z: number }[] {
     const out: { id: number; isCar: boolean; x: number; y: number; z: number }[] = [];
     if (c.car >= 0 || c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov) return out;
@@ -789,7 +799,7 @@ export class Sim {
         s = dist + off * 4;
       }
       if (s < bs) { bs = s; best = id; bestCar = isCar; }
-    });
+    }, inp.aimId === -2); // with no cursor the game picks, so only from those who can be hit
     c.candId = best; c.candCar = bestCar;
   }
 
@@ -800,7 +810,7 @@ export class Sim {
       if (weight >= 100) return;
       const s = Math.hypot(x - c.lockX, y - c.lockY);
       if (s < bs) { bs = s; best = id; bestCar = isCar; }
-    });
+    }, true);
     if (best >= 0) this.setLock(c, best, bestCar);
   }
 
@@ -839,9 +849,8 @@ export class Sim {
       }
       if (t) {
         c.lockX = t.x; c.lockY = t.y;
-        if (Math.hypot(t.x - c.x, t.y - c.y) > WDEF[c.wp].range + 2.5 || Math.abs(t.z - c.z) > 1.2) drop = true;
-        c.lockLost = this.world.los(c.x, c.y, c.z, t.x, t.y, t.z) ? 0 : c.lockLost + DT;
-        if (c.lockLost > 0.4) drop = true;
+        // the lock holds through walls and at any height; only real distance breaks it
+        if (Math.hypot(t.x - c.x, t.y - c.y) > LOCK_REACH + 3 || Math.abs(t.z - c.z) > LOCK_HEIGHT + 1) drop = true;
         // letting go of fire lets go of the target (with a moment's grace for quick repeated clicks)
         c.lockIdle = inp.fire ? 0 : c.lockIdle + DT;
         if (c.lockIdle > 0.3) drop = true;
@@ -870,13 +879,19 @@ export class Sim {
     }
     const r = this.rng;
     const aim = this.assist(c, d.range);
+    // A locked target above or below is shot at up or down: the rise per block of distance
+    // that carries the shot from the muzzle to the middle of the target.
+    const lk = c.lockId >= 0 ? this.lockPos(c) : null;
+    const slope = lk ? clamp((lk.z + (c.lockCar ? 0.3 : 0.45) - oz) / Math.max(0.4, Math.hypot(lk.x - ox, lk.y - oy)), -3, 3) : 0;
     if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
-      for (let i = 0; i < d.pellets; i++)
-        this.addProj(PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * (c.sprinting ? 2 : 1), d.speed * r.range(0.9, 1.1), d.life, d.dmg * mul, by, c.id, srcCar);
+      for (let i = 0; i < d.pellets; i++) {
+        const sp = d.speed * r.range(0.9, 1.1);
+        this.addProj(PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * (c.sprinting ? 2 : 1), sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp);
+      }
     } else if (wp === Wp.Rocket) {
       this.addProj(PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1);
     } else if (wp === Wp.Flame) {
-      const p = this.addProj(PK_FLAME, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed, d.life, d.dmg * mul, by, c.id, -1);
+      const p = this.addProj(PK_FLAME, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed, d.life, d.dmg * mul, by, c.id, -1, slope * d.speed);
       p.vx += c.vx * 0.5; p.vy += c.vy * 0.5;
     } else {
       const p = this.addProj(wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, c.h, d.speed, d.life, d.dmg * mul, by, c.id, -1, 4.2);
@@ -2093,12 +2108,13 @@ export class Sim {
           dead = true;
         }
       } else {
-        if (p.k === PK_FLAME) { p.vx *= 0.955; p.vy *= 0.955; }
+        if (p.k === PK_FLAME) { p.vx *= 0.955; p.vy *= 0.955; p.vz *= 0.955; }
         const dist = Math.hypot(p.vx, p.vy) * DT;
         const n = Math.max(1, Math.ceil(dist / 0.22));
         for (let i = 0; i < n && !dead; i++) {
           const ox = p.x, oy = p.y;
           p.x += (p.vx * DT) / n; p.y += (p.vy * DT) / n;
+          if (p.k === PK_BULLET || p.k === PK_FLAME) p.z += (p.vz * DT) / n; // shots aimed up or down
           if (w.edgeBlocks(ox, oy, p.x, p.y, p.z, MOVER_SHOT)) { p.x = ox; p.y = oy; dead = true; if (p.k === PK_BULLET) this.events.push({ t: 'hit', x: ox, y: oy, z: p.z, kind: 0, by: p.by }); }
           else if (this.projHit(p)) dead = true;
         }

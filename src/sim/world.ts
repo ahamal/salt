@@ -181,6 +181,32 @@ export class World {
     return 0;
   }
 
+  /** Shape of the block the last stackTop() call ended on (0 if none). */
+  hitShape = 0;
+  /**
+   * Like surface(), but a probe that starts inside a wall climbs to the top of the whole
+   * wall instead of reporting the one block it started in. A probe in open air above the
+   * ground reports the ground, so a deck overhead is never mistaken for a wall.
+   * Sets hitL, hitMat and hitShape to the block the answer comes from.
+   */
+  stackTop(x: number, y: number, zProbe: number): number {
+    const cx = Math.floor(x), cy = Math.floor(y);
+    if (cx < 0 || cy < 0 || cx >= this.w || cy >= this.h) { this.hitMat = Mat.Wall; this.hitL = this.lv - 1; this.hitShape = Shape.Cube; return 99; }
+    let l = Math.floor(zProbe);
+    if (l >= this.lv) l = this.lv - 1;
+    const col = cy * this.w + cx, lay = this.w * this.h;
+    const start = l;
+    for (; l >= 0; l--) if (this.shape[l * lay + col]) break;
+    if (l < 0) { this.hitMat = Mat.None; this.hitL = -1; this.hitShape = 0; return 0; }
+    let s = this.shape[l * lay + col];
+    // started inside a full block: climb while there is more on top
+    if (l === start) while ((s === Shape.Cube || s === Shape.Grate || s === Shape.Glass) && l + 1 < this.lv && this.shape[(l + 1) * lay + col]) { l++; s = this.shape[l * lay + col]; }
+    this.hitMat = this.mat[l * lay + col]; this.hitL = l; this.hitShape = s;
+    if (s === Shape.Cube || s === Shape.Grate || s === Shape.Glass) return l + 1;
+    if (s === Shape.Slab) return l + 0.5;
+    return l + rampT(s, x - cx, y - cy);
+  }
+
   /** True if the point is inside a solid block. */
   solidAt(x: number, y: number, z: number): boolean {
     const cx = Math.floor(x), cy = Math.floor(y);

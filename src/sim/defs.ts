@@ -163,6 +163,8 @@ export interface Car {
   mg: number; mines: number; oil: number; cwp: number; cd: number; slipT: number;
   /** Somebody is at the door getting in: the car is held still while this is above zero. */
   holdT: number;
+  /** Ticks since the car was last pressed against something solid; while above zero the wheel can turn it on the spot. */
+  jam: number;
   /** A door standing open: which side, how far (0..1), and how much longer somebody is holding it. */
   doorSide: number; door: number; doorT: number;
   spot: number; idleT: number; sleeping: boolean; siren: boolean; horn: number; skid: number;
@@ -223,7 +225,7 @@ export const PROPS: PropDef[] = [
 /** A prop as placed in a map. */
 export interface PropPlace { type: number; x: number; y: number; z: number; h: number }
 /** A prop in play: st 0 intact, 1 broken, 2 gone. */
-export interface Prop extends PropPlace { id: number; st: number; vx: number; vy: number; hx: number; hy: number; t: number; fuse: number; by: number; cell: number; moved: boolean }
+export interface Prop extends PropPlace { id: number; st: number; vx: number; vy: number; /** upward speed while thrown through the air */ vz: number; hx: number; hy: number; t: number; fuse: number; by: number; cell: number; moved: boolean }
 
 export type Mode = 'dm' | 'points' | 'tag';
 export interface MatchCfg {

@@ -120,7 +120,7 @@ export class Renderer {
   /** Bracket drawn round the human player's locked target. */
   private lockMark!: THREE.Group;
   /** Chase camera tilt in radians from straight down: it steepens towards top-down while a building hides the player. */
-  private tilt = 0.7; private tiltWant = 0.7; private tiltClearT = 0;
+  private tilt = 0.7; private tiltWant = 0.7; private tiltClearT = 0; private hideT = 0;
   /** Player-adjustable multipliers for camera turn speed, distance and shake. */
   tune = { turn: 1, dist: 1, shake: 1 };
   private yawRate = 0;
@@ -335,13 +335,7 @@ export class Renderer {
       this.part(hinge, dl, Hh * 0.62, 0.05, -dl / 2, 0, 0, car.color, false);
       body.add(hinge);
     }
-    const sil = new THREE.Mesh(this.box, this.xray);
-    // The silhouette only draws where something is in front of it. It must wrap the whole car with
-    // room to spare: at exactly the body's size its faces share planes with the body and flicker.
-    sil.scale.set(L + 0.08, Hh + 0.16, Wd + 0.1); sil.position.y = base - 0.03 + (Hh + 0.16) / 2; sil.renderOrder = 20; sil.visible = false;
-    g.add(sil);
     g.userData.body = body;
-    g.userData.sil = sil;
     this.scene.add(g);
     return g;
   }
@@ -364,7 +358,9 @@ export class Renderer {
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c.color, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
       ring.position.y = 0.03; ring.name = 'ring';
       g.add(ring);
-      // silhouette that only draws where a wall is in the way, so players are never fully hidden
+      // A silhouette that draws only where a wall is in the way. It is shown for the local player
+      // alone, and only once the camera's own test says their body has been hidden for a moment
+      // (see hideT): not for enemies, who may hide, and not for a foot that is merely near a wall.
       const sil = new THREE.Mesh(this.box, this.xrayMat(c.color));
       // kept inside the character's collision radius so it never pokes into a wall they are hugging;
       // lifted a little so its base does not share the ground plane
@@ -540,6 +536,8 @@ export class Renderer {
           if (this.tiltClearT > 0.7) { this.tiltWant = TILTS[Math.max(0, TILTS.indexOf(this.tiltWant) - 1)]; this.tiltClearT = 0.35; }
         } else this.tiltClearT = 0;
         this.tilt = lerp(this.tilt, this.tiltWant, 1 - Math.exp(-(this.tiltWant < this.tilt ? 5 : 2.2) * dt));
+        // how long the player's body has been out of sight at the angle the camera is actually at
+        this.hideT = focus.inCar || this.sees(sim.world, focus.x, focus.y, focus.z, fx, fy, dist, this.tilt) ? 0 : this.hideT + dt;
       }
       const tilt = this.tilt; // radians away from straight down
       // keep the player close to the middle of the screen, with only a slight bias to the
@@ -656,9 +654,6 @@ export class Renderer {
         this.tmpV.set(0, mid, 0).applyEuler(body.rotation);
         body.position.set(-this.tmpV.x, mid - this.tmpV.y, -this.tmpV.z);
       }
-      const sil = g.userData.sil as THREE.Mesh;
-      sil.visible = dp >= 0;
-      if (dp >= 0) sil.material = this.xrayMat(sim.players[dp].color);
       const def = CARS[car.type];
       if (car.sinkT > 0) { const s = Math.max(0.2, 1 - car.sinkT * 0.5); g.scale.set(s, s, s); }
       if (car.dead && !g.userData.burnt) {
@@ -713,6 +708,7 @@ export class Renderer {
         // climbing into a car: duck down into the seat
         const duck = c.door === 4 ? 1 - Math.max(0, c.doorT) / 0.12 : 0;
         inner.scale.setScalar(1 - duck * 0.55);
+        const sl = g.getObjectByName('sil'); if (sl) sl.visible = c.player === humanIdx && this.hideT > 0.25;
         inner.visible = !(c.invulnT > 0 && Math.floor(time * 12) % 2 === 0);
         if (c.invisT > 0) inner.visible = Math.floor(time * 8) % 2 === 0;
       }

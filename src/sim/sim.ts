@@ -11,6 +11,7 @@ import {
 } from './defs';
 import { aiStep, aiInit, scarePeds, copDeploy } from './ai';
 import { botsStep } from './bots';
+import { Hit, newHit, roundBoxContact, boxVsRect, OPEN_N, OPEN_E, OPEN_S, OPEN_W } from './collide';
 
 const CHAR_R = 0.2;
 // Getting into a car, dragging its driver out first, and getting out all take a moment (seconds).
@@ -32,83 +33,14 @@ export const SPIN_RAMP = 3;
 export const SPIN_MIN = 1.5, SPIN_GAIN = 0.42, SPIN_MAX = 5, SPIN_DAMP = 3.5;
 export const ROOF_BASE = 0.14, ROOF_STEP = 0.3;
 
-/** How much a car body's corners are rounded off for collisions, in blocks. */
+/** How much a car body's corners are rounded off when two cars meet, in blocks. */
 const CORNER = 0.2;
-const BOX_HIT = { depth: 0, nx: 0, ny: 0, cx: 0, cy: 0 };
-/**
- * Do two rectangles overlap? Each is a centre, a heading, a length along the heading and a
- * width across it. On a hit, out holds how deep, the direction that pushes the first away
- * from the second, and a point where they touch.
- */
-function boxOverlap(ax: number, ay: number, ah: number, al: number, aw: number, bx: number, by: number, bh: number, bl: number, bw: number, out: typeof BOX_HIT): boolean {
-  const ac = Math.cos(ah), as = Math.sin(ah), bc = Math.cos(bh), bs = Math.sin(bh);
-  const dx = ax - bx, dy = ay - by;
-  let best = 1e9, nx = 0, ny = 0;
-  // the four face directions: if the boxes are apart along any one of them, they do not touch
-  for (let k = 0; k < 4; k++) {
-    const ux = k === 0 ? ac : k === 1 ? -as : k === 2 ? bc : -bs, uy = k === 0 ? as : k === 1 ? ac : k === 2 ? bs : bc;
-    const ra = (al / 2) * Math.abs(ac * ux + as * uy) + (aw / 2) * Math.abs(-as * ux + ac * uy);
-    const rb = (bl / 2) * Math.abs(bc * ux + bs * uy) + (bw / 2) * Math.abs(-bs * ux + bc * uy);
-    const d = dx * ux + dy * uy;
-    const o = ra + rb - Math.abs(d);
-    if (o <= 0) return false;
-    if (o < best) { best = o; const sg = d >= 0 ? 1 : -1; nx = ux * sg; ny = uy * sg; }
-  }
-  // where they touch: the corners of each that lie inside the other
-  let cx = 0, cy = 0, cn = 0;
-  for (let k = 0; k < 4; k++) {
-    const sl = k & 1 ? 1 : -1, sw = k & 2 ? 1 : -1;
-    let px = ax + ac * sl * al / 2 - as * sw * aw / 2, py = ay + as * sl * al / 2 + ac * sw * aw / 2;
-    let lx = (px - bx) * bc + (py - by) * bs, ly = -(px - bx) * bs + (py - by) * bc;
-    if (Math.abs(lx) <= bl / 2 + 0.01 && Math.abs(ly) <= bw / 2 + 0.01) { cx += px; cy += py; cn++; }
-    px = bx + bc * sl * bl / 2 - bs * sw * bw / 2; py = by + bs * sl * bl / 2 + bc * sw * bw / 2;
-    lx = (px - ax) * ac + (py - ay) * as; ly = -(px - ax) * as + (py - ay) * ac;
-    if (Math.abs(lx) <= al / 2 + 0.01 && Math.abs(ly) <= aw / 2 + 0.01) { cx += px; cy += py; cn++; }
-  }
-  out.depth = best; out.nx = nx; out.ny = ny;
-  if (cn) { out.cx = cx / cn; out.cy = cy / cn; } else { out.cx = (ax + bx) / 2; out.cy = (ay + by) / 2; }
-  return true;
-}
-
-/**
- * Two rectangles with their corners rounded by radius c. Each is treated as a smaller
- * rectangle grown outwards by c, so they touch when the smaller ones come within 2c.
- */
-function roundBoxOverlap(ax: number, ay: number, ah: number, al: number, aw: number, bx: number, by: number, bh: number, bl: number, bw: number, c: number, out: typeof BOX_HIT): boolean {
-  const ial = al - 2 * c, iaw = aw - 2 * c, ibl = bl - 2 * c, ibw = bw - 2 * c;
-  // cores overlapping outright: the plain rectangle test, plus the rounding
-  if (boxOverlap(ax, ay, ah, ial, iaw, bx, by, bh, ibl, ibw, out)) { out.depth += 2 * c; return true; }
-  // otherwise the nearest approach of the two cores is between a corner of one and the other's outline
-  const ac = Math.cos(ah), as = Math.sin(ah), bc = Math.cos(bh), bs = Math.sin(bh);
-  // Two passes: find the nearest approach, then average every pairing that is about as near.
-  // Flat faces meeting squarely touch along a line, and the contact belongs in its middle;
-  // taking just one end of it would hand out a twist that is not there.
-  let best = 2 * c, pax = 0, pay = 0, pbx = 0, pby = 0, cnt = 0;
-  for (let pass = 0; pass < 2; pass++) {
-    for (let k = 0; k < 8; k++) {
-      const fromA = k < 4, sl = k & 1 ? 1 : -1, sw = k & 2 ? 1 : -1;
-      // a corner of one core...
-      const px = fromA ? ax + ac * sl * ial / 2 - as * sw * iaw / 2 : bx + bc * sl * ibl / 2 - bs * sw * ibw / 2;
-      const py = fromA ? ay + as * sl * ial / 2 + ac * sw * iaw / 2 : by + bs * sl * ibl / 2 + bc * sw * ibw / 2;
-      // ...and the nearest point of the other core to it
-      const ox = fromA ? bx : ax, oy = fromA ? by : ay, oc = fromA ? bc : ac, os = fromA ? bs : as, ol = fromA ? ibl : ial, ow = fromA ? ibw : iaw;
-      const lx = (px - ox) * oc + (py - oy) * os, ly = -(px - ox) * os + (py - oy) * oc;
-      const qlx = Math.max(-ol / 2, Math.min(ol / 2, lx)), qly = Math.max(-ow / 2, Math.min(ow / 2, ly));
-      const qx = ox + oc * qlx - os * qly, qy = oy + os * qlx + oc * qly;
-      const d = Math.hypot(px - qx, py - qy);
-      if (pass === 0) { if (d < best) best = d; }
-      else if (d <= best + 0.015) { cnt++; if (fromA) { pax += px; pay += py; pbx += qx; pby += qy; } else { pax += qx; pay += qy; pbx += px; pby += py; } }
-    }
-    if (pass === 0 && best >= 2 * c) return false;
-  }
-  if (!cnt || best < 1e-6) return false;
-  pax /= cnt; pay /= cnt; pbx /= cnt; pby /= cnt;
-  const sep = Math.hypot(pax - pbx, pay - pby);
-  if (sep < 1e-6) return false;
-  out.depth = 2 * c - best;
-  out.nx = (pax - pbx) / sep; out.ny = (pay - pby) / sep;
-  out.cx = (pax + pbx) / 2; out.cy = (pay + pby) / 2;
-  return true;
+/** And when a car meets the world: much smaller, so the drawn corner shows past it by no more than 0.025. */
+const CAR_ROUND = 0.06;
+const BOX_HIT: Hit = newHit();
+/** Two car bodies: their drawn rectangles with the corners rounded by c. */
+function roundBoxOverlap(ax: number, ay: number, ah: number, al: number, aw: number, bx: number, by: number, bh: number, bl: number, bw: number, c: number, out: Hit): boolean {
+  return roundBoxContact(ax, ay, ah, al - 2 * c, aw - 2 * c, c, bx, by, bh, bl - 2 * c, bw - 2 * c, c, out);
 }
 
 /**
@@ -159,7 +91,6 @@ export class Sim {
   it = -1;
   human = -1;
   private circ = new Float32Array(8);
-  private circ2 = new Float32Array(8);
 
   constructor(public map: GameMap, public cfg: MatchCfg) {
     this.world = map.world;
@@ -190,7 +121,7 @@ export class Sim {
     // parked cars
     for (let i = 0; i < map.parking.length; i++) this.spawnParked(i, map.parking[i].type ?? -1);
     for (const pp of map.props) {
-      const p: Prop = { ...pp, id: this.props.length, st: 0, vx: 0, vy: 0, hx: pp.x, hy: pp.y, t: 0, fuse: 0, by: -1, cell: -1, moved: false };
+      const p: Prop = { ...pp, id: this.props.length, st: 0, vx: 0, vy: 0, vz: 0, hx: pp.x, hy: pp.y, t: 0, fuse: 0, by: -1, cell: -1, moved: false };
       this.props.push(p);
       this.bucket(p);
     }
@@ -221,7 +152,7 @@ export class Sim {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
       vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
-      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
+      mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, jam: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
     this.carMap.set(car.id, car);
@@ -385,18 +316,36 @@ export class Sim {
     return true;
   }
 
-  /** Can this character move from where it is to (nx, ny)? Checks solids and thin edges. */
+  /** Set by canMove when a wall cell refused the move: the nearest point of that cell to the character. */
+  private blk = false; private blkX = 0; private blkY = 0;
+
+  /**
+   * Can this character move from where it is to (nx, ny)? Checks solids and thin edges.
+   * The body is a circle, tested exactly against every cell it would touch: a cell stands
+   * as a wall where its surface is more than a step above the character's feet.
+   */
   canMove(c: Char, nx: number, ny: number): boolean {
+    this.blk = false;
     const w = this.world, z = c.z, r = CHAR_R;
     // zt is how high to look for ground; lim is how high a surface may be and still be stepped on to
     const zt = z + STEP, lim = z + (c.grounded ? CLIMB : AIR_CLIMB);
     if (w.surface(nx, ny, zt) > lim) return false;
-    // Body width: a side that is already touching a wall (for example after stepping
-    // off a stair beside it) must not stop the character moving away from that wall.
-    if (w.surface(nx + r, ny, zt) > lim && !(nx <= c.x && w.surface(c.x + r, c.y, zt) > lim)) return false;
-    if (w.surface(nx - r, ny, zt) > lim && !(nx >= c.x && w.surface(c.x - r, c.y, zt) > lim)) return false;
-    if (w.surface(nx, ny + r, zt) > lim && !(ny <= c.y && w.surface(c.x, c.y + r, zt) > lim)) return false;
-    if (w.surface(nx, ny - r, zt) > lim && !(ny >= c.y && w.surface(c.x, c.y - r, zt) > lim)) return false;
+    const gx0 = Math.floor(nx - r), gx1 = Math.floor(nx + r), gy0 = Math.floor(ny - r), gy1 = Math.floor(ny + r);
+    const ccx = Math.floor(nx), ccy = Math.floor(ny);
+    for (let cy = gy0; cy <= gy1; cy++)
+      for (let cx = gx0; cx <= gx1; cx++) {
+        if (cx === ccx && cy === ccy) continue;
+        // the nearest point of that cell to where the body would be
+        const qx = nx < cx ? cx : nx > cx + 1 ? cx + 1 : nx, qy = ny < cy ? cy : ny > cy + 1 ? cy + 1 : ny;
+        const d1 = Math.hypot(nx - qx, ny - qy);
+        if (d1 >= r - 1e-4) continue;
+        // (looked up a hair inside the cell, so a point on the boundary reads this cell and not its neighbour)
+        if (w.surface(qx + (cx + 0.5 - qx) * 0.02, qy + (cy + 0.5 - qy) * 0.02, zt) <= lim) continue;
+        // A body already touching a wall (after stepping off a stair beside it, say) must not be
+        // stopped from moving away from it, or along it: only getting closer is barred.
+        const px = c.x < cx ? cx : c.x > cx + 1 ? cx + 1 : c.x, py = c.y < cy ? cy : c.y > cy + 1 ? cy + 1 : c.y;
+        if (d1 < Math.hypot(c.x - px, c.y - py) - 1e-7) { this.blkX = px; this.blkY = py; this.blk = true; return false; }
+      }
     return !this.edgeBars(c, c.x, c.y, nx, ny);
   }
 
@@ -482,7 +431,18 @@ export class Sim {
 
   private updateChar(c: Char) {
     c.px = c.x; c.py = c.y; c.pz = c.z;
-    if (c.dead) { c.deadT += DT; return; }
+    if (c.dead) {
+      c.deadT += DT;
+      // a body thrown by a blast or a car flies, lands and slides to a stop
+      if (!c.grounded || Math.abs(c.vx) + Math.abs(c.vy) > 0.05) {
+        const nx = c.x + c.vx * DT, ny = c.y + c.vy * DT;
+        if (this.canMove(c, nx, ny)) { c.x = nx; c.y = ny; } else { c.vx *= -0.2; c.vy *= -0.2; }
+        const g = this.world.surface(c.x, c.y, c.z + STEP);
+        if (c.grounded) { if (g < c.z - 0.05) c.grounded = false; else { const k = Math.exp(-7 * DT); c.vx *= k; c.vy *= k; } }
+        else { c.vz -= 15 * DT; c.z += c.vz * DT; if (c.z <= g) { c.z = g; c.grounded = true; c.vz = 0; } }
+      }
+      return;
+    }
     if (c.cd > 0) c.cd -= DT;
     if (c.invulnT > 0) c.invulnT -= DT;
     if (c.invisT > 0) c.invisT -= DT;
@@ -605,9 +565,24 @@ export class Sim {
     const dx = c.vx * DT, dy = c.vy * DT;
     if (dx !== 0 || dy !== 0) {
       if (this.canMove(c, c.x + dx, c.y + dy)) { c.x += dx; c.y += dy; }
-      else if (this.canMove(c, c.x + dx, c.y)) { c.x += dx; c.vy = 0; }
-      else if (this.canMove(c, c.x, c.y + dy)) { c.y += dy; c.vx = 0; }
-      else { c.vx = 0; c.vy = 0; }
+      else {
+        // what stopped it, if it was a wall: the nearest point of that wall
+        const hit = this.blk, bx = this.blkX, by = this.blkY;
+        if (this.canMove(c, c.x + dx, c.y)) { c.x += dx; c.vy = 0; }
+        else if (this.canMove(c, c.x, c.y + dy)) { c.y += dy; c.vx = 0; }
+        else {
+          // Neither straight way is open: this is the outside corner of a wall. Slide round it,
+          // keeping the part of the step that runs along the corner and dropping the part into it.
+          let slid = false;
+          const ex = c.x - bx, ey = c.y - by, el = Math.hypot(ex, ey);
+          if (hit && el > 1e-5) {
+            const nx = ex / el, ny = ey / el, into = dx * nx + dy * ny;
+            const sx = dx - into * nx + nx * 0.002, sy = dy - into * ny + ny * 0.002;
+            if (Math.hypot(sx, sy) > 1e-4 && this.canMove(c, c.x + sx, c.y + sy)) { c.x += sx; c.y += sy; slid = true; }
+          }
+          if (!slid) { c.vx = 0; c.vy = 0; }
+        }
+      }
       c.walk += Math.hypot(dx, dy);
     }
     // standing on a car roof: the car carries you with it
@@ -1222,157 +1197,180 @@ export class Sim {
     }
     return n;
   }
-  // What the middle of a car is standing on, read by carGround(): a slope (its rise per
-  // block, and the direction it rises in). Stairs count as a steep ramp: they only look stepped.
-  private cgK = 0; private cgX = 0; private cgY = 0;
-  private cgOx = 0; private cgOy = 0;
-  private carGround(car: Car, x: number, y: number, zt: number) {
-    const w = this.world;
-    this.cgOx = x; this.cgOy = y; this.cgK = 0;
-    w.surface(x, y, zt);
-    if (w.hitL < 0) return;
-    const sh = w.shape[w.idx(Math.floor(x), Math.floor(y), w.hitL)];
-    if (!isRamp(sh)) return;
-    const d = rampDir(sh);
-    this.cgK = sh <= Shape.RampW || sh >= Shape.StairN ? 1 : 0.5;
-    this.cgX = d === 1 ? 1 : d === 3 ? -1 : 0; this.cgY = d === 2 ? 1 : d === 0 ? -1 : 0;
-  }
+  // ---------------------------------------------------------------- a car against the solid world
+  // See docs/PHYSICS.md part 4. The body is the drawn rectangle with its corners rounded by
+  // CAR_ROUND. Each cell of the world under it is open, or solid over a rectangle; contacts
+  // with those rectangles and with thin edges are found exactly and then resolved by pushing
+  // the car out, never by refusing the move.
+
+  // The window of cells being looked at, and for each: 0 not looked at yet, 1 open, 2 solid all over, 3 solid over part (cRect).
+  private cgx = 0; private cgy = 0; private cw = 0; private chh = 0;
+  private cState = new Uint8Array(400);
+  private cRect = new Float32Array(1600);
+  // the car being tested: height, whether it stands on level ground (the quick case), and its centreline
+  private cZ = 0; private cFlat = false; private cAir = false; private cRx = 0; private cRy = 0; private cUx = 0; private cUy = 0; private cSpan = 0; private cSlope = false;
+  private cHit: Hit = newHit(); private tHit: Hit = newHit();
+  /** Set by carContact when it broke a rail or fence, and by resolveCar: the hardest closing speed met. */
+  private cBroke = 0; private cImpact = 0;
 
   /**
-   * Is a point on the edge of a car's body (px, py), belonging to the body circle centred
-   * at (cx, cy), somewhere the car cannot be? Call carGround() for the car's middle first.
-   *
-   * - A surface more than a step above the car's own height stops it. On a slope the height
-   *   allowed rises with the slope, so the nose of a long vehicle (a bus is over three blocks)
-   *   can be further up a ramp than its middle, and can reach the deck at the top.
-   * - The flank of a ramp or a flight of stairs is a wall to a car beside it: a slope is
-   *   driven on to from its foot or its top.
+   * What one cell is to the car being tested. A car's wheels climb a step of CAR_STEP, so a
+   * cell is a wall where it stands more than that above the ground the car is on beside it
+   * (not above the car's own middle: a car on a kerb or a ramp must not see a wall as a step).
    */
-  private carPointBlocked(px: number, py: number, cx: number, cy: number, z: number, zt: number): boolean {
-    const w = this.world;
-    const g = w.surface(px, py, zt);
-    if (w.hitL < 0 || g <= z + 0.05) return false;
-    const sh = w.shape[w.idx(Math.floor(px), Math.floor(py), w.hitL)];
-    const ramp = isRamp(sh);
-    if (g > zt) {
-      // how much higher the ground may fairly be here: uphill of the car's middle along the
-      // slope it stands on, or along the slope this point is on
-      let rise = 0;
-      const ox = px - this.cgOx, oy = py - this.cgOy;
-      if (this.cgK > 0) rise = Math.max(rise, (ox * this.cgX + oy * this.cgY) * this.cgK);
-      if (ramp) {
-        const d = rampDir(sh), k = sh <= Shape.RampW || sh >= Shape.StairN ? 1 : 0.5;
-        rise = Math.max(rise, (ox * (d === 1 ? 1 : d === 3 ? -1 : 0) + oy * (d === 2 ? 1 : d === 0 ? -1 : 0)) * k);
+  private cellState(cx: number, cy: number): number {
+    const lx = cx - this.cgx, ly = cy - this.cgy;
+    if (lx < 0 || ly < 0 || lx >= this.cw || ly >= this.chh) return 1;
+    const i = ly * this.cw + lx;
+    let st = this.cState[i];
+    if (st) return st;
+    const w = this.world, z = this.cZ;
+    // the ground the car stands on next to this cell: under the nearest point of its centreline
+    let ref = z;
+    if (!this.cFlat && !this.cAir) {
+      const t = clamp((cx + 0.5 - this.cRx) * this.cUx + (cy + 0.5 - this.cRy) * this.cUy, 0, this.cSpan);
+      const px = this.cRx + this.cUx * t, py = this.cRy + this.cUy * t;
+      const g = w.stackTop(px, py, z + CAR_STEP + 0.1);
+      const sloped = this.cSlope || isRamp(w.hitShape);
+      // Higher ground under that part of the car (a kerb it is mounting, a slope it is climbing)
+      // is what that part stands on. Lower ground counts only on a slope: off a ledge the body
+      // overhangs, rigid, at the height of its middle.
+      if (g > z) { if (g <= z + CAR_STEP + 0.1 + Math.abs(t - this.cSpan / 2) * 1.05) ref = g; }
+      else if (sloped) ref = g;
+    }
+    const lim = ref + CAR_STEP + 0.1;
+    const top = w.stackTop(cx + 0.5, cy + 0.5, lim);
+    const sh = w.hitShape, l = w.hitL;
+    if (l < 0 || !isRamp(sh)) st = top > lim + 1e-4 ? 2 : 1;
+    else {
+      // a slope: solid from where it passes the limit to its high end
+      const full = sh <= Shape.RampW || sh >= Shape.StairN, lo = l + (full || sh <= Shape.LoW ? 0 : 0.5), k = full ? 1 : 0.5;
+      const tc = (lim - lo) / k;
+      if (tc >= 1 - 1e-4) st = 1;
+      else if (tc <= 0) st = 2;
+      else {
+        st = 3;
+        const d = rampDir(sh), j = i * 4;
+        this.cRect[j] = d === 1 ? cx + tc : cx; this.cRect[j + 1] = d === 2 ? cy + tc : cy;
+        this.cRect[j + 2] = d === 3 ? cx + 1 - tc : cx + 1; this.cRect[j + 3] = d === 0 ? cy + 1 - tc : cy + 1;
       }
-      if (g > zt + rise) return true;
     }
-    if (!ramp || g <= z + 0.2) return false;
-    // a slope that rises north or south has its flanks to east and west, and the other way about
-    const across = (rampDir(sh) & 1) === 0 ? Math.floor(px) !== Math.floor(cx) : Math.floor(py) !== Math.floor(cy);
-    // it is only a flank if the ground this part of the car stands on is lower: on a ramp
-    // several cells wide the next cell across is the same slope at the same height
-    return across && g > w.surface(cx, cy, zt) + 0.15;
-  }
-
-  carFits(car: Car, x: number, y: number, h: number, z: number): boolean {
-    // a little above the step height, so the nose of a long car can ride up a half ramp
-    const w = this.world, zt = z + CAR_STEP + 0.1;
-    this.carGround(car, x, y, zt);
-    const r = CARS[car.type].wid / 2 - 0.04;
-    const n = this.carCircles(car, x, y, h, this.circ);
-    for (let i = 0; i < n; i++) {
-      const cx = this.circ[i * 2], cy = this.circ[i * 2 + 1];
-      if (this.carPointBlocked(cx + r, cy, cx, cy, z, zt) || this.carPointBlocked(cx - r, cy, cx, cy, z, zt) || this.carPointBlocked(cx, cy + r, cx, cy, z, zt) || this.carPointBlocked(cx, cy - r, cx, cy, z, zt)) return false;
-    }
-    return true;
+    this.cState[i] = st;
+    return st;
   }
 
   /**
-   * True if a thin edge stops the car moving to a new pose. Rails and light fences
-   * give way to a fast car, at a cost in speed and bodywork.
+   * The deepest contact between a car, at its present pose, and the solid world. Returns how
+   * deep (0 if it touches nothing) and leaves the contact in cHit. Rails and light fences in
+   * the way are broken when breakSp is 6 or more, and counted in cBroke.
    */
-  private carEdgeBlocked(car: Car, x: number, y: number, h: number, speed: number): boolean {
-    // Each of the car's circles against each edge line nearby, by the same rule as for people:
-    // barred if a circle's centre would cross the edge or the move takes it further into one.
-    // A car that is already astride an edge (after a jump, or a shove) can therefore always drive off.
-    const w = this.world;
-    const r = CARS[car.type].wid / 2 - 0.04;
-    const z = car.z, l = Math.floor(z + 0.05);
-    const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
-    this.carCircles(car, x, y, h, this.circ2);
-    const c0 = this.circ, c1 = this.circ2;
-    // the cells the car covers, before and after
-    let lox = 1e9, hix = -1e9, loy = 1e9, hiy = -1e9;
-    for (let i = 0; i < n; i++) {
-      lox = Math.min(lox, c0[i * 2], c1[i * 2]); hix = Math.max(hix, c0[i * 2], c1[i * 2]);
-      loy = Math.min(loy, c0[i * 2 + 1], c1[i * 2 + 1]); hiy = Math.max(hiy, c0[i * 2 + 1], c1[i * 2 + 1]);
-    }
-    const gx0 = Math.floor(lox - r), gx1 = Math.floor(hix + r), gy0 = Math.floor(loy - r), gy1 = Math.floor(hiy + r);
-    const rearX = c0[0], rearY = c0[1], noseX = c0[(n - 1) * 2], noseY = c0[(n - 1) * 2 + 1];
+  private carContact(car: Car, breakSp: number): number {
+    const def = CARS[car.type], w = this.world;
+    const r = Math.min(CAR_ROUND, def.wid / 2 - 0.02);
+    const cl = def.len - 2 * r, cwd = def.wid - 2 * r;
+    const ac = Math.cos(car.h), as = Math.sin(car.h);
+    const ex = Math.abs(ac) * def.len / 2 + Math.abs(as) * def.wid / 2, ey = Math.abs(as) * def.len / 2 + Math.abs(ac) * def.wid / 2;
+    const gx0 = Math.floor(car.x - ex), gx1 = Math.floor(car.x + ex), gy0 = Math.floor(car.y - ey), gy1 = Math.floor(car.y + ey);
+    // the window is one cell wider all round, for asking about neighbours
+    this.cgx = gx0 - 1; this.cgy = gy0 - 1; this.cw = gx1 - gx0 + 3; this.chh = gy1 - gy0 + 3;
+    if (this.cw * this.chh > 400) return 0;
+    this.cState.fill(0, 0, this.cw * this.chh);
+    const z = car.z;
+    this.cZ = z; this.cAir = !car.grounded;
+    const span = def.len / 2 - def.wid / 2;
+    this.cRx = car.x - ac * span; this.cRy = car.y - as * span; this.cUx = ac; this.cUy = as; this.cSpan = span * 2;
+    // on level ground every part of the car stands at the height of its middle: nothing more to look up
+    w.stackTop(car.x, car.y, z + CAR_STEP + 0.1);
+    this.cSlope = isRamp(w.hitShape);
+    this.cFlat = car.grounded && !this.cSlope && Math.abs(car.pitch) < 0.03;
+    let best = 0;
+    const out = this.cHit, th = this.tHit;
+    for (let cy = gy0; cy <= gy1; cy++)
+      for (let cx = gx0; cx <= gx1; cx++) {
+        const st = this.cellState(cx, cy);
+        if (st === 1) continue;
+        let x0 = cx, y0 = cy, x1 = cx + 1, y1 = cy + 1;
+        if (st === 3) { const j = ((cy - this.cgy) * this.cw + (cx - this.cgx)) * 4; x0 = this.cRect[j]; y0 = this.cRect[j + 1]; x1 = this.cRect[j + 2]; y1 = this.cRect[j + 3]; }
+        // a side is open unless it lies on the cell's boundary and the cell beyond is wall too
+        let open = 0;
+        if (y0 > cy || this.cellState(cx, cy - 1) !== 2) open |= OPEN_N;
+        if (x1 < cx + 1 || this.cellState(cx + 1, cy) !== 2) open |= OPEN_E;
+        if (y1 < cy + 1 || this.cellState(cx, cy + 1) !== 2) open |= OPEN_S;
+        if (x0 > cx || this.cellState(cx - 1, cy) !== 2) open |= OPEN_W;
+        if (boxVsRect(car.x, car.y, car.h, cl, cwd, r, x0, y0, x1, y1, open, car.x, car.y, th) && th.depth > best) { best = th.depth; out.depth = th.depth; out.nx = th.nx; out.ny = th.ny; out.cx = th.cx; out.cy = th.cy; }
+      }
+    // thin edges: rails, fences and walls standing on the lines between cells
+    const l = Math.floor(z + 0.05);
     for (let pass = 0; pass < 2; pass++) {
-      // pass 0: edges on lines of constant x (the east side of cell A-1,B); pass 1: constant y (the south side of cell B,A-1)
+      // pass 0: lines of constant x (the east side of cell A-1, B); pass 1: constant y (the south side of cell B, A-1)
       const a0 = pass === 0 ? gx0 + 1 : gy0 + 1, a1 = pass === 0 ? gx1 : gy1, b0 = pass === 0 ? gy0 : gx0, b1 = pass === 0 ? gy1 : gx1;
       for (let A = a0; A <= a1; A++)
         for (let B = b0; B <= b1; B++) {
           const t = pass === 0 ? w.edgeAt(A - 1, B, l, 1) : w.edgeAt(B, A - 1, l, 2);
           if (!w.edgeStops(t, l, z, MOVER_CAR)) continue;
-          const ex = w.hitEdge.x, ey = w.hitEdge.y, el = w.hitEdge.l, ed = w.hitEdge.d;
-          // in this edge's own frame it runs from (0,0) to (0,1)
-          const u = (px: number, py: number) => (pass === 0 ? px - A : py - A), v = (px: number, py: number) => (pass === 0 ? py - B : px - B);
-          // Already astride it? Then the car is through, however that happened, and the edge no longer holds it.
-          const ru = u(rearX, rearY), nu = u(noseX, noseY);
-          let astride = false;
-          if ((ru < 0) !== (nu < 0)) { const vc = v(rearX, rearY) + ((v(noseX, noseY) - v(rearX, rearY)) * -ru) / (nu - ru); astride = vc >= -r && vc <= 1 + r; }
-          for (let i = 0; i < n && !astride; i++) {
-            const pu = u(c0[i * 2], c0[i * 2 + 1]), pv = v(c0[i * 2], c0[i * 2 + 1]);
-            if (Math.hypot(pu, pv - Math.max(0, Math.min(1, pv))) < r - 0.03) astride = true;
-          }
-          if (astride) continue;
-          let bars = false;
-          for (let i = 0; i < n && !bars; i++) bars = segBars(u(c0[i * 2], c0[i * 2 + 1]), v(c0[i * 2], c0[i * 2 + 1]), u(c1[i * 2], c1[i * 2 + 1]), v(c1[i * 2], c1[i * 2 + 1]), r);
-          if (!bars) continue;
-          if ((t === Edge.Rail || t === Edge.Fence) && speed >= 6) {
-            this.breakEdge(ex, ey, el, ed);
-            car.vx *= 0.8; car.vy *= 0.8;
-            this.damageCar(car, 6, -1, true);
-            continue;
-          }
-          return true;
+          const eX = w.hitEdge.x, eY = w.hitEdge.y, eL = w.hitEdge.l, eD = w.hitEdge.d;
+          // its ends are open unless the same line carries on with another edge
+          const before = pass === 0 ? w.edgeAt(A - 1, B - 1, l, 1) : w.edgeAt(B - 1, A - 1, l, 2);
+          const after = pass === 0 ? w.edgeAt(A - 1, B + 1, l, 1) : w.edgeAt(B + 1, A - 1, l, 2);
+          const endA = !w.edgeStops(before, l, z, MOVER_CAR), endB = !w.edgeStops(after, l, z, MOVER_CAR);
+          const open = pass === 0 ? OPEN_W | OPEN_E | (endA ? OPEN_N : 0) | (endB ? OPEN_S : 0) : OPEN_N | OPEN_S | (endA ? OPEN_W : 0) | (endB ? OPEN_E : 0);
+          const hit = pass === 0 ? boxVsRect(car.x, car.y, car.h, cl, cwd, r, A, B, A, B + 1, open, car.x, car.y, th) : boxVsRect(car.x, car.y, car.h, cl, cwd, r, B, A, B + 1, A, open, car.x, car.y, th);
+          if (!hit) continue;
+          if ((t === Edge.Rail || t === Edge.Fence) && breakSp >= 6) { this.breakEdge(eX, eY, eL, eD); this.cBroke++; continue; }
+          if (th.depth > best) { best = th.depth; out.depth = th.depth; out.nx = th.nx; out.ny = th.ny; out.cx = th.cx; out.cy = th.cy; }
         }
     }
-    return false;
-  }
-
-  /** Can this car be shoved to a new spot (by another car or a prop)? Walls and standing edges both say no. */
-  private carCanShift(car: Car, x: number, y: number): boolean {
-    return this.carFits(car, x, y, car.h, car.z) && !this.carEdgeBlocked(car, x, y, car.h, 0);
+    return best;
   }
 
   /**
-   * A car that has ended up partly inside something solid (it came down from a jump with
-   * its nose over a wall, say) is eased back out, away from whatever its circles are in.
+   * Push a car out of anything solid it is in, taking away the speed that was carrying it in.
+   * Works on the deepest contact first and looks again, up to six times. Returns how deep it
+   * still is afterwards (more than a hair means it is wedged and could not be freed).
+   * The hardest closing speed met is left in cImpact. With `turn`, a blow off-centre swings the car.
    */
-  private unstickCar(car: Car) {
-    const w = this.world, zt = car.z + CAR_STEP + 0.1;
-    const r = CARS[car.type].wid / 2 - 0.04;
-    this.carGround(car, car.x, car.y, zt);
-    const n = this.carCircles(car, car.x, car.y, car.h, this.circ);
-    let px = 0, py = 0;
-    for (let i = 0; i < n; i++) {
-      const cx = this.circ[i * 2], cy = this.circ[i * 2 + 1];
-      if (this.carPointBlocked(cx + r, cy, cx, cy, car.z, zt)) px -= 1;
-      if (this.carPointBlocked(cx - r, cy, cx, cy, car.z, zt)) px += 1;
-      if (this.carPointBlocked(cx, cy + r, cx, cy, car.z, zt)) py -= 1;
-      if (this.carPointBlocked(cx, cy - r, cx, cy, car.z, zt)) py += 1;
+  private resolveCar(car: Car, breakSp: number, turn: boolean): number {
+    const def = CARS[car.type];
+    for (let it = 0; it < 6; it++) {
+      const d = this.carContact(car, breakSp);
+      if (d <= 0.002) return 0;
+      const h = this.cHit;
+      car.x += h.nx * d; car.y += h.ny * d;
+      const vn = car.vx * h.nx + car.vy * h.ny;
+      if (vn < 0) {
+        if (-vn > this.cImpact) this.cImpact = -vn;
+        // a hard hit bounces a little; a slow press does not, so a car held against a wall sits still
+        const e = -vn > 1.5 ? 0.25 : 0;
+        car.vx -= (1 + e) * vn * h.nx; car.vy -= (1 + e) * vn * h.ny;
+        // scraping costs a little speed
+        car.vx *= 0.99; car.vy *= 0.99;
+        if (turn && -vn > 1 && car.grounded) {
+          // where it was struck, relative to its middle: a clipped corner swings the nose away from the wall
+          const rx = h.cx - car.x, ry = h.cy - car.y;
+          car.w = clamp(car.w + ((rx * h.ny - ry * h.nx) * -vn * 0.45) / (0.3 + def.len * def.len * 0.3), -SPIN_MAX, SPIN_MAX);
+        }
+      }
     }
-    const pl = Math.hypot(px, py);
-    if (pl < 1e-6) return;
-    px /= pl; py /= pl;
-    car.x += px * 0.06; car.y += py * 0.06;
-    // and stop driving further into it
-    const vn = car.vx * px + car.vy * py;
-    if (vn < 0) { car.vx -= px * vn; car.vy -= py * vn; }
-    car.sleeping = false;
+    return this.carContact(car, 0);
+  }
+
+  /** Is this pose clear of the solid world for this car? */
+  carFits(car: Car, x: number, y: number, h: number, z: number): boolean {
+    const ox = car.x, oy = car.y, oh = car.h, oz = car.z;
+    car.x = x; car.y = y; car.h = h; car.z = z;
+    const d = this.carContact(car, 0);
+    car.x = ox; car.y = oy; car.h = oh; car.z = oz;
+    return d <= 0.02;
+  }
+
+  /**
+   * Move a car to a new spot because something pushed it (another car, a prop). It goes
+   * there and is then pushed back out of any wall, so a shove never leaves it inside one.
+   */
+  private shiftCar(car: Car, x: number, y: number) {
+    const ox = car.x, oy = car.y;
+    car.x = x; car.y = y;
+    if (this.resolveCar(car, 0, false) > 0.02) { car.x = ox; car.y = oy; }
   }
 
   breakEdge(x: number, y: number, l: number, d: number) {
@@ -1407,7 +1405,11 @@ export class Sim {
 
   private updateCar(car: Car) {
     car.px = car.x; car.py = car.y; car.pz = car.z; car.ph = car.h;
-    if (car.dead) { car.deadT += DT; return; }
+    if (car.dead) {
+      car.deadT += DT;
+      // a wreck that has been thrown or shoved keeps moving until it comes to rest
+      if (car.grounded && car.vx === 0 && car.vy === 0 && car.w === 0) return;
+    }
     const def = CARS[car.type];
     if (car.type === CAR_TANK) {
       // the turret swings towards the driver's aim; with no aim (or nobody aboard) it settles along the hull
@@ -1450,7 +1452,7 @@ export class Sim {
       if (car.grounded) {
         car.vx *= 0.93; car.vy *= 0.93; car.w *= 0.9;
         car.overT += DT;
-        if (car.overT > ROOF_FIRE && car.fireT < 0) { car.fireT = 2.2; if (car.drive) car.drive.panicT = 6; }
+        if (car.overT > ROOF_FIRE && car.fireT < 0 && !car.dead) { car.fireT = 2.2; if (car.drive) car.drive.panicT = 6; }
       }
     }
     if (car.holdT > 0) { car.holdT -= DT; thr = 0; hb = true; car.vx *= 0.85; car.vy *= 0.85; }
@@ -1506,7 +1508,11 @@ export class Sim {
       let rate = def.turn * clamp(s / 2.2, 0, 1) * (1 - 0.3 * clamp((s - 6) / 7, 0, 1));
       if (hb && s > 3) rate *= 1.4;
       if (car.slipT > 0) steer += Math.sin(this.time * 9 + car.id) * 0.8;
-      nh = car.h + clamp(steer, -1, 1) * rate * DT * (vf >= 0 ? 1 : -1);
+      // Boxed in and pushing: the wheel still swings the car a little, as it would while creeping,
+      // so a driver can work out of a tight spot. The body is pushed off the wall as it turns.
+      const jammed = car.jam > 0 && thr !== 0 && s < 1;
+      if (jammed) rate = Math.max(rate, WRIGGLE);
+      nh = car.h + clamp(steer, -1, 1) * rate * DT * ((jammed ? thr : vf) >= 0 ? 1 : -1);
       car.vx = fx * vf - fy * vl;
       car.vy = fy * vf + fx * vl;
     }
@@ -1516,27 +1522,31 @@ export class Sim {
       car.w *= Math.exp(-(car.grounded ? SPIN_DAMP : 0.4) * DT);
       if (Math.abs(car.w) < 0.03) car.w = 0;
     }
-    // horizontal move with wall collision
-    if (car.grounded && !this.carFits(car, car.x, car.y, car.h, car.z)) this.unstickCar(car);
-    const dx = car.vx * DT, dy = car.vy * DT;
+    // Horizontal move. The car is carried forward in parts small enough that nothing is
+    // skipped over, and after each part is pushed out of anything solid it has run into.
+    const dx = car.vx * DT, dy = car.vy * DT, dh = angDiff(nh, car.h);
     let impact = 0;
-    const fit = (x: number, y: number, h: number) => this.carFits(car, x, y, h, car.z) && !this.carEdgeBlocked(car, x, y, h, sp0);
-    if (sp0 > 3 && !this.carFits(car, car.x + dx, car.y + dy, nh, car.z) && this.smashGlass(car, car.x + dx, car.y + dy, nh)) {
+    this.cImpact = 0; this.cBroke = 0;
+    if (sp0 > 3 && this.smashGlass(car, car.x + dx, car.y + dy, nh)) {
       car.vx *= 0.85; car.vy *= 0.85;
       this.damageCar(car, 4, -1, true);
     }
-    if (fit(car.x + dx, car.y + dy, nh)) { car.x += dx; car.y += dy; car.h = nh; }
-    else if (fit(car.x + dx, car.y + dy, car.h)) { car.x += dx; car.y += dy; car.w *= 0.6; } // something is in the way of the swing
-    else if (fit(car.x + dx, car.y, car.h)) { car.x += dx; impact = Math.abs(car.vy); car.vy *= -0.25; }
-    else if (fit(car.x, car.y + dy, car.h)) { car.y += dy; impact = Math.abs(car.vx); car.vx *= -0.25; }
-    else {
-      impact = sp0; car.vx *= -0.3; car.vy *= -0.3;
-      // Boxed in and pushing: let the wheel still swing the car a little, as it would while
-      // creeping, so a driver can wriggle out of a tight spot instead of being held rigid.
-      const wr = thr !== 0 && car.grounded ? car.h + clamp(steer, -1, 1) * WRIGGLE * DT * (thr > 0 ? 1 : -1) : nh;
-      if (fit(car.x, car.y, wr)) car.h = wr;
-      else if (fit(car.x, car.y, nh)) car.h = nh;
+    const parts = Math.max(1, Math.min(4, Math.ceil(Math.max(Math.hypot(dx, dy), Math.abs(dh) * def.len * 0.5) / 0.12)));
+    for (let k = 0; k < parts; k++) {
+      const px = car.x, py = car.y, ph = car.h;
+      car.x += dx / parts; car.y += dy / parts; car.h += dh / parts;
+      if (this.resolveCar(car, sp0, true) > 0.02) {
+        // wedged: it cannot be where this part of the move put it, so it stays where it was
+        car.x = px; car.y = py; car.h = ph;
+        this.cImpact = Math.max(this.cImpact, Math.hypot(car.vx, car.vy));
+        car.vx *= -0.2; car.vy *= -0.2; car.w = 0;
+        break;
+      }
     }
+    impact = this.cImpact;
+    if (this.cBroke) { car.vx *= 0.8; car.vy *= 0.8; this.damageCar(car, 6 * this.cBroke, -1, true); }
+    // pressed against something: remembered for a moment, so the wheel can still swing the car (see the steering above)
+    car.jam = impact > 0.05 || (thr !== 0 && Math.hypot(car.vx, car.vy) < 0.4 && sp0 < 0.6) ? 6 : Math.max(0, car.jam - 1);
     if (impact > 2.8) {
       if (impact > 4.5) this.spill(car, impact, -1);
       this.damageCar(car, Math.pow(impact - 2.8, 1.3) * 3.5, -1, true);
@@ -1729,6 +1739,12 @@ export class Sim {
     // the blast of a fairly wrecked pursuer is not a fresh crime for the player who wrecked it
     const h0 = credit ? credit.heat : 0;
     this.explode(car.x, car.y, car.z + 0.3, 2.6, 125, by, 'carexp', car.id);
+    // the wreck itself is kicked off the ground and sent turning by its own blast
+    if (car.grounded && car.sinkT <= 0 && CARS[car.type].mass < 3) {
+      car.grounded = false; car.airT = 0; car.vz = this.rng.range(2.6, 4.2);
+      car.w = this.rng.range(-3, 3); car.rollV = this.rng.range(-2.5, 2.5); car.pitchV = this.rng.range(-1.5, 1.5);
+    }
+    car.sleeping = false;
     if (credit && this.playerChar(credit)) { credit.heat = h0; this.shedStar(credit); }
   }
 
@@ -1746,21 +1762,32 @@ export class Sim {
       const def = PROPS[p.type];
       if (def.cls === PC_VOLATILE) { if (p.fuse <= 0) { p.fuse = this.rng.range(0.1, 0.35); p.by = by; } }
       else if (def.cls === PC_BREAK || p.type === PropT.Crate) this.breakProp(p, by);
-      else if (def.cls === PC_PUSH) { const a = Math.atan2(p.y - y, p.x - x), f = (1 - d / r) * 5 / Math.max(0.3, def.mass * 3); p.vx += Math.cos(a) * f; p.vy += Math.sin(a) * f; }
+      else if (def.cls === PC_PUSH) {
+        // loose things are thrown: away from the blast and up, the lighter the further
+        const a = Math.atan2(p.y - y, p.x - x), k = 1 - d / r, f = k * 6 / Math.max(0.3, def.mass * 3);
+        p.vx += Math.cos(a) * f; p.vy += Math.sin(a) * f;
+        if (k > 0.25) p.vz = Math.max(p.vz, Math.min(7, (k * 8) / Math.max(0.5, Math.sqrt(def.mass * 4))));
+        p.by = by;
+      }
     });
     for (const c of this.chars) {
-      if (c.dead || c.car >= 0) continue;
+      // (the dead are thrown too, for a while after they fall)
+      if (c.car >= 0 || (c.dead && c.deadT > 20)) continue;
       const d = Math.hypot(c.x - x, c.y - y);
       if (d > r || Math.abs(c.z - z) > 1.7) continue;
       if (d > 1 && this.world.raycast(x, y, c.x, c.y, Math.max(z, c.z + 0.5)) < 1) continue;
       const f = Math.max(0.25, 1 - d / r);
       const a = Math.atan2(c.y - y, c.x - x);
       c.vx += Math.cos(a) * 5 * f; c.vy += Math.sin(a) * 5 * f;
+      // close enough and they leave the ground: thrown, to land where the blast sends them
+      if (f > 0.35 && c.climb === 0 && c.invulnT <= 0) { c.vz = Math.max(c.vz, 2 + 4.5 * f); if (c.grounded) { c.grounded = false; c.fallFrom = c.z; } }
+      if (c.dead) continue;
       c.stunT = Math.max(c.stunT, 0.5);
       this.hurt(c, dmg * f, by, cause);
     }
     for (const car of this.cars) {
-      if (car.dead || car.id === srcCar) continue;
+      // (wrecks are thrown about as well; they just take no more damage)
+      if (car.id === srcCar || car.sinkT > 0) continue;
       const d = Math.hypot(car.x - x, car.y - y);
       const rr = r + 0.7;
       if (d > rr || Math.abs(car.z - z) > 1.7) continue;
@@ -1768,14 +1795,16 @@ export class Sim {
       const a = Math.atan2(car.y - y, car.x - x);
       const m = CARS[car.type].mass;
       car.vx += (Math.cos(a) * 6 * f) / m; car.vy += (Math.sin(a) * 6 * f) / m;
+      car.sleeping = false;
       // a close blast throws anything lighter than a truck into the air, turning over away from it
-      if (f > 0.4 && m < 3 && car.grounded && car.sinkT <= 0) {
+      if (f > 0.3 && m < 3 && car.grounded) {
         const ch = Math.cos(car.h), sh = Math.sin(car.h);
         const side = Math.cos(a) * -sh + Math.sin(a) * ch, fwd = Math.cos(a) * ch + Math.sin(a) * sh;
-        car.grounded = false; car.vz = Math.max(car.vz, (5.5 * f) / Math.sqrt(m));
+        car.grounded = false; car.vz = Math.max(car.vz, (8 * f) / Math.sqrt(m));
         car.airT = 0;
         car.rollV = (side * 8 * f) / Math.sqrt(m); car.pitchV = (-fwd * 6 * f) / Math.sqrt(m);
       }
+      if (car.dead) continue;
       const wasAlive = car.fireT < 0;
       this.damageCar(car, dmg * 0.95 * f, by);
       if (wasAlive && car.fireT >= 0) car.fireT = this.rng.range(0.25, 0.7);
@@ -1805,9 +1834,9 @@ export class Sim {
         const ma = da.mass, mb = db.mass;
         const ta = mb / (ma + mb), tb = ma / (ma + mb);
         const ax = a.x + nx * bestO * ta, ay = a.y + ny * bestO * ta;
-        if (this.carCanShift(a, ax, ay)) { a.x = ax; a.y = ay; }
+        this.shiftCar(a, ax, ay);
         const bx = b.x - nx * bestO * tb, by = b.y - ny * bestO * tb;
-        if (this.carCanShift(b, bx, by)) { b.x = bx; b.y = by; }
+        this.shiftCar(b, bx, by);
         const vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
         if (vn < 0) {
           const jimp = (-(1 + 0.3) * vn) / (1 / ma + 1 / mb);
@@ -1891,6 +1920,8 @@ export class Sim {
           // shoved aside, but never through a wall, fence or rail
           const px = c.x + nx * pen, py = c.y + ny * pen;
           if (this.canMove(c, px, py)) { c.x = px; c.y = py; }
+          // walking into the side of a car gets nobody anywhere: slide round it, as round a bench
+          this.slideRound(c, nx, ny);
         }
       }
     }
@@ -2169,17 +2200,23 @@ export class Sim {
         }
         continue;
       }
-      if (p.st === 0 && (p.vx !== 0 || p.vy !== 0)) {
+      if (p.st === 0 && (p.vx !== 0 || p.vy !== 0 || p.vz !== 0)) {
         const nx = p.x + p.vx * DT, ny = p.y + p.vy * DT;
-        const zt = p.z + 0.4;
-        if (w.surface(nx, p.y, zt) <= zt && !w.edgeBlocks(p.x, p.y, nx, p.y, p.z, MOVER_CAR)) p.x = nx; else p.vx *= -0.3;
-        if (w.surface(p.x, ny, zt) <= zt && !w.edgeBlocks(p.x, p.y, p.x, ny, p.z, MOVER_CAR)) p.y = ny; else p.vy *= -0.3;
+        const zt = p.z + 0.4, pr = Math.min(PROPS[p.type].r, 0.45);
+        // its whole round body against the world, not just its middle, so it stops at a wall instead of half inside it
+        if (!this.roundBlocked(nx, p.y, pr, zt, p.x, p.y) && !w.edgeBlocks(p.x, p.y, nx, p.y, p.z, MOVER_CAR)) p.x = nx; else p.vx *= -0.3;
+        if (!this.roundBlocked(p.x, ny, pr, zt, p.x, p.y) && !w.edgeBlocks(p.x, p.y, p.x, ny, p.z, MOVER_CAR)) p.y = ny; else p.vy *= -0.3;
         const g = w.surface(p.x, p.y, zt);
-        if (g < p.z - 0.05) p.z = Math.max(g, p.z - 6 * DT); // slides off a ledge
+        // thrown, or off a ledge: it flies and comes down
+        const air = p.z > g + 0.01 || p.vz > 0;
+        if (air) {
+          p.vz -= 15 * DT; p.z += p.vz * DT;
+          if (p.z <= g) { p.z = g; if (p.vz < -5) this.events.push({ t: 'crash', x: p.x, y: p.y, z: p.z, v: 3 }); p.vz = 0; }
+        }
         if (w.hitMat === Mat.Water && p.z <= g + 0.01) { p.st = 2; p.t = 120; this.events.push({ t: 'prop', id: p.id, st: 2, x: p.x, y: p.y, z: p.z }); this.events.push({ t: 'splash', x: p.x, y: p.y, z: p.z }); continue; }
-        const k = Math.exp(-3.2 * DT);
+        const k = Math.exp(-(air ? 0.3 : 3.2) * DT);
         p.vx *= k; p.vy *= k;
-        if (Math.abs(p.vx) + Math.abs(p.vy) < 0.05) { p.vx = 0; p.vy = 0; }
+        if (!air && Math.abs(p.vx) + Math.abs(p.vy) < 0.05) { p.vx = 0; p.vy = 0; }
         p.moved = true;
         this.bucket(p);
       }
@@ -2190,11 +2227,31 @@ export class Sim {
         if (p.st === 0) continue;
         p.t -= 2;
         if (p.t > 0 || this.nearestAnchorDist(p.hx, p.hy) < 22) continue;
-        p.st = 0; p.x = p.hx; p.y = p.hy; p.vx = 0; p.vy = 0; p.fuse = 0; p.moved = true;
+        p.st = 0; p.x = p.hx; p.y = p.hy; p.vx = 0; p.vy = 0; p.vz = 0; p.fuse = 0; p.moved = true;
         this.bucket(p);
         this.events.push({ t: 'prop', id: p.id, st: 0, x: p.x, y: p.y, z: p.z });
       }
     }
+  }
+
+  /**
+   * Would a round body of radius r at (x, y) be in a wall? A cell is a wall where its surface
+   * is above zt. Cells it already overlaps where it is now (fx, fy) do not count, so a body
+   * that has ended up touching one can always move away.
+   */
+  private roundBlocked(x: number, y: number, r: number, zt: number, fx: number, fy: number): boolean {
+    const w = this.world;
+    const gx0 = Math.floor(x - r), gx1 = Math.floor(x + r), gy0 = Math.floor(y - r), gy1 = Math.floor(y + r);
+    for (let cy = gy0; cy <= gy1; cy++)
+      for (let cx = gx0; cx <= gx1; cx++) {
+        const qx = x < cx ? cx : x > cx + 1 ? cx + 1 : x, qy = y < cy ? cy : y > cy + 1 ? cy + 1 : y;
+        const d1 = Math.hypot(x - qx, y - qy);
+        if (d1 >= r - 1e-4) continue;
+        if (w.surface(qx + (cx + 0.5 - qx) * 0.02, qy + (cy + 0.5 - qy) * 0.02, zt) <= zt) continue;
+        const px = fx < cx ? cx : fx > cx + 1 ? cx + 1 : fx, py = fy < cy ? cy : fy > cy + 1 ? cy + 1 : fy;
+        if (d1 < Math.hypot(fx - px, fy - py) - 1e-7) return true;
+      }
+    return false;
   }
 
   /** Cars against props: solid ones stop the car, light ones break or get shoved. */
@@ -2232,7 +2289,7 @@ export class Sim {
         }
         // solid, or a breakable hit too slowly: the car stops against it
         const px = car.x - nx * o, py = car.y - ny * o;
-        if (this.carCanShift(car, px, py)) { car.x = px; car.y = py; }
+        this.shiftCar(car, px, py);
         if (vn > 0) {
           car.vx -= nx * vn * 1.25; car.vy -= ny * vn * 1.25;
           if (vn > 2.8) { this.damageCar(car, Math.pow(vn - 2.8, 1.3) * 3.5, -1, true); this.events.push({ t: 'crash', x: p.x, y: p.y, z: p.z, v: vn }); }

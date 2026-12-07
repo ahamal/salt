@@ -16,7 +16,8 @@
     "phystest": "tsx tools/phystest.ts",
     "cartest": "tsx tools/cartest.ts",
     "overlaptest": "tsx tools/overlaptest.ts",
-    "jumptest": "tsx tools/jumptest.ts"
+    "jumptest": "tsx tools/jumptest.ts",
+    "solidtest": "tsx tools/solidtest.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

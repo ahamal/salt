@@ -14,13 +14,14 @@ import { botsStep } from './bots';
 
 const CHAR_R = 0.2;
 // Getting into a car, dragging its driver out first, and getting out all take a moment (seconds).
-// Rolling over. A car in the air can be turned over by a blast or by leaving a ledge on one
-// side's wheels. A landing within LAND_ROLL / LAND_PITCH of level is clean; past OVER the car
+// Rolling over. A car thrown into the air by a blast can be turned over. A landing within LAND_ROLL / LAND_PITCH of level is clean; past OVER the car
 // is on its roof, and after ROOF_FIRE seconds there it catches fire.
 const LAND_ROLL = 0.8, LAND_PITCH = 0.9, OVER = 2.0, ROOF_FIRE = 1.6;
 const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const OPEN_T = 0.1, PULL_T = 0.22, IN_T = 0.12, EXIT_T = 0.2;
 const CAR_STEP = 0.5;
+/** Downward pull on a car in the air, blocks/s^2. */
+const CAR_GRAVITY = 11;
 /** A car's roof is this far above its wheels plus its body height; a character this far below a roof still lands on it. */
 /** How fast a tank's turret turns, radians a second. */
 export const TURRET_RATE = 2.6;
@@ -1570,16 +1571,10 @@ export class Sim {
       } else {
         car.grounded = false; car.vz = clamp(car.vz, 0, 9);
         car.airT = 0; car.pitchV = 0; car.rollV = 0;
-        // leaving the ground with one side still on it tips the car over towards the side in the air
-        const sp = Math.hypot(car.vx, car.vy);
-        if (sp > 3 && !car.over && car.type !== CAR_TANK) {
-          const lx = -Math.sin(car.h) * def.wid * 0.5, ly = Math.cos(car.h) * def.wid * 0.5;
-          const gl = w.surface(car.x + lx, car.y + ly, zt) >= car.z - 0.2, gr = w.surface(car.x - lx, car.y - ly, zt) >= car.z - 0.2;
-          if (gl !== gr) car.rollV = (gl ? -1 : 1) * clamp(sp * 0.45, 1.5, 4.5);
-        }
       }
     } else {
-      car.vz -= 15 * DT;
+      // (lighter than the pull on a person, so a car carries off a ramp instead of dropping like a stone)
+      car.vz -= CAR_GRAVITY * DT;
       car.z += car.vz * DT;
       car.airT += DT;
       {

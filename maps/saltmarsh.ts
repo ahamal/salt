@@ -5,6 +5,7 @@ import type { Recipe } from '../src/map/recipe';
 import { Shape, Mat, Edge } from '../src/sim/world';
 import { City, Rect, inset } from '../src/map/city';
 import type { Spot } from '../src/sim/mapgen';
+import { Places } from '../src/map/places';
 
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0, y0, x1, y1 });
 const W = 192, H = 192, G = 3;
@@ -184,6 +185,15 @@ export const saltmarsh: Recipe = {
     c.walk(R(83, 52, 89, 53), Mat.Alley); c.walk(R(66, 52, 74, 53), Mat.Alley);
     c.kicker(82, 52, 3, 2);   // and back the other way further up
 
+    // ---------------------------------------------------------------- places (docs/CITY_LIFE.md part 3.4)
+    // each fronts the avenue to its north, and is set down before the districts are filled round it
+    const pl = new Places(c);
+    pl.police(R(130, 14, 141, 21), 0, 'Glass Row Police');
+    pl.hospital(R(85, 14, 100, 20), 0, 'Old Town Infirmary');
+    pl.fire(R(33, 116, 40, 122), 0, 'Docklands Fire Station');
+    pl.bodyShop(R(43, 116, 50, 122), 0, 'Dockside Body Shop');
+    pl.gas(R(155, 116, 161, 121), 0, 'Boardwalk Gas');
+
     // ---------------------------------------------------------------- fill the districts
     const pick = <T,>(a: T[]) => a[rng.int(0, a.length - 1)];
     for (const p of c.parcels(3)) {
@@ -279,13 +289,10 @@ export const saltmarsh: Recipe = {
     zone('Funfair Pier', R(158, 157, 167, 187), 'neighbourhood');
 
     const map = c.finish({ spawns: 40, street: 54, roof: 36, high: 12, car: 14 }, extra);
-    // a tank on the island and sports cars on the Boardwalk
-    // (on the open ground south of the crate platform: it used to sit on the platform's own steps)
-    map.parking.push({ x: 32.5, y: 178.5, z: G, h: 0, type: 11 });
-    map.parking.push({ x: 157.5, y: 142, z: G, h: Math.PI / 2, type: 3 });
-    // Helicopters, each on a pad: a clear, level three-by-three of open ground, found near
-    // the place named so that nothing already there is landed on.
-    const pad = (cx: number, cy: number) => {
+    pl.finish(map);
+    // Special vehicles, each on a clear, level three-by-three of open ground found near the
+    // place named, so that whatever the district fill put there is not parked on or in.
+    const pad = (cx: number, cy: number, type = 14, h = -Math.PI / 2) => {
       for (let rad = 0; rad <= 14; rad++)
         for (let y = cy - rad; y <= cy + rad; y++)
           for (let x = cx - rad; x <= cx + rad; x++) {
@@ -299,10 +306,12 @@ export const saltmarsh: Recipe = {
             if (!ok) continue;
             const px = x + 0.5, py = y + 0.5, near = (o: { x: number; y: number; z: number }, d: number) => Math.abs(o.z - G) < 1 && Math.hypot(o.x - px, o.y - py) < d;
             if (map.props.some(o => near(o, 2.6)) || map.parking.some(o => near(o, 4)) || map.spots.some(o => near(o, 2.2)) || map.spawns.some(o => near(o, 2.6))) continue;
-            map.parking.push({ x: px, y: py, z: G, h: -Math.PI / 2, type: 14 });
+            map.parking.push({ x: px, y: py, z: G, h, type });
             return;
           }
     };
+    pad(32, 178, 11, 0);            // a tank on Gull Island
+    pad(157, 142, 3, Math.PI / 2);  // a sports car on the Boardwalk
     pad(39, 179);   // Gull Island, beside the tank
     pad(139, 58);   // Exchange Plaza
     pad(46, 146);   // Docklands, by the Shed

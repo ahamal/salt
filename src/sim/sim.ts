@@ -1570,7 +1570,8 @@ export class Sim {
       if (car.grounded && car.vx === 0 && car.vy === 0 && car.w === 0) return;
     }
     const def = CARS[car.type];
-    if (car.type === CAR_TANK || def.mount) {
+    if ((car.type === CAR_TANK || def.mount) && !(car.svc && car.svc.state === 'work')) {
+      // (a fire engine at work aims its own hose)
       // the turret (or a mounted gun, or a hose) swings towards the driver's aim; with no aim (or nobody aboard) it settles along the hull
       const drvC = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
       const want = drvC && drvC.input.face != null ? drvC.input.face : car.h;

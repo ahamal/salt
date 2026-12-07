@@ -226,7 +226,7 @@ export class World {
     return 0;
   }
 
-  private edgeStops(type: number, base: number, z: number, mover: number): boolean {
+  edgeStops(type: number, base: number, z: number, mover: number): boolean {
     if (!type || type === Edge.Ladder) return false;
     if (mover === MOVER_SHOT) return type === Edge.Wall || type === Edge.Door;
     if (mover === MOVER_CAR) return z < base + EDGE_H[type];

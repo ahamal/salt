@@ -83,6 +83,8 @@ const PK_ICON: Record<number, [string, string]> = {
   [PT.Double]: ['x2', '#f06292'], [PT.CarMG]: ['CG', '#80cbc4'], [PT.CarMines]: ['MI', '#a1887f'], [PT.CarOil]: ['OIL', '#78909c'],
 };
 
+/** Smallest signed difference a - b between two angles. */
+const angDiffR = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** Chase camera tilts to try, lowest first, when looking for a clear view of the player. */
 const TILTS = [0.7, 0.5, 0.32, 0.14];
 
@@ -271,8 +273,10 @@ export class Renderer {
     this.part(body, L, Hh * 0.55, Wd, 0, base + Hh * 0.275, 0, car.color).name = 'body';
     const boxy = car.type === 6 || car.type === 7 || car.type === 8 || car.type === CAR_SWAT;
     if (car.type === CAR_TANK) {
-      this.part(body, L * 0.5, 0.3, Wd * 0.62, -0.05, base + Hh * 0.55 + 0.15, 0, 0x3d4420);
-      this.part(body, L * 0.6, 0.1, 0.1, L * 0.45, base + Hh * 0.55 + 0.17, 0, 0x2b2f17);
+      // turret and gun sit in their own group so they can swing round independently of the hull
+      const turret = new THREE.Group(); turret.name = 'turret'; turret.position.x = -0.05; body.add(turret);
+      this.part(turret, L * 0.5, 0.3, Wd * 0.62, 0, base + Hh * 0.55 + 0.15, 0, 0x3d4420);
+      this.part(turret, L * 0.6, 0.1, 0.1, L * 0.45 + 0.05, base + Hh * 0.55 + 0.17, 0, 0x2b2f17);
       // tracks stop short of the hull's ends so their end faces do not share a plane with it
       this.part(body, L * 0.95, 0.22, 0.2, 0, 0.11, Wd / 2 - 0.08, 0x1a1a1a);
       this.part(body, L * 0.95, 0.22, 0.2, 0, 0.11, -Wd / 2 + 0.08, 0x1a1a1a);
@@ -576,6 +580,7 @@ export class Renderer {
       g.rotation.set(0, -lerpAngle(car.ph, car.h, alpha), 0);
       const body = g.userData.body as THREE.Group;
       body.rotation.z = car.pitch;
+      if (car.type === CAR_TANK) { const t = body.getObjectByName('turret'); if (t) t.rotation.y = -angDiffR(car.turret, lerpAngle(car.ph, car.h, alpha)); }
       const dp = car.dead ? -1 : sim.driverPlayer(car);
       const sil = g.userData.sil as THREE.Mesh;
       sil.visible = dp >= 0;

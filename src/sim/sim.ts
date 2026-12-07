@@ -14,6 +14,26 @@ import { botsStep } from './bots';
 
 const CHAR_R = 0.2;
 const CAR_STEP = 0.5;
+/** A car's roof is this far above its wheels plus its body height; a character this far below a roof still lands on it. */
+/** How fast a tank's turret turns, radians a second. */
+export const TURRET_RATE = 2.6;
+export const ROOF_BASE = 0.14, ROOF_STEP = 0.3;
+
+/**
+ * One thin edge occupying x = 0, 0 <= y <= 1, against a circle of radius r moving from
+ * (x0,y0) to (x1,y1). Barred if the centre crosses it, or ends closer to it while overlapping.
+ */
+function segBars(x0: number, y0: number, x1: number, y1: number, r: number): boolean {
+  if ((x0 < 0) !== (x1 < 0) && x0 !== x1) {
+    const yc = y0 + ((y1 - y0) * -x0) / (x1 - x0);
+    if (yc >= 0 && yc <= 1) return true;
+  }
+  const d1 = Math.hypot(x1, y1 - Math.max(0, Math.min(1, y1)));
+  if (d1 >= r) return false;
+  const d0 = Math.hypot(x0, y0 - Math.max(0, Math.min(1, y0)));
+  return d1 < d0 - 1e-7;
+}
+
 const WANTED_AT = [20, 70, 150];
 /** Seconds a shed star stays on probation, and how much harder a wanted driver's ram hits a pursuer. */
 /** Without a cursor (keys only), the enemy must be within this angle of straight ahead, or within KEY_NEAR blocks and anywhere in front. */
@@ -96,7 +116,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, lockX: 0, lockY: 0,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, lockX: 0, lockY: 0,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -108,7 +128,7 @@ export class Sim {
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
       vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, hp: def.hp, driver: -1, npc: false, drive: null, cop: null,
-      thr: 0, steer: 0, hb: false, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
+      thr: 0, steer: 0, hb: false, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
       mg: 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };
     this.cars.push(car);
@@ -261,12 +281,74 @@ export class Sim {
     if (w.surface(nx - r, ny, zt) > zt && !(nx >= c.x && w.surface(c.x - r, c.y, zt) > zt)) return false;
     if (w.surface(nx, ny + r, zt) > zt && !(ny <= c.y && w.surface(c.x, c.y + r, zt) > zt)) return false;
     if (w.surface(nx, ny - r, zt) > zt && !(ny >= c.y && w.surface(c.x, c.y - r, zt) > zt)) return false;
-    // a roll carries the character over a rail (a vault); nothing else is passable
-    const stops = (t: number) => t !== 0 && !(t === Edge.Rail && c.rollT > 0);
-    if (stops(w.edgeBlocks(c.x, c.y, nx, ny, z, MOVER_CHAR))) return false;
-    if (stops(w.edgeBlocks(c.x + r, c.y, nx + r, ny, z, MOVER_CHAR)) || stops(w.edgeBlocks(c.x - r, c.y, nx - r, ny, z, MOVER_CHAR))) return false;
-    if (stops(w.edgeBlocks(c.x, c.y + r, nx, ny + r, z, MOVER_CHAR)) || stops(w.edgeBlocks(c.x, c.y - r, nx, ny - r, z, MOVER_CHAR))) return false;
-    return true;
+    return !this.edgeBars(c, c.x, c.y, nx, ny);
+  }
+
+  /**
+   * Thin edges (rails, fences, walls) against a character's body, treated as a circle
+   * against the line each edge stands on. A move is barred if the centre would cross an
+   * edge, or if it would bring the body further into one. A move that takes the body
+   * away from an edge it already overlaps is always allowed, so a character who ends up
+   * astride a rail (after a vault, a jump, or a shove from a car) can always step off it.
+   */
+  private edgeBars(c: Char, x0: number, y0: number, x1: number, y1: number): boolean {
+    const w = this.world, r = CHAR_R, z = c.z, l = Math.floor(z + 0.05);
+    const stops = (t: number) => w.edgeStops(t, l, z, MOVER_CHAR) && !(t === Edge.Rail && c.rollT > 0);
+    const gx0 = Math.floor(Math.min(x0, x1) - r), gx1 = Math.floor(Math.max(x0, x1) + r);
+    const gy0 = Math.floor(Math.min(y0, y1) - r), gy1 = Math.floor(Math.max(y0, y1) + r);
+    // edges on lines of constant x: the east side of cell (X - 1, row)
+    for (let X = gx0 + 1; X <= gx1; X++)
+      for (let row = gy0; row <= gy1; row++) {
+        if (!stops(w.edgeAt(X - 1, row, l, 1))) continue;
+        if (segBars(x0 - X, y0 - row, x1 - X, y1 - row, r)) return true;
+      }
+    // edges on lines of constant y: the south side of cell (col, Y - 1); same test with the axes swapped
+    for (let Y = gy0 + 1; Y <= gy1; Y++)
+      for (let col = gx0; col <= gx1; col++) {
+        if (!stops(w.edgeAt(col, Y - 1, l, 2))) continue;
+        if (segBars(y0 - Y, x0 - col, y1 - Y, x1 - col, r)) return true;
+      }
+    return false;
+  }
+
+  /** How far the character's body is inside the nearest thin edge, as a push (dx, dy) that would clear it; null if clear. */
+  private edgePush(c: Char): [number, number] | null {
+    const w = this.world, r = CHAR_R, z = c.z, l = Math.floor(z + 0.05);
+    const cx = Math.floor(c.x), cy = Math.floor(c.y);
+    let best: [number, number] | null = null, bd = r - 0.005;
+    const tryEdge = (px: number, py: number, t: number) => {
+      // px,py: nearest point of the edge to the character
+      if (!w.edgeStops(t, l, z, MOVER_CHAR)) return;
+      const ex = c.x - px, ey = c.y - py, d = Math.hypot(ex, ey);
+      if (d >= bd) return;
+      bd = d;
+      best = d > 1e-4 ? [(ex / d) * (r - d), (ey / d) * (r - d)] : [r, 0];
+    };
+    for (let X = cx; X <= cx + 1; X++) for (let row = cy - 1; row <= cy + 1; row++) {
+      const t = w.edgeAt(X - 1, row, l, 1);
+      if (t) tryEdge(X, clamp(c.y, row, row + 1), t);
+    }
+    for (let Y = cy; Y <= cy + 1; Y++) for (let col = cx - 1; col <= cx + 1; col++) {
+      const t = w.edgeAt(col, Y - 1, l, 2);
+      if (t) tryEdge(clamp(c.x, col, col + 1), Y, t);
+    }
+    return best;
+  }
+
+  /** The car whose roof is under this point at about this height, if any, and the height of that roof. */
+  private roofUnder(x: number, y: number, z: number): Car | null {
+    let found: Car | null = null, top = -1e9;
+    for (const car of this.cars) {
+      if (car.dead || car.sinkT > 0) continue;
+      const def = CARS[car.type];
+      if (Math.abs(x - car.x) > def.len / 2 + 0.1 || Math.abs(y - car.y) > def.len / 2 + 0.1) continue;
+      const fx = Math.cos(car.h), fy = Math.sin(car.h);
+      const lx = (x - car.x) * fx + (y - car.y) * fy, ly = -(x - car.x) * fy + (y - car.y) * fx;
+      if (Math.abs(lx) > def.len / 2 || Math.abs(ly) > def.wid / 2) continue;
+      const roof = car.z + ROOF_BASE + def.hgt;
+      if (z >= roof - ROOF_STEP && z <= roof + 0.6 && roof > top) { top = roof; found = car; }
+    }
+    return found;
   }
 
   /** Ladder on the side of the character's cell that it is standing next to, at a given height; -1 if none. */
@@ -305,6 +387,7 @@ export class Sim {
     if (c.rollCd > 0) c.rollCd -= DT;
 
     if (c.car >= 0) {
+      c.lockId = -1; c.candId = -1; c.onCar = -1; // no lock-on or target marker from inside a vehicle
       const car = this.carMap.get(c.car);
       if (!car || car.dead) { c.car = -1; }
       else {
@@ -369,6 +452,9 @@ export class Sim {
         const f = c.sprinting ? MOVE.sprintJumpSpeed : Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
         const ja = c.sprinting && ml > 0.1 ? Math.atan2(my, mx) : c.h;
         c.vx = Math.cos(ja) * f; c.vy = Math.sin(ja) * f;
+        // jumping off a moving car keeps its speed
+        const under = c.onCar >= 0 ? this.carMap.get(c.onCar) : undefined;
+        if (under) { c.vx += under.vx; c.vy += under.vy; }
       }
     } else {
       c.vx += mx * sp * 1.5 * DT;
@@ -382,10 +468,35 @@ export class Sim {
       else { c.vx = 0; c.vy = 0; }
       c.walk += Math.hypot(dx, dy);
     }
+    // standing on a car roof: the car carries you with it
+    if (c.onCar >= 0 && c.grounded) {
+      const under = this.carMap.get(c.onCar);
+      if (under && !under.dead) {
+        const cx = under.vx * DT, cy = under.vy * DT;
+        if (this.canMove(c, c.x + cx, c.y + cy)) { c.x += cx; c.y += cy; }
+      }
+    }
+    // a body that has ended up inside a rail or fence is eased back out of it
+    if (c.rollT <= 0) {
+      const push = this.edgePush(c);
+      if (push) {
+        const pl = Math.hypot(push[0], push[1]), k = Math.min(1, (2.5 * DT) / pl);
+        const px = c.x + push[0] * k, py = c.y + push[1] * k;
+        if (this.canStand(px, py, c.z)) { c.x = px; c.y = py; }
+      }
+    }
     this.charProps(c);
     const w = this.world;
-    const g = w.surface(c.x, c.y, c.z + STEP);
-    const gm = w.hitMat;
+    let g = w.surface(c.x, c.y, c.z + STEP);
+    let gm = w.hitMat;
+    // car roofs are ground too: jump on to a car and you land on it
+    // (only someone in the air or already on a roof can be over one, which keeps this cheap)
+    const wasOn = c.onCar;
+    c.onCar = -1;
+    if (c.climb === 0 && (!c.grounded || wasOn >= 0)) {
+      const rc = this.roofUnder(c.x, c.y, c.z);
+      if (rc) { const roof = rc.z + ROOF_BASE + CARS[rc.type].hgt; if (roof > g) { g = roof; gm = 0; c.onCar = rc.id; } }
+    }
     // ladders: push into one to climb, step off a roof above one to climb down, jump to let go
     if (c.climb < 0) {
       if (jumpEdge) { c.climb = 0; c.fallFrom = c.z; }
@@ -709,9 +820,11 @@ export class Sim {
     const def = CARS[car.type];
     const fx = Math.cos(car.h), fy = Math.sin(car.h);
     if (car.type === CAR_TANK) {
+      // the shell leaves along the turret, wherever the hull is pointing
       car.cd = 1.3;
-      this.addProj(PK_SHELL, car.x + fx * (def.len / 2 + 0.3), car.y + fy * (def.len / 2 + 0.3), car.z + 0.6, car.h, 15, 1.1, 160, c.player, c.id, car.id);
-      this.events.push({ t: 'shot', x: car.x, y: car.y, z: car.z, wp: Wp.Rocket, h: car.h });
+      const tx = Math.cos(car.turret), ty = Math.sin(car.turret), reach = def.len * 0.75 + 0.3;
+      this.addProj(PK_SHELL, car.x + tx * reach, car.y + ty * reach, car.z + 0.6, car.turret, 15, 1.1, 160, c.player, c.id, car.id);
+      this.events.push({ t: 'shot', x: car.x, y: car.y, z: car.z, wp: Wp.Rocket, h: car.turret });
       scarePeds(this, car.x, car.y, 12);
       return;
     }
@@ -756,7 +869,8 @@ export class Sim {
     const opts = [[fy * side, -fx * side], [-fy * side, fx * side], [-fx * end, -fy * end], [fx * end, fy * end]];
     for (const o of opts) {
       const x = car.x + o[0], y = car.y + o[1];
-      if (this.canStand(x, y, car.z)) { c.x = x; c.y = y; c.z = car.z; c.grounded = false; c.vz = 0; c.fallFrom = car.z; return true; }
+      // not on the far side of a wall or fence from the car
+      if (this.canStand(x, y, car.z) && !this.world.edgeBlocks(car.x, car.y, x, y, car.z, MOVER_CHAR)) { c.x = x; c.y = y; c.z = car.z; c.grounded = false; c.vz = 0; c.fallFrom = car.z; return true; }
     }
     c.x = car.x; c.y = car.y; c.z = car.z + def.hgt; c.grounded = false; c.vz = 0; c.fallFrom = c.z;
     return true;
@@ -912,6 +1026,12 @@ export class Sim {
     car.px = car.x; car.py = car.y; car.pz = car.z; car.ph = car.h;
     if (car.dead) { car.deadT += DT; return; }
     const def = CARS[car.type];
+    if (car.type === CAR_TANK) {
+      // the turret swings towards the driver's aim; with no aim (or nobody aboard) it settles along the hull
+      const drvC = car.driver >= 0 ? this.charMap.get(car.driver) : undefined;
+      const want = drvC && drvC.input.face != null ? drvC.input.face : car.h;
+      car.turret += clamp(angDiff(want, car.turret), -TURRET_RATE * DT, TURRET_RATE * DT);
+    }
     if (car.cd > 0) car.cd -= DT;
     if (car.slipT > 0) car.slipT -= DT;
     if (car.horn > 0) car.horn -= DT;
@@ -1234,7 +1354,8 @@ export class Sim {
       for (const c of this.chars) {
         if (c.dead || c.car >= 0) continue;
         if (Math.abs(c.x - car.x) > reach || Math.abs(c.y - car.y) > reach) continue;
-        if (c.z - car.z > 0.9 || car.z - c.z > 0.7) continue;
+        // above the bonnet line the car passes underneath (and its roof may catch them)
+        if (c.z >= car.z + ROOF_BASE + def.hgt - ROOF_STEP || car.z - c.z > 0.7) continue;
         if (!n) n = this.carCircles(car, car.x, car.y, car.h, a8);
         const r = def.wid / 2 + CHAR_R;
         for (let i = 0; i < n; i++) {
@@ -1252,8 +1373,9 @@ export class Sim {
             this.hurt(c, heavy ? 999 : appr * 24, by, 'roadkill');
             if (car.npc && car.drive) car.drive.panicT = 5;
           } else {
+            // shoved aside, but never through a wall, fence or rail
             const px = a8[i * 2] + nx * r, py = a8[i * 2 + 1] + ny * r;
-            if (this.canStand(px, py, c.z)) { c.x = px; c.y = py; }
+            if (this.canMove(c, px, py)) { c.x = px; c.y = py; }
           }
           break;
         }
@@ -1617,7 +1739,7 @@ export class Sim {
       const d = Math.hypot(ex, ey);
       if (d >= r || d < 1e-4) return;
       const px = p.x + (ex / d) * r, py = p.y + (ey / d) * r;
-      if (this.canStand(px, py, c.z)) { c.x = px; c.y = py; }
+      if (this.canMove(c, px, py)) { c.x = px; c.y = py; }
     });
   }
 

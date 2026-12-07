@@ -27,7 +27,7 @@ function walk(sim: Sim, mx: number, my: number, secs: number, jumpAt = -1) {
   const c = sim.humanChar()!;
   const n = Math.round(secs * 60);
   for (let i = 0; i < n; i++) {
-    c.input.mx = mx; c.input.my = my; c.input.face = Math.atan2(my, mx); c.input.jump = i === jumpAt || i === jumpAt + 1;
+    c.input.mx = mx; c.input.my = my; c.input.face = Math.atan2(my, mx); c.input.jump = jumpAt >= 0 && (i === jumpAt || i === jumpAt + 1);
     sim.step(); sim.events.length = 0;
   }
   c.input.mx = c.input.my = 0;

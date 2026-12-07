@@ -1,7 +1,7 @@
 // Entry point: menus, input, the fixed-step loop, and wiring sim -> renderer/HUD/sound.
 import { decodeMap, LoadedMap } from './map/format';
 import { Sim } from './sim/sim';
-import { DT, MatchCfg, Mode, defaultCfg, Char, CARS } from './sim/defs';
+import { DT, MatchCfg, Mode, defaultCfg, Char, CARS, CAR_TANK } from './sim/defs';
 import { Renderer } from './render/renderer';
 import { minimapCanvas } from './render/worldmesh';
 import { Hud } from './render/hud';
@@ -200,7 +200,16 @@ function applyInput(c: Char) {
   inp.wnext = next; lastNext = next;
   inp.throttle = up - down;
   inp.steer = right - left;
-  if (c.car >= 0) { face = c.h; aim.ang = c.h; aimDX = 0; aimDY = 0; return; }
+  if (c.car >= 0) {
+    const car = sim.charCar(c);
+    if (car && car.type === CAR_TANK && scheme() === 'mouse') {
+      // a tank's turret follows the mouse, independent of where the hull is driving
+      if (captured()) { steerReticle(c); face = aim.ang; }
+      else { face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); aim.ang = face; }
+      inp.face = face;
+    } else { face = c.h; aim.ang = c.h; aimDX = 0; aimDY = 0; inp.face = null; }
+    return;
+  }
   const sc = scheme();
   if (sc === 'direct') {
     // Cursor aim: the ordinary mouse cursor stays free. You run the way you push, facing
@@ -479,7 +488,8 @@ function frame(now: number) {
   if (hud.jolt > 0) { renderer.shake(hud.jolt * 0.45); hud.jolt = 0; }
   // the game-drawn reticle, only while the mouse is captured and the player is on foot
   const rc = state === 'play' && captured() ? sim.humanChar() : null;
-  if (rc && rc.car < 0 && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
+  const rcCar = rc && rc.car >= 0 ? sim.charCar(rc) : null;
+  if (rc && (rc.car < 0 || (rcCar && rcCar.type === CAR_TANK)) && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
     reticle.style.display = 'block';
     reticle.style.transform = `translate(${pt2.x}px, ${pt2.y}px)`;
   } else reticle.style.display = 'none';

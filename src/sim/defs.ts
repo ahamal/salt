@@ -4,7 +4,7 @@ import type { P3 } from './nav';
 /** Movement tuning (blocks, seconds). */
 export const MOVE = {
   run: 3.2, sprint: 4.5, sprintSecs: 5, refillSecs: 3.5, refillDelay: 0.8, windedUntil: 0.25,
-  jumpVz: 3.5, sprintJumpVz: 4.3, sprintJumpSpeed: 4.8,
+  jumpVz: 4.9, sprintJumpVz: 5.4, sprintJumpSpeed: 4.8,
   rollSecs: 0.35, rollDist: 3, rollImmune: 0.2, rollCooldown: 1.2, rollCost: 0.2,
 };
 
@@ -89,6 +89,8 @@ export interface Char {
   lockId: number; lockCar: boolean; lockLost: number; lockIdle: number; pFire: boolean;
   /** The target that pressing fire would lock on to right now (-1 none), for the preview bracket. */
   candId: number; candCar: boolean;
+  /** The car whose roof the character is standing on (-1 none); it carries them along. */
+  onCar: number;
   /** Where the locked target last was, so the lock can pass to whoever is beside them when they die. */
   lockX: number; lockY: number;
   burnT: number; burnBy: number; invulnT: number; invisT: number; ddT: number; stunT: number; hitCd: number;
@@ -122,6 +124,8 @@ export interface Car {
   vx: number; vy: number; vz: number; grounded: boolean; pitch: number;
   hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null;
   thr: number; steer: number; hb: boolean;
+  /** Tank only: the way the turret points, as a world angle; it follows the driver's aim. */
+  turret: number;
   fireT: number; sinkT: number; dead: boolean; deadT: number; lastBy: number; lastByT: number;
   /** True when the blow that finished the car was a collision rather than a weapon. */
   rammed: boolean;

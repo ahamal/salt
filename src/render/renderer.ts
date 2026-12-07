@@ -527,22 +527,26 @@ export class Renderer {
         // drawn on the ground and hidden by whatever stands on it, so it reads as a ring round the feet
         const m = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
         for (let i = 0; i < 4; i++) {
-          const arc = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 8, 1, i * Math.PI / 2 + 0.3, Math.PI / 2 - 0.6).rotateX(-Math.PI / 2), m);
+          const arc = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 8, 1, i * Math.PI / 2 + 0.3, Math.PI / 2 - 0.6).rotateX(-Math.PI / 2), m);
           this.lockMark.add(arc);
         }
         this.scene.add(this.lockMark);
       }
       const hc = sim.humanChar();
-      // red and spinning on a locked target; white, wider and still on the one fire would take
       const locked = hc && !hc.dead ? sim.lockPos(hc) : null;
       const lk = locked ?? (hc && !hc.dead ? sim.candPos(hc) : null);
       this.lockMark.visible = !!lk;
       if (lk && hc) {
-        const sc = (locked ? hc.lockCar : hc.candCar) ? 1.9 : 1;
+        // The mark looks the same before and after the click: its colour is the target's
+        // health, green when full through yellow to red when nearly gone. Once locked it turns.
+        const isCar = locked ? hc.lockCar : hc.candCar;
+        const t = lk as unknown as { hp: number; type?: number; kind?: number };
+        const full = isCar ? CARS[t.type ?? 0].hp : t.kind === KIND_PED ? 40 : 100;
+        const hf = Math.max(0, Math.min(1, t.hp / full));
         const mat = (this.lockMark.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-        mat.color.setHex(locked ? 0xff3b30 : 0xffffff); mat.opacity = locked ? 0.95 : 0.6;
+        mat.color.setHSL(hf * 0.33, 0.95, 0.52); mat.opacity = 0.95;
         this.lockMark.position.set(lk.x, lk.z + 0.04, lk.y);
-        this.lockMark.scale.setScalar(sc * (locked ? 1 + 0.06 * Math.sin(time * 9) : 1.25));
+        this.lockMark.scale.setScalar(isCar ? 2.6 : 1);
         this.lockMark.rotation.y = locked ? time * 1.6 : Math.PI / 4;
       }
     }

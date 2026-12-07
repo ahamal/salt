@@ -25,6 +25,7 @@ import type { Recipe } from '../src/map/recipe';
 import { Shape, Mat, Edge } from '../src/sim/world';
 import { City, Rect, inset } from '../src/map/city';
 import type { Spot } from '../src/sim/mapgen';
+import { Places } from '../src/map/places';
 
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0, y0, x1, y1 });
 const W = 192, H = 192, G = 3;
@@ -228,8 +229,38 @@ export const miami: Recipe = {
       w.set(X, 98, G, Shape.Cube, Mat.Stairs); w.set(X, 98, G + 1, Shape.StairN, Mat.Stairs); c.use[c.i2(X, 98)] = 3;
     }
     // stunt ramps over the river, each with a clear run-up
-    { const yr = Math.round(riverY(46)); c.walk(R(46, yr - 6, 47, yr - 4), Mat.Alley); c.kicker(46, yr - 4, 2, 2); }
-    { const yr = Math.round(riverY(22)); c.walk(R(22, yr + 4, 23, yr + 6), Mat.Alley); c.kicker(22, yr + 3, 0, 2); }
+    c.walk(R(12, 78, 13, 78), Mat.Alley); c.kicker(12, 79, 2, 2);        // southwards, in Allapattah
+    c.walk(R(45, 92, 46, 96), Mat.Alley); c.kicker(45, 91, 0, 2);        // and back north, from Little Havana
+
+    // ---------------------------------------------------------------- places (docs/CITY_LIFE.md part 3.3)
+    const pl = new Places(c);
+    pl.police(R(71, 78, 82, 85), 0, 'Police Headquarters');
+    pl.police(R(162, 64, 164, 70), 1, 'Beach Police');
+    pl.police(R(11, 155, 18, 160), 0, 'Grove Police');
+    pl.hospital(R(34, 64, 50, 70), 0, 'General Hospital');
+    pl.hospital(R(71, 139, 82, 150), 0, 'Bayshore Hospital');
+    pl.fire(R(59, 103, 66, 109), 0, 'Fire Station 1');
+    pl.fire(R(71, 25, 74, 33), 0, 'Fire Station 2');
+    pl.school(R(34, 122, 41, 134), 2, 'High School');
+    pl.university(R(11, 122, 26, 134), 2, 'the University');
+    pl.bank(R(71, 64, 75, 70), 0, 'Bank');
+    pl.court(R(59, 78, 66, 84), 0, 'Courthouse');
+    pl.cityHall(R(71, 155, 82, 160), 0, 'City Hall');
+    pl.museum(R(79, 43, 82, 56), 1, 'Museum');
+    pl.church(R(20, 89, 26, 97), 2, 'Church');
+    pl.cemetery(R(11, 89, 18, 97), 1);
+    pl.gas(R(45, 103, 50, 108), 0); pl.gas(R(71, 14, 74, 20), 0); pl.gas(R(34, 155, 40, 160), 0);
+    pl.bodyShop(R(11, 64, 18, 70), 0); pl.bodyShop(R(45, 139, 50, 146), 0);
+    pl.dealer(R(71, 103, 82, 108), 0);
+    pl.mall(R(59, 122, 66, 134), 1);
+    pl.site(R(71, 110, 82, 114), 2);
+    pl.substation(R(20, 64, 26, 70), 0);
+    pl.depot(R(34, 78, 50, 82), 0);
+    pl.motel(R(45, 110, 50, 114), 2);
+    pl.skate(R(115, 140, 123, 144));
+    pl.tower(R(79, 26, 81, 28));
+    pl.beachBar(172, 36); pl.beachBar(172, 66);
+    let smallN = 0;
 
     // ---------------------------------------------------------------- Wynwood, Little Havana
     // the Wynwood Walls: a yard of free-standing painted walls
@@ -407,13 +438,15 @@ export const miami: Recipe = {
         c.lots(p, { min: 5, max: 8, alley: 0 }, lot => { if (rw(lot) < 4 || rh(lot) < 4) c.park(lot, 0.2); else c.house(lot, pick(VILLA)); });
       } else if (d === 'deco') {
         c.lots(p, { min: 4, max: 6, alley: 0.15, alleyMat: Mat.Plaza }, lot => {
-          if (rw(lot) < 3 || rh(lot) < 3) c.plaza(lot); else if (rng.chance(0.9)) decoHotel(lot); else c.plaza(lot);
+          if (rw(lot) < 3 || rh(lot) < 3) c.plaza(lot); else if (++smallN % 7 === 0) pl.club(lot); else if (rng.chance(0.9)) decoHotel(lot); else c.plaza(lot);
         });
       } else if (d === 'southbeach') {
         c.lots(p, { min: 5, max: 8, alley: 0.35, alleyMat: Mat.Alley }, lot => {
           const t = rng.next();
           if (rw(lot) < 4 || rh(lot) < 4) { c.plaza(lot); return; }
-          if (t < 0.45) c.building(lot, rng.int(2, 3), pick(STUCCO), { yard: Mat.Alley });
+          if (++smallN % 9 === 0) pl.cinema(lot);
+          else if (smallN % 9 === 4 && rh(lot) >= 5) pl.diner(lot);
+          else if (t < 0.45) c.building(lot, rng.int(2, 3), pick(STUCCO), { yard: Mat.Alley });
           else if (t < 0.6) ell2(lot, pick(PASTEL), 3, Mat.Alley);
           else if (t < 0.8) c.carpark(lot, 0.55);
           else if (t < 0.92) c.park(lot, 0.12);
@@ -478,14 +511,15 @@ export const miami: Recipe = {
         c.lots(p, { min: 6, max: 9, alley: 0.4, alleyMat: Mat.Cobble }, lot => {
           const t = rng.next(), lw = rw(lot), lh = rh(lot);
           if (lw < 3 || lh < 3) { c.plaza(lot, Mat.Cobble); return; }
-          if (t < 0.4 && lw >= 7 && lh >= 7) courtyard(lot, pick(STUCCO), rng.int(1, 2));
+          if (++smallN % 8 === 0 && lh >= 5) pl.diner(lot);
+          else if (t < 0.4 && lw >= 7 && lh >= 7) courtyard(lot, pick(STUCCO), rng.int(1, 2));
           else if (t < 0.75) c.building(lot, rng.int(1, 2), pick(STUCCO), { yard: Mat.Cobble });
           else if (t < 0.87) c.market(lot);
           else if (t < 0.95) c.plaza(lot, Mat.Cobble);
           else c.park(lot, 0.12);
         });
       } else if (d === 'roads') {
-        c.lots(p, { min: 5, max: 8, alley: 0 }, lot => { if (rw(lot) < 4 || rh(lot) < 4) c.park(lot, 0.15); else if (rng.chance(0.8)) c.house(lot, pick(STUCCO)); else c.park(lot, 0.14); });
+        c.lots(p, { min: 5, max: 8, alley: 0 }, lot => { if (rw(lot) < 4 || rh(lot) < 4) c.park(lot, 0.15); else if (++smallN % 10 === 0 && rw(lot) >= 5 && rh(lot) >= 6) pl.market(lot); else if (rng.chance(0.8)) c.house(lot, pick(STUCCO)); else c.park(lot, 0.14); });
       } else {
         // Coconut Grove: bigger, leafier lots, and a few low shops
         c.lots(p, { min: 7, max: 10, alley: 0 }, lot => {
@@ -538,7 +572,13 @@ export const miami: Recipe = {
     zone('Calle Ocho', R(8, 98, 51, 103), 'neighbourhood');
     zone('Stiltsville', R(102, 168, 121, 189), 'neighbourhood');
 
+    // the golf course at the south end of Key Biscayne: sand traps on the lawn, carts by the roundabout
+    for (const [bx, by, br] of [[130, 183, 2.2], [142, 176, 2.6], [127, 176, 1.8]]) for (let y = by - 3; y <= by + 3; y++) for (let x = bx - 3; x <= bx + 3; x++) if (Math.hypot(x - bx, y - by) <= br && c.base[c.i2(x, y)] && c.use[c.i2(x, y)] === 4 && !w.getShape(x, y, G)) w.set(x, y, G - 1, Shape.Cube, Mat.Sand);
+    w.zones.push({ type: 'place', name: 'Golf Course', x0: 124, y0: 170, x1: 150, y1: 186, l0: 0, l1: 11, params: { kind: 'golf', px: 128.5, py: 169.5 } });
+    for (const [x, y] of [[127.5, 169.5], [129, 169.5], [142.5, 171.5]]) c.parking.push({ x, y, z: G, h: 0, type: 32 });
+
     const map = c.finish({ spawns: 40, street: 54, roof: 36, high: 12, car: 14 }, extra);
+    pl.finish(map);
     // a tank on the airport apron, a sports car on Ocean Drive
     map.parking.push({ x: 42.5, y: 26.5, z: G, h: 0, type: 11 });
     map.parking.push({ x: 165.5, y: 50.5, z: G, h: Math.PI / 2, type: 3 });

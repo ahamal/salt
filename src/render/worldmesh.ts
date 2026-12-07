@@ -152,6 +152,26 @@ export interface WorldMeshes {
   onBreak(e: Extract<Ev, { t: 'break' }>): void;
 }
 
+/** The sign on each kind of place's roof: five rows of five dots, the plate's colour, the dots' colour. */
+const SIGNS: Record<string, [string[], number, number]> = {
+  hospital: [['..#..', '..#..', '#####', '..#..', '..#..'], 0xf5f1e6, 0xd22b2b],
+  police: [['#.#.#', '#####', '.###.', '.###.', '..#..'], 0x1f3a6e, 0xf0c419],
+  fire: [['..#..', '.##..', '.###.', '#####', '.###.'], 0xf0c419, 0xc0392b],
+  school: [['.####', '#....', '.###.', '....#', '####.'], 0x2e4053, 0xf5e6a3],
+  university: [['#...#', '#...#', '#...#', '#...#', '.###.'], 0x4a235a, 0xf5f1e6],
+  bank: [['.####', '#.#..', '.###.', '..#.#', '####.'], 0x1e5631, 0xf0c419],
+  court: [['.###.', '#....', '#....', '#....', '.###.'], 0x5d4037, 0xf5f1e6],
+  cityhall: [['#...#', '#...#', '#####', '#...#', '#...#'], 0x2c3e50, 0xf5f1e6],
+  museum: [['#...#', '##.##', '#.#.#', '#...#', '#...#'], 0x6d4c41, 0xf5e6a3],
+  church: [['..#..', '.###.', '..#..', '..#..', '..#..'], 0x5d6d7e, 0xf5f1e6],
+  gas: [['.###.', '#....', '#.###', '#...#', '.###.'], 0xc0392b, 0xf5f1e6],
+  bodyshop: [['####.', '#...#', '####.', '#..#.', '#...#'], 0x1c1c1c, 0x9fe0c8],
+  dealer: [['.....', '.###.', '#####', '#.#.#', '.....'], 0x1b4f72, 0xf5f1e6],
+  mall: [['.#.#.', '#####', '#...#', '#...#', '#####'], 0x7d3c98, 0xf5e6a3],
+  depot: [['####.', '#...#', '####.', '#...#', '####.'], 0x2e4053, 0xf0c419],
+  market: [['#####', '#.#.#', '#####', '.#.#.', '.....'], 0x1e8449, 0xf5f1e6],
+};
+
 export function buildWorld(map: GameMap): WorldMeshes {
   const w = map.world;
   const W = w.w, H = w.h, LV = w.lv, G = w.ground;
@@ -298,6 +318,18 @@ export function buildWorld(map: GameMap): WorldMeshes {
       const sz = w.surface(bx, by, sg.bz + 0.6);
       strip(bx - dx * 0.06 - lx * 0.45, by - dy * 0.06 - ly * 0.45, bx + dx * 0.06 + lx * 0.45, by + dy * 0.06 + ly * 0.45, (Math.abs(sz - sg.bz) < 1.2 ? sz : sg.bz) + e, 0xd8d8d8);
     }
+  }
+
+  // Roof signs: each place that is something carries a sign that can be read from above
+  // (a red cross, a badge, a flame...), five dots by five on a plate. See docs/CITY_LIFE.md part 3.
+  for (const zn of w.zones) {
+    if (zn.type !== 'place' || !zn.params || typeof zn.params.sx !== 'number') continue;
+    const sg = SIGNS[String(zn.params.kind)];
+    if (!sg) continue;
+    const cx = zn.params.sx as number, cy = zn.params.sy as number, z = (zn.params.sz as number) + e;
+    const px = 0.42, half = px * 2.5;
+    strip(cx - half - 0.2, cy - half - 0.2, cx + half + 0.2, cy + half + 0.2, z, sg[1]);
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (sg[0][j][i] === '#') strip(cx - half + i * px, cy - half + j * px, cx - half + (i + 1) * px, cy - half + (j + 1) * px, z + 0.012, sg[2]);
   }
 
   // helipads: a white box with an H in it wherever a helicopter is parked

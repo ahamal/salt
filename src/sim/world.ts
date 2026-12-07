@@ -43,7 +43,9 @@ export const EDGE_H = [0, 0.5, 1, 1, 1, 1, 1];
 /** Who is moving across an edge. */
 export const MOVER_CHAR = 0, MOVER_CAR = 1, MOVER_SHOT = 2;
 
-export type ZoneType = 'district' | 'neighbourhood' | 'traffic' | 'pedestrian' | 'interior' | 'novehicle' | 'hazard' | 'mode' | 'police' | 'audio';
+export type ZoneType = 'district' | 'neighbourhood' | 'traffic' | 'pedestrian' | 'interior' | 'novehicle' | 'hazard' | 'mode' | 'police' | 'audio'
+  /** A building or yard that is something (a hospital, a body shop): params.kind says what. See docs/CITY_LIFE.md part 3. */
+  | 'place';
 export interface Zone {
   type: ZoneType; name: string;
   x0: number; y0: number; x1: number; y1: number; l0: number; l1: number;

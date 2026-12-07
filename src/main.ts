@@ -37,8 +37,22 @@ let mapList: MapEntry[] = [];
 try { mapList = await (await fetch(`${import.meta.env.BASE_URL}maps/index.json`)).json(); } catch { /* the picker is simply empty */ }
 let map: LoadedMap;
 try {
-  // ?map=<id> picks a compiled map (for example the road test map); the picker UI comes later
-  map = await loadMap(new URLSearchParams(location.search).get('map') ?? settings.map);
+  // ?map=<id> picks a compiled map (for example the road test map)
+  let want = new URLSearchParams(location.search).get('map') ?? settings.map;
+  // A map remembered from an earlier visit may no longer exist (Marazul became Miami): take
+  // its successor, or failing that the first map on the list, instead of refusing to start.
+  if (mapList.length && !mapList.some(m => m.id === want)) {
+    want = want === 'marazul' && mapList.some(m => m.id === 'miami') ? 'miami' : (mapList.find(m => !m.hidden) ?? mapList[0]).id;
+    settings.map = want; save();
+  }
+  try { map = await loadMap(want); }
+  catch (first) {
+    // the file itself is missing or damaged: fall back to the first map that does load
+    const other = mapList.find(m => !m.hidden && m.id !== want);
+    if (!other) throw first;
+    map = await loadMap(other.id);
+    settings.map = other.id; save();
+  }
 } catch (err) {
   menuHost.innerHTML = `<div class="card"><h1>Could not load the map</h1><p class="sub">${String((err as Error).message)}</p></div>`;
   throw err;

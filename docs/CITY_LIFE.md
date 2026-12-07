@@ -289,4 +289,44 @@ vehicle's special rule.
 
 ## 7. As built
 
-(Filled in as each step lands.)
+All seven steps are built, tested and pushed.
+
+| Step | What landed |
+|---|---|
+| 1. Places, the look | 32 places on Miami, each a stamp from `src/map/places.ts`, with roof signs |
+| 2. Places, the rules | Respawn at hospital or station, the healing cross, the body shop |
+| 3. Vehicles | 21 new vehicles, traffic and parked cars by district, their special rules |
+| Billboards | 13 on Miami, on posts by the big roads and on roofs, with invented adverts (asked for mid-way; not in the plan above) |
+| 4. People | The 23 kinds in `PEOPLE` (`src/sim/defs.ts`), mixed by district (`PEOPLE_MIX`), staff by place (`STAFF`), tempers, pairs, beat officers |
+| 5. Dispatch | Ambulance with two paramedics who revive pedestrians; fire engine that hoses fires out |
+| 6. Saltmarsh | Police (Glass Row), infirmary (Old Town), fire station and body shop (Docklands), gas (Boardwalk) |
+| 7. Boats | Speedboats and dinghies moored on both maps; they float, anything else sinks |
+
+Where the build differs from the plan:
+
+- Fire Station 1 is at 59,103 – 66,109, Fire Station 2 at 71,25 – 74,33, the skate park at 115,140 – 123,144.
+- The news van shows the police on your minimap, not the leading player.
+- A `report` pedestrian adds 6 heat per call (about four callers make one star), not a third of the crime's heat.
+- An ambulance is sent to any pedestrian who is down near a player, not after three. Bodies of
+  city people lie for 22 s so there is time to reach them. Doctors, firefighters and lifeguards
+  at their posts also revive anybody down within 11 blocks.
+- Service vehicles start by the hospital or fire station only when that is the shortest drive;
+  otherwise from a lane a few streets off. One ambulance and one fire engine at a time.
+- Two extra place zones on Miami hold people: Lummus Park Beach (sunbathers on towels, a
+  lifeguard) and Domino Park (old-timers at the tables).
+- Boats: you hop in from the jetty above, and get out only where dry ground is within reach.
+  Road bridges and causeways sit on the water, so each stretch of water is its own basin.
+  Police shoot at somebody in a boat; bots do not use boats.
+- Saltmarsh's district fill changed round the new places, so its tank and sports car are now
+  put on clear ground found near their old spots.
+
+Not built: gas pumps that chain, the armoured van's round from the bank, the showroom glass
+rule as a tested rule, firefighters getting out of the engine, children (by decision).
+
+Measured at the end (8 bots, 4 seeds, 5 minutes): Saltmarsh a death every 6.3 s, 0.30 ms a
+tick; Miami every 7.3 s, 0.34 ms a tick (budget 0.5). Over four minutes on Miami with 6 bots:
+3 to 5 ambulances, 4 to 6 fire engines, 4 to 8 people revived.
+
+Tests: `lifetest` (places, vehicles, boats) and `peopletest` (kinds by district, each temper,
+staff, beat officers, ambulance, fire engine; run it with `saltmarsh` for that map).
+

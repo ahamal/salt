@@ -3,6 +3,7 @@ import { decodeMap, LoadedMap } from './map/format';
 import { Sim } from './sim/sim';
 import { DT, MatchCfg, Mode, defaultCfg, Char } from './sim/defs';
 import { CARS, CAR_TANK } from './sim/data/vehicles';
+import { Wp } from './sim/data/weapons';
 import { Renderer } from './render/renderer';
 import { minimapCanvas } from './render/worldmesh';
 import { Hud } from './render/hud';
@@ -884,6 +885,16 @@ function frame(now: number) {
       sound.siren(Math.max(0, sv), sim.time);
     }
   } else { focus.vx = 0; focus.vy = 0; focus.lookX = 0; focus.lookY = 0; if (state === 'play') { sound.engine(false, 0); sound.rotor(0); sound.siren(0, 0); } }
+  // with a grenade or petrol bomb in hand: show where it would land, red if that is too close to throw safely
+  {
+    const hc = state === 'play' ? sim.humanChar() : null;
+    if (hc && hc.car < 0 && (hc.wp === Wp.Grenade || hc.wp === Wp.Molotov)) {
+      const ang = sticks ? face : captured() ? aim.ang : renderer.aimAngle(mouse.x, mouse.y, hc.x, hc.y, hc.z + 0.5);
+      sim.throwPath(hc, ang, renderer.throwPts);
+      const n = renderer.throwPts.length;
+      renderer.throwClose = n >= 3 && Math.hypot(renderer.throwPts[n - 3] - hc.x, renderer.throwPts[n - 2] - hc.y) < 2.7;
+    } else renderer.throwPts.length = 0;
+  }
   if (!net) hud.net('', 0);
   if (state !== 'menu') { hud.onEvents(sim, sim.events); }
   if (state === 'play') sound.handle(sim.events, focus.x, focus.y, sim.human);

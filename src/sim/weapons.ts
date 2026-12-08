@@ -9,6 +9,7 @@ import type { Sim } from './sim';
 import { damageCar, hurt, spray } from './damage';
 import { fireHeli } from './heli';
 import { lockPos } from './lockon';
+import { stepProj } from './projectiles';
 
 export function canAttack(sim: Sim, c: Char): boolean {
   return !(sim.cfg.mode === 'tag' && c.player >= 0 && c.player === sim.it);
@@ -36,6 +37,28 @@ export function reloadStep(sim: Sim, c: Char, DT: number) {
   if (c.mag[c.wp] > reserve) c.mag[c.wp] = reserve;
   if (c.reloadT > 0) { c.reloadT -= DT; if (c.reloadT <= 0) { c.reloadT = 0; c.mag[c.wp] = reserve; } }
   else if (c.mag[c.wp] < reserve && (c.mag[c.wp] <= 0 || tap)) { c.reloadT = d.reload; c.reloadWp = c.wp; }
+}
+
+/**
+ * The path a grenade or petrol bomb would take if this character threw it now towards
+ * `ang`: x, y, z for each tick until it comes to rest or bursts. Empty for any other weapon.
+ * Nothing is thrown: the real flight code is run on a stand-in with every outcome switched off.
+ */
+export function throwPath(sim: Sim, c: Char, ang: number, out: number[]): number[] {
+  out.length = 0;
+  if (c.wp !== Wp.Grenade && c.wp !== Wp.Molotov) return out;
+  const d = WDEF[c.wp], h = c.h, was = sim.predicting, ne = sim.events.length, np = sim.projs.length;
+  c.h = ang;
+  const [ox, oy, oz] = muzzle(sim, c);
+  c.h = h;
+  sim.predicting = true;
+  const p = addProj(sim, c.wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, ang, d.speed, d.life, 0, -1, c.id, -1, 4.2);
+  sim.projs.length = np;
+  p.vx += c.vx * 0.6; p.vy += c.vy * 0.6;
+  for (let i = 0; i < 200; i++) { out.push(p.x, p.y, p.z); if (stepProj(sim, p) || p.rest) break; }
+  out.push(p.x, p.y, p.z);
+  sim.predicting = was; sim.events.length = ne;
+  return out;
 }
 
 export function cycleWeapon(sim: Sim, c: Char, dir: number) {

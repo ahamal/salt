@@ -16,6 +16,7 @@ function onFoot(delay: number, loss: number, predict = true) {
   const c = r.join({ delay, loss, jitter: delay ? 1 : 0 });
   c.predict = predict;
   let on = 0, total = 0, step = 0, lx = 0, ly = 0, had = false, lagSum = 0, lagN = 0;
+  let wasAhead = false;
   for (let t = 0; t < 3600; t++) {
     r.step((_, tt) => walk(tt));
     c.frame(0.5);
@@ -24,9 +25,11 @@ function onFoot(delay: number, loss: number, predict = true) {
     if (own && !own.dead && so) {
       // how far behind the server the drawn body is (with prediction it should be ahead of or at the server, not behind)
       lagSum += Math.hypot(own.x - so.x, own.y - so.y); lagN++;
-      if (had) { const d = Math.hypot(own.x - lx, own.y - ly); if (d < 1.5) step = Math.max(step, d); }
+      // (only while the client is moving the body itself: carried on a car's roof or knocked down, it is drawn from snapshots like anybody else)
+      if (had && c.ahead && wasAhead) { const d = Math.hypot(own.x - lx, own.y - ly); if (d < 1.5) step = Math.max(step, d); }
       lx = own.x; ly = own.y; had = true;
     } else had = false;
+    wasAhead = c.ahead;
   }
   return { mean: c.errSum / Math.max(1, c.errN), max: c.errMax, n: c.errN, share: on / total, step, off: lagSum / Math.max(1, lagN) };
 }

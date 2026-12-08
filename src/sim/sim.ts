@@ -25,7 +25,7 @@ import { botsStep } from './ai/bots';
 import { Hit, newHit } from './collide';
 import { CAR_STEP, CHAR_R, NO_PLACES } from './tuning';
 import { canStand, canMove, updateChar, collideChars } from './onfoot';
-import { canAttack, cycleWeapon, bestWeapon, addProj } from './weapons';
+import { canAttack, cycleWeapon, bestWeapon, addProj, throwPath } from './weapons';
 import { lockPos, candPos, lockables } from './lockon';
 import { distToCar, pointInCar, placeBeside, doorPoint, exitCar, enterCar, aloof, landing } from './doors';
 import { carFits, updateCar, collideCars, collideCarChars, driverPlayer, breakEdge, breakGlass } from './driving';
@@ -121,7 +121,7 @@ export class Sim {
       id: this.nextId++, kind, player: -1, x, y, z, px: x, py: y, pz: z, h: 0, vx: 0, vy: 0, vz: 0, grounded: true, fallFrom: z,
       hp: kind === KIND_PED ? 40 : 100, armor: 0, dead: false, deadT: 0, car: -1,
       ammo: new Array(WP_COUNT).fill(0), wp: Wp.Pistol, cd: 0, speed: kind === KIND_PED ? 0.9 : MOVE.run,
-      mag: WDEF.map(d => d.mag), reloadT: 0, reloadWp: 0, bloom: 0, pReload: false,
+      mag: WDEF.map(d => d.mag), reloadT: 0, reloadWp: 0, bloom: 0, pReload: false, tackleCd: 0,
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
@@ -481,6 +481,8 @@ export class Sim {
   canAttack(c: Char): boolean { return canAttack(this, c); }
 
   cycleWeapon(c: Char, dir: number) { return cycleWeapon(this, c, dir); }
+  /** Where a grenade or petrol bomb thrown now towards `ang` would go (see weapons.ts). */
+  throwPath(c: Char, ang: number, out: number[]): number[] { return throwPath(this, c, ang, out); }
   bestWeapon(c: Char) { return bestWeapon(this, c); }
 
 

@@ -139,6 +139,8 @@ export class NetClient {
 
   private snap(r: Reader) {
     const sim = this.sim!;
+    // (a snapshot can arrive between a drawn frame and the next tick: work from where the body is, not from where it was drawn)
+    this.unoffset();
     const id = r.u16(), baseId = r.u16(), tick = r.u32(), ackSeq = r.u16(), qd = r.u8(), flags = r.u8();
     // one that arrives after a newer one is of no use, and one worked out against a snapshot we never had cannot be read
     if (this.lastTick >= 0 && tick <= this.lastTick) { this.snapsDropped++; return; }

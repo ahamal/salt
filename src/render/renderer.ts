@@ -70,6 +70,9 @@ export class Renderer {
   private hazard: THREE.Mesh[] = [];
   private arcs: THREE.LineSegments;
   private arcPts: number[] = [];
+  /** The path a thrown weapon would take, shown while one is in hand (x, y, z triples; empty for none), and whether its end is too close to the thrower. */
+  throwPts: number[] = []; throwClose = false;
+  private throwLine: THREE.Line | null = null; private throwRing: THREE.Mesh | null = null;
   private arcLife = 0;
   private flash: THREE.PointLight;
   private flashT = 0;
@@ -759,6 +762,26 @@ export class Renderer {
     // decals fade
     for (const d of this.decals) { d.life -= dt; if (d.life < 4) (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / 4) * 0.8; }
     while (this.decals.length && this.decals[0].life <= 0) this.scene.remove(this.decals.shift()!.mesh);
+
+    // where a thrown weapon would land: a line through the air and a ring on the ground
+    {
+      const pts = this.throwPts, n = pts.length / 3;
+      if (!this.throwLine) {
+        this.throwLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false }));
+        this.throwLine.frustumCulled = false; this.throwLine.renderOrder = 5; this.scene.add(this.throwLine);
+        this.throwRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }));
+        this.throwRing.rotation.x = -Math.PI / 2; this.throwRing.renderOrder = 5; this.scene.add(this.throwRing);
+      }
+      this.throwLine.visible = this.throwRing!.visible = n >= 2;
+      if (n >= 2) {
+        const v = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { v[i * 3] = pts[i * 3]; v[i * 3 + 1] = pts[i * 3 + 2]; v[i * 3 + 2] = pts[i * 3 + 1]; }
+        this.throwLine.geometry.setAttribute('position', new THREE.BufferAttribute(v, 3));
+        const col = this.throwClose ? 0xff4a3d : 0x7be36b;
+        (this.throwLine.material as THREE.LineBasicMaterial).color.setHex(col); (this.throwRing!.material as THREE.MeshBasicMaterial).color.setHex(col);
+        this.throwRing!.position.set(pts[n * 3 - 3], pts[n * 3 - 1] + 0.04, pts[n * 3 - 2]);
+      }
+    }
 
     // electric arcs
     this.arcLife -= dt;

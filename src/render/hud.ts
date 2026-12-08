@@ -15,7 +15,7 @@ const el = (tag: string, cls = '', parent?: HTMLElement): HTMLElement => {
 };
 const VERB: Record<string, string> = {
   shot: 'shot', rocket: 'blew up', roadkill: 'ran over', fire: 'torched', electro: 'fried', carexp: 'blew up',
-  mine: 'mined', grenade: 'blew up', water: 'drowned', fall: 'dropped',
+  mine: 'mined', grenade: 'blew up', water: 'drowned', fall: 'dropped', tackle: 'flattened',
 };
 const SELF: Record<string, string> = {
   water: 'went for a swim', fall: 'fell to their death', busted: 'was busted', fire: 'burned', carexp: 'went up with the car',

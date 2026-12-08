@@ -239,6 +239,7 @@ export function updateChar(sim: Sim, c: Char) {
   const rollEdge = inp.roll && !c.pRoll;
   c.pEnter = inp.enter; c.pNext = inp.wnext; c.pSpecial = inp.special; c.pJump = inp.jump; c.pRoll = inp.roll;
   if (c.rollCd > 0) c.rollCd -= DT;
+  if (c.tackleCd > 0) c.tackleCd -= DT;
 
   if (c.car >= 0) {
     c.lockId = -1; c.candId = -1; c.onCar = -1; // no lock-on or target marker from inside a vehicle
@@ -472,6 +473,19 @@ export function updateChar(sim: Sim, c: Char) {
  * whoever is walking into the other slides round instead of pushing on. Two people meeting
  * head on each keep to their own right, so they pass. A roll dodges through.
  */
+/** a, sprinting, has run into b (n points from a to b). True if it was a tackle. */
+function tackle(sim: Sim, a: Char, b: Char, nx: number, ny: number): boolean {
+  if (a.kind !== KIND_PLAYER || !a.sprinting || a.tackleCd > 0 || b.stunT > 0 || b.invulnT > 0 || !b.grounded || sim.sameTeam(a.player, b.player)) return false;
+  const sp = Math.hypot(a.vx, a.vy);
+  if (sp < MOVE.sprint * 0.8 || (a.vx * nx + a.vy * ny) / sp < 0.6) return false;
+  a.tackleCd = 1.5; a.stamina = Math.max(0, a.stamina - 0.25); a.stamDelay = MOVE.refillDelay;
+  b.stunT = 0.8; b.vx = a.vx * 0.9; b.vy = a.vy * 0.9;
+  a.vx *= 0.35; a.vy *= 0.35;
+  sim.events.push({ t: 'crash', x: b.x, y: b.y, z: b.z, v: 2 });
+  hurt(sim, b, 12, a.player, 'tackle');
+  return true;
+}
+
 export function collideChars(sim: Sim) {
   const cs = sim.chars, R = CHAR_R * 2;
   const solid = (c: Char) => !c.dead && c.car < 0 && c.rollT <= 0 && c.climb === 0 && c.door !== 4;
@@ -490,6 +504,10 @@ export function collideChars(sim: Sim) {
       if (d >= R) continue;
       // dead centre on each other: part along a direction fixed by their ids
       const nx = d > 1e-4 ? ex / d : Math.cos(a.id * 2.4), ny = d > 1e-4 ? ey / d : Math.sin(a.id * 2.4);
+      // A player sprinting into somebody knocks them down: a shoulder charge. It costs
+      // stamina and cannot be done again at once; it does little harm but leaves the other
+      // on the ground for most of a second. Not to their own side.
+      if (tackle(sim, a, b, nx, ny) || tackle(sim, b, a, -nx, -ny)) continue;
       const o = R - d, ma = mass(a), mb = mass(b);
       // each takes a share by the other's weight; what one cannot take (a wall behind it) goes to the other
       let sa = o * mb / (ma + mb), sb = o - sa;

@@ -60,6 +60,8 @@ export interface Char {
    * bloom (0..1) how much sustained fire has loosened the aim: it tightens again in under a second.
    */
   mag: number[]; reloadT: number; reloadWp: number; bloom: number; pReload: boolean;
+  /** Seconds until this player can knock somebody down again by sprinting into them. */
+  tackleCd: number;
   /** Soft lock: id of the locked character or car (-1 none), the aim angle when it was taken, and timers. */
   lockId: number; lockCar: boolean; lockLost: number; lockIdle: number; pFire: boolean;
   /** The target that pressing fire would lock on to right now (-1 none), for the preview bracket. */

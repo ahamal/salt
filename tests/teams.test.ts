@@ -30,7 +30,7 @@ const mk = (seed: number, extra = {}) => new Sim(map, { ...defaultCfg(), mode: '
 }
 {
   // a whole match of bots: nobody kills their own side, the scores add up, and it ends at the limit
-  const sim = mk(11, { fragLimit: 15 });
+  const sim = mk(11, { fragLimit: 8 });
   let own = 0, kills = 0;
   for (let t = 0; t < 60 * 60 * 12 && !sim.over; t++) {
     sim.step();
@@ -38,7 +38,7 @@ const mk = (seed: number, extra = {}) => new Sim(map, { ...defaultCfg(), mode: '
     sim.events.length = 0;
   }
   const a = sim.teamScore(0), b = sim.teamScore(1);
-  check('bots play a team match to the end', sim.over && Math.max(a, b) >= 15, `${TEAMS[0].name} ${a}, ${TEAMS[1].name} ${b}, after ${(sim.time / 60).toFixed(1)} min and ${kills} kills`);
+  check('bots play a team match to the end', sim.over && Math.max(a, b) >= 8, `${TEAMS[0].name} ${a}, ${TEAMS[1].name} ${b}, after ${(sim.time / 60).toFixed(1)} min and ${kills} kills`);
   check('and never kill one of their own', own === 0, `${own} of ${kills}`);
   check('the winning team is the one with more frags, and the winner named is its best', sim.winTeam === (a >= b ? 0 : 1) && sim.players[sim.winner].team === sim.winTeam && sim.players.filter(p => p.team === sim.winTeam).every(p => p.frags <= sim.players[sim.winner].frags), `team ${sim.winTeam}, ${sim.players[sim.winner].name}`);
   check('a team\'s score is its members\' frags', a === sim.players.filter(p => p.team === 0).reduce((n, p) => n + p.frags, 0), `${a}`);

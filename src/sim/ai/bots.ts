@@ -40,6 +40,10 @@ function hasGun(c: Char): boolean {
 
 function decide(sim: Sim, p: Player, c: Char, b: Brain) {
   b.think = 0.22 + sim.rng.next() * 0.1;
+  // Nobody changes their mind on a ladder. Whatever sent them up it still stands until they
+  // are off it: a bot that swapped between the weapon on the roof and the enemy in the street
+  // each time it looked went up and down the ladder for good.
+  if (c.climb !== 0 && c.car < 0) return;
   const tag = sim.cfg.mode === 'tag';
   const isIt = tag && sim.it === p.idx;
   const inCar = c.car >= 0;
@@ -59,11 +63,17 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
   const tc = tgt >= 0 ? sim.playerChar(sim.players[tgt]) : null;
 
   // pickups worth a detour
+  const had = b.pk;
   b.pk = null;
   if (!isIt) {
     const armed = hasGun(c);
     const fighting = tc && bd < 10 && armed;
-    if (!fighting) {
+    // Once something has been set off for, it is fetched (or given up as out of reach, below),
+    // unless a fight comes close. What a thing is worth depends on how far up or down it is, so
+    // a bot choosing afresh each time climbed to a roof for one thing, saw from there that it
+    // was no longer worth the climb down to the next, turned back, and went round again.
+    if (!fighting && had && had.active && (b.bad.get(had.id) ?? 0) <= sim.time && (had.type < PT.CarMG || sim.charCar(c))) b.pk = had;
+    else if (!fighting) {
       let best = tag ? 12 : 0;
       const car = sim.charCar(c);
       for (const pk of sim.pickups) {
@@ -88,9 +98,12 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
       }
     }
   }
+  // (something being fetched that is now a few steps away on the same level is fetched, whoever has come near)
+  if (!b.pk && had && had.active && !isIt && !inCar && Math.hypot(had.x - c.x, had.y - c.y) < 3.5 && Math.abs(had.z - c.z) < 0.8 && (b.bad.get(had.id) ?? 0) <= sim.time) b.pk = had;
   if (b.pk && b.pk.id === b.pkId) {
     b.pkT += 0.27;
-    if (b.pkT > 14) { b.bad.set(b.pk.id, sim.time + 40); b.pk = null; b.pkT = 0; }
+    // (out of reach: left alone for a while the first time, and for good the second, so nobody spends a match going back to it)
+    if (b.pkT > 14) { const again = b.bad.has(b.pk.id); b.bad.set(b.pk.id, sim.time + (again ? 1e6 : 40)); b.pk = null; b.pkT = 0; }
   } else { b.pkId = b.pk ? b.pk.id : -1; b.pkT = 0; }
   b.goal = isIt ? 'flee' : b.pk ? 'pickup' : tc ? 'hunt' : 'wander';
 
@@ -219,7 +232,9 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
     const moved = Math.hypot(c.x - b.lx, c.y - b.ly);
     b.lx = c.x; b.ly = c.y;
     const wants = Math.hypot(inp.mx, inp.my) > 0.3;
-    if (moved < 0.15 && wants && !engaged) { b.stuckT += 0.5; } else b.stuckT = 0;
+    // (on a ladder nobody moves across the ground, and that is not being stuck: without this a bot
+    // on a ladder longer than a second's climb decided it was, jumped off, and started again)
+    if (moved < 0.15 && wants && !engaged && c.climb === 0) { b.stuckT += 0.5; } else b.stuckT = 0;
     if (b.stuckT >= 1) { b.dodgeT = 0.5; b.dodgeA = sim.rng.range(-Math.PI, Math.PI); b.walk.path = null; b.stuckT = 0; b.carId = -1; }
   }
   if (b.dodgeT > 0) {

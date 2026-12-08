@@ -5,7 +5,7 @@ import { STEP, CLIMB } from '../nav';
 import { DT, Car, Char, KIND_PLAYER, P3 } from '../defs';
 
 // ---------------------------------------------------------------- walking helper
-export interface WalkState { path: P3[] | null; pi: number; rp: number; gx: number; gy: number }
+export interface WalkState { path: P3[] | null; pi: number; rp: number; gx: number; gy: number; /** The way last walked, kept up while on a ladder. */ lx?: number; ly?: number }
 export function newWalk(): WalkState { return { path: null, pi: 0, rp: 0, gx: 0, gy: 0 }; }
 
 /** True if a character can walk straight between two points without walls, drops or water. */
@@ -27,6 +27,15 @@ export function clearWalk(sim: Sim, x0: number, y0: number, z: number, x1: numbe
 }
 
 export function walkTo(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz: number): void {
+  // On a ladder nothing new is decided: whoever is on one keeps pushing the way they were going
+  // until they are off it. A route worked out from halfway up starts from the ground below, and
+  // steering by it lets go of the ladder; a bot whose target moved while it climbed used to drop
+  // off, land, climb again, and never arrive.
+  if (c.climb !== 0 && st.lx !== undefined) { c.input.mx = st.lx; c.input.my = st.ly!; return; }
+  walkToward(sim, c, st, tx, ty, tz);
+  if (c.climb === 0) { st.lx = c.input.mx; st.ly = c.input.my; }
+}
+function walkToward(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz: number): void {
   const inp = c.input;
   const d = Math.hypot(tx - c.x, ty - c.y);
   if (d < 0.15) { inp.mx = 0; inp.my = 0; return; }

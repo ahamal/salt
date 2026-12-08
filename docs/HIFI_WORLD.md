@@ -966,9 +966,10 @@ walk round the stupas.
 
 ### Known rough edges
 
-- Bots climbing a ladder taller than about a second's climb can trip their own stuck check
-  and let go. It happens on every map; Kathmandu's police headquarters ladder is one such
-  place. It was left alone because fixing it changes how bots play the existing maps.
+- (Fixed 2026-12-08.) Bots looping on ladders. The cause was not the stuck check, as first
+  written here: a bot re-planned its route and re-chose its goal while on the ladder and at
+  each end of it, so it climbed for a weapon, turned back for an enemy, and never arrived.
+  Bots now finish a ladder before deciding anything, and fetch what they set off for.
 - `__game.zcheck()` lists a few name boards on Kathmandu, as it does on Miami: the roof signs'
   two panels meet along an edge. None are from the new shapes.
 - The dome's rim is drawn as flat-shaded strips where it is near vertical, so the shaded side

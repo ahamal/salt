@@ -245,8 +245,7 @@ export class NetClient {
         e = { o, h: [], last: null }; this.cars.set(id, e);
       }
       // (only a changed record marks a moment on its path: one that is merely not due to be sent again says nothing new)
-      if (e.last !== rec) { this.carFields(e.o, rec, e.last); e.h.push({ t: tick, rec }); if (e.h.length > 8) e.h.shift(); }
-      e.last = rec;
+      if (e.last !== rec && !this.stale(rec, e.last, tick)) { this.carFields(e.o, rec, e.last); e.h.push({ t: tick, rec }); if (e.h.length > 8) e.h.shift(); e.last = rec; }
     }
     for (const [id, e] of this.cars) if (!cars.has(id)) { this.cars.delete(id); sim.carMap.delete(id); const i = sim.cars.indexOf(e.o); if (i >= 0) sim.cars.splice(i, 1); if (e.o === this.ownCar) this.ownCar = null; }
     for (const [id, rec] of chars) {
@@ -259,11 +258,24 @@ export class NetClient {
       }
       // somebody who has just got out of a vehicle (or into one) has no path to blend along
       if (e.last && (e.last[CI.car] !== 0) !== (rec[CI.car] !== 0)) e.h.length = 0;
-      if (e.last !== rec) { this.charFields(e.o, rec, e.last); e.h.push({ t: tick, rec }); if (e.h.length > 8) e.h.shift(); }
-      e.last = rec;
+      if (e.last !== rec && !this.stale(rec, e.last, tick)) { this.charFields(e.o, rec, e.last); e.h.push({ t: tick, rec }); if (e.h.length > 8) e.h.shift(); e.last = rec; }
     }
     for (const [id, e] of this.chars) if (!chars.has(id)) { this.chars.delete(id); sim.charMap.delete(id); const i = sim.chars.indexOf(e.o); if (i >= 0) sim.chars.splice(i, 1); if (e.o === this.own) this.own = null; }
     sim.nextId = 1e9; // ids are the server's; nothing made here may collide with them
+  }
+
+  /**
+   * Somebody far off is sent every other snapshot, and in between the server leaves them as they
+   * were in the snapshot it is counting changes from. When acknowledgements run late that one is
+   * older than what was last heard of them: such a record is news already overtaken, and following
+   * it would draw them stepping back along their own path. (Each record is marked, the first time
+   * it is seen, with the tick it arrived on.)
+   */
+  private born = new WeakMap<Int32Array, number>();
+  private stale(rec: Int32Array, last: Int32Array | null, tick: number): boolean {
+    let t = this.born.get(rec);
+    if (t === undefined) { t = tick; this.born.set(rec, t); }
+    return !!last && t < (this.born.get(last) ?? -1);
   }
 
   private charFields(c: Char, r: Int32Array, was: Int32Array | null) {

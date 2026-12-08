@@ -19,6 +19,7 @@
     "src",
     "maps",
     "tests",
-    "tools"
+    "tools",
+    "server/node.ts"
   ]
 }

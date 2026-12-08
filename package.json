@@ -10,7 +10,8 @@
     "maps": "tsx tools/compile-maps.ts",
     "test": "tsx tests/run.ts",
     "soak": "tsx tools/soak.ts",
-    "pace": "tsx tools/pace.ts"
+    "pace": "tsx tools/pace.ts",
+    "server": "tsx server/node.ts"
   },
   "dependencies": {
     "three": "^0.170.0"
@@ -18,8 +19,11 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/three": "^0.170.0",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "wrangler": "^4.171.1",
+    "ws": "^8.23.1"
   }
 }

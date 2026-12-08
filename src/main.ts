@@ -7,6 +7,9 @@ import { Renderer } from './render/renderer';
 import { minimapCanvas } from './render/worldmesh';
 import { Hud } from './render/hud';
 import { Sound } from './render/audio';
+import { NetClient } from './net/client';
+import { wsConn } from './net/transport';
+import { emptyInput } from './sim/defs';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
 interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; name: string; muted: boolean;
@@ -37,6 +40,8 @@ interface MapEntry { id: string; title: string; players: [number, number]; hidde
 let mapList: MapEntry[] = [];
 try { mapList = await (await fetch(`${import.meta.env.BASE_URL}maps/index.json`)).json(); } catch { /* the picker is simply empty */ }
 let map: LoadedMap;
+/** The id of the map that is loaded (the one the menu and a match server know it by). */
+let mapId = '';
 try {
   // ?map=<id> picks a compiled map (for example the road test map)
   let want = new URLSearchParams(location.search).get('map') ?? settings.map;
@@ -46,12 +51,14 @@ try {
     want = want === 'marazul' && mapList.some(m => m.id === 'miami') ? 'miami' : (mapList.find(m => !m.hidden) ?? mapList[0]).id;
     settings.map = want; save();
   }
+  mapId = want;
   try { map = await loadMap(want); }
   catch (first) {
     // the file itself is missing or damaged: fall back to the first map that does load
     const other = mapList.find(m => !m.hidden && m.id !== want);
     if (!other) throw first;
     map = await loadMap(other.id);
+    mapId = other.id;
     settings.map = other.id; save();
   }
 } catch (err) {
@@ -77,6 +84,17 @@ function makeCfg(human: boolean): MatchCfg {
     seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: 28, steerAssist: settings.assist, autoTarget: settings.autoTarget,
   };
 }
+
+// ------------------------------------------------------------------ online
+// A match on a server: `net` holds the connection and a copy of the match, and `sim` points at
+// that copy, so everything below draws it as it would a local match. Null when playing here.
+const params = new URLSearchParams(location.search);
+/** Where the match servers are: this site by default, or ?server=ws://host:port for another (a local one, say). */
+const serverBase = (params.get('server') || location.origin).replace(/\/$/, '');
+const httpBase = serverBase.replace(/^ws/, 'http'), wsBase = serverBase.replace(/^http/, 'ws');
+let net: NetClient | null = null;
+let netNote = '';
+const idleInput = emptyInput();
 
 let sim = new Sim(map, makeCfg(false));
 const renderer = new Renderer(canvas, sim);
@@ -104,7 +122,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyC' && state === 'play') renderer.recentre();
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
-window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play') setState('paused'); });
+window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play' && !net) setState('paused'); });
 canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; sound.init(); if (state === 'play') capture(); });
 window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
 window.addEventListener('mousemove', e => {
@@ -347,6 +365,9 @@ function buildMenu() {
     `<p class="sub">A top-down city where every car is yours if you want it. Grab one, grab a gun, shake the police by wrecking them, and settle the score with everyone else in town.</p>`;
   const go = document.createElement('button'); go.className = 'go'; go.textContent = 'PLAY'; go.onclick = () => startMatch();
   hero.appendChild(go);
+  const on = document.createElement('button'); on.className = 'go'; on.style.marginLeft = '10px'; on.textContent = 'PLAY ONLINE'; on.onclick = () => { void quickPlay(); };
+  hero.appendChild(on);
+  if (netNote) { const note = document.createElement('p'); note.className = 'sub'; note.textContent = netNote; hero.appendChild(note); }
   const summary = document.createElement('div'); summary.className = 'summary'; hero.appendChild(summary);
   const foot = document.createElement('div'); foot.className = 'foot'; foot.textContent = 'Solo against bots for now · online play is on the way'; hero.appendChild(foot);
   const setSummary = () => {
@@ -432,9 +453,64 @@ function setState(s: State) {
   keys.clear(); mouse.down = false; mouse.right = false;
 }
 
+/** Leave an online match, if in one. */
+function leaveNet() {
+  if (!net) return;
+  net.close(); net = null;
+}
+
+/**
+ * Join the match with this code. The map has to be the one loaded: if it is another, the
+ * page is reloaded on that map and joins when it comes up.
+ */
+function joinOnline(code: string, want: string) {
+  if (want !== mapId) {
+    // (a map this build does not have cannot be played: say so rather than reload for ever)
+    if (!mapList.some(m => m.id === want) || params.get('game') === code && params.get('tried') === want) { netNote = `That match is on a map this page does not have (${want}).`; buildMenu(); return; }
+    settings.map = want; save();
+    const u = new URL(location.href); u.searchParams.set('game', code); u.searchParams.set('tried', want); u.searchParams.delete('map');
+    location.href = u.toString();
+    return;
+  }
+  sound.init(); sound.setMuted(settings.muted);
+  leaveNet();
+  const tokenKey = 'carjack-token-' + code;
+  const ws = new WebSocket(`${wsBase}/ws/${code}`);
+  const cl = new NetClient(wsConn(ws), map, { name: settings.name || 'Player', token: sessionStorage.getItem(tokenKey) || '', steerAssist: settings.assist, autoTarget: settings.autoTarget, reticle: scheme() === 'mouse' });
+  net = cl; netCode = code; netNote = 'Connecting…';
+  cl.onMatch = () => {
+    if (net !== cl || !cl.sim) return;
+    sessionStorage.setItem(tokenKey, cl.token);
+    sim.restoreWorld();
+    sim = cl.sim;
+    renderer.reset(sim);
+    applyTune();
+    endT = 0; faceChar = -1; netNote = '';
+    setState('play');
+    const u = new URL(location.href); u.searchParams.set('game', code); u.searchParams.delete('tried'); history.replaceState(null, '', u.toString());
+    hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], 'online', 2.2, 2);
+  };
+  buildMenu();
+}
+let netCode = '';
+
+/** Ask the server for a match to join (an open one with room, or a new one), and join it. */
+async function quickPlay() {
+  netNote = 'Finding a match…'; buildMenu();
+  try {
+    const res = await fetch(`${httpBase}/api/quick`);
+    const j = await res.json();
+    if (!res.ok || !j.code) throw new Error(j.error || 'No answer from the server.');
+    joinOnline(j.code, j.map);
+  } catch (err) {
+    netNote = `Could not reach the match server. ${(err as Error).message || ''}`.trim(); buildMenu();
+  }
+}
+
 function startMatch() {
   sound.init();
   sound.setMuted(settings.muted);
+  leaveNet();
   sim.restoreWorld(); // the map is shared: mend what the last match broke
   sim = new Sim(map, makeCfg(true));
   renderer.reset(sim);
@@ -444,6 +520,8 @@ function startMatch() {
   hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
 }
 function toMenu() {
+  leaveNet();
+  { const u = new URL(location.href); if (u.searchParams.has('game')) { u.searchParams.delete('game'); history.replaceState(null, '', u.toString()); } }
   sim.restoreWorld();
   sim = new Sim(map, makeCfg(false));
   renderer.reset(sim);
@@ -459,7 +537,29 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (state === 'play' || state === 'menu' || state === 'end') {
+  if (net) {
+    // Online the match runs on the server whatever this page is doing: keep the clock going
+    // through pauses and results, with hands off the controls when not playing.
+    if (net.state === 'refused' || net.state === 'closed' || net.link === 'lost') {
+      const why = net.state === 'refused' ? ['', 'This page is out of date. Reload it and try again.', 'That match is full.', 'You were removed from the match.', 'That match has ended.'][net.refused] || (net.refused === 9 ? 'This page and the server have different versions of the map. Reload the page.' : 'The server refused the connection.') : 'The connection to the match was lost.';
+      toMenu(); netNote = why; buildMenu();
+    } else {
+      acc += dt * net.pace;
+      let n = 0;
+      while (acc >= DT && n < 6) {
+        acc -= DT; n++;
+        const hc = net.sim === sim ? sim.humanChar() : null;
+        if (hc && state === 'play' && !sim.over) applyInput(hc);
+        net.step(hc && state === 'play' && !sim.over ? hc.input : idleInput);
+      }
+      if (n === 6) acc = 0;
+      net.frame(Math.min(1, acc / DT));
+      if (net.sim === sim) {
+        if (sim.over && state === 'play') { endT += dt; if (endT > 2.2) setState('end'); }
+        if (!sim.over && state === 'end') { endT = 0; setState('play'); }
+      }
+    }
+  } else if (state === 'play' || state === 'menu' || state === 'end') {
     acc += dt * (state === 'end' ? 0.35 : 1);
     let n = 0;
     while (acc >= DT && n < 6) {
@@ -521,9 +621,17 @@ function frame(now: number) {
 buildMenu();
 setState('menu');
 requestAnimationFrame(frame);
+// a link to a match: join it (the server says which map it is on)
+{
+  const code = params.get('game');
+  if (code) void (async () => {
+    try { const res = await fetch(`${httpBase}/api/where/${code}`); const j = await res.json(); if (!res.ok) throw new Error(j.error); joinOnline(code, j.map); }
+    catch (err) { netNote = `Could not join that match. ${(err as Error).message || ''}`.trim(); buildMenu(); }
+  })();
+}
 // Debug hook used for automated playtesting: step the match by hand and snap the camera.
 (window as any).__game = {
-  get sim() { return sim; }, renderer, settings, startMatch, get state() { return state; }, map, aim,
+  get sim() { return sim; }, get net() { return net; }, quickPlay, joinOnline, renderer, settings, startMatch, get state() { return state; }, map, aim,
   /** Dev check: model faces that share a plane and would flicker (empty when there are none). */
   zcheck() { return renderer.zcheckModels(); },
   /** Testing aid: behave as if the mouse were captured and feed it movement. */

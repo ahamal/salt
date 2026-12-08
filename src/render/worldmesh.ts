@@ -276,15 +276,16 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const slopeCovers = (x: number, y: number, l: number) => { if (l >= LV) return false; const i = w.idx(x, y, l); return w.shape[i] === Shape.Slope && Math.min(w.cornerH(i, 0), w.cornerH(i, 1), w.cornerH(i, 2), w.cornerH(i, 3)) >= 0; };
   const cube = (x: number, y: number, l: number) => w.inb(x, y) && l >= 0 && l < LV && w.shape[w.idx(x, y, l)] === Shape.Cube && w.mat[w.idx(x, y, l)] !== Mat.Tree;
 
-  // Curved roads are drawn as smooth ribbons (below). The road cells under them, where no
-  // straight road shares them, are drawn as plain paving so no stepped edge shows.
+  // Curved roads are drawn as smooth ribbons (below): asphalt, and a pavement each side. The
+  // road and pavement cells under them, where no straight road shares them, are drawn in
+  // whatever the ground round about is paved in, so no stepped edge of cells shows.
   const ribbons = w.zones.filter(z => z.type === 'deco' && z.params && z.params.kind === 'road').map(z => ({ w: z.params!.w as number, z: z.params!.z as number, pts: (z.params!.pts as string).split(';').map(q => q.split(',').map(Number)) }));
   const under = new Set<number>();
   if (ribbons.length) {
     const lg0 = map.lanes;
     const straight = (x: number, y: number, z: number) => { const sg = lg0.segAt(x + 0.5, y + 0.5, z); if (sg && !sg.pts) return true; const j = lg0.juncAt(x + 0.5, y + 0.5, z); return !!j && (j.ins.some(o => !lg0.segs[o].pts) || j.outs.some(o => !lg0.segs[o].pts)); };
     for (const rb of ribbons) for (let k = 0; k < rb.pts.length - 1; k++) {
-      const [ax, ay] = rb.pts[k], [bx, by] = rb.pts[k + 1], reach = rb.w / 2 + 1.2;
+      const [ax, ay] = rb.pts[k], [bx, by] = rb.pts[k + 1], reach = rb.w / 2 + 2.3;
       for (let y = Math.floor(Math.min(ay, by) - reach); y <= Math.floor(Math.max(ay, by) + reach); y++) for (let x = Math.floor(Math.min(ax, bx) - reach); x <= Math.floor(Math.max(ax, bx) + reach); x++) {
         if (!w.inb(x, y) || under.has(w.i2(x, y)) || straight(x, y, rb.z)) continue;
         const ex = bx - ax, ey = by - ay, t = Math.max(0, Math.min(1, ((x + 0.5 - ax) * ex + (y + 0.5 - ay) * ey) / (ex * ex + ey * ey || 1)));
@@ -293,6 +294,21 @@ export function buildWorld(map: GameMap): WorldMeshes {
     }
   }
 
+  // what the ground near a cell is paved in, leaving out roads and pavements themselves: the nearest such cell, looking further out ring by ring
+  const nearMat = new Map<number, number>();
+  const groundNear = (x: number, y: number): number => {
+    const key = w.i2(x, y), got = nearMat.get(key);
+    if (got !== undefined) return got;
+    let found: number = Mat.Pavement;
+    search: for (let r = 1; r <= 6; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !w.inb(x + dx, y + dy)) continue;
+      const j = w.idx(x + dx, y + dy, G - 1), mm = w.mat[j];
+      if (w.shape[j] === Shape.Cube && mm !== Mat.Road && mm !== Mat.Pavement && mm !== Mat.Water && !w.shape[w.idx(x + dx, y + dy, G)]) { found = mm; break search; }
+    }
+    nearMat.set(key, found);
+    return found;
+  };
+
   for (let l = 0; l < LV; l++)
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
@@ -300,7 +316,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
         const s = w.shape[i];
         if (!s) continue;
         const tint = w.tint[i];
-        const m = w.mat[i] === Mat.Road && l === G - 1 && under.has(w.i2(x, y)) ? Mat.Pavement : w.mat[i];
+        const m = (w.mat[i] === Mat.Road || w.mat[i] === Mat.Pavement) && l === G - 1 && under.has(w.i2(x, y)) ? groundNear(x, y) : w.mat[i];
         if (m === Mat.Tree) { trees.push({ x: x + 0.5, y: y + 0.5, z: l }); continue; }
         if (s === Shape.Glass) { glass.push({ x, y, l }); continue; }
         if (s === Shape.Slab) {
@@ -519,6 +535,13 @@ export function buildWorld(map: GameMap): WorldMeshes {
     // (each road a hair higher than the last, so where two meet neither flickers through the other)
     const P = rb.pts, zr = rb.z + 0.008 + (rbN++ % 4) * 0.001, hw = rb.w / 2;
     const off = (k: number, d: number) => { const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)]; const hx = b[0] - a[0], hy = b[1] - a[1], L = Math.hypot(hx, hy) || 1; return [P[k][0] - (hy / L) * d, P[k][1] + (hx / L) * d, zr]; };
+    // the pavement: a block wide each side, under the asphalt, with a darker line along its outer edge
+    const pv = (k: number, d: number, z: number) => { const q = off(k, d); q[2] = z; return q; };
+    for (let k = 0; k < P.length - 1; k++) {
+      const pw = hw + 1.05, zp = rb.z + 0.002;
+      roadB.quad([pv(k, -pw, zp), pv(k, pw, zp), pv(k + 1, pw, zp), pv(k + 1, -pw, zp)], 0x8f9296);
+      for (const sd of [-1, 1]) { const ze = rb.z + 0.001, a0 = pv(k, sd * pw, ze), a1 = pv(k, sd * (pw + 0.07), ze), b0 = pv(k + 1, sd * pw, ze), b1 = pv(k + 1, sd * (pw + 0.07), ze); // (lower than any pavement, so where two roads meet the line does not run across the other's pavement) roadB.quad(sd < 0 ? [a1, a0, b0, b1] : [a0, a1, b1, b0], 0x6f7275); }
+    }
     for (let k = 0; k < P.length - 1; k++) {
       // (left is -d, right is +d of the direction of travel; the quad is wound to face up)
       roadB.quad([off(k, -hw), off(k, hw), off(k + 1, hw), off(k + 1, -hw)], 0x3b3d42);

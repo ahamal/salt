@@ -1,7 +1,8 @@
 # Master plan: from a bots-only game to a finished online one
 
-Status: parts 3 to 7 built on 2026-12-08 (section 15 at the end records what was built, what
-was measured and where it differs). Parts 8 to 10 are not started. Written 2026-12-08 against
+Status: parts 3 to 7 built on 2026-12-08, and the first items of part 8 (section 15 at the end
+records what was built, what was measured and where it differs). The rest of part 8, and parts
+9 and 10, are not started. Written 2026-12-08 against
 commit `321abd0`; the plan itself is left as written.
 
 This is the one document that orders everything still to be built. It is written to be worked
@@ -1104,9 +1105,13 @@ Parts 3 to 7 were built in one run, in the plan's order. Online play as a whole 
 - **Browser-hosted matches use two WebRTC channels** (one that loses nothing for hello, welcome
   and the lobby; one that never waits for inputs and snapshots) in place of splitting large
   messages. No TURN relay is configured, so players behind strict networks cannot join one.
-- **Not built from part 6:** the six fixed call-outs, the hold-to-see scoreboard on backquote
-  (the compact scoreboard is always shown, as before, now with ping and bot marks), spectating
-  the killer, "bots stand still" and "no traffic" practice toggles, the first-run prompt.
+- **Built later the same day from part 6:** the six fixed call-outs (keys 1 to 6, a message of
+  their own to the server and a `call` event back, not an `Input` field: they are not part of
+  the simulation), the camera on your killer while dead, and getting back into a match after a
+  dropped link (tried every two seconds for half a minute, with the token that returns the seat).
+- **Not built from part 6:** the hold-to-see scoreboard on backquote (the compact scoreboard is
+  always shown, as before, now with ping and bot marks), "bots stand still" and "no traffic"
+  practice toggles, the first-run prompt.
 - **Not built from part 7:** rumble on a nearby blast (only on being hit); the phone frame-rate
   target was not measured; touch was never tried on a real phone.
 - **Tests not written:** `worker.test.ts`, `nodeserver.test.ts`, `p2p.test.ts`. Those three
@@ -1119,3 +1124,20 @@ Parts 3 to 7 were built in one run, in the plan's order. Online play as a whole 
   the paid plan and a spending limit before sharing it widely; a custom domain if wanted.
 - **TURN key** for browser-hosted matches across strict networks (optional).
 - **A real phone and a real gamepad** have not touched it.
+
+### Part 8, so far
+
+| Item | State |
+|---|---|
+| D1 Bots on high ground | Built by another session the same day (bots jump between roofs and go up to shoot). |
+| D2 Team Deathmatch | Built. `Mode` gains `tdm`; teams are the first and second halves of the seats; no harm from your own side; bots and the lock-on leave team-mates alone; the scoreboard groups the teams. Frag limits 10, 20 and 30 for the team (the plan's 15 to 50 took too long at the pace bots fight in teams: a kill every 14 s). `tests/teams.test.ts`. The other three modes were proved unchanged. |
+| D3 Weapon handling | Built: magazines (pistol 12, SMG 30, shotgun 6) with reloads by themselves or on `R`, aim that loosens over a long burst and tightens in under a second, bullets at 65% by the end of their reach. Players only. Pace with 8 bots, 4 seeds of 5 minutes: a death every 7.2 s on Saltmarsh (6.7 before), 5.8 on Miami (5.7), 5.7 on Kathmandu (4.6). Point-blank time to kill is unchanged, since no magazine empties within one kill. Not built from the specification: recoil kick, tracers and impact marks. |
+| D4 to D16 | Not started. |
+
+Three faults turned up and were fixed while measuring D3: somebody getting out of a car could
+be placed inside another vehicle when every spot was crowded; a respawn at a hospital or
+station door did not check the door was clear; and a client's predicted body could be thrown
+by a moving car drawn where it had been a moment before (only cars standing still now block
+the predicted body; the server answers for the rest).
+
+The protocol number stands at 3.

@@ -669,9 +669,11 @@ function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn:
   if (how === 'peer') {
     // a match in somebody's browser: be introduced, connect to them, then carry on as for any match
     netNote = 'Connecting to the host…'; buildMenu();
-    joinPeer(`${wsBase}/sig/${code}`).then(conn => joinOnline(code, want, { conn }), err => { netNote = (err as Error).message; buildMenu(); });
+    netHow = 'peer'; netCode = code; peerBusy = true;
+    joinPeer(`${wsBase}/sig/${code}`).then(conn => { peerBusy = false; joinOnline(code, want, { conn }); }, err => { peerBusy = false; netNote = (err as Error).message; buildMenu(); });
     return;
   }
+  netHow = how === 'server' ? 'server' : hosted ? 'host' : 'peer';
   const cl = new NetClient(how === 'server' ? wsConn(new WebSocket(`${wsBase}/ws/${code}`)) : how.conn, map, { name: settings.name || 'Player', token: sessionStorage.getItem(tokenKey) || '', steerAssist: settings.assist, autoTarget: settings.autoTarget, reticle: scheme() === 'mouse' });
   cl.clock = () => performance.now();
   net = cl; netCode = code; netNote = 'Connecting…';
@@ -682,7 +684,7 @@ function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn:
     sim = cl.sim;
     renderer.reset(sim);
     applyTune();
-    endT = 0; faceChar = -1; netNote = '';
+    endT = 0; faceChar = -1; netNote = ''; retry = null;
     lobbyKey = '';
     setState(cl.lobby && cl.lobby.state === 'waiting' ? 'menu' : 'play');
     if (state === 'menu') buildMenu();
@@ -692,6 +694,11 @@ function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn:
   buildMenu();
 }
 let netCode = '';
+/** How the match in hand was reached, and (when the link has dropped) the attempts to get back into it. */
+let netHow: 'server' | 'peer' | 'host' = 'server';
+let retry: { until: number; next: number } | null = null;
+/** An introduction to a browser-hosted match is under way (it can take a while; one at a time). */
+let peerBusy = false;
 /** What the waiting room and results last showed, so they are rebuilt only when something changes. */
 let lobbyKey = '';
 
@@ -779,12 +786,29 @@ function frame(now: number) {
   last = now;
   pollSticks();
   autoQuality((now - lastFrameAt) / 1000); lastFrameAt = now;
-  if (net) {
+  if (!net && sim.cfg.replica && state !== 'menu') {
+    // Between attempts to get back into a match: the last picture stands, and nothing here may step it.
+    if (retry && now < retry.until) {
+      hud.net('lost', 0);
+      if (now >= retry.next && !peerBusy) { retry.next = now + 2000; const r = retry; joinOnline(netCode, mapId, netHow === 'peer' ? 'peer' : 'server'); retry = r; }
+    } else if (!peerBusy || !retry) { retry = null; toMenu(); netNote = 'The connection to the match was lost.'; buildMenu(); void askOnline(); }
+  } else if (net) {
     // Online the match runs on the server whatever this page is doing: keep the clock going
     // through pauses and results, with hands off the controls when not playing.
-    if (net.state === 'refused' || net.state === 'closed' || net.link === 'lost') {
+    // A dropped link is tried again every two seconds for half a minute, with the token that
+    // gives the same seat back, before giving up. (Not a match hosted in this very page: if
+    // that has gone there is nothing to come back to.)
+    const dropped = net.state === 'closed' || net.link === 'lost';
+    if (dropped && net.state !== 'refused' && netHow !== 'host' && state !== 'menu' && (!retry || now < retry.until)) {
+      if (!retry) retry = { until: now + 30000, next: now };
+      hud.net('lost', 0);
+      if (now >= retry.next) { retry.next = now + 2000; const r = retry; if (netHow === 'peer') joinOnline(netCode, mapId, 'peer'); else joinOnline(netCode, mapId); retry = r; }
+    } else if (net.state === 'refused' || dropped) {
+      retry = null;
       const why = net.state === 'refused' ? ['', 'This page is out of date. Reload it and try again.', 'That match is full.', 'You were removed from the match.', 'That match has ended.'][net.refused] || (net.refused === 9 ? 'This page and the server have different versions of the map. Reload the page.' : 'The server refused the connection.') : 'The connection to the match was lost.';
       toMenu(); netNote = why; buildMenu(); void askOnline();
+    } else if (net.sim !== sim) {
+      // connecting, or coming back: the last picture stands until the server answers
     } else {
       acc += dt * net.pace;
       let n = 0;
@@ -812,7 +836,7 @@ function frame(now: number) {
         hud.net(net.link, net.ping);
       }
     }
-  } else if (state === 'play' || state === 'menu' || state === 'end') {
+  } else if (!sim.cfg.replica && (state === 'play' || state === 'menu' || state === 'end')) {
     acc += dt * (state === 'end' ? 0.35 : 1);
     let n = 0;
     while (acc >= DT && n < 6) {

@@ -354,31 +354,66 @@ function feelSettings(): HTMLDetailsElement {
 /** The CC monogram: two overlapping letter Cs, yellow then red, on a dark plate. */
 const LOGO = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 64 64" role="img" aria-label="Carjack City"><rect x="3" y="3" width="58" height="58" rx="13" fill="#14171c" stroke="#ffd23f" stroke-width="4"/><path d="M33.2 22.8 A13 13 0 1 0 33.2 41.2" fill="none" stroke="#ffd23f" stroke-width="7.5"/><path d="M50.2 22.8 A13 13 0 1 0 50.2 41.2" fill="none" stroke="#ff5e5b" stroke-width="7.5"/></svg>`;
 
+/** Which card the home screen shows beside the buttons. */
+let menuView: 'practice' | 'private' = 'practice';
+/** What the server said about who is playing (null until it answers; false if it cannot be reached). */
+let online: { matches: number; players: number } | null | false = null;
+/** Settings for a private match being set up. */
+const priv = { mode: 'dm' as Mode, length: 1, seats: 8, difficulty: 1, cops: 2, map: '' };
+async function askOnline() {
+  try { const res = await fetch(`${httpBase}/api/list`); const j = await res.json(); if (!res.ok || !j.matches) throw new Error(); online = { matches: j.matches.length, players: j.players }; }
+  catch { online = false; }
+  if (state === 'menu' && !net) buildMenu();
+}
+
 function buildMenu() {
   menuEl.innerHTML = '';
   const home = document.createElement('div'); home.className = 'home'; menuEl.appendChild(home);
 
-  // left: who we are and the one button that matters
+  // left: who we are, your name, and the ways in
   const hero = document.createElement('div'); hero.className = 'hero'; home.appendChild(hero);
   hero.innerHTML = `<div class="brand">${LOGO()}<h1 class="wordmark">Carjack <em>City</em></h1></div>` +
-    `<p class="tagline">Steal it. Wreck it. Run.</p>` +
-    `<p class="sub">A top-down city where every car is yours if you want it. Grab one, grab a gun, shake the police by wrecking them, and settle the score with everyone else in town.</p>`;
-  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'PLAY'; go.onclick = () => startMatch();
-  hero.appendChild(go);
-  const on = document.createElement('button'); on.className = 'go'; on.style.marginLeft = '10px'; on.textContent = 'PLAY ONLINE'; on.onclick = () => { void quickPlay(); };
-  hero.appendChild(on);
-  if (netNote) { const note = document.createElement('p'); note.className = 'sub'; note.textContent = netNote; hero.appendChild(note); }
-  const summary = document.createElement('div'); summary.className = 'summary'; hero.appendChild(summary);
-  const foot = document.createElement('div'); foot.className = 'foot'; foot.textContent = 'Solo against bots for now · online play is on the way'; hero.appendChild(foot);
+    `<p class="tagline">Steal it. Wreck it. Run.</p>`;
+  const card = document.createElement('div'); card.className = 'card setup'; home.appendChild(card);
+  const summary = document.createElement('div'); summary.className = 'summary';
   const setSummary = () => {
     const map = mapList.find(m => m.id === settings.map);
     summary.innerHTML = [{ dm: 'Deathmatch', points: 'Points', tag: 'Tag' }[settings.mode], map ? map.title : '', `${settings.bots} bot${settings.bots === 1 ? '' : 's'}`, settings.cops ? `police up to ${settings.cops}★` : 'no police']
       .filter(Boolean).join(' <span>·</span> ');
   };
 
-  // right: match setup
-  const card = document.createElement('div'); card.className = 'card setup'; home.appendChild(card);
-  card.innerHTML = '<h2>Match setup</h2>';
+  // in a match that has not started: the waiting room takes the whole right side
+  if (net && net.sim && net.lobby && net.lobby.state === 'waiting') { buildLobby(hero, card); return; }
+
+  const nameRow = document.createElement('label'); nameRow.className = 'namerow'; nameRow.innerHTML = '<span>Your name</span>';
+  const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.maxLength = 12; nameIn.value = settings.name === 'You' ? '' : settings.name; nameIn.placeholder = 'Player';
+  nameIn.oninput = () => { settings.name = nameIn.value.replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 12) || 'You'; save(); };
+  nameIn.onkeydown = e => e.stopPropagation();
+  nameRow.appendChild(nameIn); hero.appendChild(nameRow);
+
+  const ways = document.createElement('div'); ways.className = 'ways'; hero.appendChild(ways);
+  const off = online === false;
+  const quick = document.createElement('button'); quick.className = 'go'; quick.textContent = 'QUICK PLAY'; quick.disabled = off; quick.onclick = () => { void quickPlay(); };
+  ways.appendChild(quick);
+  const row = document.createElement('div'); row.className = 'wayrow'; ways.appendChild(row);
+  const mk = (t: string, f: () => void, on = false) => { const b = document.createElement('button'); b.textContent = t; if (on) b.classList.add('on'); b.onclick = f; row.appendChild(b); return b; };
+  mk('Practice', () => { menuView = 'practice'; buildMenu(); }, menuView === 'practice');
+  mk('Private match', () => { menuView = 'private'; buildMenu(); }, menuView === 'private').disabled = off;
+  const joinRow = document.createElement('div'); joinRow.className = 'wayrow'; ways.appendChild(joinRow);
+  const codeIn = document.createElement('input'); codeIn.type = 'text'; codeIn.maxLength = 8; codeIn.placeholder = 'match code'; codeIn.disabled = off;
+  codeIn.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') joinB.click(); };
+  const joinB = document.createElement('button'); joinB.textContent = 'Join'; joinB.disabled = off;
+  joinB.onclick = () => { const code = codeIn.value.trim().toLowerCase(); if (code) void joinByCode(code); };
+  joinRow.append(codeIn, joinB);
+  if (netNote) { const note = document.createElement('p'); note.className = 'sub note'; note.textContent = netNote; hero.appendChild(note); }
+  const foot = document.createElement('div'); foot.className = 'foot';
+  foot.textContent = online === null ? 'Looking for the match servers…' : online === false ? 'The match servers cannot be reached from here. Practice works without them.' : online.players ? `${online.players} playing in ${online.matches} open match${online.matches === 1 ? '' : 'es'}` : 'Nobody is online just now: quick play starts a match with bots, and others can join it';
+  hero.appendChild(foot);
+
+  if (menuView === 'private') { buildPrivate(card); return; }
+  hero.insertBefore(summary, foot);
+  // right: practice setup
+  card.insertAdjacentHTML('beforeend', '<h2>Practice: you against bots, in this browser</h2>');
   card.addEventListener('click', () => setSummary());
   const info = document.createElement('div'); info.className = 'modeinfo';
   const setInfo = () => { info.textContent = MODE_INFO[settings.mode]; };
@@ -410,6 +445,69 @@ function buildMenu() {
     ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
   }
   buildKeys(); setSummary();
+  const play = document.createElement('button'); play.className = 'go'; play.style.marginTop = '14px'; play.textContent = 'START PRACTICE'; play.onclick = () => startMatch(); card.appendChild(play);
+}
+
+/** Find out which map a match is on, and join it. */
+async function joinByCode(code: string) {
+  netNote = 'Looking for that match…'; buildMenu();
+  try { const res = await fetch(`${httpBase}/api/where/${encodeURIComponent(code)}`); const j = await res.json(); if (!res.ok) throw new Error(j.error || 'No such match.'); joinOnline(code, j.map); }
+  catch (err) { netNote = `Could not join that match. ${(err as Error).message || ''}`.trim(); buildMenu(); }
+}
+
+/** Set up a private match: the same choices as practice, for people instead of only bots. */
+function buildPrivate(card: HTMLElement) {
+  card.innerHTML = '<h2>Private match: play with people you invite</h2>';
+  if (!priv.map) priv.map = mapId;
+  const info = document.createElement('div'); info.className = 'modeinfo';
+  const setInfo = () => { info.textContent = MODE_INFO[priv.mode]; };
+  card.appendChild(seg<Mode>('Mode', [['dm', 'Deathmatch'], ['points', 'Points'], ['tag', 'Tag']], () => priv.mode, v => (priv.mode = v), setInfo));
+  card.appendChild(info); setInfo();
+  const shown = mapList.filter(m => !m.hidden);
+  card.appendChild(seg('Map', shown.map(m => [m.id, m.title] as [string, string]), () => priv.map, v => (priv.map = v)));
+  card.appendChild(seg('Players', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], () => priv.seats, v => (priv.seats = v)));
+  card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => priv.difficulty, v => (priv.difficulty = v)));
+  card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => priv.cops, v => (priv.cops = v)));
+  card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => priv.length, v => (priv.length = v)));
+  const p = document.createElement('p'); p.className = 'sub'; p.style.margin = '10px 0 0'; p.textContent = 'Empty seats are played by bots. You get a link to send; the match starts when you say so.'; card.appendChild(p);
+  const go = document.createElement('button'); go.className = 'go'; go.style.marginTop = '14px'; go.textContent = 'CREATE MATCH';
+  go.onclick = async () => {
+    netNote = 'Making the match…'; buildMenu();
+    try {
+      const res = await fetch(`${httpBase}/api/create`, { method: 'POST', body: JSON.stringify(priv) });
+      const j = await res.json();
+      if (!res.ok || !j.code) throw new Error(j.error || 'No answer from the server.');
+      joinOnline(j.code, j.map);
+    } catch (err) { netNote = `Could not make the match. ${(err as Error).message || ''}`.trim(); buildMenu(); }
+  };
+  card.appendChild(go);
+}
+
+/** The waiting room of a private match: the link to send, who is here, and for the host the button that starts it. */
+function buildLobby(hero: HTMLElement, card: HTMLElement) {
+  const lb = net!.lobby!, host = lb.host === net!.seat;
+  const link = (() => { const u = new URL(location.href); u.search = ''; u.searchParams.set('game', netCode); if (params.get('server')) u.searchParams.set('server', params.get('server')!); return u.toString(); })();
+  const back = document.createElement('button'); back.textContent = 'Leave'; back.onclick = () => toMenu(); hero.appendChild(back);
+  const map = mapList.find(m => m.id === lb.settings.map);
+  card.innerHTML = `<h2>Waiting room · match ${netCode}</h2>`;
+  const lr = document.createElement('div'); lr.className = 'wayrow';
+  const li = document.createElement('input'); li.type = 'text'; li.readOnly = true; li.value = link; li.style.flex = '1'; li.onfocus = () => li.select();
+  const cp = document.createElement('button'); cp.textContent = 'Copy link'; cp.onclick = () => { void navigator.clipboard?.writeText(link).then(() => { cp.textContent = 'Copied'; }, () => { li.select(); }); };
+  lr.append(li, cp); card.appendChild(lr);
+  const tb = document.createElement('table'); tb.className = 'res';
+  tb.innerHTML = '<tr><th>Seat</th><th>Player</th><th>Ping</th><th></th></tr>' + lb.seats.map((s, i) =>
+    `<tr class="${i === net!.seat ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:#${s.color.toString(16).padStart(6, '0')}"></span> ${s.name}${i === lb.host ? ' <span class="hosttag">host</span>' : ''}</td><td>${s.bot ? '<span class="bot">bot</span>' : s.ping + ' ms'}</td><td>${host && !s.bot && i !== net!.seat ? `<button data-kick="${i}">Remove</button>` : ''}</td></tr>`).join('');
+  card.appendChild(tb);
+  tb.querySelectorAll('button[data-kick]').forEach(b => { (b as HTMLButtonElement).onclick = () => net?.admin({ kick: Number((b as HTMLElement).dataset.kick) }); });
+  const sum = document.createElement('p'); sum.className = 'sub'; sum.style.margin = '6px 0 0';
+  sum.textContent = [{ dm: 'Deathmatch', points: 'Points', tag: 'Tag' }[lb.settings.mode as Mode], map ? map.title : lb.settings.map, ['short', 'medium', 'long'][lb.settings.length] + ' match', lb.settings.cops ? `police up to ${lb.settings.cops}★` : 'no police'].join(' · ');
+  card.appendChild(sum);
+  if (host) {
+    card.appendChild(seg<Mode>('Mode', [['dm', 'Deathmatch'], ['points', 'Points'], ['tag', 'Tag']], () => lb.settings.mode, v => net?.admin({ settings: { ...lb.settings, mode: v } })));
+    card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => lb.settings.length, v => net?.admin({ settings: { ...lb.settings, length: v } })));
+    card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => lb.settings.cops, v => net?.admin({ settings: { ...lb.settings, cops: v } })));
+    const go = document.createElement('button'); go.className = 'go'; go.style.marginTop = '14px'; go.textContent = 'START MATCH'; go.onclick = () => net?.admin({ start: true }); card.appendChild(go);
+  } else { const w = document.createElement('p'); w.className = 'sub'; w.textContent = 'Waiting for the host to start the match.'; card.appendChild(w); }
 }
 
 function buildEnd() {
@@ -418,10 +516,21 @@ function buildEnd() {
   const w = sim.players[sim.winner];
   const order = [...sim.players].sort((a, b) => sim.score(b) - sim.score(a));
   const sc = (p: typeof w) => (sim.cfg.mode === 'tag' ? p.tagT.toFixed(0) + 's' : String(sim.score(p)));
+  const ping = (p: typeof w) => (net ? `<td>${p.bot ? '<span class="bot">bot</span>' : ((p as typeof w & { ping?: number }).ping ?? 0) + ' ms'}</td>` : '');
   card.innerHTML = `<h1>${w && w.idx === sim.human ? '<em>YOU WIN</em>' : `${w ? w.name : 'Nobody'} wins`}</h1><p class="sub">${{ dm: 'Deathmatch', points: 'Points', tag: 'Tag' }[sim.cfg.mode]} · ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')} played</p>` +
-    `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'dm' ? 'Frags' : sim.cfg.mode === 'points' ? 'Points' : 'Time as IT'}</th><th>Kills</th><th>Deaths</th></tr>` +
-    order.map((p, i) => `<tr class="${p.idx === sim.human ? 'me' : ''}"><td>${i + 1}</td><td>${p.name}</td><td>${sc(p)}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join('') + '</table>';
+    `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'dm' ? 'Frags' : sim.cfg.mode === 'points' ? 'Points' : 'Time as IT'}</th><th>Kills</th><th>Deaths</th>${net ? '<th>Ping</th>' : ''}</tr>` +
+    order.map((p, i) => `<tr class="${p.idx === sim.human ? 'me' : ''}"><td>${i + 1}</td><td>${p.name}</td><td>${sc(p)}</td><td>${p.kills}</td><td>${p.deaths}</td>${ping(p)}</tr>`).join('') + '</table>';
   const act = document.createElement('div'); act.className = 'actions'; card.appendChild(act);
+  if (net) {
+    // online the next match is the server's to start: quick play rolls on by itself, a private match waits for its host
+    const lb = net.lobby, host = !!lb && lb.host === net.seat, quick = !lb || lb.settings.quick;
+    const note = document.createElement('span'); note.className = 'sub'; note.style.margin = '0';
+    note.textContent = quick ? `Next match in ${lb ? lb.endsIn : 12} s` : host ? '' : 'Waiting for the host to start the next match.';
+    if (!quick && host) { const again = document.createElement('button'); again.className = 'go'; again.textContent = 'PLAY AGAIN'; again.onclick = () => net?.admin({ rematch: true }); act.appendChild(again); }
+    const back = document.createElement('button'); back.textContent = 'Leave'; back.onclick = () => toMenu();
+    act.append(note, back);
+    return;
+  }
   const again = document.createElement('button'); again.className = 'go'; again.textContent = 'PLAY AGAIN'; again.onclick = () => startMatch();
   const back = document.createElement('button'); back.textContent = 'Menu'; back.onclick = () => toMenu();
   act.append(again, back);
@@ -430,12 +539,13 @@ function buildEnd() {
 function buildPause() {
   pauseEl.innerHTML = '';
   const card = document.createElement('div'); card.className = 'card'; card.style.width = 'min(380px, 92vw)'; pauseEl.appendChild(card);
-  card.innerHTML = `<div class="pausehead">${LOGO('small')}<h1>Paused</h1></div><p class="sub">Carjack City · Esc to resume</p>`;
+  // online the match does not stop for anybody: this is a menu over it, not a pause
+  card.innerHTML = `<div class="pausehead">${LOGO('small')}<h1>${net ? 'Menu' : 'Paused'}</h1></div><p class="sub">${net ? `Match ${netCode} · it carries on without you · Esc to go back` : 'Carjack City · Esc to resume'}</p>`;
   const act = document.createElement('div'); act.className = 'actions'; act.style.flexWrap = 'wrap'; card.appendChild(act);
   const mk = (t: string, f: () => void, cls = '') => { const b = document.createElement('button'); b.textContent = t; b.className = cls; b.onclick = f; act.appendChild(b); };
   mk('RESUME', () => setState('play'), 'go');
-  mk('Restart', () => startMatch());
-  mk('Menu', () => toMenu());
+  if (!net) mk('Restart', () => startMatch());
+  mk(net ? 'Leave match' : 'Menu', () => toMenu());
   mk(settings.muted ? 'Unmute' : 'Mute', () => { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); buildPause(); });
   const feel = feelSettings(); feel.open = true; card.appendChild(feel);
 }
@@ -486,13 +596,17 @@ function joinOnline(code: string, want: string) {
     renderer.reset(sim);
     applyTune();
     endT = 0; faceChar = -1; netNote = '';
-    setState('play');
+    lobbyKey = '';
+    setState(cl.lobby && cl.lobby.state === 'waiting' ? 'menu' : 'play');
+    if (state === 'menu') buildMenu();
     const u = new URL(location.href); u.searchParams.set('game', code); u.searchParams.delete('tried'); history.replaceState(null, '', u.toString());
-    hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], 'online', 2.2, 2);
+    if (state === 'play') hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], 'online', 2.2, 2);
   };
   buildMenu();
 }
 let netCode = '';
+/** What the waiting room and results last showed, so they are rebuilt only when something changes. */
+let lobbyKey = '';
 
 /** Ask the server for a match to join (an open one with room, or a new one), and join it. */
 async function quickPlay() {
@@ -542,7 +656,7 @@ function frame(now: number) {
     // through pauses and results, with hands off the controls when not playing.
     if (net.state === 'refused' || net.state === 'closed' || net.link === 'lost') {
       const why = net.state === 'refused' ? ['', 'This page is out of date. Reload it and try again.', 'That match is full.', 'You were removed from the match.', 'That match has ended.'][net.refused] || (net.refused === 9 ? 'This page and the server have different versions of the map. Reload the page.' : 'The server refused the connection.') : 'The connection to the match was lost.';
-      toMenu(); netNote = why; buildMenu();
+      toMenu(); netNote = why; buildMenu(); void askOnline();
     } else {
       acc += dt * net.pace;
       let n = 0;
@@ -555,8 +669,19 @@ function frame(now: number) {
       if (n === 6) acc = 0;
       net.frame(Math.min(1, acc / DT));
       if (net.sim === sim) {
+        const lb = net.lobby;
+        if (lb) {
+          const key = `${lb.state}|${lb.host}|${lb.endsIn}|${JSON.stringify(lb.settings)}|${lb.seats.map(x => `${x.name}${x.bot ? 'b' : ''}${x.ping >> 4}`).join(',')}`;
+          if (key !== lobbyKey) {
+            lobbyKey = key;
+            if (lb.state === 'waiting') { if (state !== 'menu') setState('menu'); buildMenu(); }
+            else if (lb.state === 'playing' && state === 'menu') { setState('play'); hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], 'go', 2.2, 2); }
+            else if (state === 'end') buildEnd();
+          }
+        }
         if (sim.over && state === 'play') { endT += dt; if (endT > 2.2) setState('end'); }
         if (!sim.over && state === 'end') { endT = 0; setState('play'); }
+        hud.net(net.link, net.ping);
       }
     }
   } else if (state === 'play' || state === 'menu' || state === 'end') {
@@ -603,6 +728,7 @@ function frame(now: number) {
       sound.siren(Math.max(0, sv), sim.time);
     }
   } else { focus.vx = 0; focus.vy = 0; focus.lookX = 0; focus.lookY = 0; if (state === 'play') { sound.engine(false, 0); sound.rotor(0); sound.siren(0, 0); } }
+  if (!net) hud.net('', 0);
   if (state !== 'menu') { hud.onEvents(sim, sim.events); }
   if (state === 'play') sound.handle(sim.events, focus.x, focus.y, sim.human);
   renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);
@@ -620,14 +746,12 @@ function frame(now: number) {
 
 buildMenu();
 setState('menu');
+void askOnline();
 requestAnimationFrame(frame);
 // a link to a match: join it (the server says which map it is on)
 {
   const code = params.get('game');
-  if (code) void (async () => {
-    try { const res = await fetch(`${httpBase}/api/where/${code}`); const j = await res.json(); if (!res.ok) throw new Error(j.error); joinOnline(code, j.map); }
-    catch (err) { netNote = `Could not join that match. ${(err as Error).message || ''}`.trim(); buildMenu(); }
-  })();
+  if (code) void joinByCode(code);
 }
 // Debug hook used for automated playtesting: step the match by hand and snap the camera.
 (window as any).__game = {

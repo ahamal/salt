@@ -114,6 +114,20 @@
   table.res th { text-align: left; font-size: 11px; letter-spacing: 0.1em; color: var(--dim); font-weight: 600; text-transform: uppercase; border-bottom: 1px solid var(--line); padding: 4px 6px; }
   table.res td { padding: 5px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
   table.res tr.me td { color: var(--hot); font-weight: 700; }
+  table.res .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; vertical-align: 0; }
+  .bot { font-size: 10px; color: var(--dim); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-weight: 400; }
+  .hosttag { font-size: 10px; background: var(--hot); color: #14171c; border-radius: 3px; padding: 0 4px; font-weight: 700; }
+  #scores .ping { font-size: 10px; color: var(--dim); min-width: 22px; text-align: right; font-weight: 400; }
+  #net { top: 64px; left: 50%; transform: translateX(-50%); color: var(--hot); font-weight: 700; }
+  input[type=text] { font: inherit; color: var(--ink); background: #0e1116; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; min-width: 0; user-select: text; -webkit-user-select: text; }
+  input[type=text]:focus { outline: 1px solid var(--hot); }
+  button:disabled, input:disabled { opacity: 0.4; cursor: default; }
+  .namerow { display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+  .namerow input { width: 170px; text-transform: none; letter-spacing: 0; font-size: 14px; }
+  .ways { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .wayrow { display: flex; gap: 8px; align-items: center; width: 100%; }
+  .wayrow input { width: 130px; }
+  .hero p.note { color: var(--hot); }
 </style>
 </head>
 <body>

@@ -93,6 +93,16 @@ export class Hud {
     this.hint = el('div', '', root); this.hint.id = 'hint';
   }
 
+  /** Online: how the link is ('' when playing here), and the round trip in ms. Shown on the scoreboard, and as a warning when it is poor. */
+  private link = ''; private netEl: HTMLElement | null = null;
+  net(link: string, ping: number) {
+    if (link === this.link && !link) return;
+    this.link = link;
+    if (!this.netEl) { this.netEl = el('div', 'panel', this.root); this.netEl.id = 'net'; }
+    const bad = link === 'lagging' || link === 'lost' || ping > 250;
+    this.netEl.style.display = link && bad ? '' : 'none';
+    if (bad) this.netEl.textContent = link === 'ok' ? `Slow connection · ${ping} ms` : 'Reconnecting…';
+  }
   setVisible(v: boolean) {
     this.root.style.display = v ? '' : 'none';
   }
@@ -163,13 +173,14 @@ export class Hud {
     if (this.frame % 6 === 0) {
       const order = [...sim.players].sort((a, b) => sim.score(b) - sim.score(a));
       const fmt = (p: typeof order[0]) => (cfg.mode === 'tag' ? p.tagT.toFixed(0) + 's' : String(sim.score(p)));
-      const key = order.map(p => `${p.idx}:${fmt(p)}:${sim.playerChar(p) ? 1 : 0}:${sim.it}`).join('|');
+      const on = this.link !== '';
+      const key = order.map(p => `${p.idx}:${fmt(p)}:${sim.playerChar(p) ? 1 : 0}:${sim.it}:${p.name}:${on ? (p.bot ? 'b' : ((p as { ping?: number }).ping ?? 0) >> 4) : ''}`).join('|') + this.link;
       if (key !== this.scoreKey) {
         this.scoreKey = key;
         const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : `first to ${cfg.pointLimit}`;
         let h = `<h4>${MODE_NAME[cfg.mode]} · ${lim}</h4>`;
         for (const p of order) {
-          h += `<div class="row${p.idx === sim.human ? ' me' : ''}${sim.playerChar(p) ? '' : ' dead'}"><span class="dot" style="background:${hex(p.color)}"></span><span class="nm">${p.name}</span>${cfg.mode === 'tag' && sim.it === p.idx ? '<span class="tag">IT</span>' : ''}<span>${fmt(p)}</span></div>`;
+          h += `<div class="row${p.idx === sim.human ? ' me' : ''}${sim.playerChar(p) ? '' : ' dead'}"><span class="dot" style="background:${hex(p.color)}"></span><span class="nm">${p.name}</span>${on ? (p.bot ? '<span class="bot">bot</span>' : `<span class="ping">${(p as { ping?: number }).ping ?? 0}</span>`) : ''}${cfg.mode === 'tag' && sim.it === p.idx ? '<span class="tag">IT</span>' : ''}<span>${fmt(p)}</span></div>`;
         }
         this.scores.innerHTML = h;
       }

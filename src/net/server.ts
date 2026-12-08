@@ -397,6 +397,7 @@ export class MatchServer {
   }
 
   private sendSnap(cl: Client, players: Uint8Array) {
+    // (stamped with this server's own count of ticks, which runs on while a match waits or shows its results: the match's clock does not)
     const sim = this.sim, w = this.w.reset();
     const me = sim.players[cl.seat];
     const own = sim.charMap.get(me.char);
@@ -407,7 +408,7 @@ export class MatchServer {
     const id = cl.snapId = (cl.snapId + 1) & 0xffff;
     if (!base) this.stats.full++;
 
-    w.u8(S_SNAP).u16(id).u16(base ? base.id : 0xffff).u32(sim.tick).u16(cl.lastSeq).u8(Math.min(255, cl.queue.length)).u8(sim.over ? 1 : 0);
+    w.u8(S_SNAP).u16(id).u16(base ? base.id : 0xffff).u32(this.tickN).u16(cl.lastSeq).u8(Math.min(255, cl.queue.length)).u8(sim.over ? 1 : 0);
 
     // --- the client's own body, in full
     w.u8(SEC_OWN);

@@ -147,7 +147,6 @@ export class NetClient {
     this.qd.push(qd); if (this.qd.length > 10) this.qd.shift();
     const avg = this.qd.reduce((a, b) => a + b, 0) / this.qd.length;
     this.pace = this.qd.length < 10 ? 1 : avg < 0.4 ? 1.02 : avg > 2.5 ? 0.98 : 1;
-    sim.tick = tick;
     sim.over = !!(flags & 1);
 
     const chars = new Map(base ? base.chars : undefined), cars = new Map(base ? base.cars : undefined);

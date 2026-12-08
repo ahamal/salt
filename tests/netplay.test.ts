@@ -14,6 +14,8 @@ const walk = (t: number, k = 0): Input => { const i = emptyInput(); const a = t 
   const r = rig('saltmarsh');
   const c = r.join();
   for (let t = 0; t < 3600; t++) r.step((_, tt) => walk(tt));
+  // (wait for a moment when the player is alive and a snapshot has just gone out)
+  { const sv0 = r.server.sim; for (let t = 0; t < 1200 && (!sv0.playerChar(sv0.players[c.seat]) || r.server.tickN % 3 !== 0); t++) r.step((_, tt) => walk(tt)); }
   // the last tick sent a snapshot and it has arrived: compare record for record
   const sv = r.server.sim, m = c.newest()!;
   const so = sv.playerChar(sv.players[c.seat]);
@@ -89,7 +91,10 @@ const walk = (t: number, k = 0): Input => { const i = emptyInput(); const a = t 
   const late = r.join({ delay: 2 }, 'Late');
   for (let t = 0; t < 120; t++) r.step((i, tt) => (i === 0 ? walk(tt, 1) : null));
   check('somebody who joins later is told what is already broken', late.state === 'playing' && hash(late.sim!.world) === hash(r.server.sim.world), `${late.sim ? late.sim.broken.length : 0} things`);
-  const propsOff = r.server.sim.props.filter((p, i) => p.st !== late.sim!.props[i].st).length;
+  // (props whose state has just changed may not have been told yet: compare the ones that have stood as they are for half a second)
+  const before = r.server.sim.props.map(p => p.st);
+  for (let t = 0; t < 30; t++) r.step((i, tt) => (i === 0 ? walk(tt, 1) : null));
+  const propsOff = r.server.sim.props.filter((p, i) => p.st === before[i] && before[i] !== late.sim!.props[i].st).length;
   check('and which props are already down', propsOff === 0, `${r.server.sim.props.filter(p => p.st !== 0).length} down on the server, ${propsOff} differ`);
   check('they have their own seat', late.seat !== c.seat && !r.server.sim.players[late.seat].bot && r.server.humans() === 2, `seats ${c.seat} and ${late.seat}`);
 

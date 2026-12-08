@@ -1,6 +1,6 @@
 // The network protocol packs and unpacks to the same thing.   npx tsx tests/protocol.test.ts
 import { Reader, Writer } from '../src/net/wire';
-import { packInput, unpackInput, roundInput, INPUT_BYTES, packEvent, unpackEvent, CHAR_FIELDS, CAR_FIELDS, recordOf, diffMask, writeGroups, readGroups, packOwnChar, unpackOwnChar, packOwnCar, unpackOwnCar, cleanName, CI, VI } from '../src/net/protocol';
+import { packInput, unpackInput, roundInput, INPUT_BYTES, packEvent, unpackEvent, CHAR_FIELDS, CAR_FIELDS, recordOf, diffMask, writeGroups, readGroups, packOwnChar, unpackOwnChar, packOwnCar, unpackOwnCar, cleanName, CI, VI, POS } from '../src/net/protocol';
 import { emptyInput, Ev, Char, Car } from '../src/sim/defs';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg } from '../src/sim/defs';
@@ -56,7 +56,7 @@ function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 
     w.reset(); writeGroups(w, CHAR_FIELDS, rec, 255); bytes += w.n;
     const back = readGroups(new Reader(w.done()), CHAR_FIELDS, null, 255);
     if (back.join() !== rec.join()) worst = 99;
-    if (c.car < 0) worst = Math.max(worst, Math.abs(back[CI.x] / 256 - c.x), Math.abs(back[CI.y] / 256 - c.y), Math.abs(back[CI.z] / 256 - c.z));
+    if (c.car < 0) worst = Math.max(worst, Math.abs(back[CI.x] / POS - c.x), Math.abs(back[CI.y] / POS - c.y), Math.abs(back[CI.z] / 256 - c.z));
     n++;
   }
   for (const c of sim.cars) {
@@ -64,7 +64,7 @@ function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 
     w.reset(); writeGroups(w, CAR_FIELDS, rec, 255); bytes += w.n;
     const back = readGroups(new Reader(w.done()), CAR_FIELDS, null, 255);
     if (back.join() !== rec.join()) worst = 99;
-    worst = Math.max(worst, Math.abs(back[VI.x] / 256 - c.x), Math.abs(back[VI.y] / 256 - c.y));
+    worst = Math.max(worst, Math.abs(back[VI.x] / POS - c.x), Math.abs(back[VI.y] / POS - c.y));
     n++;
   }
   check('every person and vehicle of a live match packs and unpacks to itself, placed to within 1/256 of a block', worst <= 1 / 256 + 1e-9, `${n} bodies, ${bytes} bytes in full, worst ${worst.toFixed(5)}`);

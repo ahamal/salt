@@ -12,7 +12,7 @@ import { CARS } from '../sim/data/vehicles';
 import { WP_COUNT } from '../sim/data/weapons';
 
 /** Raised whenever a table or message below changes. A server refuses a client with another number. */
-export const PROTO = 4;
+export const PROTO = 5;
 
 // message types, client to server
 export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5, /** one of the fixed call-outs, by number */ C_CALL = 6;
@@ -123,6 +123,7 @@ export const CHAR_FIELDS: Field<Char>[] = [
   { name: 'invisT', g: 6, t: 'u8', get: c => qT30(c.invisT) },
   { name: 'invulnT', g: 6, t: 'u8', get: c => qT30(c.invulnT) },
   { name: 'ddT', g: 6, t: 'u8', get: c => qT30(c.ddT) },
+  { name: 'swim', g: 6, t: 'u8', get: c => (c.mantleT > 0 ? 2 : c.drownT > 0 ? 1 : 0) },
   { name: 'door', g: 7, t: 'u8', get: c => c.door },
   { name: 'doorT', g: 7, t: 'u8', get: c => Math.max(0, Math.min(255, Math.round(c.doorT * 60))) },
   { name: 'hp', g: 7, t: 'u8', get: c => Math.max(0, Math.min(255, Math.ceil(c.hp))) },
@@ -203,7 +204,7 @@ export function readGroups<T>(r: Reader, fields: Field<T>[], base: Int32Array | 
 // ---------------------------------------------------------------- the client's own body, in full
 // Not rounded to a grid: the client reruns its inputs from these, and must start where the server was.
 const OWN_CHAR_F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'h', 'fallFrom', 'stamina', 'stamDelay', 'rollT', 'rollCd', 'rollA', 'slideT', 'stunT', 'hp', 'armor', 'cd',
-  'invulnT', 'invisT', 'ddT', 'burnT', 'doorT', 'arrestT', 'drownT', 'hitCd', 'speed', 'lockX', 'lockY', 'lockLost', 'lockIdle', 'reloadT', 'bloom'] as const;
+  'invulnT', 'invisT', 'ddT', 'burnT', 'doorT', 'arrestT', 'drownT', 'hitCd', 'speed', 'lockX', 'lockY', 'lockLost', 'lockIdle', 'reloadT', 'bloom', 'mantleT', 'mantleX', 'mantleY', 'mantleZ'] as const;
 const OWN_CAR_F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'w', 'pitch', 'roll', 'pitchV', 'rollV', 'thr', 'steer', 'slipT', 'airT', 'rotor', 'turret', 'hp', 'holdT', 'overT', 'cd', 'fireT', 'sinkT', 'door', 'doorT'] as const;
 
 export function packOwnChar(w: Writer, c: Char) {

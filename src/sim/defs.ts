@@ -10,6 +10,8 @@ export const MOVE = {
   // Falls: nothing below fallSafe blocks; then fallBase damage plus fallPer for each block more; fatal past fallFatal.
   fallSafe: 2.2, fallBase: 8, fallPer: 22, fallFatal: 6, fallStun: 0.25,
   rollSecs: 0.35, rollDist: 3, rollImmune: 0.2, rollCooldown: 1.2, rollCost: 0.2,
+  // Swimming: how fast, how long before drowning, and climbing out on to a bank no higher than swimReach above the water, which takes swimOut seconds.
+  swim: 1.4, swimSecs: 8, swimReach: 1.7, swimOut: 0.7,
 };
 
 /** Seconds an arrested player is held on the ground before being taken away. */
@@ -62,6 +64,8 @@ export interface Char {
   mag: number[]; reloadT: number; reloadWp: number; bloom: number; pReload: boolean;
   /** Seconds until this player can knock somebody down again by sprinting into them. */
   tackleCd: number;
+  /** Climbing out of the water: seconds left, and where they will be standing when it is done. (drownT is how long they have been swimming.) */
+  mantleT: number; mantleX: number; mantleY: number; mantleZ: number;
   /** Soft lock: id of the locked character or car (-1 none), the aim angle when it was taken, and timers. */
   lockId: number; lockCar: boolean; lockLost: number; lockIdle: number; pFire: boolean;
   /** The target that pressing fire would lock on to right now (-1 none), for the preview bracket. */

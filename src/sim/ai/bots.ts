@@ -3,13 +3,15 @@ import type { Sim } from '../sim';
 import { Mat, TOP_FLAT } from '../world';
 import { STEP, CLIMB, P3 } from '../nav';
 import { angDiff, clamp } from '../rng';
-import { DT, Car, Char, Player, Pickup, Drive, KIND_COP } from '../defs';
+import { DT, MOVE, Car, Char, Player, Pickup, Drive, KIND_COP } from '../defs';
 import { CARS, CAR_TANK } from '../data/vehicles';
 import { Wp, WDEF, WP_COUNT, PT } from '../data/weapons';
 import { newDrive, driveStep, chaseStep, setRoute } from './drive';
 import { walkTo, newWalk, clearWalk, WalkState } from './walk';
 
 interface Brain {
+  /** In the water: the bank being swum for, and ticks until it is looked for again. */
+  swimX: number; swimY: number; swimT: number;
   think: number; goal: 'hunt' | 'pickup' | 'flee' | 'wander';
   tgt: number; pk: Pickup | null; carId: number; carT: number; exit: boolean;
   walk: WalkState; drive: Drive; aimErr: number; react: number; hadLos: boolean;
@@ -62,7 +64,7 @@ const SKILL = [
 const PK_VALUE = [0, 32, 30, 62, 46, 20, 26, 52];
 
 function newBrain(): Brain {
-  return {
+  return { swimX: NaN, swimY: 0, swimT: 0,
     think: 0, goal: 'wander', tgt: -1, pk: null, carId: -1, carT: 0, exit: false, walk: newWalk(), drive: newDrive(),
     aimErr: 0, react: 0, hadLos: false, strafe: 1, strafeT: 0, lx: 0, ly: 0, stuckT: 0, dodgeT: 0, dodgeA: 0,
     wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0, lastHp: 100, hi: null, hiT: 0, hiCd: 0, hiUp: false,
@@ -462,6 +464,30 @@ function carControl(sim: Sim, p: Player, c: Char, b: Brain, car: Car) {
   }
 }
 
+/**
+ * In the water: make for the nearest bank that can be climbed out on to, looking again every
+ * half second. (No route is planned: the bank is found by looking outwards in rings.)
+ */
+function swimOut(sim: Sim, c: Char, b: Brain) {
+  const w = sim.world;
+  if (b.swimT <= 0 || b.swimT === undefined) {
+    b.swimT = 30; b.swimX = NaN;
+    let best = 1e9;
+    for (let r = 1; r <= 14 && best > 1e8; r++) {
+      for (let k = 0; k < r * 8; k++) {
+        const a = k / (r * 8) * Math.PI * 2, x = c.x + Math.cos(a) * r, y = c.y + Math.sin(a) * r;
+        if (!w.inb(x | 0, y | 0)) continue;
+        const h = w.surface(x, y, c.z + MOVE.swimReach + 0.2);
+        if (w.hitMat === Mat.Water || h - c.z > MOVE.swimReach || h < c.z - 0.2 || !sim.canStand(x, y, h)) continue;
+        const d = Math.hypot(x - c.x, y - c.y);
+        if (d < best) { best = d; b.swimX = x; b.swimY = y; }
+      }
+    }
+  }
+  b.swimT--;
+  if (!isNaN(b.swimX)) { const d = Math.hypot(b.swimX - c.x, b.swimY - c.y) || 1; c.input.mx = (b.swimX - c.x) / d; c.input.my = (b.swimY - c.y) / d; }
+}
+
 export function botsStep(sim: Sim) {
   for (const p of sim.players) {
     if (!p.bot) continue;
@@ -472,6 +498,7 @@ export function botsStep(sim: Sim) {
     inp.mx = 0; inp.my = 0; inp.face = null; inp.fire = false; inp.jump = false; inp.enter = false; inp.special = false; inp.tz = null;
     inp.throttle = 0; inp.steer = 0; inp.handbrake = false;
     if (sim.cfg.still) continue; // (practice: a target that stands where it is)
+    if (c.car < 0 && (c.drownT > 0 || c.mantleT > 0)) { swimOut(sim, c, b); continue; }
     if (sim.over) continue;
     b.think -= DT;
     if (b.think <= 0) decide(sim, p, c, b);

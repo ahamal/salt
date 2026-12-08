@@ -3,7 +3,7 @@ import { Mat, Shape, Edge, gripOf, DIRH, MOVER_CAR, isRamp, rampDir } from './wo
 import { boxVsTri, boxVsPoly, diagTri } from './collide';
 import { solidTop } from './world';
 import { angDiff, clamp } from './rng';
-import { DT, Char, Car, KIND_COP } from './defs';
+import { DT, Char, Car, KIND_COP, KIND_PLAYER } from './defs';
 import { CAR_ICECREAM } from './data/vehicles';
 import { CARS, CAR_TANK, CarDef } from './data/vehicles';
 import { lurePeds } from './ai/people';
@@ -426,7 +426,13 @@ export function updateCar(sim: Sim, car: Car) {
       // a pursuer shoved or driven into the water is a wreck like any other
       const credit = car.cop ? creditWreck(sim, car, sby) : null;
       const h0 = credit ? credit.heat : 0;
-      if (drv && !drv.dead) { drv.car = -1; drv.invulnT = 0; hurt(sim, drv, 999, sby, 'water'); drv.deadT = 99; }
+      if (drv && !drv.dead) {
+        drv.car = -1; drv.door = 0;
+        if (drv.kind === KIND_PLAYER && !car.npc) {
+          // a player gets out as it goes down and comes up swimming where it sank
+          drv.x = car.x; drv.y = car.y; drv.z = sim.world.surface(car.x, car.y, sim.world.ground + 0.6); drv.vx = 0; drv.vy = 0; drv.vz = 0; drv.grounded = true; drv.fallFrom = drv.z; drv.drownT = DT;
+        } else { drv.invulnT = 0; hurt(sim, drv, 999, sby, 'water'); drv.deadT = 99; }
+      }
       if (credit && sim.playerChar(credit)) { credit.heat = h0; shedStar(sim, credit); }
       sim.removeCar(car);
     }

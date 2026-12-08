@@ -1132,7 +1132,12 @@ Parts 3 to 7 were built in one run, in the plan's order. Online play as a whole 
 | D1 Bots on high ground | Built by another session the same day (bots jump between roofs and go up to shoot). |
 | D2 Team Deathmatch | Built. `Mode` gains `tdm`; teams are the first and second halves of the seats; no harm from your own side; bots and the lock-on leave team-mates alone; the scoreboard groups the teams. Frag limits 10, 20 and 30 for the team (the plan's 15 to 50 took too long at the pace bots fight in teams: a kill every 14 s). `tests/teams.test.ts`. The other three modes were proved unchanged. |
 | D3 Weapon handling | Built: magazines (pistol 12, SMG 30, shotgun 6) with reloads by themselves or on `R`, aim that loosens over a long burst and tightens in under a second, bullets at 65% by the end of their reach. Players only. Pace with 8 bots, 4 seeds of 5 minutes: a death every 7.2 s on Saltmarsh (6.7 before), 5.8 on Miami (5.7), 5.7 on Kathmandu (4.6). Point-blank time to kill is unchanged, since no magazine empties within one kill. Not built from the specification: recoil kick, tracers and impact marks. |
-| D4 to D16 | Not started. |
+| D4 Melee | Part built: the sprint tackle (run into somebody at a sprint: they are down for 0.8 s and take 12; it costs a quarter of the runner's stamina and has a 1.5 s wait). Fists, bat and blade are not built: the pistol never runs out, so there is no moment that calls for them yet. `tests/melee.test.ts`. |
+| D5 Throw arc | Built as a path always shown while a grenade or petrol bomb is in hand, with a ring where it comes to rest, red inside 2.7 blocks. The throw itself still happens on pressing fire, not on release: holding to aim would have needed the bots taught to let go. The path is the real flight code run on a stand-in (`throwPath`), so it is exact: 0.000 blocks off in the test. |
+| D6 Swimming | Built. A player in the water swims at 1.4 blocks a second for 8 seconds of breath, with no weapon, jump or sprint. Pushing against a bank no more than 1.7 above the water, they haul themselves out in 0.7 s. This replaces the plan's ladders and slipways: every street-level quay is an exit, so no map had to change and no exit audit was needed; only open water far from any bank drowns. A player whose car sinks comes up swimming. Bots in the water make for the nearest bank. People of the city and police still go under at once. Deaths by water over 4 seeds of 5 minutes went from 11, 7 and 15 (Saltmarsh, Miami, Kathmandu) to none; pace 7.5, 6.3 and 5.5 s a death. `tests/swim.test.ts`. |
+| D13 Awards (part) | End-of-match awards built: longest run of kills, most run over, most blown up, most knocked down, longest in the air in a car. Frenzies and medals are not. |
+| Practice toggles (part 6) | Built: bots that stand still, and a city with no traffic, pedestrians or police. |
+| D7 to D12, D14 to D16 | Not started: passengers and drive-bys, more modes, police escalation, vehicle depth, the special vehicles left over, more weapons, traffic and city life, territories, map polish and arenas. |
 
 Three faults turned up and were fixed while measuring D3: somebody getting out of a car could
 be placed inside another vehicle when every spot was crowded; a respawn at a hospital or
@@ -1140,4 +1145,4 @@ station door did not check the door was clear; and a client's predicted body cou
 by a moving car drawn where it had been a moment before (only cars standing still now block
 the predicted body; the server answers for the rest).
 
-The protocol number stands at 3.
+The protocol number stands at 5.

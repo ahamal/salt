@@ -276,6 +276,8 @@ export class NetClient {
       const t = (k: number, cur: number) => (!was || was[k] !== r[k] ? r[k] / 30 : cur);
       c.rollT = t(CI.rollT, c.rollT); c.stunT = t(CI.stunT, c.stunT); c.burnT = t(CI.burnT, c.burnT); c.invisT = t(CI.invisT, c.invisT); c.invulnT = t(CI.invulnT, c.invulnT); c.ddT = t(CI.ddT, c.ddT);
       c.hp = r[CI.hp];
+      // (swimming, or climbing out: only whether, for how they are drawn)
+      c.drownT = r[CI.swim] === 1 ? Math.max(c.drownT, 0.01) : 0; c.mantleT = r[CI.swim] === 2 ? 0.01 : 0;
     }
     c.arrestT = r[CI.arrest] ? Math.max(c.arrestT, 0.5) : 0;
     if (c.kind === KIND_PED) {

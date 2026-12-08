@@ -637,6 +637,8 @@ export class Renderer {
       const x = lerp(c.px, c.x, alpha), y = lerp(c.py, c.y, alpha), z = lerp(c.pz, c.z, alpha);
       g.position.set(x, z, y);
       g.rotation.y = -c.h;
+      // somebody swimming is in the water to the shoulders, bobbing; climbing out, they rise with the climb
+      if (c.kind === KIND_PLAYER && !c.dead && (c.drownT > 0 || c.mantleT > 0)) g.position.y -= c.mantleT > 0 ? 0 : 0.42 + Math.sin(time * 5 + c.id) * 0.03;
       const ud = g.userData;
       const inner = ud.inner as THREE.Group;
       if (c.dead) {

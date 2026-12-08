@@ -3,7 +3,7 @@
 import type { Sim } from '../sim/sim';
 import type { Renderer } from './renderer';
 import { CARS, CAR_TANK } from '../sim/data/vehicles';
-import { Ev, KIND_COP, TEAMS, CALLS } from '../sim/defs';
+import { Ev, KIND_COP, TEAMS, CALLS, MOVE } from '../sim/defs';
 import { WDEF, Wp, PT, WP_COUNT } from '../sim/data/weapons';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -254,6 +254,7 @@ export class Hud {
       if (c.invisT > 0) b.push(`INVISIBLE ${c.invisT.toFixed(0)}`);
       if (c.ddT > 0) b.push(`DOUBLE DAMAGE ${c.ddT.toFixed(0)}`);
       if (isIt) b.push('YOU ARE IT · SURVIVE');
+      if (c.drownT > 0 && c.car < 0) b.push(`SWIMMING · ${Math.max(0, MOVE.swimSecs - c.drownT).toFixed(1)} s OF BREATH`);
       this.buffs.textContent = b.join('  ');
     } else if (me) {
       this.hpBar.style.width = '0%';

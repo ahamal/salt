@@ -240,6 +240,17 @@ export function updateChar(sim: Sim, c: Char) {
   c.pEnter = inp.enter; c.pNext = inp.wnext; c.pSpecial = inp.special; c.pJump = inp.jump; c.pRoll = inp.roll;
   if (c.rollCd > 0) c.rollCd -= DT;
   if (c.tackleCd > 0) c.tackleCd -= DT;
+  // hauling themselves out of the water on to the bank: nothing else until they are up
+  if (c.mantleT > 0) {
+    const k = Math.min(1, DT / c.mantleT);
+    c.x += (c.mantleX - c.x) * k; c.y += (c.mantleY - c.y) * k; c.z += (c.mantleZ - c.z) * k;
+    c.vx = 0; c.vy = 0; c.vz = 0; c.sprinting = false; c.lockId = -1; c.candId = -1;
+    c.mantleT -= DT;
+    if (c.mantleT <= 0) { c.mantleT = 0; c.x = c.mantleX; c.y = c.mantleY; c.z = c.mantleZ; c.grounded = true; c.fallFrom = c.z; c.drownT = 0; }
+    return;
+  }
+  // (a player in the water swims: slowly, with no weapon, no jump and no roll, for as long as their breath lasts)
+  const swim = c.kind === KIND_PLAYER && c.drownT > 0 && c.car < 0;
 
   if (c.car >= 0) {
     c.lockId = -1; c.candId = -1; c.onCar = -1; // no lock-on or target marker from inside a vehicle
@@ -300,7 +311,7 @@ export function updateChar(sim: Sim, c: Char) {
   // sprint and stamina (players and bots; other characters set their own speed)
   c.sprinting = false;
   if (c.kind === KIND_PLAYER) {
-    if (inp.sprint && ml > 0.1 && !c.winded && c.grounded && c.rollT <= 0 && c.stunT <= 0) {
+    if (inp.sprint && ml > 0.1 && !c.winded && c.grounded && c.rollT <= 0 && c.stunT <= 0 && !swim) {
       c.sprinting = true;
       sp = MOVE.sprint;
       c.stamina -= DT / MOVE.sprintSecs;
@@ -312,8 +323,9 @@ export function updateChar(sim: Sim, c: Char) {
       if (c.winded && c.stamina >= MOVE.windedUntil) c.winded = false;
     }
   }
+  if (swim) sp = MOVE.swim;
   // roll: a quick dodge that also carries you over a rail and puts out fire
-  if (rollEdge && c.kind === KIND_PLAYER && c.rollT <= 0 && c.rollCd <= 0 && c.grounded && c.stunT <= 0 && c.climb === 0 && c.stamina >= MOVE.rollCost * 0.5) {
+  if (rollEdge && !swim && c.kind === KIND_PLAYER && c.rollT <= 0 && c.rollCd <= 0 && c.grounded && c.stunT <= 0 && c.climb === 0 && c.stamina >= MOVE.rollCost * 0.5) {
     c.rollT = MOVE.rollSecs; c.rollCd = MOVE.rollCooldown;
     c.rollA = ml > 0.1 ? Math.atan2(my, mx) : c.h;
     c.stamina = Math.max(0, c.stamina - MOVE.rollCost); c.stamDelay = MOVE.refillDelay;
@@ -339,7 +351,7 @@ export function updateChar(sim: Sim, c: Char) {
       c.vx += (mx * sp - c.vx) * a;
       c.vy += (my * sp - c.vy) * a;
     }
-    if (jumpEdge && c.stunT <= 0) {
+    if (jumpEdge && c.stunT <= 0 && !swim) {
       c.vz = c.sprinting ? MOVE.sprintJumpVz : MOVE.jumpVz; c.grounded = false; c.fallFrom = c.z; c.climb = 0;
       const f = c.sprinting ? MOVE.sprintJumpSpeed : Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
       const ja = c.sprinting && ml > 0.1 ? Math.atan2(my, mx) : c.h;
@@ -355,6 +367,7 @@ export function updateChar(sim: Sim, c: Char) {
   const dx = c.vx * DT, dy = c.vy * DT;
   if (dx !== 0 || dy !== 0) {
     if (canMove(sim, c, c.x + dx, c.y + dy)) { c.x += dx; c.y += dy; }
+    else if (swim && climbOut(sim, c, dx, dy)) { /* at the bank: up they go */ }
     else {
       // what stopped it, if it was a wall: the nearest point of that wall
       const hit = sim.blk, bx = sim.blkX, by = sim.blkY;
@@ -453,14 +466,15 @@ export function updateChar(sim: Sim, c: Char) {
   if (c.grounded && gm === Mat.Water) {
     if (c.drownT === 0) sim.events.push({ t: 'splash', x: c.x, y: c.y, z: c.z });
     c.drownT += DT;
-    c.vx *= 0.8; c.vy *= 0.8;
-    if (c.drownT > 0.3) { c.invulnT = 0; hurt(sim, c, 999, -1, 'water'); return; }
-  }
+    // a player swims until their breath is gone; anybody else from the city goes under at once
+    if (c.kind !== KIND_PLAYER) c.vx *= 0.8, c.vy *= 0.8;
+    if (c.drownT > (c.kind === KIND_PLAYER ? MOVE.swimSecs : 0.3)) { c.invulnT = 0; hurt(sim, c, 999, -1, 'water'); return; }
+  } else if (c.grounded && c.drownT > 0) c.drownT = 0; // dry land: breath back
 
   if (nextEdge) cycleWeapon(sim, c, inp.wnext);
   if (c.kind === KIND_PLAYER && !sim.predicting) reloadStep(sim, c, DT);
   const heavy = c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov;
-  if (inp.fire && c.stunT <= 0 && c.climb === 0 && c.rollT <= 0 && !(c.sprinting && heavy) && canAttack(sim, c)) {
+  if (inp.fire && !swim && c.stunT <= 0 && c.climb === 0 && c.rollT <= 0 && !(c.sprinting && heavy) && canAttack(sim, c)) {
     if (c.wp === Wp.Electro) fireElectro(sim, c);
     else if (c.cd <= 0 && loaded(c)) fireChar(sim, c);
   }
@@ -473,6 +487,25 @@ export function updateChar(sim: Sim, c: Char) {
  * whoever is walking into the other slides round instead of pushing on. Two people meeting
  * head on each keep to their own right, so they pass. A roll dodges through.
  */
+/**
+ * A swimmer pushing against a bank: if the ground just ahead is dry, can be stood on, and is
+ * no more than swimReach above the water, they start to haul themselves out on to it.
+ */
+function climbOut(sim: Sim, c: Char, dx: number, dy: number): boolean {
+  const l = Math.hypot(dx, dy);
+  if (l < 1e-6) return false;
+  const w = sim.world, ux = dx / l, uy = dy / l;
+  for (const reach of [0.45, 0.7]) {
+    const px = c.x + ux * (CHAR_R + reach), py = c.y + uy * (CHAR_R + reach);
+    const h = w.surface(px, py, c.z + MOVE.swimReach + 0.2);
+    if (w.hitMat === Mat.Water || h <= c.z + 0.3 || h - c.z > MOVE.swimReach || !canStand(sim, px, py, h) || w.ceiling(px, py, h + 0.05) < h + 0.9) continue;
+    c.mantleT = MOVE.swimOut; c.mantleX = px; c.mantleY = py; c.mantleZ = h;
+    c.vx = 0; c.vy = 0;
+    return true;
+  }
+  return false;
+}
+
 /** a, sprinting, has run into b (n points from a to b). True if it was a tackle. */
 function tackle(sim: Sim, a: Char, b: Char, nx: number, ny: number): boolean {
   if (a.kind !== KIND_PLAYER || !a.sprinting || a.tackleCd > 0 || b.stunT > 0 || b.invulnT > 0 || !b.grounded || sim.sameTeam(a.player, b.player)) return false;

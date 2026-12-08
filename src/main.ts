@@ -43,7 +43,7 @@ async function loadMap(id: string): Promise<LoadedMap> {
   return decodeMap(new Uint8Array(await res.arrayBuffer()));
 }
 const menuHost = document.getElementById('menu')!;
-menuHost.innerHTML = '<div class="card" style="width:auto"><p class="sub" style="margin:0">Loading city…</p></div>';
+menuHost.innerHTML = '<div class="menu"><div class="hero"><h1 class="wordmark">Salt <em>City</em></h1><p class="tagline">Loading city…</p></div></div>';
 interface MapEntry { id: string; title: string; players: [number, number]; hidden: boolean }
 let mapList: MapEntry[] = [];
 try { mapList = await (await fetch(`${import.meta.env.BASE_URL}maps/index.json`)).json(); } catch { /* the picker is simply empty */ }
@@ -52,7 +52,10 @@ let map: LoadedMap;
 let mapId = '';
 try {
   // ?map=<id> picks a compiled map (for example the road test map)
-  let want = new URLSearchParams(location.search).get('map') ?? settings.map;
+  const asked = new URLSearchParams(location.search).get('map');
+  let want = asked ?? settings.map;
+  // (a map since put away is only loaded when asked for by name in the address)
+  if (!asked && mapList.some(m => m.id === want && m.hidden)) want = '';
   // A map remembered from an earlier visit may no longer exist (Marazul became Miami): take
   // its successor, or failing that the first map on the list, instead of refusing to start.
   if (mapList.length && !mapList.some(m => m.id === want)) {

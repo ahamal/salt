@@ -188,7 +188,7 @@ export class Hud {
         const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : cfg.mode === 'tdm' ? `first team to ${cfg.fragLimit}` : cfg.mode === 'cap' ? `first team to ${cfg.capLimit}` : cfg.mode === 'surv' ? `round ${sim.round} · first to ${cfg.roundLimit}` : `first to ${cfg.pointLimit}`;
         let h = `<h4>${MODE_NAME[cfg.mode]} · ${lim}</h4>`;
         // capture: the three zones, each in the colour of the team that holds it
-        if (cfg.mode === 'cap') h += `<div class="zones">${sim.zones.map((z, i) => `<span style="color:${z.owner >= 0 ? hex(TEAMS[z.owner].colors[0]) : '#8a8f98'}">${'ABC'[i]} ●</span>`).join(' ')}</div>`;
+        if (cfg.mode === 'cap') h += `<div class="zones">${sim.zones.map((z, i) => `<span style="color:${z.owner >= 0 ? hex(TEAMS[z.owner].colors[0]) : '#9fb0c3'}">${'ABC'[i]} ●</span>`).join(' ')}</div>`;
         let team = -2;
         for (const p of order) {
           if (sim.teams && p.team !== team) { team = p.team; h += `<div class="row team"><span class="dot" style="background:${hex(TEAMS[team].colors[0])}"></span><span class="nm">${TEAMS[team].name}</span><span>${sim.teamScore(team)}</span></div>`; }
@@ -226,7 +226,7 @@ export class Hud {
       this.arBar.style.width = `${Math.max(0, c.armor)}%`;
       this.stamWrap.style.visibility = c.stamina < 0.995 ? 'visible' : 'hidden';
       this.stamBar.style.width = `${Math.max(0, c.stamina) * 100}%`;
-      this.stamBar.style.background = c.winded ? '#a35c2a' : '#e0c341';
+      this.stamBar.style.background = c.winded ? '#96360d' : '#ff6a2b';
       const car = sim.charCar(c);
       const isIt = cfg.mode === 'tag' && sim.it === sim.human;
       if (car) {
@@ -340,7 +340,7 @@ export class Hud {
       g.setTransform(1, 0, 0, 1, 0, 0);
       if (rot) {
         // rotate the map so "ahead" is up, centred on the player
-        g.fillStyle = '#0f2f47'; g.fillRect(0, 0, S, S);
+        g.fillStyle = '#12233a'; g.fillRect(0, 0, S, S);
         sx = cx - span / 2; sy = cy - span / 2;
         g.translate(S / 2, S / 2); g.rotate(-(r.cam.yaw + Math.PI / 2)); g.translate(-S / 2, -S / 2);
         g.drawImage(this.mapImg, 0, 0, W, H, -sx * k, -sy * k, W * k, H * k);
@@ -368,7 +368,7 @@ export class Hud {
       g.setTransform(1, 0, 0, 1, 0, 0);
       // North, on the rim: the map turns with the view, so this is the one fixed bearing
       const th = -(r.cam.yaw + Math.PI / 2), nx = S / 2 + Math.sin(th) * (S / 2 - 11), ny = S / 2 - Math.cos(th) * (S / 2 - 11);
-      g.fillStyle = 'rgba(16,18,22,0.9)'; g.beginPath(); g.arc(nx, ny, 9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(9,15,26,0.9)'; g.beginPath(); g.arc(nx, ny, 9, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#ff5e5b'; g.lineWidth = 1.5; g.stroke();
       g.fillStyle = '#fff'; g.font = '700 11px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('N', nx, ny + 0.5);
@@ -380,7 +380,7 @@ export class Hud {
       const k = FULL / Math.max(W, H), ox = (FULL - W * k) / 2, oy = (FULL - H * k) / 2;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.imageSmoothingEnabled = false;
-      g.fillStyle = '#0f2f47'; g.fillRect(0, 0, FULL, FULL);
+      g.fillStyle = '#12233a'; g.fillRect(0, 0, FULL, FULL);
       g.drawImage(this.mapImg, 0, 0, W, H, ox, oy, W * k, H * k);
       const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect(ox + x * k - size / 2, oy + y * k - size / 2, size, size); };
       // district names, once each

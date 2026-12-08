@@ -52,7 +52,8 @@ export function rumble(strength: number, ms = 140) {
 
 // ---------------------------------------------------------------- touch
 // The left thumb gets a stick wherever it lands on the left of the screen; the right thumb an
-// aiming stick on the right, which fires when pushed past half way. Buttons sit above the
+// aiming stick on the right, which fires for as long as the thumb is down (a tap is a shot the
+// way the player faces; a drag turns them to shoot that way). Buttons sit above the
 // right thumb. Driving, the left stick steers and two pedals take the place of the aim stick.
 export class TouchPad {
   s = noSticks();
@@ -113,6 +114,7 @@ export class TouchPad {
     if (st.id >= 0 || (!leftSide && this.driving)) return;
     st.id = e.pointerId; st.ox = e.clientX; st.oy = e.clientY;
     st.base.style.display = 'block'; st.base.style.left = e.clientX + 'px'; st.base.style.top = e.clientY + 'px'; st.nub.style.transform = '';
+    if (st === this.right) this.s.fire = true;
   }
   private move(e: PointerEvent) {
     const st = e.pointerId === this.left.id ? this.left : e.pointerId === this.right.id ? this.right : null;
@@ -122,7 +124,7 @@ export class TouchPad {
     if (d > 1) { dx /= d; dy /= d; }
     st.nub.style.transform = `translate(${dx * this.R}px, ${dy * this.R}px)`;
     if (st === this.left) { this.s.lx = dx; this.s.ly = dy; this.s.sprint = d > 0.95; }
-    else { this.s.rx = dx; this.s.ry = dy; this.s.fire = Math.min(1, d) > 0.5; }
+    else { this.s.rx = dx; this.s.ry = dy; }
   }
   private up(e: PointerEvent) {
     const k = this.held.get(e.pointerId);

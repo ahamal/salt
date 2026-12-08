@@ -58,6 +58,7 @@ export const kathmandu: Recipe = {
   id: 'kathmandu',
   title: 'Kathmandu',
   players: [2, 8],
+  hidden: true, // put away for now: not offered in the menus or by the match servers (?map=kathmandu still opens it)
   build: () => {
     const c = new City(W, H, LV, 1768, G);
     const { w, net, rng } = c;

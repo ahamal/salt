@@ -1,5 +1,5 @@
 // A dedicated server anyone can run: many matches in one Node process.
-//   npx tsx server/node.ts [--port 8787] [--maps saltmarsh,miami,kathmandu] [--delay 0] [--loss 0]
+//   npx tsx server/node.ts [--port 8787] [--maps saltmarsh,miami] [--delay 0] [--loss 0]
 // It serves the same addresses as the Cloudflare Worker (server/worker.ts), so the game does
 // not know the difference: GET /api/quick, POST /api/create, GET /api/list, and a WebSocket
 // at /ws/<code>. --delay (ms each way) and --loss (percent) make the link bad on purpose, to
@@ -14,7 +14,7 @@ import type { Conn } from '../src/net/transport';
 
 const arg = (name: string, dflt: string) => { const i = process.argv.indexOf('--' + name); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt; };
 const PORT = Number(arg('port', '8787')), DELAY = Number(arg('delay', '0')), LOSS = Number(arg('loss', '0')) / 100;
-const MAPS = arg('maps', 'saltmarsh,miami,kathmandu').split(',').filter(id => RECIPES.some(r => r.id === id));
+const MAPS = arg('maps', 'saltmarsh,miami').split(',').filter(id => RECIPES.some(r => r.id === id));
 if (!MAPS.length) { console.error('no known maps asked for'); process.exit(2); }
 
 // Each match plays on its own copy of the map (matches break glass and rails), decoded from bytes built once.

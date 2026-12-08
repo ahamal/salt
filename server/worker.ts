@@ -23,7 +23,7 @@ declare const WebSocketPair: { new(): { 0: any; 1: any } };
 interface Env { ASSETS: { fetch(req: Request | string): Promise<Response> }; MATCH: any; LOBBY: any; SIGNAL: any }
 
 /** The maps a match may be played on. */
-const MAPS = ['saltmarsh', 'miami', 'kathmandu'];
+const MAPS = ['saltmarsh', 'miami']; // (Kathmandu is put away for now: maps/kathmandu.ts is marked hidden)
 const MAX_MATCHES = 200;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'cache-control': 'no-store' } });
 const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;

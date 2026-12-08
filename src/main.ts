@@ -396,7 +396,7 @@ function slider(label: string, min: number, max: number, step: number, get: () =
   const wrap = document.createElement('div'); wrap.className = 'seg'; wrap.style.alignItems = 'center'; row.appendChild(wrap);
   const inp = document.createElement('input');
   inp.type = 'range'; inp.min = String(min); inp.max = String(max); inp.step = String(step); inp.value = String(get());
-  inp.style.width = '220px';
+  inp.style.width = '150px'; inp.style.flex = '1'; inp.style.minWidth = '0';
   const val = document.createElement('span'); val.style.minWidth = '44px'; val.textContent = get().toFixed(2);
   inp.oninput = () => { set(Number(inp.value)); val.textContent = Number(inp.value).toFixed(2); save(); applyTune(); };
   wrap.append(inp, val);
@@ -419,11 +419,11 @@ function feelSettings(): HTMLDetailsElement {
   return box;
 }
 
-/** The SC monogram: a yellow S and a red C overlapping it, on a dark plate. */
-const LOGO = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 64 64" role="img" aria-label="Salt City"><rect x="3" y="3" width="58" height="58" rx="13" fill="#14171c" stroke="#ffd23f" stroke-width="4"/><path d="M31.5 23.6 C31.5 16.8 12.5 16.8 12.5 25.2 C12.5 33.6 31.5 30.4 31.5 38.8 C31.5 47.2 12.5 47.2 12.5 40.4" fill="none" stroke="#ffd23f" stroke-width="7"/><path d="M50.2 22.8 A13 13 0 1 0 50.2 41.2" fill="none" stroke="#ff5e5b" stroke-width="7.5"/></svg>`;
+/** The SC monogram: a salt-white S and an orange C overlapping it, on a navy plate. */
+const LOGO = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 64 64" role="img" aria-label="Salt City"><rect x="3" y="3" width="58" height="58" rx="13" fill="#0b1320" stroke="#f3efe6" stroke-width="4"/><path d="M31.5 23.6 C31.5 16.8 12.5 16.8 12.5 25.2 C12.5 33.6 31.5 30.4 31.5 38.8 C31.5 47.2 12.5 47.2 12.5 40.4" fill="none" stroke="#f3efe6" stroke-width="7"/><path d="M50.2 22.8 A13 13 0 1 0 50.2 41.2" fill="none" stroke="#ff6a2b" stroke-width="7.5"/></svg>`;
 
-/** Which card the home screen shows beside the buttons. */
-let menuView: 'practice' | 'private' = 'practice';
+/** Which screen of the menu is up: the front screen, or one of the things it leads to. */
+let menuView: 'home' | 'practice' | 'private' | 'settings' | 'help' = 'home';
 /** What the server said about who is playing (null until it answers; false if it cannot be reached). */
 let online: { matches: number; players: number } | null | false = null;
 /** Settings for a private match being set up. */
@@ -434,74 +434,68 @@ async function askOnline() {
   if (state === 'menu' && !net) buildMenu();
 }
 
+/** Options that most people never change, folded away under one line. */
+function more(title: string, rows: HTMLElement[]): HTMLDetailsElement {
+  const box = document.createElement('details'); box.className = 'feel';
+  const sum = document.createElement('summary'); sum.textContent = title; box.appendChild(sum);
+  for (const r of rows) box.appendChild(r);
+  return box;
+}
+
+/**
+ * The menu. The front screen is the name of the game and three ways to play, and nothing
+ * else; each choice that needs setting up opens a screen of its own with a way back.
+ */
 function buildMenu() {
   menuEl.innerHTML = '';
-  const home = document.createElement('div'); home.className = 'home'; menuEl.appendChild(home);
-
-  // left: who we are, your name, and the ways in
-  const hero = document.createElement('div'); hero.className = 'hero'; home.appendChild(hero);
-  hero.innerHTML = `<div class="brand">${LOGO()}<h1 class="wordmark">Salt <em>City</em></h1></div>` +
-    `<p class="tagline">Steal it. Wreck it. Run.</p>`;
-  const card = document.createElement('div'); card.className = 'card setup'; home.appendChild(card);
-  const summary = document.createElement('div'); summary.className = 'summary';
-  const setSummary = () => {
-    const map = mapList.find(m => m.id === settings.map);
-    summary.innerHTML = [MODE_TITLE[settings.mode], map ? map.title : '', `${settings.bots} bot${settings.bots === 1 ? '' : 's'}`, settings.cops ? `police up to ${settings.cops}★` : 'no police']
-      .filter(Boolean).join(' <span>·</span> ');
+  const panel = document.createElement('div'); panel.className = 'menu'; menuEl.appendChild(panel);
+  const head = document.createElement('div'); head.className = 'hero'; panel.appendChild(head);
+  const body = document.createElement('div'); body.className = 'body'; panel.appendChild(body);
+  const brand = (small: boolean) => `<div class="brand${small ? ' small' : ''}">${LOGO(small ? 'small' : '')}<h1 class="wordmark">Salt <em>City</em></h1></div>`;
+  const back = (title: string) => {
+    head.innerHTML = brand(true);
+    const bar = document.createElement('div'); bar.className = 'topbar';
+    const b = document.createElement('button'); b.className = 'quiet'; b.textContent = '← Back'; b.onclick = () => { menuView = 'home'; netNote = ''; buildMenu(); };
+    const h = document.createElement('h2'); h.textContent = title;
+    bar.append(b, h); body.appendChild(bar);
   };
 
-  // in a match that has not started: the waiting room takes the whole right side
-  if (net && net.sim && net.lobby && net.lobby.state === 'waiting') { buildLobby(hero, card); return; }
+  // in a match that has not started: the waiting room is the whole menu
+  if (net && net.sim && net.lobby && net.lobby.state === 'waiting') { panel.classList.add('wide'); head.innerHTML = brand(true); buildLobby(head, body); return; }
 
-  const nameRow = document.createElement('label'); nameRow.className = 'namerow'; nameRow.innerHTML = '<span>Your name</span>';
-  const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.maxLength = 12; nameIn.value = settings.name === 'You' ? '' : settings.name; nameIn.placeholder = 'Player';
-  nameIn.oninput = () => { settings.name = nameIn.value.replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 12) || 'You'; save(); };
-  nameIn.onkeydown = e => e.stopPropagation();
-  nameRow.appendChild(nameIn); hero.appendChild(nameRow);
-
-  const ways = document.createElement('div'); ways.className = 'ways'; hero.appendChild(ways);
-  const off = online === false;
-  const quick = document.createElement('button'); quick.className = 'go'; quick.textContent = 'QUICK PLAY'; quick.disabled = off; quick.onclick = () => { void quickPlay(); };
-  ways.appendChild(quick);
-  const row = document.createElement('div'); row.className = 'wayrow'; ways.appendChild(row);
-  const mk = (t: string, f: () => void, on = false) => { const b = document.createElement('button'); b.textContent = t; if (on) b.classList.add('on'); b.onclick = f; row.appendChild(b); return b; };
-  mk('Practice', () => { menuView = 'practice'; buildMenu(); }, menuView === 'practice');
-  mk('Private match', () => { menuView = 'private'; buildMenu(); }, menuView === 'private').disabled = off;
-  const joinRow = document.createElement('div'); joinRow.className = 'wayrow'; ways.appendChild(joinRow);
-  const codeIn = document.createElement('input'); codeIn.type = 'text'; codeIn.maxLength = 8; codeIn.placeholder = 'match code'; codeIn.disabled = off;
-  codeIn.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') joinB.click(); };
-  const joinB = document.createElement('button'); joinB.textContent = 'Join'; joinB.disabled = off;
-  joinB.onclick = () => { const code = codeIn.value.trim().toLowerCase(); if (code) void joinByCode(code); };
-  joinRow.append(codeIn, joinB);
-  if (netNote) { const note = document.createElement('p'); note.className = 'sub note'; note.textContent = netNote; hero.appendChild(note); }
-  const foot = document.createElement('div'); foot.className = 'foot';
-  foot.textContent = online === null ? 'Looking for the match servers…' : online === false ? 'The match servers cannot be reached from here. Practice works without them.' : online.players ? `${online.players} playing in ${online.matches} open match${online.matches === 1 ? '' : 'es'}` : 'Nobody is online just now: quick play starts a match with bots, and others can join it';
-  hero.appendChild(foot);
-
-  if (menuView === 'private') { buildPrivate(card); return; }
-  hero.insertBefore(summary, foot);
-  // right: practice setup
-  card.insertAdjacentHTML('beforeend', '<h2>Practice: you against bots, in this browser</h2>');
-  card.addEventListener('click', () => setSummary());
-  const info = document.createElement('div'); info.className = 'modeinfo';
-  const setInfo = () => { info.textContent = MODE_INFO[settings.mode]; };
-  card.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => settings.mode, v => (settings.mode = v), setInfo));
-  card.appendChild(info); setInfo();
-  const shown = mapList.filter(m => !m.hidden);
-  if (shown.length > 1) card.appendChild(seg('Map', shown.map(m => [m.id, `${m.title} (${m.players[0]}–${m.players[1]})`] as [string, string]), () => settings.map, v => { settings.map = v; save(); const u = new URL(location.href); u.searchParams.delete('map'); location.href = u.toString(); }));
-  card.appendChild(seg('Bots', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], () => settings.bots, v => (settings.bots = v)));
-  card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
-  card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
-  card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
-  card.appendChild(seg('Bots do', [[false, 'Fight back'], [true, 'Stand still']], () => settings.still, v => (settings.still = v)));
-  card.appendChild(seg('City', [[false, 'Busy'], [true, 'Empty streets']], () => settings.quiet, v => (settings.quiet = v)));
-  card.appendChild(seg<Scheme>('Controls', [['direct', 'Cursor aim (face where you run, shoot at the cursor)'], ['mouse', 'Reticle aim (always face the reticle)']], () => scheme(), v => (settings.scheme = v), buildKeys));
-  card.appendChild(feelSettings());
-  const help = document.createElement('details'); help.className = 'feel'; card.appendChild(help);
-  help.innerHTML = '<summary>How to play</summary>';
-  const keysEl = document.createElement('div'); keysEl.className = 'keys'; help.appendChild(keysEl);
-  function buildKeys() {
+  if (menuView === 'practice') {
+    panel.classList.add('wide'); back('Practice');
+    const info = document.createElement('div'); info.className = 'modeinfo';
+    const setInfo = () => { info.textContent = MODE_INFO[settings.mode]; };
+    body.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => settings.mode, v => (settings.mode = v), setInfo));
+    body.appendChild(info); setInfo();
+    const shown = mapList.filter(m => !m.hidden);
+    if (shown.length > 1) body.appendChild(seg('Map', shown.map(m => [m.id, m.title] as [string, string]), () => settings.map, v => { settings.map = v; save(); const u = new URL(location.href); u.searchParams.delete('map'); u.searchParams.set('menu', 'practice'); location.href = u.toString(); }));
+    body.appendChild(more('More options', [
+      seg('Bots', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], () => settings.bots, v => (settings.bots = v)),
+      seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)),
+      seg('Bots do', [[false, 'Fight back'], [true, 'Stand still']], () => settings.still, v => (settings.still = v)),
+      seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)),
+      seg('City', [[false, 'Busy'], [true, 'Empty streets']], () => settings.quiet, v => (settings.quiet = v)),
+      seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)),
+    ]));
+    const play = document.createElement('button'); play.className = 'go'; play.textContent = 'START'; play.onclick = () => startMatch(); body.appendChild(play);
+    return;
+  }
+  if (menuView === 'private') { panel.classList.add('wide'); back('Play with friends'); buildPrivate(body); return; }
+  if (menuView === 'settings') {
+    panel.classList.add('wide'); back('Settings');
+    const aimInfo = document.createElement('div'); aimInfo.className = 'modeinfo';
+    const setAim = () => { aimInfo.textContent = scheme() === 'direct' ? 'You face the way you run, and turn to shoot at the cursor while fire is held.' : 'The mouse is captured and steers a reticle; you always face it.'; };
+    body.appendChild(seg<Scheme>('Aiming', [['direct', 'Cursor'], ['mouse', 'Reticle']], () => scheme(), v => (settings.scheme = v), setAim));
+    body.appendChild(aimInfo); setAim();
+    const feel = feelSettings(); feel.open = true; body.appendChild(feel);
+    return;
+  }
+  if (menuView === 'help') {
+    panel.classList.add('wide'); back('How to play');
     const sc = scheme();
+    const keysEl = document.createElement('div'); keysEl.className = 'keys'; body.appendChild(keysEl);
     keysEl.innerHTML = [
       sc === 'direct' ? '<b>W A S D or arrows</b> run that way, facing where you run' : '<b>W A S D</b> move · the character always faces the reticle',
       sc === 'direct' ? '<b>Mouse</b> point and hold fire to turn and shoot there · on someone, it locks on' : '<b>Mouse</b> steers the reticle · put it on someone and hold fire to lock on',
@@ -515,21 +509,49 @@ function buildMenu() {
       '<b>Wanted stars</b> go away when you wreck the police cars chasing you',
       wantsCapture() ? 'The mouse is captured while you play: it steers a reticle on the ground. <b>Esc</b> releases it and pauses.' : '',
     ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
+    return;
   }
-  buildKeys(); setSummary();
-  const play = document.createElement('button'); play.className = 'go'; play.style.marginTop = '14px'; play.textContent = 'START PRACTICE'; play.onclick = () => startMatch(); card.appendChild(play);
+
+  // ---- the front screen
+  head.innerHTML = brand(false) + `<p class="tagline">Steal it. Wreck it. Run.</p>`;
+  const off = online === false;
+  const way = (title: string, sub: string, f: () => void, cls = '', disabled = false) => {
+    const b = document.createElement('button'); b.className = 'way ' + cls; b.disabled = disabled;
+    b.innerHTML = `<b>${title}</b><span>${sub}</span>`; b.onclick = f; body.appendChild(b); return b;
+  };
+  way('Play online', online && online.players ? `${online.players} playing now` : 'Straight into a match', () => { void quickPlay(); }, 'go', off);
+  way('Play with friends', 'Make a match and send a link', () => { menuView = 'private'; buildMenu(); }, '', off);
+  way('Practice', 'Against bots, no connection needed', () => { menuView = 'practice'; buildMenu(); });
+
+  if (netNote) { const note = document.createElement('p'); note.className = 'note'; note.textContent = netNote; body.appendChild(note); }
+  else if (off) { const note = document.createElement('p'); note.className = 'note quiet'; note.textContent = 'The match servers cannot be reached from here. Practice works without them.'; body.appendChild(note); }
+
+  // your name, and a code somebody sent you: one quiet line
+  const row = document.createElement('div'); row.className = 'fields'; body.appendChild(row);
+  const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.maxLength = 12; nameIn.value = settings.name === 'You' ? '' : settings.name; nameIn.placeholder = 'Your name'; nameIn.setAttribute('aria-label', 'Your name');
+  nameIn.oninput = () => { settings.name = nameIn.value.replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 12) || 'You'; save(); };
+  nameIn.onkeydown = e => e.stopPropagation();
+  const codeIn = document.createElement('input'); codeIn.type = 'text'; codeIn.maxLength = 8; codeIn.placeholder = 'Match code'; codeIn.disabled = off; codeIn.setAttribute('aria-label', 'Match code');
+  const joinB = document.createElement('button'); joinB.textContent = 'Join'; joinB.disabled = off;
+  codeIn.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') joinB.click(); };
+  joinB.onclick = () => { const code = codeIn.value.trim().toLowerCase(); if (code) void joinByCode(code); };
+  row.append(nameIn, codeIn, joinB);
+
+  const links = document.createElement('div'); links.className = 'links'; body.appendChild(links);
+  const link = (t: string, f: () => void) => { const b = document.createElement('button'); b.className = 'quiet'; b.textContent = t; b.onclick = f; links.appendChild(b); };
+  link('Settings', () => { menuView = 'settings'; buildMenu(); });
+  link('How to play', () => { menuView = 'help'; buildMenu(); });
 }
 
 /** Find out which map a match is on, and join it. */
 async function joinByCode(code: string) {
   netNote = 'Looking for that match…'; buildMenu();
   try { const res = await fetch(`${httpBase}/api/where/${encodeURIComponent(code)}`); const j = await res.json(); if (!res.ok) throw new Error(j.error || 'No such match.'); joinOnline(code, j.map, j.p2p ? 'peer' : 'server'); }
-  catch (err) { netNote = `Could not join that match. ${(err as Error).message || ''}`.trim(); buildMenu(); }
+  catch (err) { netNote = `Could not join that match. ${(err as Error).message || ''}`.trim(); menuView = 'home'; buildMenu(); }
 }
 
-/** Set up a private match: the same choices as practice, for people instead of only bots. */
+/** Set up a private match: what to play and where, with the rest folded away. */
 function buildPrivate(card: HTMLElement) {
-  card.innerHTML = '<h2>Private match: play with people you invite</h2>';
   if (!priv.map) priv.map = mapId;
   const info = document.createElement('div'); info.className = 'modeinfo';
   const setInfo = () => { info.textContent = MODE_INFO[priv.mode]; };
@@ -537,18 +559,21 @@ function buildPrivate(card: HTMLElement) {
   card.appendChild(info); setInfo();
   const shown = mapList.filter(m => !m.hidden);
   card.appendChild(seg('Map', shown.map(m => [m.id, m.title] as [string, string]), () => priv.map, v => (priv.map = v)));
-  card.appendChild(seg('Players', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], () => priv.seats, v => (priv.seats = v)));
-  card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => priv.difficulty, v => (priv.difficulty = v)));
-  card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => priv.cops, v => (priv.cops = v)));
-  card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => priv.length, v => (priv.length = v)));
+  const canHost = typeof RTCPeerConnection !== 'undefined' && typeof Worker !== 'undefined' && !('ontouchstart' in window);
+  if (!canHost) priv.here = false;
   const hereInfo = document.createElement('div'); hereInfo.className = 'modeinfo';
-  const setHere = () => { hereInfo.textContent = priv.here ? 'The match runs in this tab and friends connect straight to you. It ends if you close the tab, you have no lag and they have theirs, and some networks will not let them through.' : 'The match runs on the game\'s servers: the same for everybody, and it carries on if you leave.'; };
-  if (typeof RTCPeerConnection !== 'undefined' && typeof Worker !== 'undefined' && !('ontouchstart' in window)) {
-    card.appendChild(seg('Runs on', [[false, 'Our servers'], [true, 'This computer']], () => priv.here, v => { priv.here = v; if (v) priv.map = mapId; buildMenu(); }, setHere));
-    card.appendChild(hereInfo); setHere();
-  } else priv.here = false;
-  const p = document.createElement('p'); p.className = 'sub'; p.style.margin = '10px 0 0'; p.textContent = 'Empty seats are played by bots. You get a link to send; the match starts when you say so.'; card.appendChild(p);
-  const go = document.createElement('button'); go.className = 'go'; go.style.marginTop = '14px'; go.textContent = 'CREATE MATCH';
+  const setHere = () => { hereInfo.textContent = priv.here ? 'The match runs in this tab and friends connect straight to you. It ends if you close the tab, and some networks will not let them through.' : ''; hereInfo.style.display = priv.here ? '' : 'none'; };
+  const rows = [
+    seg('Players', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], () => priv.seats, v => (priv.seats = v)),
+    seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => priv.difficulty, v => (priv.difficulty = v)),
+    seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => priv.cops, v => (priv.cops = v)),
+    seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => priv.length, v => (priv.length = v)),
+  ];
+  if (canHost) { rows.push(seg('Runs on', [[false, 'Our servers'], [true, 'This computer']], () => priv.here, v => { priv.here = v; if (v) priv.map = mapId; }, setHere), hereInfo); setHere(); }
+  card.appendChild(more('More options', rows));
+  const p = document.createElement('p'); p.className = 'modeinfo'; p.style.margin = '12px 0 0'; p.textContent = 'Empty seats are played by bots. You get a link to send, and the match starts when you say so.'; card.appendChild(p);
+  if (netNote) { const note = document.createElement('p'); note.className = 'note'; note.textContent = netNote; card.appendChild(note); }
+  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'CREATE MATCH';
   go.onclick = async () => {
     netNote = 'Making the match…'; buildMenu();
     try {
@@ -571,9 +596,9 @@ function buildPrivate(card: HTMLElement) {
 function buildLobby(hero: HTMLElement, card: HTMLElement) {
   const lb = net!.lobby!, host = lb.host === net!.seat;
   const link = (() => { const u = new URL(location.href); u.search = ''; u.searchParams.set('game', netCode); if (params.get('server')) u.searchParams.set('server', params.get('server')!); return u.toString(); })();
-  const back = document.createElement('button'); back.textContent = 'Leave'; back.onclick = () => toMenu(); hero.appendChild(back);
+  const back = document.createElement('button'); back.className = 'quiet'; back.textContent = '← Leave'; back.onclick = () => toMenu(); hero.appendChild(back);
   const map = mapList.find(m => m.id === lb.settings.map);
-  card.innerHTML = `<h2>Waiting room · match ${netCode}</h2>`;
+  { const h = document.createElement('div'); h.className = 'topbar'; h.innerHTML = `<h2>Waiting room · match ${netCode}</h2>`; card.appendChild(h); }
   const lr = document.createElement('div'); lr.className = 'wayrow';
   const li = document.createElement('input'); li.type = 'text'; li.readOnly = true; li.value = link; li.style.flex = '1'; li.onfocus = () => li.select();
   const cp = document.createElement('button'); cp.textContent = 'Copy link'; cp.onclick = () => { void navigator.clipboard?.writeText(link).then(() => { cp.textContent = 'Copied'; }, () => { li.select(); }); };
@@ -751,6 +776,7 @@ function startMatch() {
 }
 function toMenu() {
   leaveNet();
+  menuView = 'home';
   { const u = new URL(location.href); if (u.searchParams.has('game')) { u.searchParams.delete('game'); history.replaceState(null, '', u.toString()); } }
   sim.restoreWorld();
   sim = new Sim(map, makeCfg(false));
@@ -932,6 +958,7 @@ function frame(now: number) {
   sim.events.length = 0;
 }
 
+{ const m = params.get('menu'); if (m === 'practice') { menuView = 'practice'; const u = new URL(location.href); u.searchParams.delete('menu'); history.replaceState(null, '', u.toString()); } }
 buildMenu();
 setState('menu');
 void askOnline();

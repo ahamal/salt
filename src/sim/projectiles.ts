@@ -88,9 +88,15 @@ export function projHit(sim: Sim, p: Proj): boolean {
 }
 
 export function updateProjs(sim: Sim) {
-  const w = sim.world;
   const out: Proj[] = [];
-  for (const p of sim.projs) {
+  for (const p of sim.projs) if (!stepProj(sim, p)) out.push(p);
+  sim.projs = out;
+}
+
+/** Carry one shot forward a tick. True when it is spent (it hit something, burst, or ran out). */
+export function stepProj(sim: Sim, p: Proj): boolean {
+  const w = sim.world;
+  {
     p.px = p.x; p.py = p.y; p.pz = p.z;
     p.life -= DT;
     let dead = false;
@@ -155,9 +161,8 @@ export function updateProjs(sim: Sim) {
         dead = true;
       }
     }
-    if (!dead) out.push(p);
+    return dead;
   }
-  sim.projs = out;
 }
 
 export function ignite(sim: Sim, x: number, y: number, z: number, by: number) {

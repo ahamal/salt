@@ -31,7 +31,7 @@ import { distToCar, pointInCar, placeBeside, doorPoint, exitCar, enterCar, aloof
 import { carFits, updateCar, collideCars, collideCarChars, driverPlayer, breakEdge, breakGlass } from './driving';
 import { heliGround, flying } from './heli';
 import { damageCar, spill, explodeCar, explode, hurt, revive, spray, kill, addPoints, bust } from './damage';
-import { updateProjs, ignite, updateHazards } from './projectiles';
+import { updateProjs, stepProj, ignite, updateHazards } from './projectiles';
 import { bucket, nearProps, breakProp, updateProps } from './props';
 import { updatePickups, updateWanted, score, limit, updateMatch, setIt } from './rules';
 
@@ -622,6 +622,8 @@ export class Sim {
 
 
   ignite(x: number, y: number, z: number, by: number) { return ignite(this, x, y, z, by); }
+  /** Carry one shot forward a tick by itself; if that spends it, its life is set to nothing. */
+  stepShot(p: Proj) { if (stepProj(this, p)) p.life = Math.min(p.life, 0); }
 
 
   /** Call f for every prop whose cell is within `reach` cells of a point. */

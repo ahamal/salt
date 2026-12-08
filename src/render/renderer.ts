@@ -48,7 +48,7 @@ const angDiffR = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(
 /** Where the roof overhead is sampled: the player's spot and a ring 1.3 blocks out. */
 const COVER_PTS = [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3], [0.92, 0.92], [-0.92, 0.92], [0.92, -0.92], [-0.92, -0.92]];
 /** Chase camera tilts to try, lowest first, when looking for a clear view of the player. */
-const TILTS = [0.7, 0.5, 0.32, 0.14];
+const TILTS = [0.7, 0.62, 0.54, 0.46, 0.38, 0.3, 0.22, 0.14];
 
 export class Renderer {
   three: THREE.WebGLRenderer;
@@ -79,7 +79,7 @@ export class Renderer {
   /** Bracket drawn round the human player's locked target. */
   private lockMark!: THREE.Group;
   /** Chase camera tilt in radians from straight down: it steepens towards top-down while a building hides the player. */
-  private tilt = 0.7; private tiltWant = 0.7; private tiltClearT = 0; private hideT = 0;
+  private tilt = 0.7; private tiltWant = 0.7; private tiltV = 0; private tiltClearT = 0; private hideT = 0;
   /** Player-adjustable multipliers for camera turn speed, distance and shake. */
   tune = { turn: 1, dist: 1, shake: 1 };
   private yawRate = 0;
@@ -423,12 +423,20 @@ export class Renderer {
       if (focus) {
         let want = TILTS[TILTS.length - 1];
         for (const t of TILTS) if (this.sees(sim.world, focus.x, focus.y, focus.z, fx, fy, dist, t)) { want = t; break; }
-        if (want < this.tiltWant) { this.tiltWant = want; this.tiltClearT = 0; }
-        else if (want > this.tiltWant) {
+        // Up: as soon as the view is blocked, the aim goes to the angle that clears it. Down: only
+        // once a lower angle has been clear for half a second, and then the aim drifts down steadily
+        // rather than a notch at a time, so passing a row of houses does not pump the view.
+        const rising = want < this.tiltWant - 0.005;
+        if (rising) { this.tiltWant = want; this.tiltClearT = 0; }
+        else if (want > this.tiltWant + 0.005) {
           this.tiltClearT += dt;
-          if (this.tiltClearT > 0.7) { this.tiltWant = TILTS[Math.max(0, TILTS.indexOf(this.tiltWant) - 1)]; this.tiltClearT = 0.35; }
+          if (this.tiltClearT > 0.5) this.tiltWant = Math.min(want, this.tiltWant + 0.45 * dt);
         } else this.tiltClearT = 0;
-        this.tilt = lerp(this.tilt, this.tiltWant, 1 - Math.exp(-(this.tiltWant < this.tilt ? 5 : 2.2) * dt));
+        // The view itself follows the aim like a weight on a spring with no bounce: it eases
+        // out of rest and eases in to the new angle, instead of lurching off at full speed.
+        const k = this.tiltWant < this.tilt ? 26 : 12, step = Math.min(dt, 0.05);
+        this.tiltV += (k * (this.tiltWant - this.tilt) - 2 * Math.sqrt(k) * this.tiltV) * step;
+        this.tilt = Math.max(TILTS[TILTS.length - 1], Math.min(TILTS[0], this.tilt + this.tiltV * step));
         // how long the player's body has been out of sight at the angle the camera is actually at
         this.hideT = focus.inCar || this.sees(sim.world, focus.x, focus.y, focus.z, fx, fy, dist, this.tilt) ? 0 : this.hideT + dt;
       }

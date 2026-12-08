@@ -59,6 +59,10 @@ Other scripts:
 | Fire | `J`, `Ctrl` or mouse click |
 | Jump, or handbrake in a car | `Space` |
 | Get in / out of a car | `E` or `Enter` |
+| Sprint (into somebody: knock them down) | `Shift` |
+| Roll: dodge, vault a rail, put out fire | `Q` or right click |
+| Reload (it also reloads by itself) | `R` |
+| Say one of six fixed things, online | `1` to `6` |
 | Switch weapon | `X` / `Z` or mouse wheel |
 | Drop mine or oil (in a car) | `Shift` |
 | Full map (the match carries on) | `Tab`, or the button on the minimap |
@@ -78,6 +82,7 @@ The camera is a tilted chase view: while you are moving it eases round behind th
 
 ## Modes
 
+- **Team Deathmatch**: Gold against Blue. A kill scores for your team and nobody can hurt their own side. The first team to the limit wins.
 - **Deathmatch**: +1 per kill, −1 if you kill yourself, drown or get busted. First to the limit wins.
 - **Points**: 2,000 for a kill, 1,000 for a roadkill, 3,000 for a kill by exploding car or mine, plus points for pedestrians, cops and wrecked cars. Chained kills raise a multiplier up to x5.
 - **Tag**: one player is IT. IT cannot use weapons or collect pickups, and any car IT drives slowly breaks down. Only time spent as IT scores; kill IT to become IT.
@@ -86,7 +91,8 @@ The camera is a tilted chase view: while you are moving it eases round behind th
 
 - Three cities, each 192 x 192 blocks: Saltmarsh, a port city on a river mouth; Miami, built from the real city's neighbourhoods; and Kathmandu, a first small one, with its stupas and tiered temples, brick bazaar, a hill to climb and a ring road that curves.
 - Ground that slopes any way (hills, domes, tiled roofs), buildings at any angle and round things round, roads that bend, and lanes and plots that are grown instead of ruled, alongside the blocks and straight streets of the first two cities.
-- Height matters: stairs and fire escapes lead to roofs, neighbouring roofs are linked by ramps, long falls hurt or kill, bullets stay on their own level, and water kills anyone on foot and sinks any car.
+- Height matters: stairs and fire escapes lead to roofs, neighbouring roofs are linked by ramps, long falls hurt or kill, bullets stay on their own level, and water sinks any car.
+- A player in the water swims, unarmed, with eight seconds of breath, and can haul themselves out at any bank low enough to reach; a driver whose car sinks comes up swimming.
 - Stunt ramps over the canal and the river.
 - Eight weapons on foot (pistol, SMG, shotgun, rocket launcher, flamethrower, molotovs, grenades, electro gun), three car weapons (guns, mines, oil), five power-ups, and a tank at the docks.
 - Helicopters on marked pads (four on Saltmarsh): they lift off once the rotor is up to speed, hover where they are left, fly over anything lower than they are, and land on any level ground or roof.

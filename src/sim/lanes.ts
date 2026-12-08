@@ -170,7 +170,8 @@ export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: numb
       if (pp.length < 2) return undefined;
       let len = 0;
       for (let i = 1; i < pp.length; i++) len += Math.hypot(pp[i].x - pp[i - 1].x, pp[i].y - pp[i - 1].y);
-      if (len < 1) return undefined;
+      // (a short end left over where a road runs a little past the one it meets is not a lane: nothing can drive on to it or off it)
+      if (len < 1 || ((from < 0) !== (to < 0) && len < 3)) return undefined;
       const A = pp[0], B = pp[pp.length - 1];
       const hd = Math.atan2(B.y - A.y, B.x - A.x);
       let dir = 0, bd = 9;

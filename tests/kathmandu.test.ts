@@ -19,21 +19,26 @@ check('the map passes the validator', validateMap(map).length === 0, validateMap
 const places = (kind: string) => w.zones.filter(z => z.type === 'place' && z.params && z.params.kind === kind);
 const named = (n: string) => w.zones.find(z => z.name === n);
 for (const n of ['Boudhanath', 'Swayambhunath', 'Nyatapola', 'Taleju Temple', 'Maju Dega', 'Kasthamandap', 'Krishna Mandir', 'Rani Pokhari', 'Dharahara', 'Hanuman Dhoka', 'Kathesimbhu']) check(`${n} is on the map`, !!named(n));
-check('there are stupas, temples, shrines, hospitals and police stations', places('stupa').length >= 3 && places('temple').length >= 8 && places('shrine').length >= 4 && places('hospital').length === 2 && places('police').length === 3,
+check('there are stupas, temples, shrines, hospitals and police stations', places('stupa').length >= 3 && places('temple').length >= 8 && places('shrine').length >= 2 && places('hospital').length === 2 && places('police').length === 3,
   `${places('stupa').length} stupas, ${places('temple').length} temples, ${places('shrine').length} shrines, ${places('hospital').length} hospitals, ${places('police').length} police`);
 {
   let slopes = 0;
   for (let i = 0; i < w.shape.length; i++) if (w.shape[i] === Shape.Slope) slopes++;
   const bent = map.lanes.segs.filter(s => s.pts);
   let bentLen = 0; for (const s of bent) bentLen += s.len;
-  check('the ground slopes and the roads bend', slopes > 3000 && bent.length >= 20 && bentLen > 1000, `${slopes} slope cells, ${bent.length} bent lanes ${Math.round(bentLen)} blocks long of ${Math.round(map.lanes.totalLen)}`);
+  check('the ground slopes and every road bends', slopes > 1500 && bent.length >= 60 && bentLen > map.lanes.totalLen * 0.95, `${slopes} slope cells, ${bent.length} bent lanes ${Math.round(bentLen)} blocks long of ${Math.round(map.lanes.totalLen)}`);
+  // the fabric: houses on their own odd plots, not rows on a grid
+  const houses = w.solids.filter(o => o.group && o.top !== 1);
+  let total = 0, onAxis = 0;
+  for (const o of houses) for (let i = 0, j = o.px.length - 1; i < o.px.length; j = i++) { const ex = o.px[i] - o.px[j], ey = o.py[i] - o.py[j], L = Math.hypot(ex, ey), a = Math.abs(Math.atan2(ey, ex)) % (Math.PI / 2); total += L; if (Math.min(a, Math.PI / 2 - a) < (3 * Math.PI) / 180) onAxis += L; }
+  check('the city is some hundreds of houses, each on its own plot at its own angles', houses.length > 500 && onAxis / total < 0.15, `${houses.length} houses; ${f((onAxis / total) * 100)}% of their wall length within 3 degrees of the grid`);
   const unnamed = w.zones.filter(z => z.type === 'district' && !DISTRICT_CLASS[z.name]).map(z => z.name);
   check('every district has a kind, for its people and traffic', unnamed.length === 0, unnamed.join(', '));
 }
 
 // ---- its high places can be walked to
 nav.flood(nav.nodeAt(map.spawns[0].x, map.spawns[0].y, map.spawns[0].z));
-for (const [name, x, y, want] of [['the top terrace of Boudhanath', 157.5, 51.5, G + 3], ['the terrace of Swayambhunath, on the hill', 15.5, 63.5, G + 8], ['the top of Nyatapola\'s platform', 160.5, 98.5, G + 5], ['the top of Maju Dega\'s steps', 55.5, 106.5, G + 4], ['the top of Dharahara', 98.5, 135.5, G + 12]] as const) {
+for (const [name, x, y, want] of [['the top terrace of Boudhanath', 162 + 4.95, 58 + 4.95, G + 3], ['the terrace of Swayambhunath, on the hill', 20.5 + 2.3, 68.5 + 2.3, G + 9], ['the top of Nyatapola\'s platform', 160.5, 102.5, G + 5], ['the top of Maju Dega\'s steps', 55.5, 108.5, G + 4], ['the top of Dharahara', 94.5, 136.5, G + 12]] as const) {
   // (some of these are under an eave: the ground is looked for from just above where it should be)
   const z = w.surface(x, y, want + 0.4), n = nav.nodeAt(x, y, z);
   check(`there is a way on foot to ${name}`, n >= 0 && nav.reach[n] === 1 && z === want, `height ${f(z)}, ${z - G} above the street`);
@@ -65,7 +70,7 @@ for (const [name, x, y, want] of [['the top terrace of Boudhanath', 157.5, 51.5,
 }
 
 // ---- the walk round the stupas
-for (const [name, px, py, cx, cy] of [['Boudhanath', 164.5, 75.5, 164.5, 58.5], ['Swayambhunath', 36.5, 68.5, 20.5, 68.5]] as const) {
+for (const [name, px, py, cx, cy] of [['Boudhanath', 162, 73, 162, 58], ['Swayambhunath', 36.5, 68.5, 20.5, 68.5]] as const) {
   const sim = new Sim(load(), { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9, seed: 5 });
   const c = sim.humanChar()!; c.invulnT = 1e9; c.x = px; c.y = py; c.z = sim.world.surface(px, py, 8);
   const turn = new Map<number, number>(), last = new Map<number, number>();

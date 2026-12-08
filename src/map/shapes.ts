@@ -318,8 +318,9 @@ export class Shapes {
    * steps on each of the four quarters, a low drum, a true half-sphere of a dome, the gilded
    * crown with the eyes on its four faces, and the spire. All of it free-form solids.
    */
-  roundStupa(cx: number, cy: number, o: { name?: string; terraces?: number; r?: number; step?: number; sides?: number; spireH?: number; harmika?: number } = {}) {
-    const w = this.w, G = this.c.G, T = o.terraces ?? 3, R0 = o.r ?? 12, step = o.step ?? 2, N = o.sides ?? 24, hk = o.harmika ?? 2.4;
+  roundStupa(cx: number, cy: number, o: { name?: string; terraces?: number; r?: number; step?: number; sides?: number; spireH?: number; harmika?: number; z?: number } = {}) {
+    // (G here is the ground it stands on: the street, or the top of a hill)
+    const w = this.w, G = o.z ?? this.c.G, T = o.terraces ?? 3, R0 = o.r ?? 12, step = o.step ?? 2, N = o.sides ?? 24, hk = o.harmika ?? 2.4;
     const ngon = (r: number, n = N, rot = 0) => { const px: number[] = [], py: number[] = []; for (let k = 0; k < n; k++) { px.push(cx + Math.cos((k / n) * Math.PI * 2 + rot) * r); py.push(cy + Math.sin((k / n) * Math.PI * 2 + rot) * r); } return { px, py }; };
     for (let k = 0; k < T; k++) w.addSolid({ ...ngon(R0 - k * step, N, Math.PI / N), z0: G, z1: G + k + 1, mat: Mat.Whitewash, group: 0 });
     const rTop = R0 - (T - 1) * step;

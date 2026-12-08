@@ -1,6 +1,7 @@
 # Free-form world: buildings at any angle, round things round, streets that wander
 
-Status: design, not started. Written 2026-12-07 after the first Kathmandu (`docs/HIFI_WORLD.md`).
+Status: built, 2026-12-08. Part 5 at the end records what was built and where it differs from the
+design. Written 2026-12-07 after the first Kathmandu (`docs/HIFI_WORLD.md`).
 
 ## 1. Review: why the first Kathmandu still looks like a grid
 
@@ -140,3 +141,67 @@ match, under 0.5 ms a tick.
   the roads; lanes are for people and bikes, which matches the city.
 - **Roofs.** Pitched roofs on arbitrary convex plots are simple (planes rising from each wall
   to a ridge point); they will not be architecturally exact.
+
+## 5. As built (2026-12-08)
+
+All nine stages were built, engine first: solids in the world, then people, cars and routes
+against them, drawing, the fabric builder, a test map, and Kathmandu rebuilt on it.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Existing maps (Saltmarsh, Miami, Legacy, Road Test) | Compiled files byte-identical; every existing test and soak prints what it printed before. Miami costs the same per tick. |
+| Test suites | 22, all passing. New: `solids` (the engine), `fabric` (the test map) |
+| Map audit | 0 things wrong on all five audited maps, now including: no house inside another, no house without ground |
+| A person against a wall at 17, 33 and 61 degrees | goes in 0.000 of a block, and slides along it |
+| A car against walls at eight angles | goes in 0.026 at most |
+| A car scraping a bending row of twenty houses | loses no more speed than along a straight wall |
+| In a two-minute bot match on the test map | nobody on foot and no vehicle is ever inside a house wall |
+| Fabric Test map | 232 houses of 4 to 12 sides; 8% of wall length within 3 degrees of the grid; a death every 4.4 s; no stuck bots; 0.26 ms a tick |
+| Kathmandu | 643 houses, 12% of wall length within 3 degrees of the grid; every traffic lane bends; a death every 5.3 s; 1.25 stuck events a match; 0.40 ms a tick; 70% of traffic moving |
+
+### What Kathmandu is now
+
+- **Boudha** is round: three many-sided terraces with steps on the four quarters, a drum, a
+  true half-sphere, the gilded crown and spire, in a ring of thin wedge houses broken by five
+  lanes that leave at uneven angles. People walk round it clockwise.
+- **Swayambhu**'s stupa is round too, on its hill.
+- **Every road is a curve**, drawn as a smooth ribbon with a kerb line. New Road is the one
+  straight street.
+- **Squares and parks are polygons of whatever shape they are**, not rectangles.
+- **Every district is grown**: lanes wander and fork from the roads, and each house stands on
+  its own plot, pressed against its neighbours. Thamel and the modern streets are concrete and
+  flat-roofed; the old town is brick with tiled roofs; Lazimpat, the west bank and the Teku
+  yards are buildings standing free in their plots.
+
+### Where it differs from the design
+
+- **Tops.** There is no separate cone: a tent top on a round plan is one. A tent is also the
+  tiled roof of a house (one solid a house, not a roof of several).
+- **Stairs to roofs** are a strip of the house's own plot along its street side, rising to
+  the roof. Routes are planned only over roofs that have one; any other roof can be run
+  across but is not a place a bot is sent, since there is no walking off it.
+- **Walled-in scraps** between plots are built over (`Fabric.seal`): a blind infill with a
+  roof nobody stands on. Kathmandu has about 800 such cells.
+- **Shots and sight** still sample the world every fifth of a block; the exact ray against a
+  wall face was not needed (a bullet stops within 0.15 of the face).
+- **House fronts** along a curved road are a few straight walls (the road is taken in
+  two-block pieces), not a curve of slivers.
+- **Short road ends** left where one road runs a little past another are dropped by the lane
+  builder, so a recipe need not end every road to the half block.
+- **The temples keep square plans on the grid.** They are square in life; turning them to an
+  arbitrary angle needs their stamps rewritten as solids.
+- **The valley's edge is still a line of trees.** The Ring Road runs too near the map's edge
+  to put hills outside it.
+- **Plot size is one size citywide** (about 4.5 blocks apart), since plots from separate
+  scatters would overlap where districts meet. Districts differ in height, material and
+  whether the house fills its plot.
+
+### Rough edges
+
+- Traffic on Kathmandu is 70% moving: unsignalled T-junctions on to the avenues queue.
+- Some blocks are thinly built where roads and lanes leave little room for plots.
+- Pickups and spawns are on the ground only; none are placed on free-form roofs.
+- A dome's shaded side is flat grey: smooth shading has nothing to catch the light there.
+- Not played by hand: every check is a headless test or a screenshot.

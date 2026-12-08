@@ -440,3 +440,26 @@ a bend is not mistaken for one ahead.
 - A curved road's surface is still whole cells of road, so its edges are stepped; the lane
   paint follows the true curve.
 - Kerbside parking is not laid along bent lanes.
+
+## 8. Free-form solids (2026-12-08)
+
+See `docs/FREEFORM.md`. A solid (`World.solids`) is a convex polygon in plan, solid from its
+foot to a top that is flat, a tilted plane, a true dome or a tent. Maps with none are untouched.
+
+- **Height queries** take the higher of the blocks and the solids over a point. A solid whose
+  foot is above the probe is overhead, not underfoot. `hitSolid` says when a solid answered;
+  `hitSloped()` says whether the ground found is sloping (a slope cell or a solid whose top is
+  not flat), and the slope rules of part 7 apply to both.
+- **People**: a circle against the solid's outline wherever it stands more than a stride above
+  their feet at the point nearest them. They slide along the wall. The low end of a ramp is
+  walked on to; its high side is a wall.
+- **Cars**: `boxVsPoly`. A side that backs on to a neighbouring solid from the ground to above
+  a vehicle's height is closed and never pushes. A ramp or dome is driven on to only if, a
+  third of a block in from where the car touches it, it is still within what the wheels mount.
+- **Routes**: in a cell that a solid touches, the node is whatever is stood on at the cell's
+  middle, if a body fits there; a link is walked in fifth-of-a-block paces with room either
+  side. Lanes must be two blocks wide. Somebody standing in the open part of a cell a wall
+  cuts through takes the nearest node beside them.
+- **Measured**: a person 0.000 into a wall at 17, 33 and 61 degrees; a car 0.026 at eight
+  angles; no speed lost scraping a bending row of twenty houses; nobody inside a wall in a
+  two-minute bot match.

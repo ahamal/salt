@@ -517,12 +517,12 @@ export function buildWorld(map: GameMap): WorldMeshes {
   let rbN = 0;
   for (const rb of ribbons) {
     // (each road a hair higher than the last, so where two meet neither flickers through the other)
-    const P = rb.pts, zr = rb.z + 0.006 + (rbN++ % 8) * 0.0007, hw = rb.w / 2;
+    const P = rb.pts, zr = rb.z + 0.008 + (rbN++ % 4) * 0.001, hw = rb.w / 2;
     const off = (k: number, d: number) => { const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)]; const hx = b[0] - a[0], hy = b[1] - a[1], L = Math.hypot(hx, hy) || 1; return [P[k][0] - (hy / L) * d, P[k][1] + (hx / L) * d, zr]; };
     for (let k = 0; k < P.length - 1; k++) {
       // (left is -d, right is +d of the direction of travel; the quad is wound to face up)
       roadB.quad([off(k, -hw), off(k, hw), off(k + 1, hw), off(k + 1, -hw)], 0x3b3d42);
-      for (const sd of [-1, 1]) { const a0 = off(k, sd * hw), a1 = off(k, sd * (hw + 0.12)), b0 = off(k + 1, sd * hw), b1 = off(k + 1, sd * (hw + 0.12)); a0[2] = a1[2] = b0[2] = b1[2] = zr - 0.003; roadB.quad(sd < 0 ? [a1, a0, b0, b1] : [a0, a1, b1, b0], 0xa7aaad); }
+      for (const sd of [-1, 1]) { const a0 = off(k, sd * hw), a1 = off(k, sd * (hw + 0.12)), b0 = off(k + 1, sd * hw), b1 = off(k + 1, sd * (hw + 0.12)); a0[2] = a1[2] = b0[2] = b1[2] = rb.z + 0.004; roadB.quad(sd < 0 ? [a1, a0, b0, b1] : [a0, a1, b1, b0], 0xa7aaad); }
     }
   }
 

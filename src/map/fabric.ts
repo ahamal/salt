@@ -34,7 +34,10 @@ export class Fabric {
   private segs: Seg[] = [];
   private grid = new Map<number, number[]>();
   private discs: { x: number; y: number; r: number }[] = [];
+  private blocks: Pt[][] = [];
   group = 1;
+  /** For tuning a map: how many points were scattered, and how many plots were given up (not on open ground, cut to nothing, too small). */
+  seeds = 0; dropped = [0, 0, 0]; why = [0, 0, 0, 0];
   constructor(private c: City, private rng: Rng) {}
 
   private bucket(x: number, y: number) { return Math.floor(y / 8) * 64 + Math.floor(x / 8); }
@@ -57,6 +60,23 @@ export class Fabric {
     this.discs.push({ x, y, r });
     if (mat !== undefined) this.paintWhere(x - r, y - r, x + r, y + r, (px, py) => Math.hypot(px - x, py - y) <= r, mat);
   }
+  /**
+   * Ground of any (convex) shape that plots keep off: a square, a park, a building with its
+   * own plan. With a material it is paved in it and made open ground.
+   */
+  keepOff(poly: Pt[], mat?: number) {
+    let ar = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) ar += poly[j].x * poly[i].y - poly[i].x * poly[j].y;
+    if (ar < 0) poly = poly.slice().reverse();
+    this.blocks.push(poly);
+    if (mat !== undefined) { const xs = poly.map(p => p.x), ys = poly.map(p => p.y); this.paintWhere(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (x, y) => this.outOf(poly, x, y) <= 0, mat); }
+  }
+  /** How far outside a kept-off shape a point is (negative: inside), and which side it is nearest to beyond. */
+  private side = 0;
+  private outOf(poly: Pt[], x: number, y: number): number {
+    let best = -1e9;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const ex = poly[i].x - poly[j].x, ey = poly[i].y - poly[j].y, d = -(ex * (y - poly[j].y) - ey * (x - poly[j].x)) / Math.hypot(ex, ey); if (d > best) { best = d; this.side = i; } }
+    return best;
+  }
   private paintWhere(x0: number, y0: number, x1: number, y1: number, inside: (x: number, y: number) => boolean, mat: number) {
     const c = this.c;
     for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(c.H - 1, Math.floor(y1)); y++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(c.W - 1, Math.floor(x1)); x++) {
@@ -75,13 +95,14 @@ export class Fabric {
       if (d < best) best = d;
     }
     for (const o of this.discs) { const d = Math.hypot(x - o.x, y - o.y) - o.r; if (d < best) best = d; }
+    for (const b of this.blocks) { const d = this.outOf(b, x, y); if (d < best) best = d; }
     return best;
   }
 
   /** A lane for people along a line of points: paved, and kept clear of plots. */
   lane(pts: Pt[], width = 2, mat: number = Mat.Brick) {
     this.corridor(pts, width);
-    const hw = width / 2 + 0.35;
+    const hw = width / 2 + 0.15;
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1], ex = b.x - a.x, ey = b.y - a.y;
       this.paintWhere(Math.min(a.x, b.x) - hw, Math.min(a.y, b.y) - hw, Math.max(a.x, b.x) + hw, Math.max(a.y, b.y) + hw, (x, y) => { const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey || 1))); return Math.hypot(x - a.x - ex * t, y - a.y - ey * t) <= hw; }, mat);
@@ -123,19 +144,22 @@ export class Fabric {
   plots(box: { x0: number; y0: number; x1: number; y1: number }, inside: (x: number, y: number) => boolean, spacing: number, build: (poly: Pt[], seed: Pt, n: number) => void, o: { setback?: number; minArea?: number } = {}) {
     const c = this.c, rng = this.rng, setback = o.setback ?? 0.05;
     const free = (x: number, y: number) => x >= 0 && y >= 0 && x < c.W && y < c.H && c.use[c.i2(Math.floor(x), Math.floor(y))] === USE.Free;
+    // (a plot's corners may reach on to paving beside a lane, which is cut to cells; never on to a road, water or anything built)
+    const open = (x: number, y: number) => { if (x < 0 || y < 0 || x >= c.W || y >= c.H) return false; const u = c.use[c.i2(Math.floor(x), Math.floor(y))]; return u === USE.Free || u === USE.Walk; };
     // the points: thrown at random, kept where they have room
     const seeds: Pt[] = [], cell = new Map<number, number[]>(), ck = (x: number, y: number) => Math.floor(y / spacing) * 4096 + Math.floor(x / spacing);
-    const tries = Math.ceil(((box.x1 - box.x0) * (box.y1 - box.y0)) / (spacing * spacing) * 14);
+    const tries = Math.ceil(((box.x1 - box.x0) * (box.y1 - box.y0)) / (spacing * spacing) * 60);
     for (let t = 0; t < tries; t++) {
       const x = rng.range(box.x0, box.x1), y = rng.range(box.y0, box.y1);
-      if (!inside(x, y) || !free(x, y) || this.clear(x, y) < spacing * 0.3) continue;
+      if (!inside(x, y)) { this.why[0]++; continue; } if (!free(x, y)) { this.why[1]++; continue; } if (this.clear(x, y) < Math.min(1.1, spacing * 0.25)) { this.why[2]++; continue; }
       let ok = true;
-      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) for (const k of cell.get(ck(x + dx * spacing, y + dy * spacing)) ?? []) if (Math.hypot(seeds[k].x - x, seeds[k].y - y) < spacing * 0.82) { ok = false; break; }
-      if (!ok) continue;
+      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) for (const k of cell.get(ck(x + dx * spacing, y + dy * spacing)) ?? []) if (Math.hypot(seeds[k].x - x, seeds[k].y - y) < spacing * 0.78) { ok = false; break; }
+      if (!ok) { this.why[3]++; continue; }
       const b = ck(x, y); let a = cell.get(b); if (!a) cell.set(b, (a = [])); a.push(seeds.length);
       seeds.push({ x, y });
     }
     let made = 0;
+    this.seeds += seeds.length;
     for (const s of seeds) {
       // start from an eight-sided limit round the point, then cut it down
       const lim = spacing * 1.25;
@@ -161,16 +185,21 @@ export class Fabric {
         poly = clipHalf(poly, qx + nx * (sg.hw + setback), qy + ny * (sg.hw + setback), nx, ny);
       }
       for (const dsc of this.discs) { const d = Math.hypot(s.x - dsc.x, s.y - dsc.y); if (d > dsc.r + lim || d < 1e-6) continue; const nx = (s.x - dsc.x) / d, ny = (s.y - dsc.y) / d; poly = clipHalf(poly, dsc.x + nx * (dsc.r + setback), dsc.y + ny * (dsc.r + setback), nx, ny); }
+      for (const blk of this.blocks) {
+        const d = this.outOf(blk, s.x, s.y); if (d <= 0 || d > lim) continue;
+        const i = this.side, j = (i + blk.length - 1) % blk.length, ex = blk[i].x - blk[j].x, ey = blk[i].y - blk[j].y, L = Math.hypot(ex, ey), nx = ey / L, ny = -ex / L;
+        poly = clipHalf(poly, blk[j].x + nx * setback, blk[j].y + ny * setback, nx, ny);
+      }
       // and it must lie on free ground, clear of every street: drawn in towards its point until it does, or given up
       let ok = false;
       for (let shrink = 0; shrink < 4 && poly.length >= 3; shrink++) {
         ok = true;
-        for (let i = 0; i < poly.length && ok; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; for (const [x, y] of [[p.x, p.y], [(p.x + q.x) / 2, (p.y + q.y) / 2]]) { const ix = x + (s.x - x) * 0.04, iy = y + (s.y - y) * 0.04; if (!free(ix, iy) || !inside(ix, iy) || this.clear(ix, iy) < -0.02) { ok = false; break; } } }
+        for (let i = 0; i < poly.length && ok; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; for (const [x, y] of [[p.x, p.y], [(p.x + q.x) / 2, (p.y + q.y) / 2]]) { const ix = x + (s.x - x) * 0.04, iy = y + (s.y - y) * 0.04; if (!open(ix, iy) || !inside(ix, iy) || this.clear(ix, iy) < -0.02) { ok = false; break; } } }
         if (ok) break;
         poly = poly.map(p => ({ x: s.x + (p.x - s.x) * 0.8, y: s.y + (p.y - s.y) * 0.8 }));
       }
       poly = tidyPoly(poly);
-      if (!ok || poly.length < 3 || polyArea(poly) < (o.minArea ?? spacing * spacing * 0.28)) continue;
+      if (!ok || poly.length < 3 || polyArea(poly) < (o.minArea ?? spacing * spacing * 0.28)) { this.dropped[!ok ? 0 : poly.length < 3 ? 1 : 2]++; continue; }
       build(poly, s, made++);
     }
   }

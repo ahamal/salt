@@ -18,7 +18,7 @@ npm run dev
 ```
 
 Then open the address Vite prints. Add `?map=miami`, `?map=saltmarsh` or `?map=kathmandu` to start on a map
-(`?map=templetest` shows every temple shape on one small test map).
+(`?map=templetest` shows every temple shape on one small test map; `?map=fabrictest` a round stupa in a tangle of lanes and angled houses).
 
 Other scripts:
 
@@ -60,7 +60,7 @@ The camera is a tilted chase view: while you are moving it eases round behind th
 ## What is in the world
 
 - Three cities, each 192 x 192 blocks: Saltmarsh, a port city on a river mouth; Miami, built from the real city's neighbourhoods; and Kathmandu, a first small one, with its stupas and tiered temples, brick bazaar, a hill to climb and a ring road that curves.
-- Ground that slopes any way (hills, domes, tiled roofs), walls on the diagonal, and roads that bend, alongside the blocks and straight streets.
+- Ground that slopes any way (hills, domes, tiled roofs), buildings at any angle and round things round, roads that bend, and lanes and plots that are grown instead of ruled, alongside the blocks and straight streets of the first two cities.
 - Height matters: stairs and fire escapes lead to roofs, neighbouring roofs are linked by ramps, long falls hurt or kill, bullets stay on their own level, and water kills anyone on foot and sinks any car.
 - Stunt ramps over the canal and the river.
 - Eight weapons on foot (pistol, SMG, shotgun, rocket launcher, flamethrower, molotovs, grenades, electro gun), three car weapons (guns, mines, oil), five power-ups, and a tank at the docks.
@@ -85,14 +85,16 @@ src/
                     the block world, shapes meeting shapes, walking routes, the lane graph,
                     the seeded random numbers, and the map as the Sim runs it
   map/              building maps: the city and road builders (straight and curved), places,
-                    the height-field tool and the temple shapes built with it, the clean-up
+                    the height-field tool and the temple shapes built with it, the street fabric
+                    (grown lanes and plots), the clean-up
                     pass, the compiled .map format, and the old procedural island
   render/           the Three.js view (renderer, models, world mesh, particles), HUD and sound
 maps/               the map recipes: Saltmarsh, Miami, Kathmandu, the old island, the road test, the temple test
 tests/              the test suites (npm test)
 tools/              the map compiler and headless soaks and reports
-docs/               design notes: physics, vehicles, city life, the roadmap, and the plan for
-                    sloped ground, domes, curved roads and a proto Kathmandu (HIFI_WORLD.md);
+docs/               design notes: physics, vehicles, city life, the roadmap, the plan for sloped
+                    ground, domes and curved roads (HIFI_WORLD.md), and free-form buildings and
+                    grown streets (FREEFORM.md);
                     research/ holds the reference research on the games that inspired the mechanics
 ```
 

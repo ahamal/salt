@@ -478,6 +478,7 @@ function tackle(sim: Sim, a: Char, b: Char, nx: number, ny: number): boolean {
   if (a.kind !== KIND_PLAYER || !a.sprinting || a.tackleCd > 0 || b.stunT > 0 || b.invulnT > 0 || !b.grounded || sim.sameTeam(a.player, b.player)) return false;
   const sp = Math.hypot(a.vx, a.vy);
   if (sp < MOVE.sprint * 0.8 || (a.vx * nx + a.vy * ny) / sp < 0.6) return false;
+  if (a.player >= 0) sim.players[a.player].tackles++;
   a.tackleCd = 1.5; a.stamina = Math.max(0, a.stamina - 0.25); a.stamDelay = MOVE.refillDelay;
   b.stunT = 0.8; b.vx = a.vx * 0.9; b.vy = a.vy * 0.9;
   a.vx *= 0.35; a.vy *= 0.35;

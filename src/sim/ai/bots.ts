@@ -471,6 +471,7 @@ export function botsStep(sim: Sim) {
     const inp = c.input;
     inp.mx = 0; inp.my = 0; inp.face = null; inp.fire = false; inp.jump = false; inp.enter = false; inp.special = false; inp.tz = null;
     inp.throttle = 0; inp.steer = 0; inp.handbrake = false;
+    if (sim.cfg.still) continue; // (practice: a target that stands where it is)
     if (sim.over) continue;
     b.think -= DT;
     if (b.think <= 0) decide(sim, p, c, b);

@@ -179,6 +179,12 @@ export interface Player {
   idx: number; name: string; color: number; bot: boolean; char: number;
   /** Which team (0 or 1) in a team match; -1 when everybody is for themselves. */
   team: number;
+  /**
+   * For the awards at the end of a match: kills in a row without dying (now, and the best),
+   * people run over, people blown up, people knocked down, and the longest a car they were
+   * driving was in the air (in tenths of a second).
+   */
+  run: number; bestRun: number; roadkills: number; blasts: number; tackles: number; air: number;
   frags: number; points: number; tagT: number; kills: number; deaths: number;
   heat: number; wanted: number;
   /** Pursuing police cars wrecked towards shedding the current star; probation seconds left on the last shed star, and the heat it was shed at. */
@@ -214,6 +220,8 @@ export interface MatchCfg {
   viewRange: number;
   /** How many players the match has in all. When absent it is the human, if any, plus the bots. A server makes a match of bots only and hands seats to people as they arrive. */
   seats?: number;
+  /** Practice only: the bots stand where they are and do nothing, and the city has no traffic or pedestrians. For learning the controls. */
+  still?: boolean; quiet?: boolean;
   /** A network client's copy of a match: it is filled from snapshots and never stepped, so nothing is spawned in it. */
   replica?: boolean;
   /** Ease a human driver's car onto its lane when they are not steering. */

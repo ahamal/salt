@@ -392,7 +392,7 @@ export class MatchServer {
   private playersBlock(): Uint8Array {
     const sim = this.sim, w = new Writer(256);
     let key = `${sim.it},${sim.over ? sim.winner : -1}`;
-    for (const p of sim.players) { const cl = this.clients.find(c => c.seat === p.idx); key += `|${p.frags},${p.points},${Math.floor(p.tagT)},${p.kills},${p.deaths},${p.wanted},${p.wrecks},${p.probT > 0 ? 1 : 0},${p.respawnT > 0 ? 1 : 0},${p.char},${p.bot ? 1 : 0},${cl ? cl.rtt >> 4 : 0},${p.streak}`; }
+    for (const p of sim.players) { const cl = this.clients.find(c => c.seat === p.idx); key += `|${p.frags},${p.points},${Math.floor(p.tagT)},${p.kills},${p.deaths},${p.wanted},${p.wrecks},${p.probT > 0 ? 1 : 0},${p.respawnT > 0 ? 1 : 0},${p.char},${p.bot ? 1 : 0},${cl ? cl.rtt >> 4 : 0},${p.streak},${p.bestRun},${p.roadkills},${p.blasts},${p.tackles},${p.air}`; }
     this.playersKey = key;
     w.u8(sim.players.length); w.i8(sim.it); w.i8(sim.over ? sim.winner : -1); w.u32(Math.round(sim.time * 60));
     for (const p of sim.players) {
@@ -400,6 +400,7 @@ export class MatchServer {
       w.i16(p.frags); w.i32(p.points); w.u16(Math.min(65535, Math.round(p.tagT * 10))); w.u16(p.kills); w.u16(p.deaths);
       w.u8(p.wanted); w.u8(Math.max(0, Math.min(255, Math.round(p.heat)))); w.u8(p.wrecks); w.u8(Math.min(255, Math.round(p.probT * 10))); w.u8(Math.max(0, Math.min(255, Math.round(p.respawnT * 10))));
       w.varint(p.char + 1); w.u8(p.bot ? 1 : 0); w.u8(cl ? Math.min(255, cl.rtt >> 2) : 0); w.u8(p.streak);
+      w.u8(Math.min(255, p.bestRun)); w.u8(Math.min(255, p.roadkills)); w.u8(Math.min(255, p.blasts)); w.u8(Math.min(255, p.tackles)); w.u8(Math.min(255, p.air));
     }
     return w.done();
   }

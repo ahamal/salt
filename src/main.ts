@@ -21,13 +21,15 @@ interface Settings { mode: Mode; bots: number; difficulty: number; cops: number;
   sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number; autoTarget: boolean;
   /** Id of the map to play. */
   map: string;
+  /** Practice, for learning the controls: bots that stand still, and a city with nobody in it. */
+  still: boolean; quiet: boolean;
   /** How finely to draw: -1 lets the game choose from how fast frames are coming, else 0 low, 1 medium, 2 high. */
   quality: number }
 type Scheme = 'direct' | 'mouse';
 
 const LS = 'carjack-city-settings-v1', LS_OLD = 'bcb-settings-v3'; // settings saved under the game's old working title are carried over
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh', quality: -1 } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh', quality: -1, still: false, quiet: false } as Settings,
   JSON.parse(localStorage.getItem(LS) || localStorage.getItem(LS_OLD) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
@@ -88,6 +90,7 @@ function makeCfg(human: boolean): MatchCfg {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
     fragLimit: settings.mode === 'tdm' ? [10, 20, 30][L] : [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
     seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: 28, steerAssist: settings.assist, autoTarget: settings.autoTarget,
+    still: human && settings.still, quiet: human && settings.quiet, ...(human && settings.quiet ? { copCap: 0 } : {}),
   };
 }
 
@@ -486,6 +489,8 @@ function buildMenu() {
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => settings.difficulty, v => (settings.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => settings.cops, v => (settings.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => settings.length, v => (settings.length = v)));
+  card.appendChild(seg('Bots do', [[false, 'Fight back'], [true, 'Stand still']], () => settings.still, v => (settings.still = v)));
+  card.appendChild(seg('City', [[false, 'Busy'], [true, 'Empty streets']], () => settings.quiet, v => (settings.quiet = v)));
   card.appendChild(seg<Scheme>('Controls', [['direct', 'Cursor aim (face where you run, shoot at the cursor)'], ['mouse', 'Reticle aim (always face the reticle)']], () => scheme(), v => (settings.scheme = v), buildKeys));
   card.appendChild(feelSettings());
   const help = document.createElement('details'); help.className = 'feel'; card.appendChild(help);
@@ -599,6 +604,18 @@ function buildEnd() {
   card.innerHTML = `<h1>${head}</h1><p class="sub">${MODE_TITLE[sim.cfg.mode]} · ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')} played</p>` +
     `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm' ? 'Frags' : sim.cfg.mode === 'points' ? 'Points' : 'Time as IT'}</th><th>Kills</th><th>Deaths</th>${net ? '<th>Ping</th>' : ''}</tr>` +
     order.map((p, i) => `<tr class="${p.idx === sim.human ? 'me' : ''}"><td>${i + 1}</td><td>${p.team >= 0 ? `<span class="dot" style="background:#${p.color.toString(16).padStart(6, '0')}"></span> ` : ''}${p.name}</td><td>${sc(p)}</td><td>${p.kills}</td><td>${p.deaths}</td>${ping(p)}</tr>`).join('') + '</table>';
+  // awards: whoever did most of each thing worth a mention (nobody, if nobody did it at all)
+  {
+    const best = (f: (p: typeof w) => number, least: number) => { let b: typeof w | null = null; for (const p of sim.players) if (f(p) >= least && (!b || f(p) > f(b))) b = p; return b; };
+    const rows: string[] = [];
+    const add = (title: string, p: typeof w | null, what: string) => { if (p) rows.push(`<div><b>${title}</b> ${p.name} <span>${what}</span></div>`); };
+    let p = best(x => x.bestRun, 3); add('Longest run', p, p ? `${p.bestRun} kills without dying` : '');
+    p = best(x => x.roadkills, 2); add('Road hog', p, p ? `${p.roadkills} run over` : '');
+    p = best(x => x.blasts, 2); add('Demolition', p, p ? `${p.blasts} blown up` : '');
+    p = best(x => x.tackles, 2); add('Bruiser', p, p ? `${p.tackles} knocked down` : '');
+    p = best(x => x.air, 10); add('Biggest air', p, p ? `${(p.air / 10).toFixed(1)} s off the ground in a car` : '');
+    if (rows.length) { const aw = document.createElement('div'); aw.className = 'awards'; aw.innerHTML = rows.join(''); card.appendChild(aw); }
+  }
   const act = document.createElement('div'); act.className = 'actions'; card.appendChild(act);
   if (net) {
     // online the next match is the server's to start: quick play rolls on by itself, a private match waits for its host

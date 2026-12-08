@@ -77,7 +77,7 @@ export class Sim {
     const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa];
     const mk = (name: string, bot: boolean) => {
       const idx = this.players.length;
-      this.players.push({ idx, name, color: colors[idx % colors.length], bot, team: -1, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: cfg.steerAssist, autoTarget: cfg.autoTarget, aimAssist: cfg.aimAssist }, botName: bot ? name : names[idx % names.length] });
+      this.players.push({ idx, name, color: colors[idx % colors.length], bot, team: -1, run: 0, bestRun: 0, roadkills: 0, blasts: 0, tackles: 0, air: 0, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: cfg.steerAssist, autoTarget: cfg.autoTarget, aimAssist: cfg.aimAssist }, botName: bot ? name : names[idx % names.length] });
     };
     // A network client's copy holds what the map gives every machine alike (pickups and props,
     // made below in the map's order so their ids agree) and nothing else: the rest arrives in snapshots.
@@ -111,7 +111,7 @@ export class Sim {
     }
     if (replica) return;
     for (const p of this.players) this.spawnPlayer(p);
-    aiInit(this);
+    if (!cfg.quiet) aiInit(this);
     if (cfg.mode === 'tag') setIt(this, 0);
   }
 

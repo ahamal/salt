@@ -274,7 +274,7 @@ export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause:
   vp.deaths++;
   vp.respawnT = 3;
   vp.heat = 0; vp.wanted = 0; vp.wrecks = 0; vp.probT = 0;
-  vp.streak = 0;
+  vp.streak = 0; vp.run = 0;
   if (c.wp !== Wp.Pistol && c.ammo[c.wp] >= 1 && cause !== 'water') {
     sim.pickups.push({ id: sim.nextId++, x: c.x, y: c.y, z: c.z, type: c.wp, active: true, at: sim.time + 20, temp: true, amount: Math.ceil(c.ammo[c.wp]) });
   }
@@ -282,6 +282,9 @@ export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause:
   if (kp) {
     kp.kills++;
     kp.heat += 12;
+    kp.run++; if (kp.run > kp.bestRun) kp.bestRun = kp.run;
+    if (cause === 'roadkill') kp.roadkills++;
+    else if (cause === 'carexp' || cause === 'rocket' || cause === 'grenade' || cause === 'mine') kp.blasts++;
     if (sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm') {
       kp.frags++;
       kp.streak = kp.streakT > 0 ? kp.streak + 1 : 1;

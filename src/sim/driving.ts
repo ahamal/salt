@@ -610,6 +610,8 @@ export function moveCar(sim: Sim, car: Car, def: CarDef, nh: number, sp0: number
 export function land(sim: Sim, car: Car, hit: number) {
   const def = CARS[car.type];
   const r = wrapPi(car.roll), p = wrapPi(car.pitch);
+  // (the longest flight each driver has made, for the awards)
+  if (!sim.predicting && car.airT > 0.3) { const dp = driverPlayer(sim, car); if (dp >= 0) { const pl = sim.players[dp], t = Math.min(250, Math.round(car.airT * 10)); if (t > pl.air) pl.air = t; } }
   car.rollV = 0; car.pitchV = 0; car.airT = 0;
   if (car.over) { car.roll = r; car.pitch = p; return; } // already wrecked: it just bounces
   const clean = Math.abs(r) < LAND_ROLL && Math.abs(p) < LAND_PITCH;

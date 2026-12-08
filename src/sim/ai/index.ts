@@ -10,7 +10,7 @@ import { populate } from './spawn';
 
 // ---------------------------------------------------------------- main AI step
 export function aiStep(sim: Sim) {
-  if (sim.tick % 20 === 0) populate(sim);
+  if (sim.tick % 20 === 0 && !sim.cfg.quiet) populate(sim);
   if (sim.tick % 30 === 7 && sim.cfg.copCap > 0) copManager(sim);
   if (sim.tick % 40 === 11) dispatch(sim);
   for (const car of sim.cars) {

@@ -74,4 +74,19 @@ function scene(mode: 'dm' | 'tdm', sprint: boolean) {
   check('the grenade comes to rest where the path said', !!g && off < 0.3, `${off.toFixed(3)} blocks from the end of the path, ${Math.hypot(path[n - 3] - c.x, path[n - 2] - c.y).toFixed(1)} blocks away`);
   check('with any other weapon there is no path', (c.wp = Wp.Pistol, sim.throwPath(c, ang, []).length === 0), 'pistol');
 }
+{
+  // practice with bots that stand still in an empty city, and the counts kept for the awards
+  const sim = new Sim(map, { ...defaultCfg(), human: true, bots: 3, copCap: 0, seed: 2, timeLimit: 1e9, still: true, quiet: true });
+  const start = sim.players.filter(p => p.bot).map(p => { const c = sim.playerChar(p)!; return [c.x, c.y]; });
+  for (let t = 0; t < 600; t++) sim.step();
+  const moved = sim.players.filter(p => p.bot).map((p, i) => { const c = sim.playerChar(p); return c ? Math.hypot(c.x - start[i][0], c.y - start[i][1]) : 99; });
+  check('bots told to stand still stay where they are', Math.max(...moved) < 0.05, `moved at most ${Math.max(...moved).toFixed(3)}`);
+  check('and an empty city has nobody else in it', sim.chars.every(c => c.kind === 0) && sim.cars.every(c => !c.npc), `${sim.chars.length} people, ${sim.cars.filter(c => c.npc).length} cars driving`);
+  const me = sim.players[0], bot = sim.players[1];
+  sim.kill(sim.playerChar(bot)!, 0, 'roadkill');
+  check('a kill counts towards the run and its kind', me.run === 1 && me.bestRun === 1 && me.roadkills === 1 && me.blasts === 0, `run ${me.run}, roadkills ${me.roadkills}`);
+  sim.kill(sim.playerChar(me)!, 1, 'shot');
+  check('dying ends the run but not the best of them', me.run === 0 && me.bestRun === 1, `run ${me.run}, best ${me.bestRun}`);
+  sim.restoreWorld();
+}
 process.exit(failed ? 1 : 0);

@@ -1,7 +1,7 @@
 // Bot players: they use exactly the same inputs as a human player.
 import type { Sim } from '../sim';
-import { Mat } from '../world';
-import { STEP, CLIMB } from '../nav';
+import { Mat, TOP_FLAT } from '../world';
+import { STEP, CLIMB, P3 } from '../nav';
 import { angDiff, clamp } from '../rng';
 import { DT, Car, Char, Player, Pickup, Drive, KIND_COP } from '../defs';
 import { CARS, CAR_TANK } from '../data/vehicles';
@@ -16,6 +16,42 @@ interface Brain {
   strafe: number; strafeT: number; lx: number; ly: number; stuckT: number; dodgeT: number; dodgeA: number;
   wx: number; wy: number; wz: number; wT: number; bad: Map<number, number>; pkId: number; pkT: number; carStuck: number;
   lastHp: number;
+  /** A roof to shoot from, while one is being made for or held; how long it is still worth it; and when the next may be looked for. */
+  hi: P3 | null; hiT: number; hiCd: number; hiUp: boolean;
+}
+
+/**
+ * The high ground of a map: a spot on each flat free-form roof (or terrace) well above the
+ * street that can be got to on foot, by steps or by a running jump from the roof next door.
+ * Worked out once for each match, the first time a bot wants it.
+ */
+const HIGH = new WeakMap<Sim, P3[]>();
+function highGround(sim: Sim): P3[] {
+  let out = HIGH.get(sim);
+  if (out) return out;
+  out = [];
+  HIGH.set(sim, out);
+  const w = sim.world, nav = sim.nav, s0 = sim.map.spawns[0];
+  if (!w.solids.length || !s0) return out;
+  const start = nav.nodeAt(s0.x, s0.y, s0.z);
+  if (start < 0) return out;
+  const keep = nav.reach.slice();
+  nav.jumps = true; nav.flood(start);
+  for (const s of w.solids) {
+    if (s.top !== TOP_FLAT || s.roof || s.z1 < w.ground + 1.8) continue;
+    // (a roof with room on it, not the top of a wall between two)
+    let cx = 0, cy = 0, area = 0;
+    for (let k = 0, j = s.px.length - 1; k < s.px.length; j = k++) area += s.px[j] * s.py[k] - s.px[k] * s.py[j];
+    if (Math.abs(area) < 12) continue;
+    for (let k = 0; k < s.px.length; k++) { cx += s.px[k]; cy += s.py[k]; }
+    cx /= s.px.length; cy /= s.px.length;
+    const node = nav.nodeAt(cx, cy, s.z1);
+    if (node < 0 || !nav.reach[node]) continue;
+    const q = nav.nodePos(node);
+    if (Math.abs(q.z - s.z1) < 0.05) out.push(q);
+  }
+  nav.reach.set(keep);
+  return out;
 }
 
 const SKILL = [
@@ -29,7 +65,7 @@ function newBrain(): Brain {
   return {
     think: 0, goal: 'wander', tgt: -1, pk: null, carId: -1, carT: 0, exit: false, walk: newWalk(), drive: newDrive(),
     aimErr: 0, react: 0, hadLos: false, strafe: 1, strafeT: 0, lx: 0, ly: 0, stuckT: 0, dodgeT: 0, dodgeA: 0,
-    wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0, lastHp: 100,
+    wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0, lastHp: 100, hi: null, hiT: 0, hiCd: 0, hiUp: false,
   };
 }
 
@@ -65,6 +101,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
   // pickups worth a detour
   const had = b.pk;
   b.pk = null;
+  let want = false;
   if (!isIt) {
     const armed = hasGun(c);
     const fighting = tc && bd < 10 && armed;
@@ -72,24 +109,25 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     // unless a fight comes close. What a thing is worth depends on how far up or down it is, so
     // a bot choosing afresh each time climbed to a roof for one thing, saw from there that it
     // was no longer worth the climb down to the next, turned back, and went round again.
-    if (!fighting && had && had.active && (b.bad.get(had.id) ?? 0) <= sim.time && (had.type < PT.CarMG || sim.charCar(c))) b.pk = had;
+    const car = sim.charCar(c);
+    /** What a pickup is worth to this bot as it stands now (nothing, if it has no use for it). */
+    const worth = (pk: Pickup): number => {
+      const t = pk.type;
+      if (t >= PT.CarMG) return !car ? 0 : t === PT.CarMG ? (car.mg < 40 ? 26 : 0) : t === PT.CarMines ? (car.mines < 2 ? 14 : 0) : 6;
+      if (inCar && bd < 14) return 0;
+      if (t < WP_COUNT) return c.ammo[t] < WDEF[t].pickup * 0.5 ? PK_VALUE[t] * (armed ? 0.6 : 1) + (armed ? 0 : 26) : 0;
+      if (t === PT.Health) return c.hp < 70 ? (100 - c.hp) * 0.9 : 0;
+      if (t === PT.Armor) return c.armor < 50 ? 34 : 0;
+      return 44;
+    };
+    // (still wanted, that is: a bot that had healed on the way stood on the medkit it could no longer take)
+    want = !!had && (had.type >= PT.CarMG ? !!car : worth(had) > 0);
+    if (!fighting && had && had.active && (b.bad.get(had.id) ?? 0) <= sim.time && (had.type >= PT.CarMG ? !!car : inCar || worth(had) > 0)) b.pk = had;
     else if (!fighting) {
       let best = tag ? 12 : 0;
-      const car = sim.charCar(c);
       for (const pk of sim.pickups) {
         if (!pk.active) continue;
-        const t = pk.type;
-        let v = 0;
-        if (t >= PT.CarMG) {
-          if (!car) continue;
-          v = t === PT.CarMG ? (car.mg < 40 ? 26 : 0) : t === PT.CarMines ? (car.mines < 2 ? 14 : 0) : 6;
-        } else {
-          if (inCar && bd < 14) continue;
-          if (t < WP_COUNT) v = c.ammo[t] < WDEF[t].pickup * 0.5 ? PK_VALUE[t] * (armed ? 0.6 : 1) + (armed ? 0 : 26) : 0;
-          else if (t === PT.Health) v = c.hp < 70 ? (100 - c.hp) * 0.9 : 0;
-          else if (t === PT.Armor) v = c.armor < 50 ? 34 : 0;
-          else v = 44;
-        }
+        const v = worth(pk);
         if (v <= 0) continue;
         if ((b.bad.get(pk.id) ?? 0) > sim.time) continue;
         const d = Math.hypot(pk.x - c.x, pk.y - c.y);
@@ -99,7 +137,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     }
   }
   // (something being fetched that is now a few steps away on the same level is fetched, whoever has come near)
-  if (!b.pk && had && had.active && !isIt && !inCar && Math.hypot(had.x - c.x, had.y - c.y) < 3.5 && Math.abs(had.z - c.z) < 0.8 && (b.bad.get(had.id) ?? 0) <= sim.time) b.pk = had;
+  if (!b.pk && had && want && had.active && !isIt && !inCar && Math.hypot(had.x - c.x, had.y - c.y) < 3.5 && Math.abs(had.z - c.z) < 0.8 && (b.bad.get(had.id) ?? 0) <= sim.time) b.pk = had;
   if (b.pk && b.pk.id === b.pkId) {
     b.pkT += 0.27;
     // (out of reach: left alone for a while the first time, and for good the second, so nobody spends a match going back to it)
@@ -107,9 +145,62 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
   } else { b.pkId = b.pk ? b.pk.id : -1; b.pkT = 0; }
   b.goal = isIt ? 'flee' : b.pk ? 'pickup' : tc ? 'hunt' : 'wander';
 
+  // The high ground. Somebody with a gun and nobody near goes up to the nearest roof there is
+  // a way on to, and holds it for a while: shoots at whoever comes within range below, and
+  // works along the roofs towards the nearest enemy, over the lanes at a running jump. Then
+  // comes down and hunts on foot again.
+  if (b.goal !== 'hunt' || inCar || !tc || !hasGun(c)) b.hi = null;
+  else if (b.hi) {
+    const at = Math.hypot(b.hi.x - c.x, b.hi.y - c.y) < 0.8 && Math.abs(b.hi.z - c.z) < 0.6;
+    // (on the way up there is time to get there; once up, a few seconds' look, longer while there is somebody to shoot at)
+    if (at && b.hiT > 4.5 && !b.hiUp) b.hiT = sim.rng.range(2.5, 4.5);
+    b.hiUp = at;
+    b.hiT = at && b.hadLos ? Math.max(b.hiT, 3) : b.hiT - 0.27;
+    if (b.hiT <= 0 || (!at && bd < 6 && Math.abs(tc.z - c.z) < 1)) { b.hi = null; b.hiCd = sim.time + sim.rng.range(8, 16); }
+    else if (at && !b.hadLos && c.grounded && sim.time >= b.hiCd) {
+      // a roof nearer to them, that can be got to without coming down
+      b.hiCd = sim.time + 1;
+      const dn = Math.hypot(b.hi.x - tc.x, b.hi.y - tc.y);
+      let best: P3 | null = null, bs = dn - 2.5;
+      for (const v of highGround(sim)) {
+        if (v === b.hi || Math.hypot(v.x - c.x, v.y - c.y) > 11) continue;
+        const dt = Math.hypot(v.x - tc.x, v.y - tc.y);
+        if (dt < bs) { bs = dt; best = v; }
+      }
+      if (best) {
+        const path = sim.nav.findPath(c.x, c.y, c.z, best.x, best.y, best.z, 1200);
+        const e = path && path.length ? path[path.length - 1] : null;
+        if (e && Math.hypot(e.x - best.x, e.y - best.y) < 0.6 && Math.abs(e.z - best.z) < 0.3 && path!.length < 16 && path!.every(q => q.z > Math.min(c.z, best!.z) - 1.2)) { b.hi = best; b.hiUp = false; b.hiT = 8; }
+      }
+    }
+  } else if (sim.time >= b.hiCd && bd > 9 && c.grounded) {
+    // (the nearest few as the crow flies, then the first of them with a way up that is not a long way round)
+    const cand: P3[] = [], cd: number[] = [];
+    for (const v of highGround(sim)) {
+      const dm = Math.hypot(v.x - c.x, v.y - c.y) + Math.abs(v.z - c.z) * 1.5;
+      if (dm > 22) continue;
+      let k = cand.length;
+      while (k > 0 && cd[k - 1] > dm) k--;
+      if (k < 3) { cand.splice(k, 0, v); cd.splice(k, 0, dm); if (cand.length > 3) { cand.pop(); cd.pop(); } }
+    }
+    b.hiCd = sim.time + 5;
+    for (const v of cand) {
+      const path = sim.nav.findPath(c.x, c.y, c.z, v.x, v.y, v.z, 2500);
+      if (!path || !path.length) continue;
+      const e = path[path.length - 1];
+      if (Math.hypot(e.x - v.x, e.y - v.y) > 0.6 || Math.abs(e.z - v.z) > 0.3) continue;
+      let len = 0, px = c.x, py = c.y, pz = c.z;
+      for (const q of path) { len += Math.hypot(q.x - px, q.y - py) + Math.abs(q.z - pz) * 1.5; px = q.x; py = q.y; pz = q.z; }
+      if (len > 34) continue;
+      b.hi = v; b.hiUp = false; b.hiT = len / 2.5 + 6; b.hiCd = 0;
+      break;
+    }
+  }
+
   // destination distance
   let dx = b.wx, dy = b.wy, dz = b.wz;
   if (b.goal === 'pickup') { dx = b.pk!.x; dy = b.pk!.y; dz = b.pk!.z; }
+  else if (b.goal === 'hunt' && b.hi) { dx = b.hi.x; dy = b.hi.y; dz = b.hi.z; }
   else if (b.goal === 'hunt') { dx = tc!.x; dy = tc!.y; dz = tc!.z; }
   const dd = Math.hypot(dx - c.x, dy - c.y);
 
@@ -135,7 +226,10 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     const sp = Math.hypot(car.vx, car.vy);
     b.exit = false;
     b.carStuck = sp < 0.6 || b.drive.mode === 'free' ? b.carStuck + 0.27 : 0;
-    if (car.fireT >= 0 || car.hp < 16 || b.carStuck > 5) b.exit = true;
+    // (a car that will not go is left alone for a while: without this the count stood where it
+    // was, and the bot got out, got back in, and got out again for as long as the car was nearest)
+    if (b.carStuck > 5) { b.exit = true; b.carStuck = 0; b.bad.set(-1 - car.id, sim.time + 30); }
+    else if (car.fireT >= 0 || car.hp < 16) b.exit = true;
     else if (b.goal === 'hunt' && tc && dd < 4 && sp < 2.5 && tc.car >= 0 && hasGun(c) && !tag) b.exit = true;
     else if (b.goal === 'hunt' && tc && tc.car < 0 && dd < 15 && b.drive.routeJ >= 0) {
       // the road only gets us to the nearest junction; finish the hunt on foot
@@ -264,6 +358,12 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
   if (b.goal === 'pickup' && b.pk) { walkTo(sim, c, b.walk, b.pk.x, b.pk.y, b.pk.z); return; }
   if (b.goal === 'hunt' && tc) {
     const d = Math.hypot(tc.x - c.x, tc.y - c.y);
+    if (!engaged && b.hi) {
+      // up to the roof chosen, and once there, watch the street for them
+      if (Math.hypot(b.hi.x - c.x, b.hi.y - c.y) > 0.7 || Math.abs(b.hi.z - c.z) > 0.6) walkTo(sim, c, b.walk, b.hi.x, b.hi.y, b.hi.z);
+      else inp.face = Math.atan2(tc.y - c.y, tc.x - c.x);
+      return;
+    }
     if (!engaged) {
       const tcar = sim.charCar(tc);
       // (under a helicopter there is nowhere to walk to but the ground beneath it)
@@ -378,11 +478,14 @@ export function botsStep(sim: Sim) {
     inp.sprint = false; inp.roll = false;
     if (car) carControl(sim, p, c, b, car);
     else {
+      b.walk.jm = 0;
       footControl(sim, p, c, b);
       // sprint to close distance or get away; never while lining up a shot
       const tc2 = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
       const far = tc2 ? Math.hypot(tc2.x - c.x, tc2.y - c.y) > 6 : true;
       inp.sprint = !inp.fire && (b.goal === 'flee' || b.carId >= 0 || (far && c.stamina > 0.3));
+      // (a running jump between roofs is run at, whatever else; lining up for one is not)
+      if (b.walk.jm === 2) inp.sprint = true; else if (b.walk.jm === 1) inp.sprint = false;
       // roll out of fire, or sideways when hit by something we can see
       const hpNow = c.hp + c.armor;
       if (c.rollCd <= 0 && c.grounded && (c.burnT > 0.3 || (hpNow < b.lastHp - 8 && b.hadLos && sim.rng.chance(0.5)))) {

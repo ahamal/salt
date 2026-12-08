@@ -1,11 +1,11 @@
 // Walking to a point: straight when the way is clear, otherwise along a route from the navigation grid.
 import type { Sim } from '../sim';
-import { Mat, Edge } from '../world';
+import { Mat, Edge, DIRX, DIRY } from '../world';
 import { STEP, CLIMB } from '../nav';
 import { DT, Car, Char, KIND_PLAYER, P3 } from '../defs';
 
 // ---------------------------------------------------------------- walking helper
-export interface WalkState { path: P3[] | null; pi: number; rp: number; gx: number; gy: number; /** The way last walked, kept up while on a ladder. */ lx?: number; ly?: number }
+export interface WalkState { path: P3[] | null; pi: number; rp: number; gx: number; gy: number; /** The way last walked, kept up while on a ladder. */ lx?: number; ly?: number; /** Asked of whoever is walking: 2 sprint now (a running jump is coming), 1 do not, 0 as you please. */ jm?: number; /** Where a jump under way is meant to come down, and the tick it was made on. */ air?: P3 | null; airT?: number }
 export function newWalk(): WalkState { return { path: null, pi: 0, rp: 0, gx: 0, gy: 0 }; }
 
 /** True if a character can walk straight between two points without walls, drops or water. */
@@ -37,6 +37,18 @@ export function walkTo(sim: Sim, c: Char, st: WalkState, tx: number, ty: number,
 }
 function walkToward(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz: number): void {
   const inp = c.input;
+  st.jm = 0;
+  // In the air over a lane: nothing to decide but where to come down. The throw of a running
+  // jump is always the same, so it is trimmed in the air to land on the spot made for.
+  if (st.air) {
+    if (c.grounded && sim.tick > st.airT! + 2) st.air = null;
+    else {
+      const a = st.air, left = (c.vz + Math.sqrt(Math.max(0, c.vz * c.vz + 30 * (c.z - a.z)))) / 15;
+      const ex = a.x - (c.x + c.vx * left), ey = a.y - (c.y + c.vy * left), el = Math.hypot(ex, ey);
+      if (el > 0.12) { inp.mx = ex / el; inp.my = ey / el; } else { inp.mx = 0; inp.my = 0; }
+      return;
+    }
+  }
   const d = Math.hypot(tx - c.x, ty - c.y);
   if (d < 0.15) { inp.mx = 0; inp.my = 0; return; }
   if (d < 7 && Math.abs(tz - c.z) < 0.5 && clearWalk(sim, c.x, c.y, c.z, tx, ty)) {
@@ -68,6 +80,23 @@ function walkToward(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz
   const p = st.pi < path.length ? path[st.pi] : { x: tx, y: ty, z: tz };
   const pd = Math.hypot(p.x - c.x, p.y - c.y);
   if (pd > 0.01) { inp.mx = (p.x - c.x) / pd; inp.my = (p.y - c.y) / pd; }
+  if (c.kind === KIND_PLAYER && c.grounded && p.j) {
+    // A running jump to the roof across the lane: get on the line, run at the edge, and go at the last step.
+    const jx = DIRX[p.j - 1], jy = DIRY[p.j - 1];
+    const off = (c.x - p.x) * -jy + (c.y - p.y) * jx;
+    const edge = sim.world.surface(c.x + jx * 0.24, c.y + jy * 0.24, c.z + 0.3) < c.z - 0.5;
+    // (out of breath: wait for it. A jump without the sprint falls short)
+    if (c.winded || c.stamina < 0.06) { inp.mx = 0; inp.my = 0; return; }
+    if (Math.abs(off) > 0.1) {
+      // (gently: a roof's corner is no place to overshoot)
+      const k = Math.min(1, Math.max(0.3, Math.abs(off) * 2.5)) * -Math.sign(off), f = edge ? -0.4 : 0.3;
+      inp.mx = -jy * k + jx * f; inp.my = jx * k + jy * f; st.jm = 1;
+      return;
+    }
+    inp.mx = jx; inp.my = jy; st.jm = 2;
+    if (edge) { inp.jump = true; st.air = p; st.airT = sim.tick; }
+    return;
+  }
   if (c.kind === KIND_PLAYER && c.grounded) {
     // a running jump when the next point is across a one-block gap at our own height
     const prev = st.pi > 0 ? path[st.pi - 1] : null;
@@ -79,6 +108,8 @@ function walkToward(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz
     }
     // hop up on to a step that is too tall to walk up (a half-height block)
     if (p.z > c.z + CLIMB && p.z < c.z + 0.7 && pd < 1.1) inp.jump = sim.tick % 8 < 4;
+    // (and on to the side of a flight of steps, where the point made for is further up than the lip in the way)
+    else if (p.z >= c.z + 0.7 && pd < 1.3 && sim.world.sN !== null) { const lip = sim.world.surface(c.x + inp.mx * 0.35, c.y + inp.my * 0.35, c.z + 0.75) - c.z; if (lip > CLIMB && lip < 0.7) inp.jump = sim.tick % 8 < 4; }
     // roll over a rail that is in the way
     if (c.rollCd <= 0 && sim.world.edgeBlocks(c.x, c.y, c.x + inp.mx * 0.45, c.y + inp.my * 0.45, c.z, 0) === Edge.Rail) inp.roll = true;
   }

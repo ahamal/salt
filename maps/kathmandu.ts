@@ -222,7 +222,7 @@ export const kathmandu: Recipe = {
     const sealed = fab.seal({ x: 106.5, y: 60.5 });
     // things to pick up on the roofs that can be walked to: a spread of them, the higher ones worth more
     { const rs = fab.roofs.slice().sort((p, q) => p.y - q.y || p.x - q.x); const step = Math.max(1, Math.floor(rs.length / 26)); for (let k = Math.floor(step / 2); k < rs.length; k += step) extra.push({ x: rs[k].x, y: rs[k].y, z: rs[k].z, cat: rs[k].z - G >= 4 ? 'high' : 'roof' }); }
-    if (process.env.FABRIC) console.log(`fabric: ${fab.seeds} points, ${fab.dropped.join('/')} plots given up (off open ground / cut to nothing / too small), ${sealed} cells sealed, ${fab.roofs.length} roofs on the routes (first look: ${fab.pruned[0]} never reached, ${fab.pruned[1]} with a spot that cannot be left); throws refused: ${fab.why.join('/')} (outside / not free / too near a street / too near another)`);
+    if (process.env.FABRIC) console.log(`fabric: ${fab.seeds} points, ${fab.dropped.join('/')} plots given up (off open ground / cut to nothing / too small), ${sealed} cells sealed (${fab.slits} of them slits), ${fab.roofs.length} roofs on the routes (first look: ${fab.pruned[0]} never reached, ${fab.pruned[1]} with a spot that cannot be left); throws refused: ${fab.why.join('/')} (outside / not free / too near a street / too near another)`);
 
     // ---------------------------------------------------------------- names
     const zone = (name: string, r: Rect, type: 'district' | 'neighbourhood' = 'district') => w.zones.push({ type, name, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, l0: 0, l1: LV - 1 });

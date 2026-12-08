@@ -2,10 +2,10 @@
 // and plots that are whatever ground lies nearest each of a scatter of points. Every plot is a
 // convex polygon at its own angles, pressed against its neighbours, and becomes a free-form
 // solid (a house). See docs/FREEFORM.md part 2.4.
-import { Mat, TOP_PLANE, TOP_TENT, Solid, inSolid } from '../sim/world';
+import { Mat, TOP_FLAT, TOP_PLANE, TOP_TENT, Solid, inSolid, DIRX, DIRY } from '../sim/world';
 import type { Rng } from '../sim/rng';
 import { City, USE } from './city';
-import { Nav } from '../sim/nav';
+import { Nav, STEP, CLIMB } from '../sim/nav';
 
 export interface Pt { x: number; y: number }
 interface Seg { ax: number; ay: number; bx: number; by: number; hw: number }
@@ -246,13 +246,13 @@ export class Fabric {
     const c = this.c, w = c.w, G = c.G;
     // what can be walked to from the street, and what can be walked back from (the same links, run backwards)
     const N = w.w * w.h * w.lv;
-    const survey = () => {
+    const survey = (jumps = true) => {
       w.indexSolids();
       const nav = new Nav(w), nv = nav as unknown as { nb: Int32Array; neighbours(id: number): number };
       const start = nav.nodeAt(from.x, from.y, G);
       const fwd = new Uint8Array(N), back = new Uint8Array(N);
       if (start < 0) return { nav, fwd, back };
-      nav.jumps = false; nav.flood(start); fwd.set(nav.reach);
+      nav.jumps = jumps; nav.flood(start); fwd.set(nav.reach);
       const rev = new Map<number, number[]>();
       for (let i = 0; i < N; i++) { if (!nav.ok[i] || !fwd[i]) continue; const k = nv.neighbours(i); for (let q = 0; q < k; q++) { const j = nv.nb[q]; let a = rev.get(j); if (!a) rev.set(j, (a = [])); a.push(i); } }
       const queue = [start]; back[start] = 1;
@@ -275,26 +275,105 @@ export class Fabric {
     // Roofs. Every flat roof starts as somewhere a route may go; any that cannot be reached, or
     // can be dropped on to but not left, is taken out of the routes (it can still be run across),
     // and that is repeated until what is left is a set of roofs joined to the street both ways:
-    // by a house's own steps, across to its neighbours of the same height, down to lower ones
-    // that are low enough to step off.
+    // by a house's own steps, across to its neighbours of the same height, over a lane at a
+    // running jump, down to lower ones that are low enough to step off.
+    // (Twice over: counting the running jumps, which is what joins most roofs up; and not
+    // counting them, because a roof that can be walked on to must be one that can be walked
+    // off, by somebody out of breath or who has not thought of jumping.)
+    const prune = (first: boolean): number => {
+      let total = 0;
+      for (let pass = 0; pass < 8; pass++) {
+        const sj = survey(), sw = survey(false);
+        let cut = 0;
+        for (const s of this.flats) {
+          if (s.roof) continue;
+          const [n, good] = roofNodes(s, sj), [nw] = roofNodes(s, sw);
+          if (n > 0 || good === 0 || nw > 0) { s.roof = true; cut++; if (first && pass === 0) this.pruned[n > 0 || nw > 0 ? 1 : 0]++; }
+        }
+        total += cut;
+        if (!cut) break;
+      }
+      return total;
+    };
+    prune(true);
     let sv = survey();
-    for (let pass = 0; pass < 6; pass++) {
-      let cut = 0;
-      for (const s of this.flats) { if (s.roof) continue; const [n, good] = roofNodes(s, sv); if (n > 0 || good === 0) { s.roof = true; cut++; if (pass === 0) this.pruned[n > 0 ? 1 : 0]++; } }
-      if (!cut) break;
-      sv = survey();
-    }
+    // What a scrap is built over with. Between houses with flat roofs it is brought up level
+    // with the tallest of them: more roof, a way across where the roofs match, and nothing
+    // standing in the way of a jump. Among tiled roofs only, a blind pillar taller than any of
+    // them, with a top nobody stands on.
+    const plug = (x0: number, y0: number, x1: number, y1: number) => {
+      let top = 0, flat = false, mat: number = Mat.Brick, tint = 0;
+      for (let k = 0; k < 8; k++) {
+        const u = [0, 0.5, 1, 1, 1, 0.5, 0, 0][k], v = [0, 0, 0, 0.5, 1, 1, 1, 0.5][k];
+        w.surface(x0 - 0.3 + (x1 - x0 + 0.6) * u, y0 - 0.3 + (y1 - y0 + 0.6) * v, 99);
+        const o = w.hitSolid;
+        if (!o || o.z0 > G + 0.5) continue;
+        if (o.top === TOP_FLAT) flat = true;
+        if (o.z1 > top) { top = o.z1; mat = o.mat; tint = o.tint ?? 0; }
+      }
+      if (flat) this.flats.push(w.addSolid({ px: [x0, x1, x1, x0], py: [y0, y0, y1, y1], z0: G, z1: top, mat, tint }));
+      else w.addSolid({ px: [x0, x1, x1, x0], py: [y0, y0, y1, y1], z0: G, z1: G + height, top: TOP_TENT, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, h: Math.min(0.8, (x1 - x0) * 2), mat: Mat.Brick, roof: true });
+    };
     // The ground. A scrap that cannot be walked to, or only dropped into, is built over.
+    // (walked, not jumped: a pocket that takes a hop to get out of is a pocket)
+    sv = survey(false);
     let n = 0;
     for (let y = 2; y < c.H - 2; y++) for (let x = 2; x < c.W - 2; x++) {
       const i = w.idx(x, y, G - 1);
       if (!sv.nav.ok[i] || (sv.fwd[i] && sv.back[i]) || c.use[c.i2(x, y)] === USE.Water || c.use[c.i2(x, y)] === USE.Road) continue;
-      w.addSolid({ px: [x, x + 1, x + 1, x], py: [y, y, y + 1, y + 1], z0: G, z1: G + height, top: TOP_TENT, cx: x + 0.5, cy: y + 0.5, h: 0.8, mat: Mat.Brick, roof: true });
+      plug(x, y, x + 1, y + 1);
       c.use[c.i2(x, y)] = USE.Built;
       n++;
     }
+    // Slits. Where two houses do not quite meet there can be a gap a body fits in with no
+    // route node in it: too tight for one, or off the middle of its cell. Whoever falls into
+    // one off a roof cannot walk out. So the ground is gone over at a quarter of a block: every
+    // spot a body can stand, spreading from the spots the street reaches, and whatever is
+    // left over is built over too.
+    {
+      if (n) sv = survey(false);
+      const SW = w.w * 4, SH = w.h * 4;
+      // 1 open ground, 2 with room for a body to walk; 3 and 4 the same, where the street reaches.
+      // (Only where there is room to walk does the reach spread, but it takes in the open ground
+      // right beside: somebody wedged at the edge of a lane can shuffle back out. A pocket a body
+      // has dropped into is open ground with no such neighbour.)
+      const st = new Uint8Array(SW * SH);
+      const fits = (px: number, py: number): number => {
+        const h = w.surface(px, py, G + 0.3);
+        if (Math.abs(h - G) > 0.05 || w.hitSolid || w.hitMat === Mat.Water) return 0;
+        for (let d = 0; d < 4; d++) if (w.surface(px + DIRX[d] * 0.2, py + DIRY[d] * 0.2, G + STEP) > G + CLIMB) return 1;
+        return 2;
+      };
+      const good = (x: number, y: number) => { const i = w.idx(x, y, G - 1); return sv.nav.ok[i] && sv.fwd[i] && sv.back[i]; };
+      const queue: number[] = [];
+      for (let y = 2; y < c.H - 2; y++) for (let x = 2; x < c.W - 2; x++) {
+        const touched = w.sN !== null && w.sN[y * w.w + x] > 0, g = good(x, y);
+        if (!touched && !g) continue;
+        for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) {
+          const k = (y * 4 + sy) * SW + x * 4 + sx;
+          if (!touched) { st[k] = 4; queue.push(k); continue; }
+          const f = fits(x + 0.125 + sx * 0.25, y + 0.125 + sy * 0.25);
+          // (the middle of a cell the street reaches is where its node is)
+          if (f && g && (sx === 1 || sx === 2) && (sy === 1 || sy === 2)) { st[k] = 4; queue.push(k); } else st[k] = f;
+        }
+      }
+      while (queue.length) { const k = queue.pop()!; for (const o of [k - 1, k + 1, k - SW, k + SW]) { if (st[o] === 2) { st[o] = 4; queue.push(o); } else if (st[o] === 1) st[o] = 3; } }
+      let slits = 0;
+      for (let y = 2; y < c.H - 2; y++) for (let x = 2; x < c.W - 2; x++) {
+        if (c.use[c.i2(x, y)] === USE.Water || c.use[c.i2(x, y)] === USE.Road) continue;
+        let x0 = 9, y0 = 9, x1 = -9, y1 = -9;
+        for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) if (st[(y * 4 + sy) * SW + x * 4 + sx] === 1 || st[(y * 4 + sy) * SW + x * 4 + sx] === 2) { x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy); }
+        if (x1 < 0) continue;
+        const f = { x0: x + x0 * 0.25, y0: y + y0 * 0.25, x1: x + (x1 + 1) * 0.25, y1: y + (y1 + 1) * 0.25 };
+        plug(f.x0, f.y0, f.x1, f.y1);
+        slits++;
+      }
+      n += slits; this.slits = slits;
+    }
     // (the infill may have closed a way between two roofs: look once more, and remember which roofs are left)
-    if (n) { sv = survey(); for (const s of this.flats) { if (s.roof) continue; const [k, good] = roofNodes(s, sv); if (k > 0 || good === 0) s.roof = true; } sv = survey(); }
+    if (n) prune(false);
+    // (what goes on a roof goes on one that can be walked to: the survey above counts the running jumps between roofs, this one does not)
+    sv = survey(false);
     this.roofs = [];
     for (const s of this.flats) {
       if (s.roof) continue;
@@ -309,6 +388,8 @@ export class Fabric {
   private flats: Solid[] = [];
   /** For tuning: flat roofs taken out of the routes on the first look, because nothing reached them, or because a spot on them could be reached and not left. */
   pruned = [0, 0];
+  /** For tuning: gaps between houses, too tight for a route, that seal() built over. */
+  slits = 0;
 
   /**
    * Scatter again, closer together, over whatever ground the first scatter left: the gaps at

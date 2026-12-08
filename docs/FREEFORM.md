@@ -230,3 +230,30 @@ against them, drawing, the fabric builder, a test map, and Kathmandu rebuilt on 
 Measured on Kathmandu after it: a death every 5.2 s, 2.3 stuck events a match, 0.37 ms a
 tick, audit clean. Traffic is 64% moving at any moment: the signals bound how long anything
 waits (27 s at most) but a car at a red light counts as stopped.
+
+### Roofs for bots (2026-12-08)
+
+- **Running jumps.** The pathfinder links one flat roof to another across a lane where a
+  sprinting jump carries (`Nav.jumpLink`): the roof ends, there is a real gap, and the roof
+  opposite, at this height or lower, runs on under where the jump comes down. A sprinting jump
+  is always the same throw, so the walker lines up, runs at the edge, jumps at the last step
+  and trims the landing in the air. A route point reached this way carries `j`.
+- **High ground.** A bot with a gun and nobody within nine blocks goes up to the nearest roof
+  there is a way on to, shoots at whoever comes within range below, and works along the roofs
+  towards the nearest enemy. With nobody to shoot at it stays a few seconds and comes down.
+  Maps with no free-form roofs are untouched.
+- **Roofs on the routes** are now surveyed counting the jumps, and again without them: a roof
+  that can be walked on to can always be walked off.
+- **Gaps between houses.** `Fabric.seal` goes over the ground at a quarter of a block and
+  builds over every spot a body could drop into and not walk out of, however narrow. Among
+  flat-roofed houses the fill comes up level with the tallest neighbour (more roof, and often
+  a way across); among tiled ones it is the blind pillar it was.
+- Three faults this turned up, fixed for every map: a bot kept walking to a pickup it could no
+  longer use, got back into a car that would not move, or stood in a doorway-sized notch
+  being routed from the far side of the wall.
+
+Measured (8 bots, four five-minute matches each): Kathmandu a death every 4.6 s, 0.8 stuck
+events a match, bots on a roof for about a tenth of their time on foot, 7 to 11% of kills
+involving height. Fabric Test: every 4.5 s, 1.0 stuck, a quarter of their time on roofs, 16
+to 22% of kills. Jumps are rarer on Kathmandu (11 places) than on Fabric Test (25) because
+most of its house-to-house gaps are now walked across.

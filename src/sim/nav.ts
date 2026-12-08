@@ -2,6 +2,9 @@
 // road routing between intersections.
 import { World, Shape, Mat, Edge, shapeTop, isSolidBox, DIRX, DIRY } from './world';
 import { MAX_GRADE_FOOT, SLIDE_GRADE } from './tuning';
+import { MOVE } from './defs';
+
+const JUMP_VZ = MOVE.sprintJumpVz, JUMP_SPEED = MOVE.sprintJumpSpeed;
 
 const GR = { gx: 0, gy: 0 };
 
@@ -16,7 +19,7 @@ export const STEP = 0.55;
  */
 export const CLIMB = 0.36, AIR_CLIMB = 0.15;
 
-export interface P3 { x: number; y: number; z: number }
+export interface P3 { x: number; y: number; z: number; /** Set when this point is got to by a running jump from the one before: 1 + the direction jumped in. */ j?: number }
 
 export class Nav {
   ok: Uint8Array;
@@ -31,6 +34,10 @@ export class Nav {
   // scratch output of neighbours()
   private nb = new Int32Array(8);
   private nbCost = new Float32Array(8);
+  /** For each link in the scratch list: 0 walked, or a running jump in direction d, as 1 + d. */
+  private nbJ = new Uint8Array(8);
+  /** How the best way found so far arrives at each node (as nbJ). */
+  private via: Uint8Array;
   private W: number; private H: number; private LV: number;
   /** Allow running jumps across one-block gaps (off for anything that cannot jump). */
   jumps = true;
@@ -40,7 +47,7 @@ export class Nav {
     const N = this.W * this.H * this.LV;
     this.ok = new Uint8Array(N); this.reach = new Uint8Array(N);
     this.g = new Float32Array(N); this.f = new Float32Array(N); this.from = new Int32Array(N);
-    this.stamp = new Uint32Array(N); this.closed = new Uint32Array(N);
+    this.stamp = new Uint32Array(N); this.closed = new Uint32Array(N); this.via = new Uint8Array(N);
     this.build();
   }
 
@@ -116,12 +123,27 @@ export class Nav {
         if (nx < 0 || ny < 0 || nx >= this.W || ny >= this.H) continue;
         const g = w.surface(nx + 0.5, ny + 0.5, h + (far ? 1.2 : STEP));
         if (w.hitL < 0 || g > h + (far ? 1.2 : STEP) || Math.abs(g - h) > (far ? 1.2 : 1)) continue;
-        const n = this.own(w.idx(nx, ny, w.hitL)), dd = Math.abs(g - h) + Math.hypot(nx + 0.5 - x, ny + 0.5 - y) + (far ? 2 : 0);
-        if (this.ok[n] && dd < bd) { bd = dd; best = n; }
+        const n = this.own(w.idx(nx, ny, w.hitL));
+        let dd = Math.abs(g - h) + Math.hypot(nx + 0.5 - x, ny + 0.5 - y) + (far ? 2 : 0);
+        if (!this.ok[n] || dd >= bd) continue;
+        // (one with a wall in the way is a last resort: it is the one that will be walked to)
+        if (!this.openLine(x, y, h, nx + 0.5, ny + 0.5)) dd += 6;
+        if (dd < bd) { bd = dd; best = n; }
       }
       return best;
     }
     return -1;
+  }
+  /** Whether a straight walk from a point to another meets nothing taller than a stride. */
+  private openLine(x: number, y: number, z: number, tx: number, ty: number): boolean {
+    const w = this.world, k = Math.ceil(Math.hypot(tx - x, ty - y) / 0.25);
+    let cur = z;
+    for (let i = 1; i <= k; i++) {
+      const h = w.surface(x + (tx - x) * i / k, y + (ty - y) * i / k, cur + STEP);
+      if (h > cur + CLIMB) return false;
+      cur = h;
+    }
+    return true;
   }
   /**
    * The cell that stands for a column of sloping ground. A steep slope runs through a stack of
@@ -161,7 +183,7 @@ export class Nav {
       const px = x + 0.5 + dx * k * 0.2, py = y + 0.5 + dy * k * 0.2;
       const h = w.surface(px, py, cur + STEP);
       if (h > cur + STEP) return n;                       // a wall
-      if (h > cur + CLIMB) { if (!this.jumps || h > cur + 0.9) return n; cost += 1.3; }    // a hop up (as high as a jump reaches)
+      if (h > cur + CLIMB) { if (!this.jumps || h > cur + 0.68) return n; cost += 1.3; }   // a hop up (no higher than the walker will try, which is short of what a jump clears)
       else if (w.hitSloped() && h > cur + 0.02) { w.gradAt(px, py, cur + STEP, GR); if (GR.gx * dx + GR.gy * dy > MAX_GRADE_FOOT) return n; }
       // room for the body either side of the line
       if (w.surface(px - dy * 0.2, py + dx * 0.2, h + STEP) > h + CLIMB || w.surface(px + dy * 0.2, py - dx * 0.2, h + STEP) > h + CLIMB) return n;
@@ -180,16 +202,78 @@ export class Nav {
     return n + 1;
   }
 
+  /**
+   * A running jump from one roof to another across a lane. From the middle of a cell on a
+   * free-form roof, out along one of the four directions: the roof ends, there is a real gap,
+   * and across it another roof at about this height or lower, which goes on for as far as the
+   * jump carries. A sprinting jump is always the same throw (JUMP_SPEED for as long as the
+   * fall takes), so the roof to land on is the one under where that comes down, give or take
+   * what can be steered in the air. Adds the link if there is one; returns the new count.
+   */
+  private jumpLink(x: number, y: number, l: number, d: number, n: number): number {
+    const w = this.world, W = this.W, H = this.H;
+    const zA = w.surface(x + 0.5, y + 0.5, l + 1);
+    const from = w.hitSolid;
+    if (!from || from.top !== 0) return n;
+    const dx = DIRX[d], dy = DIRY[d];
+    let e0 = -1, e1 = -1, zT = 0;
+    // the edge left from, and the edge landed on
+    for (let k = 1; k <= 36; k++) {
+      const t = k * 0.1, px = x + 0.5 + dx * t, py = y + 0.5 + dy * t;
+      if (px < 1 || py < 1 || px >= W - 1 || py >= H - 1) return n;
+      const h = w.surface(px, py, zA + 0.4);
+      if (h > zA + 0.15) return n;                                   // something standing in the way
+      if (e0 < 0) { if (h < zA - 0.6) { if (t > 1.05) return n; e0 = t; } else if (h < zA - 0.2) return n; continue; }
+      if (h < zA - 1.6) continue;                                    // still over the lane
+      const o = w.hitSolid;
+      if (!o || o.roof || o.top !== 0) return n;                     // a ledge, a tiled roof, a flight of steps: not somewhere to come down
+      e1 = t; zT = h; break;
+    }
+    if (e1 < 0 || e1 - e0 < 0.5) return n;
+    // where the jump comes down
+    const air = (JUMP_VZ + Math.sqrt(JUMP_VZ * JUMP_VZ + 30 * (zA - zT))) / 15, far = JUMP_SPEED * air;
+    const t0 = e0 - 0.2;
+    if (e1 + 0.3 > t0 + far + 0.2) return n;                         // too wide
+    // the cell to make for: the first whose middle is on that roof and no more than can be steered short of the throw
+    let tc = -1;
+    for (let k = Math.ceil(e1 + 0.3 - 1e-6); k <= 5; k++) { if (k >= t0 + far - 0.9) { tc = k; break; } }
+    if (tc < 0 || tc > t0 + far + 0.35) return n;
+    // that roof all the way from its edge to there, with room for a body either side
+    for (let t = e1 + 0.1; t <= tc + 0.25; t += 0.15) {
+      const px = x + 0.5 + dx * t, py = y + 0.5 + dy * t;
+      for (let sd = -1; sd <= 1; sd++) {
+        if (sd !== 0 && t < e1 + 0.3) continue;
+        const h = w.surface(px - dy * sd * 0.25, py + dx * sd * 0.25, zA + 0.4);
+        if (Math.abs(h - zT) > 0.3 || !w.hitSolid || w.hitSolid.roof) return n;
+      }
+    }
+    // (and nothing to either side of the way over that a shoulder would catch)
+    for (let t = e0; t < e1; t += 0.3) for (let sd = -1; sd <= 1; sd += 2) if (w.surface(x + 0.5 + dx * t - dy * sd * 0.25, y + 0.5 + dy * t + dx * sd * 0.25, zA + 0.4) > zA + 0.15) return n;
+    if (w.ceiling(x + 0.5 + dx * (e0 + e1) * 0.5, y + 0.5 + dy * (e0 + e1) * 0.5, zA) < zA + 1.9) return n;
+    const fx = x + dx * tc, fy = y + dy * tc;
+    const nid = w.idx(fx, fy, Math.floor(zT - 1e-6));
+    if (!this.ok[nid]) return n;
+    this.nb[n] = nid; this.nbCost[n] = 2.6 + tc * 0.4; this.nbJ[n] = 1 + d;
+    return n + 1;
+  }
+
   private neighbours(id: number): number {
     const w = this.world;
     const { W, H, LV } = this;
     const x = id % W, y = Math.floor(id / W) % H, l = Math.floor(id / (W * H));
     const s = w.shape[id];
     let n = 0;
+    this.nbJ.fill(0);
     for (let d = 0; d < 4; d++) {
       const nx = x + DIRX[d], ny = y + DIRY[d];
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      if (w.sN !== null && (w.sN[y * W + x] || w.sN[ny * W + nx]) && w.edgeAt(x, y, l + 1, d) !== Edge.Ladder) { n = this.solidLink(x, y, l, d, nx, ny, n); continue; }
+      if (w.sN !== null && (w.sN[y * W + x] || w.sN[ny * W + nx]) && w.edgeAt(x, y, l + 1, d) !== Edge.Ladder) {
+        const n0 = n;
+        n = this.solidLink(x, y, l, d, nx, ny, n);
+        // (where the roof ends, or the only way on is a drop into the lane: the roof across the lane, at a run)
+        if (this.jumps && w.sN[y * W + x] && (n === n0 || this.nbCost[n0] >= 2.5)) n = this.jumpLink(x, y, l, d, n);
+        continue;
+      }
       const hA = s === Shape.Slope ? w.surface(x + EFX[d], y + EFY[d], l + 0.999) : l + shapeTop(s, EFX[d], EFY[d]);
       const od = (d + 2) & 3;
       // thin edges on the shared boundary
@@ -319,6 +403,8 @@ export class Nav {
     const start = this.nodeAt(sx, sy, sz);
     if (start < 0) return null;
     let goal = this.nodeAt(tx, ty, tz);
+    // (standing where there is no node, the route starts at the node next door: walk to that first)
+    const off = start % (this.W * this.H) !== Math.floor(sy) * this.W + Math.floor(sx);
     const gx = Math.floor(tx), gy = Math.floor(ty);
     this.gen++;
     const gen = this.gen;
@@ -352,6 +438,7 @@ export class Nav {
           this.stamp[nid] = gen;
           this.g[nid] = ng;
           this.from[nid] = id;
+          this.via[nid] = this.nbJ[k];
           this.f[nid] = ng + hf(nid);
           this.push(nid);
         }
@@ -361,9 +448,12 @@ export class Nav {
     const out: P3[] = [];
     let cur = found;
     while (cur >= 0 && cur !== start) {
-      out.push(this.nodePos(cur));
+      const q = this.nodePos(cur);
+      if (this.via[cur]) q.j = this.via[cur];
+      out.push(q);
       cur = this.from[cur];
     }
+    if (off) out.push(this.nodePos(start));
     out.reverse();
     return out;
   }

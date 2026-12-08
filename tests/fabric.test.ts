@@ -134,6 +134,48 @@ function send(from: [number, number], to: [number, number, number], secs: number
   // (the budget is 0.5 ms measured alone; the suites run side by side, so the check here allows for that)
   check('the simulation costs under 0.5 ms a tick, allowing for other suites running', cost < 0.9, `${cost.toFixed(3)} ms`);
 }
+
+// ---- roofs: across the lanes at a running jump, and bots that go up to them
+{
+  const nv = nav as unknown as { ok: Uint8Array; nb: Int32Array; nbJ: Uint8Array; neighbours(id: number): number; nodePos(id: number): { x: number; y: number; z: number } };
+  const links: { a: { x: number; y: number; z: number }; b: { x: number; y: number; z: number } }[] = [];
+  for (let i = 0; i < nv.ok.length; i++) { if (!nv.ok[i]) continue; const k = nv.neighbours(i); for (let q = 0; q < k; q++) if (nv.nbJ[q]) links.push({ a: nv.nodePos(i), b: nv.nodePos(nv.nb[q]) }); }
+  check('there are roofs joined by a jump across a lane', links.length >= 10, `${links.length} jumps`);
+  const sim = new Sim(load(), { ...defaultCfg(), mode: 'dm', human: true, bots: 0, timeLimit: 1e9, fragLimit: 999, copCap: 0, seed: 5 });
+  const c = sim.playerChar(sim.players[0])!;
+  let landed = 0;
+  for (const { a, b } of links) {
+    c.x = a.x; c.y = a.y; c.z = a.z; c.vx = c.vy = c.vz = 0; c.grounded = true; c.hp = 100; c.dead = false; c.stamina = 1; c.winded = false; c.climb = 0;
+    const st = newWalk();
+    for (let t = 0; t < 240; t++) {
+      c.input.jump = false; c.input.fire = false;
+      walkTo(sim, c, st, b.x, b.y, b.z);
+      c.input.sprint = st.jm === 2;
+      sim.step();
+      if (c.grounded && Math.hypot(c.x - b.x, c.y - b.y) < 0.4 && Math.abs(c.z - b.z) < 0.3) { landed++; break; }
+    }
+  }
+  check('a walker sent over each one lands on the far roof', landed === links.length, `${landed} of ${links.length}`);
+
+  // a match: time spent up on the roofs, and jumps made on the way
+  const m = new Sim(load(), { ...defaultCfg(), mode: 'dm', human: false, bots: 8, timeLimit: 1e9, fragLimit: 999, copCap: 2, seed: 11 });
+  let foot = 0, up = 0, jumps = 0;
+  const was = m.players.map(() => false);
+  for (let i = 0; i < 240 * TICK; i++) {
+    m.step(); m.events.length = 0;
+    for (const p of m.players) {
+      const ch = m.playerChar(p), br = p.brain as { walk: { air?: unknown } } | null;
+      if (!ch || !br || ch.car >= 0) { was[p.idx] = false; continue; }
+      foot++;
+      if (ch.grounded && ch.z > G + 1.5) up++;
+      const air = !!br.walk.air;
+      if (air && !was[p.idx]) jumps++;
+      was[p.idx] = air;
+    }
+  }
+  check('bots spend some of a match on the roofs', up / foot > 0.05, `${f((up / foot) * 100)}% of their time on foot`);
+  check('and jump from roof to roof', jumps >= 3, `${jumps} jumps in four minutes`);
+}
 void Mat;
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

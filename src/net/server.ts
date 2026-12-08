@@ -5,11 +5,11 @@
 // times a second. See docs/MASTERPLAN.md part 4.
 import { Sim } from '../sim/sim';
 import type { GameMap } from '../sim/gamemap';
-import { Car, Char, defaultCfg, emptyInput, Ev, Input, MatchCfg, PK_BULLET } from '../sim/defs';
+import { Car, Char, defaultCfg, emptyInput, Ev, Input, MatchCfg, PK_BULLET, CALLS } from '../sim/defs';
 import type { Conn } from './transport';
 import { Reader, Writer } from './wire';
 import {
-  PROTO, C_HELLO, C_INPUT, C_PING, C_ADMIN, C_BYE, S_WELCOME, S_SNAP, S_PONG, S_LOBBY, S_REFUSE,
+  PROTO, C_HELLO, C_INPUT, C_PING, C_ADMIN, C_BYE, C_CALL, S_WELCOME, S_SNAP, S_PONG, S_LOBBY, S_REFUSE,
   REFUSE_PROTO, REFUSE_FULL, REFUSE_KICKED,
   SEC_OWN, SEC_PLAYERS, SEC_CHARS, SEC_CARS, SEC_PROJS, SEC_HAZ, SEC_PICKUPS, SEC_PROPS, SEC_GONE, SEC_EVENTS, SEC_END,
   CHAR_FIELDS, CAR_FIELDS, recordOf, diffMask, writeGroups, unpackInput, packOwnChar, packOwnCar, packEvent, cleanName,
@@ -58,7 +58,7 @@ class Client {
   events: { n: number; ev: Ev }[] = []; evNext = 1;
   fx = 0; fy = 0; // where this client is looking, kept from when its character was last alive
   pickSent = ''; playersSent = ''; sinceFull = 0;
-  welcomed = false;
+  welcomed = false; calledAt = -999;
   constructor(public conn: Conn) {}
 }
 
@@ -151,6 +151,14 @@ export class MatchServer {
       }
       case C_PING: { const t = r.u32(); cl.conn.send(new Writer(12).u8(S_PONG).u32(t).u32(this.sim.tick).done()); break; }
       case C_ADMIN: if (cl === this.host) this.admin(r.str()); break;
+      case C_CALL: {
+        // one of the fixed call-outs, to everybody, at most one every three seconds
+        const n = r.u8();
+        if (cl.seat < 0 || n >= CALLS.length || this.tickN - cl.calledAt < 180) break;
+        cl.calledAt = this.tickN;
+        for (const o of this.clients) if (o.seat >= 0) o.events.push({ n: o.evNext++, ev: { t: 'call', player: cl.seat, n } });
+        break;
+      }
       case C_BYE: this.drop(cl); break;
     }
   }
@@ -325,7 +333,7 @@ export class MatchServer {
         if (cl.seat < 0) continue;
         let send = false;
         switch (ev.t) {
-          case 'kill': case 'over': case 'break': case 'prop': send = true; break;
+          case 'kill': case 'over': case 'break': case 'prop': case 'call': send = true; break;
           case 'msg': send = ev.player < 0 || ev.player === cl.seat; break;
           case 'arc': send = Math.max(Math.abs(ev.pts[0] - cl.fx), Math.abs(ev.pts[1] - cl.fy)) < INTEREST; break;
           case 'pickup': send = ev.player === cl.seat || Math.max(Math.abs(ev.x - cl.fx), Math.abs(ev.y - cl.fy)) < INTEREST; break;

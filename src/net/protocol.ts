@@ -12,10 +12,10 @@ import { CARS } from '../sim/data/vehicles';
 import { WP_COUNT } from '../sim/data/weapons';
 
 /** Raised whenever a table or message below changes. A server refuses a client with another number. */
-export const PROTO = 1;
+export const PROTO = 2;
 
 // message types, client to server
-export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5;
+export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5, /** one of the fixed call-outs, by number */ C_CALL = 6;
 // and server to client
 export const S_WELCOME = 16, S_SNAP = 17, S_PONG = 18, S_LOBBY = 19, S_REFUSE = 20, S_PART = 21;
 export const REFUSE_PROTO = 1, REFUSE_FULL = 2, REFUSE_KICKED = 3, REFUSE_ENDED = 4;
@@ -240,7 +240,7 @@ export function unpackOwnCar(r: Reader, c: Car) {
 }
 
 // ---------------------------------------------------------------- events
-const EV_T = ['shot', 'boom', 'kill', 'msg', 'wreck', 'pickup', 'arc', 'hit', 'crash', 'splash', 'blood', 'revive', 'horn', 'door', 'break', 'prop', 'over'] as const;
+const EV_T = ['shot', 'boom', 'kill', 'msg', 'wreck', 'pickup', 'arc', 'hit', 'crash', 'splash', 'blood', 'revive', 'horn', 'door', 'break', 'prop', 'over', 'call'] as const;
 const EV_I = Object.fromEntries(EV_T.map((t, i) => [t, i])) as Record<string, number>;
 const xyz = (w: Writer, e: { x: number; y: number; z: number }) => { w.u16(qPos(e.x)); w.u16(qPos(e.y)); w.i16(qZ(e.z)); };
 const rxyz = (r: Reader) => ({ x: r.u16() / POS, y: r.u16() / POS, z: r.i16() / 256 });
@@ -261,6 +261,7 @@ export function packEvent(w: Writer, e: Ev) {
     case 'break': w.u8(e.kind); w.u16(e.x); w.u16(e.y); w.u8(e.l); w.u8(e.d); break;
     case 'prop': w.varint(e.id); w.u8(e.st); xyz(w, e); break;
     case 'over': w.i8(e.winner); break;
+    case 'call': w.i8(e.player); w.u8(e.n); break;
   }
 }
 export function unpackEvent(r: Reader): Ev {
@@ -278,6 +279,7 @@ export function unpackEvent(r: Reader): Ev {
     case 'splash': case 'blood': case 'revive': case 'horn': case 'door': return { t, ...rxyz(r) };
     case 'break': return { t, kind: r.u8(), x: r.u16(), y: r.u16(), l: r.u8(), d: r.u8() };
     case 'prop': { const id = r.varint(), st = r.u8(); return { t, id, st, ...rxyz(r) }; }
+    case 'call': return { t, player: r.i8(), n: r.u8() };
     default: return { t: 'over', winner: r.i8() };
   }
 }

@@ -37,7 +37,7 @@ function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 
     { t: 'shot', x: 10.5, y: 20.25, z: 3, wp: 2, h: 1 }, { t: 'boom', x: 1, y: 2, z: 3, r: 2.5 }, { t: 'kill', killer: 3, victim: -1, cause: 'roadkill' },
     { t: 'msg', text: 'BUSTED', player: 2 }, { t: 'wreck', x: 5, y: 6, z: 3, player: 1 }, { t: 'pickup', x: 5, y: 6, z: 3, pt: 9, player: 0 }, { t: 'arc', pts: [1, 2, 3, 4, 5, 6] },
     { t: 'hit', x: 1, y: 1, z: 1, kind: 1, by: 4 }, { t: 'crash', x: 1, y: 1, z: 1, v: 7.5 }, { t: 'splash', x: 1, y: 2, z: 1.5 }, { t: 'blood', x: 1, y: 2, z: 3 }, { t: 'revive', x: 1, y: 2, z: 3 },
-    { t: 'horn', x: 1, y: 2, z: 3 }, { t: 'door', x: 1, y: 2, z: 3 }, { t: 'break', kind: 1, x: 100, y: 191, l: 5, d: 2 }, { t: 'prop', id: 900, st: 2, x: 4, y: 5, z: 3 }, { t: 'over', winner: 6 },
+    { t: 'horn', x: 1, y: 2, z: 3 }, { t: 'door', x: 1, y: 2, z: 3 }, { t: 'break', kind: 1, x: 100, y: 191, l: 5, d: 2 }, { t: 'prop', id: 900, st: 2, x: 4, y: 5, z: 3 }, { t: 'over', winner: 6 }, { t: 'call', player: 3, n: 5 },
   ];
   const w = new Writer(); for (const e of evs) packEvent(w, e);
   const r = new Reader(w.done()); const back = evs.map(() => unpackEvent(r));

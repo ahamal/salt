@@ -16,7 +16,7 @@ import { predictContacts } from './predict';
 import type { Conn } from './transport';
 import { Reader, Writer } from './wire';
 import {
-  PROTO, C_HELLO, C_INPUT, C_PING, C_ADMIN, C_BYE, S_WELCOME, S_SNAP, S_PONG, S_LOBBY, S_REFUSE,
+  PROTO, C_HELLO, C_INPUT, C_PING, C_ADMIN, C_BYE, C_CALL, S_WELCOME, S_SNAP, S_PONG, S_LOBBY, S_REFUSE,
   SEC_OWN, SEC_PLAYERS, SEC_CHARS, SEC_CARS, SEC_PROJS, SEC_HAZ, SEC_PICKUPS, SEC_PROPS, SEC_GONE, SEC_EVENTS, SEC_END,
   CHAR_FIELDS, CAR_FIELDS, CI, VI, POS, readGroups, packInput, roundInput, unpackOwnChar, unpackOwnCar, unpackEvent, dAng16, dAng8,
   CF_CLIMB, CF_SWAT, CF_SPRINT, CF_SIT, CF_LOW, CF_FIGHT, VF_NPC, VF_SIREN, VF_WET, VF_FIRE, VF_SKID, VF_SLEEP,
@@ -86,6 +86,8 @@ export class NetClient {
   get ahead(): boolean { return this.predicting; }
   /** The player's own character in the replica, alive or not. */
   ownChar(): Char | null { return this.own; }
+  /** Say one of the fixed call-outs to everybody in the match. */
+  call(n: number) { this.conn.send(new Writer(4).u8(C_CALL).u8(n).done()); }
   admin(msg: object) { this.conn.send(new Writer(128).u8(C_ADMIN).str(JSON.stringify(msg)).done()); }
   close() {
     if (this.state === 'closed') return;

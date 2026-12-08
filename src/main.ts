@@ -11,7 +11,7 @@ import { NetClient } from './net/client';
 import { wsConn } from './net/transport';
 import type { Conn } from './net/transport';
 import { hostMatch, joinPeer, Hosted } from './net/p2p';
-import { emptyInput, TEAMS } from './sim/defs';
+import { emptyInput, TEAMS, CALLS } from './sim/defs';
 import { Sticks, noSticks, readPad, rumble, TouchPad } from './input/sticks';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
@@ -137,6 +137,8 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape' && hud.mapOpen) hud.toggleMap(false);
   if (e.code === 'KeyM') { settings.muted = !settings.muted; sound.setMuted(settings.muted); save(); }
   if (e.code === 'KeyC' && state === 'play') renderer.recentre();
+  // online: keys 1 to 6 say one of the fixed call-outs to everybody
+  if (net && state === 'play' && /^Digit[1-6]$/.test(e.code)) net.call(Number(e.code.slice(5)) - 1);
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'play' && !net) setState('paused'); });
@@ -497,6 +499,7 @@ function buildMenu() {
       '<b>E or Enter</b> get in / out of a car', '<b>Helicopter</b>: Space climbs, Shift sinks, W S A D fly and turn, fire for the nose gun', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
       '<b>C</b> swing camera behind you',
+      `<b>1 to 6</b> online, say: ${CALLS.join(' · ')}`,
       '<b>Wanted stars</b> go away when you wreck the police cars chasing you',
       wantsCapture() ? 'The mouse is captured while you play: it steers a reticle on the ground. <b>Esc</b> releases it and pauses.' : '',
     ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
@@ -766,6 +769,7 @@ function pollSticks() {
   padPause = padState.pause; padMap = padState.map; padGo = padState.jump;
 }
 
+let killer = -1;
 let lastFrameAt = performance.now();
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -820,6 +824,10 @@ function frame(now: number) {
   }
   // camera focus: the human, or a bot while the menu is up
   let fc: Char | null = sim.humanChar();
+  // dead, and killed by somebody: watch them until the respawn
+  for (const ev of sim.events) if (ev.t === 'kill' && ev.victim === sim.human) killer = ev.killer;
+  if (fc) killer = -1;
+  else if (sim.human >= 0 && killer >= 0 && sim.players[killer]) fc = sim.playerChar(sim.players[killer]);
   if (!fc && sim.human < 0) {
     watchT -= dt;
     let w = sim.playerChar(sim.players[watch % sim.players.length]);

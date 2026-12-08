@@ -233,6 +233,11 @@ export type Ev =
   | { t: 'break'; kind: number; x: number; y: number; l: number; d: number }
   /** A prop changed state (0 intact again, 1 broken, 2 gone). */
   | { t: 'prop'; id: number; st: number; x: number; y: number; z: number }
-  | { t: 'over'; winner: number };
+  | { t: 'over'; winner: number }
+  /** A player said one of the fixed things (see CALLS). Only raised by a match server, for its clients. */
+  | { t: 'call'; player: number; n: number };
+
+/** The things a player can say to the others with one key. Fixed, so nothing needs moderating. */
+export const CALLS = ['Nice one', 'Sorry', 'Behind you', 'Truce?', 'No truce', 'Good game'];
 
 export type { P3 };

@@ -114,6 +114,23 @@ const walk = (t: number, k = 0): Input => { const i = emptyInput(); const a = t 
   check('a match nobody is in for 30 s says so', empty && r.server.humans() === 0, `humans ${r.server.humans()}`);
 }
 
+// ---- call-outs: one of the fixed things, said to everybody, not too often
+{
+  const r = rig('roadtest', { seats: 3 });
+  const a = r.join(), b = r.join();
+  for (let t = 0; t < 30; t++) r.step();
+  const heard: string[] = [];
+  const listen = () => { for (const c of [a, b]) if (c.sim) { for (const e of c.sim.events) if (e.t === 'call') heard.push(`${c === a ? 'a' : 'b'} hears ${e.player}:${e.n}`); c.sim.events.length = 0; } };
+  a.call(2); a.call(3); a.call(99);
+  for (let t = 0; t < 30; t++) { r.step(); listen(); }
+  check('a call-out reaches everybody, the caller included; a second straight after and a nonsense one are dropped', heard.sort().join(', ') === `a hears ${a.seat}:2, b hears ${a.seat}:2`, heard.join(', '));
+  for (let t = 0; t < 200; t++) { r.step(); listen(); }
+  b.call(5);
+  for (let t = 0; t < 30; t++) { r.step(); listen(); }
+  check('and another can be said three seconds on', heard.includes(`a hears ${b.seat}:5`), heard.join(', '));
+  r.server.close();
+}
+
 // ---- 3. eight clients on the biggest city: what it costs
 {
   const r = rig('kathmandu');

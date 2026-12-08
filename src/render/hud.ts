@@ -3,7 +3,7 @@
 import type { Sim } from '../sim/sim';
 import type { Renderer } from './renderer';
 import { CARS, CAR_TANK } from '../sim/data/vehicles';
-import { Ev, KIND_COP, TEAMS } from '../sim/defs';
+import { Ev, KIND_COP, TEAMS, CALLS } from '../sim/defs';
 import { WDEF, Wp, PT, WP_COUNT } from '../sim/data/weapons';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -115,6 +115,11 @@ export class Hud {
     this.bigT = secs; this.bigPri = pri;
   }
 
+  /** Somebody said one of the fixed call-outs: it goes in the feed, in their colour. */
+  private onCall(sim: Sim, player: number, n: number) {
+    const p = sim.players[player];
+    if (p && CALLS[n]) this.addFeed(`<b style="color:${hex(p.color)}">${p.name}</b>: ${CALLS[n]}`);
+  }
   private addFeed(html: string) {
     const e = el('div', 'f', this.feed);
     e.innerHTML = html;
@@ -125,6 +130,7 @@ export class Hud {
   onEvents(sim: Sim, events: Ev[]) {
     const name = (i: number) => { const p = sim.players[i]; return `<b style="color:${hex(p.color)}">${p.name}</b>`; };
     for (const e of events) {
+      if (e.t === 'call') { this.onCall(sim, e.player, e.n); continue; }
       if (e.t === 'hit' && e.kind === 1 && e.by === sim.human && sim.human >= 0) { this.pendingMarks.push({ x: e.x, y: e.y, z: e.z }); continue; }
       if (e.t === 'kill') {
         if (e.killer >= 0) this.addFeed(`${name(e.killer)} ${VERB[e.cause] ?? 'killed'} ${name(e.victim)}`);

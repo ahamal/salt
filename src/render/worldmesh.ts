@@ -1,7 +1,7 @@
 // Builds static Three.js meshes for the block world.
 // Sim (x, y, z-up) maps to Three (x, z, y): Three's Y axis is height.
 import * as THREE from 'three';
-import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp, isDiag } from '../sim/world';
+import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp, isDiag, solidTop, inSolid, TOP_FLAT, TOP_PLANE, TOP_DOME, TOP_TENT } from '../sim/world';
 import type { Ev } from '../sim/defs';
 import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
@@ -276,13 +276,31 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const slopeCovers = (x: number, y: number, l: number) => { if (l >= LV) return false; const i = w.idx(x, y, l); return w.shape[i] === Shape.Slope && Math.min(w.cornerH(i, 0), w.cornerH(i, 1), w.cornerH(i, 2), w.cornerH(i, 3)) >= 0; };
   const cube = (x: number, y: number, l: number) => w.inb(x, y) && l >= 0 && l < LV && w.shape[w.idx(x, y, l)] === Shape.Cube && w.mat[w.idx(x, y, l)] !== Mat.Tree;
 
+  // Curved roads are drawn as smooth ribbons (below). The road cells under them, where no
+  // straight road shares them, are drawn as plain paving so no stepped edge shows.
+  const ribbons = w.zones.filter(z => z.type === 'deco' && z.params && z.params.kind === 'road').map(z => ({ w: z.params!.w as number, z: z.params!.z as number, pts: (z.params!.pts as string).split(';').map(q => q.split(',').map(Number)) }));
+  const under = new Set<number>();
+  if (ribbons.length) {
+    const lg0 = map.lanes;
+    const straight = (x: number, y: number, z: number) => { const sg = lg0.segAt(x + 0.5, y + 0.5, z); if (sg && !sg.pts) return true; const j = lg0.juncAt(x + 0.5, y + 0.5, z); return !!j && (j.ins.some(o => !lg0.segs[o].pts) || j.outs.some(o => !lg0.segs[o].pts)); };
+    for (const rb of ribbons) for (let k = 0; k < rb.pts.length - 1; k++) {
+      const [ax, ay] = rb.pts[k], [bx, by] = rb.pts[k + 1], reach = rb.w / 2 + 1.2;
+      for (let y = Math.floor(Math.min(ay, by) - reach); y <= Math.floor(Math.max(ay, by) + reach); y++) for (let x = Math.floor(Math.min(ax, bx) - reach); x <= Math.floor(Math.max(ax, bx) + reach); x++) {
+        if (!w.inb(x, y) || under.has(w.i2(x, y)) || straight(x, y, rb.z)) continue;
+        const ex = bx - ax, ey = by - ay, t = Math.max(0, Math.min(1, ((x + 0.5 - ax) * ex + (y + 0.5 - ay) * ey) / (ex * ex + ey * ey || 1)));
+        if (Math.hypot(x + 0.5 - ax - ex * t, y + 0.5 - ay - ey * t) <= reach) under.add(w.i2(x, y));
+      }
+    }
+  }
+
   for (let l = 0; l < LV; l++)
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = w.idx(x, y, l);
         const s = w.shape[i];
         if (!s) continue;
-        const m = w.mat[i], tint = w.tint[i];
+        const tint = w.tint[i];
+        const m = w.mat[i] === Mat.Road && l === G - 1 && under.has(w.i2(x, y)) ? Mat.Pavement : w.mat[i];
         if (m === Mat.Tree) { trees.push({ x: x + 0.5, y: y + 0.5, z: l }); continue; }
         if (s === Shape.Glass) { glass.push({ x, y, l }); continue; }
         if (s === Shape.Slab) {
@@ -434,6 +452,80 @@ export function buildWorld(map: GameMap): WorldMeshes {
         }
       }
 
+  // ---- free-form solids: each drawn as itself
+  if (w.solids.length) {
+    const col = new THREE.Color();
+    for (const s of w.solids) {
+      const n = s.px.length, sideC = matColor(s.mat, s.tint, false);
+      const up = s.z1 - G;
+      col.setHex(matColor(s.mat, s.tint, true)); if (up > 0 && s.top === TOP_FLAT) col.multiplyScalar(Math.min(1.3, 0.9 + up * 0.05));
+      const topC = col.getHex();
+      // walls: from the foot (or from the top of a lower neighbour that covers the side) up to the top
+      for (let i2 = 0, j = n - 1; i2 < n; j = i2++) {
+        const ax = s.px[j], ay = s.py[j], bx = s.px[i2], by = s.py[i2], ex = bx - ax, ey = by - ay, L = Math.hypot(ex, ey);
+        if (L < 1e-4) continue;
+        const ta = solidTop(s, ax + (s.cx - ax) * 1e-4 * (s.top ? 1 : 0), ay + (s.cy - ay) * 1e-4 * (s.top ? 1 : 0)), tb = solidTop(s, bx + (s.cx - bx) * 1e-4 * (s.top ? 1 : 0), by + (s.cy - by) * 1e-4 * (s.top ? 1 : 0));
+        const za = s.top === TOP_FLAT || s.top === TOP_DOME || s.top === TOP_TENT ? s.z1 : ta, zb = s.top === TOP_FLAT || s.top === TOP_DOME || s.top === TOP_TENT ? s.z1 : tb;
+        if (s.top === TOP_PLANE) {
+          // a ramp's side: drawn in short pieces, each from whatever stands beside it there up to the ramp
+          const np = Math.max(1, Math.ceil(L * 3));
+          for (let k = 0; k < np; k++) {
+            const t0 = k / np, t1 = (k + 1) / np, x0 = ax + ex * t0, y0 = ay + ey * t0, x1 = ax + ex * t1, y1 = ay + ey * t1;
+            const h0 = solidTop(s, x0, y0), h1 = solidTop(s, x1, y1);
+            const qx = (x0 + x1) / 2 + (ey / L) * 0.03, qy = (y0 + y1) / 2 - (ex / L) * 0.03;
+            const ft = w.inb(Math.floor(qx), Math.floor(qy)) ? Math.max(s.z0, w.surface(qx, qy, Math.max(h0, h1) + 0.01)) : s.z0;
+            if (ft >= Math.max(h0, h1) - 0.01) continue;
+            flat.quad([[x1, y1, Math.max(h1, ft)], [x1, y1, ft], [x0, y0, ft], [x0, y0, Math.max(h0, ft)]], sideC);
+          }
+          continue;
+        }
+        let foot = s.z0;
+        const mx = (ax + bx) / 2 + (ey / L) * 0.03, my = (ay + by) / 2 - (ex / L) * 0.03;
+        if (w.inb(Math.floor(mx), Math.floor(my))) { const c = Math.floor(my) * W + Math.floor(mx); for (let q = 0; q < w.sN![c]; q++) { const o = w.solids[w.sList![w.sAt![c] + q]]; if (o !== s && o.z0 <= foot + 0.01 && inSolid(o, mx, my)) foot = Math.max(foot, solidTop(o, mx, my)); } }
+        if (foot >= Math.max(za, zb) - 0.01) continue;
+        const p = [[bx, by, Math.max(zb, foot)], [bx, by, foot], [ax, ay, foot], [ax, ay, Math.max(za, foot)]];
+        const hgt = Math.max(za, zb) - foot;
+        if ((s.mat === Mat.Wall || s.mat === Mat.Brick) && hgt >= 1.5) { const u = Math.max(1, Math.round(L)), v = Math.max(1, Math.round(hgt)); walls.quad(p, sideC, [[u, v], [u, 0], [0, 0], [0, v]]); }
+        else flat.quad(p, sideC);
+      }
+      // the top
+      if (s.top === TOP_DOME) {
+        const R = 8, shade = (h: number) => col.setHex(matColor(s.mat, s.tint, true)).multiplyScalar(1 + Math.min(0.3, Math.max(0, h - G) * 0.02)).getHex();
+        const pt = (k: number, ring: number) => { const th = (ring / R) * Math.PI / 2, c = Math.cos(th); const vx = s.px[k] - s.cx, vy = s.py[k] - s.cy; return [s.cx + vx * c, s.cy + vy * c, s.z1 + s.h * Math.sin(th) * Math.min(1, Math.hypot(vx, vy) / s.r)]; };
+        for (let ring = 0; ring < R; ring++) for (let i2 = 0, j = n - 1; i2 < n; j = i2++) {
+          const li = pt(i2, ring), lj = pt(j, ring), ui = pt(i2, ring + 1), uj = pt(j, ring + 1);
+          smooth.tri(li, lj, uj, shade(li[2]), shade(lj[2]), shade(uj[2]));
+          if (ring < R - 1) smooth.tri(li, uj, ui, shade(li[2]), shade(uj[2]), shade(ui[2]));
+        }
+      } else if (s.top === TOP_TENT) {
+        // (a tent on a house is its tiled roof, whatever the walls are made of)
+        const apex = [s.cx, s.cy, s.z1 + s.h], roofC = s.mat === Mat.Brick || s.mat === Mat.Wall ? matColor(Mat.Tile, 0, true) : topC;
+        for (let i2 = 0, j = n - 1; i2 < n; j = i2++) flat.quad([apex, [s.px[i2], s.py[i2], s.z1], [s.px[j], s.py[j], s.z1], [s.px[j], s.py[j], s.z1]], roofC);
+      } else {
+        const h0 = solidTop(s, s.px[0], s.py[0]);
+        for (let k = 1; k < n - 1; k++) {
+          const ha = solidTop(s, s.px[k + 1], s.py[k + 1]), hb = solidTop(s, s.px[k], s.py[k]);
+          if (Math.max(h0, ha, hb) <= s.z0 + 0.002) continue; // lying on the ground it stands on
+          flat.quad([[s.px[0], s.py[0], h0], [s.px[k + 1], s.py[k + 1], ha], [s.px[k], s.py[k], hb], [s.px[k], s.py[k], hb]], topC);
+        }
+      }
+    }
+  }
+
+  // ---- curved roads: a smooth ribbon of asphalt with a pale kerb line each side
+  const roadB = new Builder();
+  let rbN = 0;
+  for (const rb of ribbons) {
+    // (each road a hair higher than the last, so where two meet neither flickers through the other)
+    const P = rb.pts, zr = rb.z + 0.006 + (rbN++ % 8) * 0.0007, hw = rb.w / 2;
+    const off = (k: number, d: number) => { const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)]; const hx = b[0] - a[0], hy = b[1] - a[1], L = Math.hypot(hx, hy) || 1; return [P[k][0] - (hy / L) * d, P[k][1] + (hx / L) * d, zr]; };
+    for (let k = 0; k < P.length - 1; k++) {
+      // (left is -d, right is +d of the direction of travel; the quad is wound to face up)
+      roadB.quad([off(k, -hw), off(k, hw), off(k + 1, hw), off(k + 1, -hw)], 0x3b3d42);
+      for (const sd of [-1, 1]) { const a0 = off(k, sd * hw), a1 = off(k, sd * (hw + 0.12)), b0 = off(k + 1, sd * hw), b1 = off(k + 1, sd * (hw + 0.12)); a0[2] = a1[2] = b0[2] = b1[2] = zr - 0.003; roadB.quad(sd < 0 ? [a1, a0, b0, b1] : [a0, a1, b1, b0], 0xa7aaad); }
+    }
+  }
+
   // road markings, drawn from the lane graph so they follow bridges and ramps
   const e = 0.015;
   const lg = map.lanes;
@@ -517,6 +609,11 @@ export function buildWorld(map: GameMap): WorldMeshes {
   wallMesh.receiveShadow = true; wallMesh.castShadow = true;
   const markMesh = marks.mesh(cutaway(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cut));
   group.add(flatMesh, wallMesh, markMesh);
+  if (ribbons.length) {
+    const roadMesh = roadB.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), cut));
+    roadMesh.receiveShadow = true;
+    group.add(roadMesh);
+  }
   buildDeco(w, group);
   if (!smooth.empty) {
     const smoothMesh = smooth.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true));

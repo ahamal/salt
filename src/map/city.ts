@@ -630,6 +630,7 @@ export class City {
   /** Run the finishing passes, build the lane graph and navigation, and place sockets. */
   finish(n: SocketCounts, extraSpots: Spot[] = []): GameMap {
     const w = this.w, G = this.G;
+    w.indexSolids();
     this.roofRamps();
     this.planks();
     this.ladders();
@@ -654,7 +655,7 @@ export class City {
           if (l + 1 === z0) {
             if (u === USE.Road) continue;
             if (w.ceiling(x + 0.5, y + 0.5, l + 1) !== Infinity) { if (m === Mat.Parking) car.push({ ...p, cat: 'car' }); continue; }
-            if (m === Mat.Alley || m === Mat.Plaza || m === Mat.Grass || m === Mat.Wood || m === Mat.Dirt || m === Mat.Cobble || m === Mat.Sand) street.push({ ...p, cat: 'street' });
+            if (m === Mat.Alley || m === Mat.Plaza || m === Mat.Grass || m === Mat.Wood || m === Mat.Dirt || m === Mat.Cobble || m === Mat.Sand || m === Mat.Brick || m === Mat.Stone) street.push({ ...p, cat: 'street' });
             if (m === Mat.Parking) car.push({ ...p, cat: 'car' });
             if (m === Mat.Pavement) { pave.push(p); if (z0 === G) paveCells.push(this.i2(x, y)); }
           } else if (l + 1 > z0 && m !== Mat.Stairs && w.bId[this.i2(x, y)]) {

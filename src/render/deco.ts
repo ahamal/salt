@@ -54,6 +54,7 @@ export function buildDeco(w: World, group: THREE.Group) {
   const add = (mesh: THREE.Object3D) => { mesh.traverse(o => { (o as THREE.Mesh).castShadow = true; }); group.add(mesh); };
   for (const zn of zones) {
     const P = zn.params as Record<string, number>, kind = zn.params!.kind as string;
+    if (kind === 'road') continue; // drawn with the ground (worldmesh)
     if (kind === 'spire') {
       const { x, y, z, h, r } = P;
       let base = z;

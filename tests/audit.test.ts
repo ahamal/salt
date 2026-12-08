@@ -5,7 +5,7 @@ import { RECIPES } from '../maps/index';
 import { Shape, Mat, Edge, DIRX, DIRY, isRamp, rampDir, shapeTop } from '../src/sim/world';
 import { PROPS } from '../src/sim/data/props';
 import { CARS } from '../src/sim/data/vehicles';
-const ids = process.argv[2] && !process.argv[2].startsWith('-') ? [process.argv[2]] : ['saltmarsh', 'miami', 'templetest', 'kathmandu'].filter(id => RECIPES.some(r => r.id === id));
+const ids = process.argv[2] && !process.argv[2].startsWith('-') ? [process.argv[2]] : ['saltmarsh', 'miami', 'templetest', 'fabrictest', 'kathmandu'].filter(id => RECIPES.some(r => r.id === id));
 const verbose = process.argv.includes('-v');
 let total = 0;
 for (const id of ids) {
@@ -126,7 +126,7 @@ for (const id of ids) {
     if (w.zones.some(z => z.type === 'deco')) { nav.jumps = true; nav.flood(nav.nodeAt(s0.x, s0.y, s0.z)); }
     for (const zn of w.zones) {
       if (zn.type !== 'deco' || !zn.params) continue; const P = zn.params as Record<string, number>, kind = zn.params.kind as string;
-      if (kind === 'windows' || kind === 'eyes') continue; // painted flat on a wall
+      if (kind === 'windows' || kind === 'eyes' || kind === 'road') continue; // painted flat on a wall, or on the ground
       let bad = '';
       const reach = (px: number, py: number, z0: number, z1: number) => { for (let zz = z1; zz > z0 - 2.2; zz -= 0.5) { const g = w.surface(px, py, zz); if (g > z0 - 2.2 && g <= zz && w.hitL >= 0) { const n = nav.nodeAt(px, py, g); if (n >= 0 && nav.reach[n]) return `${px.toFixed(1)},${py.toFixed(1)} can be stood on at ${g.toFixed(2)}, ${(z0 - g).toFixed(2)} under it`; } } return ''; };
       if (kind === 'flags') {
@@ -156,6 +156,20 @@ for (const id of ids) {
       m.spots.forEach(p => { if (inZ(p)) add('pickup in a sacred place', p.x, p.y, p.z, zn.name); });
       m.parking.forEach(p => { if (inZ(p)) add('parking spot in a sacred place', p.x, p.y, p.z, zn.name); });
     }
+  }
+  // ---- free-form solids: no house may stand in another (they may share a wall, and a thing may stand on a thing)
+  if (w.solids.length) {
+    const S = w.solids;
+    const inside = (o: typeof S[0], x: number, y: number) => { if (x < o.x0! || x > o.x1! || y < o.y0! || y > o.y1!) return false; for (let i = 0, j = o.px.length - 1; i < o.px.length; j = i++) if ((o.px[i] - o.px[j]) * (y - o.py[j]) - (o.py[i] - o.py[j]) * (x - o.px[j]) < 0.02) return false; return true; };
+    S.forEach((s, k) => {
+      if (!s.group) return;
+      const cx = s.px.reduce((a, b) => a + b, 0) / s.px.length, cy = s.py.reduce((a, b) => a + b, 0) / s.py.length;
+      // its middle, and each corner drawn a little way in
+      const pts = [[cx, cy], ...s.px.map((x, i) => [x + (cx - x) * 0.15, s.py[i] + (cy - s.py[i]) * 0.15])];
+      const cell = Math.floor(cy) * w.w + Math.floor(cx);
+      for (let q = 0; q < w.sN![cell]; q++) { const o = S[w.sList![w.sAt![cell] + q]]; if (o === s || !o.group || o.group === s.group) continue; if (pts.some(p => inside(o, p[0], p[1]))) { add('a house standing inside another', +cx.toFixed(1), +cy.toFixed(1), s.z0, `solid ${k}`); break; } }
+      if (w.gridSurface(cx, cy, s.z0 + 0.4) < s.z0 - 0.05) add('a house with no ground under it', +cx.toFixed(1), +cy.toFixed(1), s.z0);
+    });
   }
   const keys = Object.keys(found).sort((a, b) => found[b].length - found[a].length);
   let n = 0; for (const k of keys) n += found[k].length; total += n;

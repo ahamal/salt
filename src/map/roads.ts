@@ -154,7 +154,7 @@ export class RoadNet {
    * order of the points). With opts.closed the last point joins back to the first.
    * Where it crosses another road on the same level, the shared cells become junction area.
    */
-  path(kind: RoadKind, pts: { x: number; y: number }[], width: number, opts: RoadOpts & { closed?: boolean; smooth?: boolean } = {}) {
+  path(kind: RoadKind, pts: { x: number; y: number }[], width: number, opts: RoadOpts & { closed?: boolean; smooth?: boolean } = {}): { x: number; y: number }[] {
     const w = this.world, z = opts.z ?? w.ground;
     const line = opts.smooth === false ? resample(pts, !!opts.closed) : spline(pts, !!opts.closed);
     // carriageway: cells within half the width of the line
@@ -187,6 +187,8 @@ export class RoadNet {
       if (old !== undefined && old !== mine) { this.lane.delete(key); this.junc.set(key, { x, y, z }); continue; }
       this.axis.set(key, mine);
     }
+    // for the picture: the road's own line and width, so it is drawn as a smooth ribbon and not as whole cells
+    w.zones.push({ type: 'deco', name: 'road', x0: 0, y0: 0, x1: 0, y1: 0, l0: z, l1: z, params: { kind: 'road', w: width, z, pts: line.filter((_, i) => i % 2 === 0 || i === line.length - 1).map(q => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(';') } });
     // lanes: the line offset to the right of travel, half a block (or a whole one, past a median) plus one block a lane
     const oneWay = kind === 'oneway' || kind === 'ring';
     const n = oneWay ? Math.max(1, Math.floor(width)) : Math.max(1, Math.floor(width / 2));
@@ -203,6 +205,7 @@ export class RoadNet {
       this.polys.push({ pts: offset(line, first + i), prio: PRIO[kind], closed: opts.closed });
       if (!oneWay) this.polys.push({ pts: offset(back, first + i), prio: PRIO[kind], closed: opts.closed });
     }
+    return line;
   }
 
   /** Low rails along the open sides of an elevated or bridge road (not across lanes). */

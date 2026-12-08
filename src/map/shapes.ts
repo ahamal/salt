@@ -5,7 +5,7 @@
 // Sacred buildings (plinths, stupas, temples, shrines) are built to last: no glass, no rails
 // or fences, nothing that breaks. They are given no building id, so the passes that put
 // ladders, roof steps and pickups on buildings leave them alone.
-import { Shape, Mat, Edge, DIRX, DIRY } from '../sim/world';
+import { Shape, Mat, Edge, DIRX, DIRY, TOP_PLANE, TOP_DOME } from '../sim/world';
 import { heightfield } from './heightfield';
 import { City, Rect, USE, inset } from './city';
 
@@ -311,6 +311,40 @@ export class Shapes {
     const top = z + clear + 1, span = long ? rh(r) : rw(r), p = Math.min(0.6, 1 / (span / 2));
     heightfield(w, r.x0, r.y0, r.x1, r.y1, (x, y) => top + p * (long ? Math.min(y - r.y0, r.y1 + 1 - y) : Math.min(x - r.x0, r.x1 + 1 - x)), { mat: Mat.Tile, floor: top, under: top, keepAbove: true });
     this.place('gate', o.name ?? 'Gate', r, z, top + 1);
+  }
+
+  /**
+   * A round stupa, as round as it is in life: stepped terraces of many sides with a flight of
+   * steps on each of the four quarters, a low drum, a true half-sphere of a dome, the gilded
+   * crown with the eyes on its four faces, and the spire. All of it free-form solids.
+   */
+  roundStupa(cx: number, cy: number, o: { name?: string; terraces?: number; r?: number; step?: number; sides?: number; spireH?: number; harmika?: number } = {}) {
+    const w = this.w, G = this.c.G, T = o.terraces ?? 3, R0 = o.r ?? 12, step = o.step ?? 2, N = o.sides ?? 24, hk = o.harmika ?? 2.4;
+    const ngon = (r: number, n = N, rot = 0) => { const px: number[] = [], py: number[] = []; for (let k = 0; k < n; k++) { px.push(cx + Math.cos((k / n) * Math.PI * 2 + rot) * r); py.push(cy + Math.sin((k / n) * Math.PI * 2 + rot) * r); } return { px, py }; };
+    for (let k = 0; k < T; k++) w.addSolid({ ...ngon(R0 - k * step, N, Math.PI / N), z0: G, z1: G + k + 1, mat: Mat.Whitewash, group: 0 });
+    const rTop = R0 - (T - 1) * step;
+    // steps on the four quarters: an even climb from the ground outside the lowest terrace to the top one
+    for (let q = 0; q < 4; q++) {
+      // (one level for every `step` of the way in, so the flight meets the edge of each terrace exactly at its top)
+      const a = (q * Math.PI) / 2, ux = Math.cos(a), uy = Math.sin(a), rOut = R0 * Math.cos(Math.PI / N) + step, rIn = rTop * Math.cos(Math.PI / N), hw = 1.3, g = 1 / step;
+      const P = (rad: number, side: number) => ({ x: cx + ux * rad - uy * side, y: cy + uy * rad + ux * side });
+      const c0 = P(rOut, -hw), c1 = P(rOut, hw), c2 = P(rIn, hw), c3 = P(rIn, -hw);
+      w.addSolid({ px: [c0.x, c1.x, c2.x, c3.x], py: [c0.y, c1.y, c2.y, c3.y], z0: G, z1: G, top: TOP_PLANE, a: -ux * g, b: -uy * g, cx: cx + ux * rOut, cy: cy + uy * rOut, mat: Mat.Stone });
+    }
+    const rd = rTop - step, zd = G + T + 1;
+    w.addSolid({ ...ngon(rd, N, Math.PI / N), z0: G, z1: zd, mat: Mat.Whitewash });
+    const rDome = rd - 0.5;
+    w.addSolid({ ...ngon(rDome, 32), z0: G, z1: zd, top: TOP_DOME, cx, cy, r: rDome, h: rDome, mat: Mat.Whitewash });
+    const crown = zd + rDome, ht = crown + 2;
+    w.addSolid({ px: [cx - hk / 2, cx + hk / 2, cx + hk / 2, cx - hk / 2], py: [cy - hk / 2, cy - hk / 2, cy + hk / 2, cy + hk / 2], z0: G, z1: ht, mat: Mat.Gilt });
+    const spireH = o.spireH ?? 6;
+    this.deco('eyes', { x0: cx - hk / 2, y0: cy - hk / 2, x1: cx + hk / 2, y1: cy + hk / 2, z0: crown, z1: ht }, { x: cx, y: cy, z: crown + 1, size: hk });
+    this.deco('spire', { x0: cx - hk * 0.45, y0: cy - hk * 0.45, x1: cx + hk * 0.45, y1: cy + hk * 0.45, z0: ht, z1: ht + spireH }, { x: cx, y: cy, z: ht, h: spireH, r: hk * 0.42 });
+    // the ground it stands on is taken, out to the foot of the steps
+    this.c.each({ x0: Math.floor(cx - R0 - 1.5), y0: Math.floor(cy - R0 - 1.5), x1: Math.ceil(cx + R0 + 1.5), y1: Math.ceil(cy + R0 + 1.5) }, (x, y) => { if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= R0 + 0.3) this.own(x, y); });
+    const q = R0 * 0.7; // (the square that fits inside its round foot: the corners of a box round it are open ground)
+    this.place('stupa', o.name ?? 'Stupa', { x0: Math.floor(cx - q), y0: Math.floor(cy - q), x1: Math.ceil(cx + q) - 1, y1: Math.ceil(cy + q) - 1 }, G, Math.ceil(ht + spireH), { cx, cy, top: ht + spireH, rTop, zTop: G + T });
+    return { top: ht + spireH, rTop, zTop: G + T, rOut: R0 + step };
   }
 
   /** A line of prayer flags on a sagging string between two points. */

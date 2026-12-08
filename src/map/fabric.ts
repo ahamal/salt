@@ -1,0 +1,278 @@
+// The city's fabric, grown instead of ruled: lanes that wander and fork, squares of any shape,
+// and plots that are whatever ground lies nearest each of a scatter of points. Every plot is a
+// convex polygon at its own angles, pressed against its neighbours, and becomes a free-form
+// solid (a house). See docs/FREEFORM.md part 2.4.
+import { Mat, TOP_PLANE, TOP_TENT, Solid } from '../sim/world';
+import type { Rng } from '../sim/rng';
+import { City, USE } from './city';
+import { Nav } from '../sim/nav';
+
+export interface Pt { x: number; y: number }
+interface Seg { ax: number; ay: number; bx: number; by: number; hw: number }
+
+/** Keep the part of a convex polygon on the side of the line through (ax, ay) that (nx, ny) points to. */
+export function clipHalf(poly: Pt[], ax: number, ay: number, nx: number, ny: number): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const dp = (p.x - ax) * nx + (p.y - ay) * ny, dq = (q.x - ax) * nx + (q.y - ay) * ny;
+    if (dp >= 0) out.push(p);
+    if ((dp >= 0) !== (dq >= 0)) { const t = dp / (dp - dq); out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }); }
+  }
+  return out;
+}
+export function polyArea(poly: Pt[]): number {
+  let a = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j].x * poly[i].y - poly[i].x * poly[j].y;
+  return Math.abs(a) / 2;
+}
+const centroid = (poly: Pt[]): Pt => { let x = 0, y = 0; for (const p of poly) { x += p.x; y += p.y; } return { x: x / poly.length, y: y / poly.length }; };
+/** Drop corners that sit almost on top of the one before (clipping leaves them). */
+const tidyPoly = (poly: Pt[]) => poly.filter((p, i) => { const q = poly[(i + poly.length - 1) % poly.length]; return Math.hypot(p.x - q.x, p.y - q.y) > 0.12; });
+
+export class Fabric {
+  private segs: Seg[] = [];
+  private grid = new Map<number, number[]>();
+  private discs: { x: number; y: number; r: number }[] = [];
+  group = 1;
+  constructor(private c: City, private rng: Rng) {}
+
+  private bucket(x: number, y: number) { return Math.floor(y / 8) * 64 + Math.floor(x / 8); }
+  /** A street or lane along a line of points, `width` wide: plots keep off it. (Nothing is painted.) */
+  corridor(pts: Pt[], width: number) {
+    // (taken in pieces about two blocks long: house fronts along it are then a few straight walls, not a curve of slivers)
+    const coarse: Pt[] = [pts[0]];
+    for (let i = 1; i < pts.length; i++) if (i === pts.length - 1 || Math.hypot(pts[i].x - coarse[coarse.length - 1].x, pts[i].y - coarse[coarse.length - 1].y) >= 2) coarse.push(pts[i]);
+    pts = coarse;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const s: Seg = { ax: pts[i].x, ay: pts[i].y, bx: pts[i + 1].x, by: pts[i + 1].y, hw: width / 2 }, k = this.segs.length;
+      this.segs.push(s);
+      const r = s.hw + 1;
+      for (let y = Math.floor((Math.min(s.ay, s.by) - r) / 8); y <= Math.floor((Math.max(s.ay, s.by) + r) / 8); y++)
+        for (let x = Math.floor((Math.min(s.ax, s.bx) - r) / 8); x <= Math.floor((Math.max(s.ax, s.bx) + r) / 8); x++) { const b = y * 64 + x; let a = this.grid.get(b); if (!a) this.grid.set(b, (a = [])); a.push(k); }
+    }
+  }
+  /** Open round ground (a square, the walk round a stupa): plots keep off it. */
+  disc(x: number, y: number, r: number, mat?: number) {
+    this.discs.push({ x, y, r });
+    if (mat !== undefined) this.paintWhere(x - r, y - r, x + r, y + r, (px, py) => Math.hypot(px - x, py - y) <= r, mat);
+  }
+  private paintWhere(x0: number, y0: number, x1: number, y1: number, inside: (x: number, y: number) => boolean, mat: number) {
+    const c = this.c;
+    for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(c.H - 1, Math.floor(y1)); y++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(c.W - 1, Math.floor(x1)); x++) {
+      const i = c.i2(x, y);
+      if (!inside(x + 0.5, y + 0.5) || (c.use[i] !== USE.Free && c.use[i] !== USE.Walk)) continue;
+      c.paint({ x0: x, y0: y, x1: x, y1: y }, mat); c.use[i] = USE.Walk;
+    }
+  }
+  /** How far (x, y) is from the edge of the nearest street, lane or open disc: negative inside one. */
+  clear(x: number, y: number): number {
+    let best = 1e9;
+    const b = this.bucket(x, y);
+    for (const k of [b, b - 1, b + 1, b - 64, b + 64, b - 65, b - 63, b + 63, b + 65]) for (const i of this.grid.get(k) ?? []) {
+      const s = this.segs[i], ex = s.bx - s.ax, ey = s.by - s.ay, t = Math.max(0, Math.min(1, ((x - s.ax) * ex + (y - s.ay) * ey) / (ex * ex + ey * ey || 1)));
+      const d = Math.hypot(x - s.ax - ex * t, y - s.ay - ey * t) - s.hw;
+      if (d < best) best = d;
+    }
+    for (const o of this.discs) { const d = Math.hypot(x - o.x, y - o.y) - o.r; if (d < best) best = d; }
+    return best;
+  }
+
+  /** A lane for people along a line of points: paved, and kept clear of plots. */
+  lane(pts: Pt[], width = 2, mat: number = Mat.Brick) {
+    this.corridor(pts, width);
+    const hw = width / 2 + 0.35;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], ex = b.x - a.x, ey = b.y - a.y;
+      this.paintWhere(Math.min(a.x, b.x) - hw, Math.min(a.y, b.y) - hw, Math.max(a.x, b.x) + hw, Math.max(a.y, b.y) + hw, (x, y) => { const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey || 1))); return Math.hypot(x - a.x - ex * t, y - a.y - ey * t) <= hw; }, mat);
+    }
+  }
+  /**
+   * Grow a lane from a point: it sets off on a heading, wanders a little at every pace, forks
+   * now and then, and stops where it meets another street, leaves the district, or has gone far
+   * enough. Returns every lane grown (this one and its forks).
+   */
+  grow(from: Pt, heading: number, o: { inside: (x: number, y: number) => boolean; width?: number; maxLen?: number; wander?: number; fork?: number; mat?: number; depth?: number }): Pt[][] {
+    const c = this.c, width = o.width ?? 2, step = 2, out: Pt[][] = [];
+    const pts: Pt[] = [from], forks: { p: Pt; h: number }[] = [];
+    let h = heading, len = 0, p = from;
+    const blocked = (x: number, y: number) => { if (x < 2 || y < 2 || x >= c.W - 2 || y >= c.H - 2) return true; const u = c.use[c.i2(Math.floor(x), Math.floor(y))]; return u === USE.Water || u === USE.Built; };
+    for (let n = 0; n < 200; n++) {
+      h += this.rng.range(-(o.wander ?? 0.3), o.wander ?? 0.3);
+      const q = { x: p.x + Math.cos(h) * step, y: p.y + Math.sin(h) * step };
+      if (blocked(q.x, q.y)) break;
+      // into another street: join it and stop (the first few paces are leaving the one it started from)
+      if (len > 4 && this.clear(q.x, q.y) < 0.4) { pts.push(q); break; }
+      if (!o.inside(q.x, q.y)) { pts.push(q); break; }
+      pts.push(q); p = q; len += step;
+      if (len >= (o.maxLen ?? 40)) break;
+      if (len > 6 && (o.depth ?? 2) > 0 && this.rng.chance(o.fork ?? 0.12)) forks.push({ p: q, h: h + (this.rng.chance(0.5) ? 1 : -1) * this.rng.range(1.0, 1.9) });
+    }
+    if (pts.length < 2) return out;
+    this.lane(pts, width, o.mat ?? Mat.Brick);
+    out.push(pts);
+    for (const fk of forks) out.push(...this.grow(fk.p, fk.h, { ...o, depth: (o.depth ?? 2) - 1, maxLen: (o.maxLen ?? 40) * 0.6 }));
+    return out;
+  }
+
+  /**
+   * Scatter points over the free ground of a district, `spacing` apart, and give each the
+   * ground nearer to it than to any other, cut back from every street and square. Each plot is
+   * handed to `build` (with how many there have been), which makes of it what it will.
+   */
+  plots(box: { x0: number; y0: number; x1: number; y1: number }, inside: (x: number, y: number) => boolean, spacing: number, build: (poly: Pt[], seed: Pt, n: number) => void, o: { setback?: number; minArea?: number } = {}) {
+    const c = this.c, rng = this.rng, setback = o.setback ?? 0.05;
+    const free = (x: number, y: number) => x >= 0 && y >= 0 && x < c.W && y < c.H && c.use[c.i2(Math.floor(x), Math.floor(y))] === USE.Free;
+    // the points: thrown at random, kept where they have room
+    const seeds: Pt[] = [], cell = new Map<number, number[]>(), ck = (x: number, y: number) => Math.floor(y / spacing) * 4096 + Math.floor(x / spacing);
+    const tries = Math.ceil(((box.x1 - box.x0) * (box.y1 - box.y0)) / (spacing * spacing) * 14);
+    for (let t = 0; t < tries; t++) {
+      const x = rng.range(box.x0, box.x1), y = rng.range(box.y0, box.y1);
+      if (!inside(x, y) || !free(x, y) || this.clear(x, y) < spacing * 0.3) continue;
+      let ok = true;
+      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) for (const k of cell.get(ck(x + dx * spacing, y + dy * spacing)) ?? []) if (Math.hypot(seeds[k].x - x, seeds[k].y - y) < spacing * 0.82) { ok = false; break; }
+      if (!ok) continue;
+      const b = ck(x, y); let a = cell.get(b); if (!a) cell.set(b, (a = [])); a.push(seeds.length);
+      seeds.push({ x, y });
+    }
+    let made = 0;
+    for (const s of seeds) {
+      // start from an eight-sided limit round the point, then cut it down
+      const lim = spacing * 1.25;
+      let poly: Pt[] = [];
+      for (let k = 0; k < 8; k++) poly.push({ x: s.x + Math.cos((k + 0.5) * Math.PI / 4) * lim, y: s.y + Math.sin((k + 0.5) * Math.PI / 4) * lim });
+      // by its neighbours: the line halfway to each
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) for (const k of cell.get(ck(s.x + dx * spacing, s.y + dy * spacing)) ?? []) {
+        const q = seeds[k]; if (q === s) continue;
+        const ex = q.x - s.x, ey = q.y - s.y, d = Math.hypot(ex, ey);
+        if (d > lim * 2) continue;
+        poly = clipHalf(poly, (s.x + q.x) / 2, (s.y + q.y) / 2, -ex / d, -ey / d);
+      }
+      // by the streets near it: back to their edge
+      const b = this.bucket(s.x, s.y), done = new Set<number>();
+      for (const k of [b, b - 1, b + 1, b - 64, b + 64, b - 65, b - 63, b + 63, b + 65]) for (const i of this.grid.get(k) ?? []) {
+        if (done.has(i)) continue; done.add(i);
+        const sg = this.segs[i], ex = sg.bx - sg.ax, ey = sg.by - sg.ay, L = Math.hypot(ex, ey) || 1;
+        const t = Math.max(0, Math.min(1, ((s.x - sg.ax) * ex + (s.y - sg.ay) * ey) / (L * L)));
+        const qx = sg.ax + ex * t, qy = sg.ay + ey * t, d = Math.hypot(s.x - qx, s.y - qy);
+        if (d > lim + sg.hw || d < 1e-6) continue;
+        // the side of the street this point is on: square to the street along its length, round its ends
+        const nx = (s.x - qx) / d, ny = (s.y - qy) / d;
+        poly = clipHalf(poly, qx + nx * (sg.hw + setback), qy + ny * (sg.hw + setback), nx, ny);
+      }
+      for (const dsc of this.discs) { const d = Math.hypot(s.x - dsc.x, s.y - dsc.y); if (d > dsc.r + lim || d < 1e-6) continue; const nx = (s.x - dsc.x) / d, ny = (s.y - dsc.y) / d; poly = clipHalf(poly, dsc.x + nx * (dsc.r + setback), dsc.y + ny * (dsc.r + setback), nx, ny); }
+      // and it must lie on free ground, clear of every street: drawn in towards its point until it does, or given up
+      let ok = false;
+      for (let shrink = 0; shrink < 4 && poly.length >= 3; shrink++) {
+        ok = true;
+        for (let i = 0; i < poly.length && ok; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; for (const [x, y] of [[p.x, p.y], [(p.x + q.x) / 2, (p.y + q.y) / 2]]) { const ix = x + (s.x - x) * 0.04, iy = y + (s.y - y) * 0.04; if (!free(ix, iy) || !inside(ix, iy) || this.clear(ix, iy) < -0.02) { ok = false; break; } } }
+        if (ok) break;
+        poly = poly.map(p => ({ x: s.x + (p.x - s.x) * 0.8, y: s.y + (p.y - s.y) * 0.8 }));
+      }
+      poly = tidyPoly(poly);
+      if (!ok || poly.length < 3 || polyArea(poly) < (o.minArea ?? spacing * spacing * 0.28)) continue;
+      build(poly, s, made++);
+    }
+  }
+
+  /**
+   * A ring of houses facing something round (a stupa's walk): thin wedges pressed side to
+   * side between two radii, left open at each of the angles in `gaps` where a lane leaves.
+   */
+  ring(cx: number, cy: number, r1: number, r2: number, gaps: number[], o: { plot?: number; storeys?: [number, number]; lane?: number } = {}) {
+    const n = Math.max(8, Math.round((Math.PI * 2 * ((r1 + r2) / 2)) / (o.plot ?? 3))), half = Math.asin(((o.lane ?? 2) / 2 + 0.15) / r1);
+    const [lo, hi] = o.storeys ?? [3, 5];
+    for (let k = 0; k < n; k++) {
+      let a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2, skip = false;
+      for (const g of gaps) {
+        const d0 = Math.atan2(Math.sin(a0 - g), Math.cos(a0 - g)), d1 = Math.atan2(Math.sin(a1 - g), Math.cos(a1 - g));
+        // a wedge the lane passes through is narrowed to one side of it, or left out
+        if (d0 < half && d1 > -half) { if (-half - d0 > d1 - half) a1 = g - half; else a0 = g + half; if (a1 - a0 < (0.9 / r1)) skip = true; }
+      }
+      if (skip) continue;
+      // (each house a little deeper or shallower than the next, so the backs are ragged as they are in life)
+      const back = r2 + this.rng.range(-0.8, 0.8);
+      const poly = [{ x: cx + Math.cos(a0) * r1, y: cy + Math.sin(a0) * r1 }, { x: cx + Math.cos(a1) * r1, y: cy + Math.sin(a1) * r1 }, { x: cx + Math.cos(a1) * back, y: cy + Math.sin(a1) * back }, { x: cx + Math.cos(a0) * back, y: cy + Math.sin(a0) * back }];
+      this.house(poly, this.rng.int(lo, hi), { roof: this.rng.chance(0.5) ? 'tile' : 'flat' });
+    }
+    // the ring itself is a wall to anything growing towards it from outside, except where a lane leaves
+    this.discs.push({ x: cx, y: cy, r: r2 + 0.9 });
+  }
+
+  /**
+   * Close off what the houses have walled in. Where plots meet, a scrap of ground can be left
+   * with houses all round it: nobody can walk in, and anybody who dropped in off a roof could
+   * not walk out. Each such cell is built over (a blind infill as tall as the tallest houses,
+   * with a roof nobody stands on). Call when every house is in; returns how many cells.
+   */
+  seal(from: Pt, height = 5): number {
+    const c = this.c, w = c.w, G = c.G;
+    w.indexSolids();
+    const nav = new Nav(w);
+    const start = nav.nodeAt(from.x, from.y, G);
+    if (start < 0) return 0;
+    // what can be walked to from the street, and what can be walked back from (the same links, run backwards):
+    // a scrap that can only be dropped into counts as closed too
+    const N = w.w * w.h * w.lv, nv = nav as unknown as { nb: Int32Array; neighbours(id: number): number };
+    nav.jumps = false; nav.flood(start);
+    const fwd = nav.reach.slice(), rev = new Map<number, number[]>();
+    for (let i = 0; i < N; i++) { if (!nav.ok[i] || !fwd[i]) continue; const k = nv.neighbours(i); for (let q = 0; q < k; q++) { const j = nv.nb[q]; let a = rev.get(j); if (!a) rev.set(j, (a = [])); a.push(i); } }
+    const back = new Uint8Array(N), queue = [start]; back[start] = 1;
+    while (queue.length) { const j = queue.pop()!; for (const i of rev.get(j) ?? []) if (!back[i]) { back[i] = 1; queue.push(i); } }
+    let n = 0;
+    for (let y = 2; y < c.H - 2; y++) for (let x = 2; x < c.W - 2; x++) {
+      const i = w.idx(x, y, G - 1);
+      if (!nav.ok[i] || (fwd[i] && back[i]) || c.use[c.i2(x, y)] === USE.Water || c.use[c.i2(x, y)] === USE.Road) continue;
+      w.addSolid({ px: [x, x + 1, x + 1, x], py: [y, y, y + 1, y + 1], z0: G, z1: G + height, top: TOP_TENT, cx: x + 0.5, cy: y + 0.5, h: 0.8, mat: Mat.Brick, roof: true });
+      c.use[c.i2(x, y)] = USE.Built;
+      n++;
+    }
+    return n;
+  }
+
+  /** Mark the ground a polygon stands on as built, so nothing else is put there. */
+  claim(poly: Pt[]) {
+    const c = this.c, xs = poly.map(p => p.x), ys = poly.map(p => p.y);
+    for (let y = Math.floor(Math.min(...ys)); y <= Math.floor(Math.max(...ys)); y++) for (let x = Math.floor(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) {
+      if (x < 0 || y < 0 || x >= c.W || y >= c.H) continue;
+      let inside = true;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const cr = (poly[i].x - poly[j].x) * (y + 0.5 - poly[j].y) - (poly[i].y - poly[j].y) * (x + 0.5 - poly[j].x); if (cr < 0) { inside = false; break; } }
+      const i = c.i2(x, y);
+      if (inside && (c.use[i] === USE.Free || c.use[i] === USE.Walk)) c.use[i] = USE.Built;
+    }
+  }
+  /**
+   * A house on a plot: walls on the plot's own edges, `storeys` high, with a flat roof or a
+   * tiled one rising to a point. With `stair`, a strip along its longest side is a flight of
+   * steps up to the (flat) roof. Returns the house's solid.
+   */
+  house(poly: Pt[], storeys: number, o: { mat?: number; tint?: number; roof?: 'flat' | 'tile'; stair?: boolean } = {}): Solid {
+    const w = this.c.w, G = this.c.G, group = this.group++;
+    // (corners clockwise on the map, the way the stair's cut below expects)
+    let ar = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) ar += poly[j].x * poly[i].y - poly[i].x * poly[j].y;
+    if (ar < 0) poly = poly.slice().reverse();
+    let body = poly, stairs = false;
+    if (o.stair && o.roof !== 'tile') {
+      // the side on the street (the one nearest a street or lane), if it is long enough for steps no steeper than a stair
+      let bi = -1, bl = 0, bc = 1.2;
+      for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], L = Math.hypot(q.x - p.x, q.y - p.y); if (L < storeys / 0.9) continue; const cl = this.clear((p.x + q.x) / 2, (p.y + q.y) / 2); if (cl < bc) { bc = cl; bl = L; bi = i; } }
+      if (bi >= 0) {
+        const p = poly[bi], q = poly[(bi + 1) % poly.length], ex = (q.x - p.x) / bl, ey = (q.y - p.y) / bl;
+        // inward from that side (the inside is on the right of a side, going clockwise)
+        const nx = -ey, ny = ex, wd = 2.2;
+        const strip = tidyPoly(clipHalf(poly, p.x + nx * wd, p.y + ny * wd, -nx, -ny)), rest = tidyPoly(clipHalf(poly, p.x + nx * wd, p.y + ny * wd, nx, ny));
+        if (strip.length >= 3 && rest.length >= 3 && polyArea(rest) > 5) {
+          body = rest; stairs = true;
+          const g = storeys / bl;
+          w.addSolid({ px: strip.map(v => v.x), py: strip.map(v => v.y), z0: G, z1: G, top: TOP_PLANE, a: ex * g, b: ey * g, cx: p.x, cy: p.y, mat: Mat.Stone, group });
+        }
+      }
+    }
+    const cen = centroid(body);
+    const s = w.addSolid({ px: body.map(v => v.x), py: body.map(v => v.y), z0: G, z1: G + storeys, mat: o.mat ?? Mat.Brick, tint: o.tint ?? 0, group,
+      // (routes are planned only over a roof that has its own steps: any other can be run across, but there is no walking off it)
+      ...(o.roof === 'tile' ? { top: TOP_TENT, cx: cen.x, cy: cen.y, h: Math.min(2, Math.sqrt(polyArea(body)) * 0.3), roof: true } : stairs ? {} : { roof: true }) });
+    this.claim(poly);
+    return s;
+  }
+}

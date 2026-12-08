@@ -103,17 +103,19 @@ export class Nav {
     if (h > z + STEP + 0.01 || w.hitL < 0) return -1;
     const id = this.own(w.idx(Math.floor(x), Math.floor(y), w.hitL));
     if (this.ok[id]) return id;
-    // Standing on the fringe of sloping ground too steep to be a node itself (the foot of a
-    // dome, say): the node is the nearest neighbouring cell at about this height.
-    if (w.shape[id] === Shape.Slope) {
-      const cx = Math.floor(x), cy = Math.floor(y);
-      let best = -1, bd = 1.01;
-      for (let d = 0; d < 4; d++) {
-        const nx = cx + DIRX[d], ny = cy + DIRY[d];
+    // Standing where there is no node: on the fringe of ground too steep to be one (the foot of a
+    // dome), or in the open part of a cell that a building's wall cuts through. The node is the
+    // nearest neighbouring cell's, at about this height.
+    const cx = Math.floor(x), cy = Math.floor(y);
+    if (w.shape[id] === Shape.Slope || (w.sN !== null && w.sN[cy * this.W + cx])) {
+      let best = -1, bd = 1e9;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= this.W || ny >= this.H) continue;
         const g = w.surface(nx + 0.5, ny + 0.5, h + STEP);
-        if (w.hitL < 0 || g > h + STEP) continue;
-        const n = this.own(w.idx(nx, ny, w.hitL)), dd = Math.abs(g - h) + Math.hypot(nx + 0.5 - x, ny + 0.5 - y) * 0.2;
+        if (w.hitL < 0 || g > h + STEP || Math.abs(g - h) > 1) continue;
+        const n = this.own(w.idx(nx, ny, w.hitL)), dd = Math.abs(g - h) + Math.hypot(nx + 0.5 - x, ny + 0.5 - y);
         if (this.ok[n] && dd < bd) { bd = dd; best = n; }
       }
       return best;
@@ -158,7 +160,7 @@ export class Nav {
       const px = x + 0.5 + dx * k * 0.2, py = y + 0.5 + dy * k * 0.2;
       const h = w.surface(px, py, cur + STEP);
       if (h > cur + STEP) return n;                       // a wall
-      if (h > cur + CLIMB) { if (!this.jumps || h > cur + 1.05) return n; cost += 1.3; }   // a hop up
+      if (h > cur + CLIMB) { if (!this.jumps || h > cur + 0.9) return n; cost += 1.3; }    // a hop up (as high as a jump reaches)
       else if (w.hitSloped() && h > cur + 0.02) { w.gradAt(px, py, cur + STEP, GR); if (GR.gx * dx + GR.gy * dy > MAX_GRADE_FOOT) return n; }
       // room for the body either side of the line
       if (w.surface(px - dy * 0.2, py + dx * 0.2, h + STEP) > h + CLIMB || w.surface(px + dy * 0.2, py - dx * 0.2, h + STEP) > h + CLIMB) return n;

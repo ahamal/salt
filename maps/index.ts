@@ -6,4 +6,5 @@ import { saltmarsh } from './saltmarsh';
 import { miami } from './miami';
 import { templetest } from './templetest';
 import { kathmandu } from './kathmandu';
-export const RECIPES: Recipe[] = [saltmarsh, miami, kathmandu, legacy, roadtest, templetest];
+import { fabrictest } from './fabrictest';
+export const RECIPES: Recipe[] = [saltmarsh, miami, kathmandu, legacy, roadtest, templetest, fabrictest];

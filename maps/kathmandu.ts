@@ -135,23 +135,24 @@ export const kathmandu: Recipe = {
     w.zones.push({ type: 'place', name: 'the walk round Boudhanath', x0: BOUDHA.x - 16, y0: BOUDHA.y - 16, x1: BOUDHA.x + 16, y1: BOUDHA.y + 16, l0: G, l1: G, params: { kind: 'kora', cx: BOUDHA.x, cy: BOUDHA.y, r: 14.8 } });
     for (const a of [0.9, 2.4, 4.0, 5.6]) sh.flags(BOUDHA.x, BOUDHA.y, bd.top - 1, BOUDHA.x + Math.cos(a) * 18, BOUDHA.y + Math.sin(a) * 18, G + 8.6);
 
-    // ---------------------------------------------------------------- temples (square in plan, as they are)
-    sh.pagoda(166, 108, { name: 'Nyatapola', tiers: 5, plinthTiers: 5, base: 21, guards: true });
-    sh.pagoda(72, 108, { name: 'Taleju Temple', tiers: 3, plinthTiers: 5, base: 17, stairs: [2] });
-    sh.pagoda(57, 110, { name: 'Maju Dega', tiers: 3, plinthTiers: 4, base: 11, stairs: [0, 1, 2, 3] });
-    sh.pagoda(59, 130, { name: 'Kasthamandap', tiers: 2, plinthTiers: 1, base: 7, body: 5, pitch: 0.5 });
+    // ---------------------------------------------------------------- temples: square in plan, as they are, but each at its own angle
+    const deg = Math.PI / 180;
+    sh.pagodaAt(166.5, 108.5, 12 * deg, { name: 'Nyatapola', tiers: 5, plinthTiers: 5, base: 21, guards: true });
+    sh.pagodaAt(74, 108, -8 * deg, { name: 'Taleju Temple', tiers: 3, plinthTiers: 5, base: 17, stairs: [2] });
+    sh.pagodaAt(58.5, 111, 20 * deg, { name: 'Maju Dega', tiers: 3, plinthTiers: 4, base: 11, stairs: [0, 2] });
+    sh.pagodaAt(59.5, 130.5, 33 * deg, { name: 'Kasthamandap', tiers: 2, plinthTiers: 1, base: 7, body: 5, pitch: 0.5 });
     sh.courtyard(R(66, 127, 76, 135), { name: 'Hanuman Dhoka', storeys: 4, depth: 3, gate: 0 });
-    sh.pagoda(78, 66, { name: 'Annapurna Temple', tiers: 3, plinthTiers: 1, base: 7, body: 5 });
-    sh.stupa(68, 55, { name: 'Kathesimbhu', terraces: 1, base: 7, domeR: 2.5, domeH: 2, harmika: 1, spireH: 3 });
+    sh.pagodaAt(78.5, 66.5, 15 * deg, { name: 'Annapurna Temple', tiers: 3, plinthTiers: 1, base: 7, body: 5 });
+    sh.roundStupa(68.5, 55.5, { name: 'Kathesimbhu', r: 3.6, step: 1.2, terraces: 1, sides: 16, harmika: 1, spireH: 3 });
     sh.shrine(80, 90, 'Akash Bhairav shrine');
-    sh.shikhara(88, 177, { name: 'Krishna Mandir', size: 5, h: 8, plinthTiers: 2 });
-    sh.pagoda(118, 177, { name: 'Bhimsen Temple', tiers: 3, plinthTiers: 1, base: 9, body: 5 });
+    sh.shikharaAt(88.5, 177.5, 10 * deg, { name: 'Krishna Mandir', size: 5, h: 8, plinthTiers: 2, stairs: [1] });
+    sh.pagodaAt(118.5, 177.5, -18 * deg, { name: 'Bhimsen Temple', tiers: 3, plinthTiers: 1, base: 9, body: 5 });
     sh.roundTower(94, 137, 2, 12, { name: 'Dharahara' });
     sh.hiti(R(86, 133, 90, 140), { name: 'Sundhara', stairs: 1 });
-    sh.hiti(R(170, 118, 177, 124), { name: 'Stone Spout', stairs: 0 });
+    sh.hiti(R(155, 120, 160, 125), { name: 'Stone Spout', stairs: 0 });
     sh.pond(R(110, 73, 120, 81), { name: 'Rani Pokhari', temple: 'Balgopaleshwor' });
     fab.keepOff(P(109.5, 72.5, 121, 72.5, 121, 81.5, 109.5, 81.5));
-    sh.pagoda(113, 119, { name: 'Bhadrakali', tiers: 2, plinthTiers: 1, base: 5, body: 3 });
+    sh.pagodaAt(113.5, 119.5, 25 * deg, { name: 'Bhadrakali', tiers: 2, plinthTiers: 1, base: 5, body: 3 });
     for (let k = 0; k < 26; k++) { const x = rng.int(110, 120), y = rng.int(87, 103); if (c.use[c.i2(x, y)] === 4 && !w.getShape(x, y, G)) c.tree(x, y); }
     for (let k = 0; k < 30; k++) { const x = rng.int(112, 146), y = rng.int(18, 25); if (c.use[c.i2(x, y)] === 4 && !w.getShape(x, y, G)) c.tree(x, y); }
     w.zones.push({ type: 'place', name: 'Basantapur Square', x0: 60, y0: 126, x1: 64, y1: 128, l0: 0, l1: LV - 1, params: { kind: 'tables' } });
@@ -165,7 +166,8 @@ export const kathmandu: Recipe = {
     }
 
     // ---------------------------------------------------------------- places the rules need (plain buildings on their own lots)
-    const lot = (r: Rect) => { fab.keepOff(P(r.x0 - 0.6, r.y0 - 0.6, r.x1 + 1.6, r.y0 - 0.6, r.x1 + 1.6, r.y1 + 1.6, r.x0 - 0.6, r.y1 + 1.6)); return r; };
+    // (with a lane's width of open ground all round each, so nothing is built against its fence or across its gate)
+    const lot = (r: Rect) => { fab.keepOff(P(r.x0 - 1.8, r.y0 - 1.8, r.x1 + 2.8, r.y0 - 1.8, r.x1 + 2.8, r.y1 + 2.8, r.x0 - 1.8, r.y1 + 2.8)); return r; };
     pl.hospital(lot(R(110, 40, 120, 50)), 3, 'Bir Hospital');
     pl.hospital(lot(R(130, 172, 144, 181)), 0, 'Patan Hospital');
     pl.police(lot(R(128, 56, 138, 66)), 3, 'Police Headquarters');

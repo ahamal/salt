@@ -190,8 +190,11 @@ against them, drawing, the fabric builder, a test map, and Kathmandu rebuilt on 
   two-block pieces), not a curve of slivers.
 - **Short road ends** left where one road runs a little past another are dropped by the lane
   builder, so a recipe need not end every road to the half block.
-- **The temples keep square plans on the grid.** They are square in life; turning them to an
-  arbitrary angle needs their stamps rewritten as solids.
+- **The temples stand at any angle** (added 2026-12-08): `plinthAt`, `pagodaAt` and `shikharaAt`
+  in `src/map/shapes.ts` build the platform, storeys and roofs from solids. Their steps stand
+  out from the platform at 0.8 of a stair's steepness, and routes are planned over the top
+  tier only. Kathmandu's eight temples are turned between 8 and 33 degrees. The courtyards,
+  the pond's island temple and the white tower are still on the grid.
 - **The valley's edge is still a line of trees.** The Ring Road runs too near the map's edge
   to put hills outside it.
 - **Plot size is one size citywide** (about 4.5 blocks apart), since plots from separate

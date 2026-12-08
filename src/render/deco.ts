@@ -93,7 +93,8 @@ export function buildDeco(w: World, group: THREE.Group) {
       const head = new THREE.Mesh(new THREE.BoxGeometry(size * 0.44, size * 0.4, size * 0.44), stone); head.position.set(0, size * 1.12, size * 0.3);
       g.add(body, chest, head);
       g.position.set(x, z, y);
-      g.rotation.y = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][(P.face as number) ?? 2];
+      // (facing out from the steps it guards: by its face on a square temple, by its own angle on a turned one)
+      g.rotation.y = P.rot !== undefined ? P.rot : [Math.PI, Math.PI / 2, 0, -Math.PI / 2][(P.face as number) ?? 2];
       add(g);
     } else if (kind === 'struts') {
       // carved timber struts leaning out from the wall to hold up the eave, every half block

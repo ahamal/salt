@@ -128,7 +128,7 @@ for (const id of ids) {
       if (zn.type !== 'deco' || !zn.params) continue; const P = zn.params as Record<string, number>, kind = zn.params.kind as string;
       if (kind === 'windows' || kind === 'eyes' || kind === 'road') continue; // painted flat on a wall, or on the ground
       let bad = '';
-      const reach = (px: number, py: number, z0: number, z1: number) => { for (let zz = z1; zz > z0 - 2.2; zz -= 0.5) { const g = w.surface(px, py, zz); if (g > z0 - 2.2 && g <= zz && w.hitL >= 0) { const n = nav.nodeAt(px, py, g); if (n >= 0 && nav.reach[n]) return `${px.toFixed(1)},${py.toFixed(1)} can be stood on at ${g.toFixed(2)}, ${(z0 - g).toFixed(2)} under it`; } } return ''; };
+      const reach = (px: number, py: number, z0: number, z1: number) => { for (let zz = z1; zz > z0 - 2.2; zz -= 0.5) { const g = w.surface(px, py, zz); if (g > z0 - 2.2 && g <= zz && w.hitL >= 0) { const n = w.idx(Math.floor(px), Math.floor(py), w.hitL); if ((m.nav as unknown as { ok: Uint8Array }).ok[n] && nav.reach[n] && Math.abs(m.nav.nodePos(n).z - g) < 0.3) return `${px.toFixed(1)},${py.toFixed(1)} can be stood on at ${g.toFixed(2)}, ${(z0 - g).toFixed(2)} under it`; } } return ''; };
       if (kind === 'flags') {
         // a string of flags: checked along its own line, at the height it hangs at each point
         for (let k = 0; k <= 40 && !bad; k++) { const t = k / 40, zz = P.z0 + (P.z1 - P.z0) * t - P.sag * 4 * t * (1 - t) - 0.32; bad = reach(P.x0 + (P.x1 - P.x0) * t, P.y0 + (P.y1 - P.y0) * t, zz, zz + 0.4); }
@@ -138,7 +138,7 @@ for (const id of ids) {
       for (let py = P.by0 + 0.05; py < P.by1 && !bad; py += 0.45) for (let px = P.bx0 + 0.05; px < P.bx1 && !bad; px += 0.45) {
         if (!w.inb(Math.floor(px), Math.floor(py))) continue;
         // anything walkable from just under its top down to head height below its foot
-        for (let zz = P.bz1; zz > P.bz0 - 2.2 && !bad; zz -= 0.5) { const g = w.surface(px, py, zz); if (g > P.bz0 - 2.2 && g <= zz && w.hitL >= 0) { const n = nav.nodeAt(px, py, g); if (n >= 0 && nav.reach[n]) bad = `${px.toFixed(1)},${py.toFixed(1)} can be stood on at ${g.toFixed(2)}`; } }
+        bad = reach(px, py, P.bz0, P.bz1);
       }
       if (bad) add(`${kind} decoration within reach of somebody on foot`, +P.bx0.toFixed(1), +P.by0.toFixed(1), +P.bz0.toFixed(1), bad);
     }

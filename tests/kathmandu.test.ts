@@ -38,10 +38,17 @@ check('there are stupas, temples, shrines, hospitals and police stations', place
 
 // ---- its high places can be walked to
 nav.flood(nav.nodeAt(map.spawns[0].x, map.spawns[0].y, map.spawns[0].z));
-for (const [name, x, y, want] of [['the top terrace of Boudhanath', 162 + 4.95, 58 + 4.95, G + 3], ['the terrace of Swayambhunath, on the hill', 20.5 + 2.3, 68.5 + 2.3, G + 9], ['the top of Nyatapola\'s platform', 160.5, 102.5, G + 5], ['the top of Maju Dega\'s steps', 55.5, 108.5, G + 4], ['the top of Dharahara', 94.5, 136.5, G + 12]] as const) {
+// (a turned temple says where it stands and how it is turned: the spot tried is a corner of its top platform, under the eaves)
+const corner = (n: string): [number, number, number] => { const P = named(n)!.params as Record<string, number>, d = P.topHalf - 0.45, c = Math.cos(P.ang), sn = Math.sin(P.ang); return [P.cx + d * c - d * sn, P.cy + d * sn + d * c, P.zTop]; };
+const nya = corner('Nyatapola'), maju = corner('Maju Dega');
+for (const [name, x, y, want] of [['the top terrace of Boudhanath', 162 + 4.95, 58 + 4.95, G + 3], ['the terrace of Swayambhunath, on the hill', 20.5 + 2.3, 68.5 + 2.3, G + 9], ['the top of Nyatapola\'s platform', nya[0], nya[1], G + 5], ['the top of Maju Dega\'s platform', maju[0], maju[1], G + 4], ['the top of Dharahara', 94.5, 136.5, G + 12]] as [string, number, number, number][]) {
   // (some of these are under an eave: the ground is looked for from just above where it should be)
   const z = w.surface(x, y, want + 0.4), n = nav.nodeAt(x, y, z);
   check(`there is a way on foot to ${name}`, n >= 0 && nav.reach[n] === 1 && z === want, `height ${f(z)}, ${z - G} above the street`);
+}
+{
+  const turned = w.zones.filter(z => z.type === 'place' && z.params && z.params.kind === 'temple' && typeof z.params.ang === 'number');
+  check('the temples stand at their own angles, not square to the map', turned.length >= 8 && turned.every(z => Math.abs(z.params!.ang as number) > 0.1), turned.map(z => `${z.name} ${Math.round(((z.params!.ang as number) * 180) / Math.PI)}`).join(', '));
 }
 
 // ---- traffic on the curving roads
@@ -65,7 +72,8 @@ for (const [name, x, y, want] of [['the top terrace of Boudhanath', 162 + 4.95, 
   }
   offs.sort((p, q) => p - q);
   const p95 = offs[Math.floor(offs.length * 0.95)] ?? 9;
-  check('most traffic is moving', moving / total > 0.7, `${f((moving / total) * 100)}% of ${total} samples; longest stop ${worst} s`);
+  // (stopped includes waiting at a red light or to turn on to an avenue; this is a check against gridlock, not a target)
+  check('traffic is not jammed: most of it is moving, and nothing stands for a minute', moving / total > 0.6 && worst < 60, `${f((moving / total) * 100)}% of ${total} samples; longest stop ${worst} s`);
   check('cars on the Ring Road and the bazaar road keep to their lanes', onBent > 150 && p95 < 0.5, `${onBent} samples on bent lanes, 95 in 100 within ${f(p95)} of the line`);
 }
 

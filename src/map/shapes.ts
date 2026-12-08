@@ -5,7 +5,7 @@
 // Sacred buildings (plinths, stupas, temples, shrines) are built to last: no glass, no rails
 // or fences, nothing that breaks. They are given no building id, so the passes that put
 // ladders, roof steps and pickups on buildings leave them alone.
-import { Shape, Mat, Edge, DIRX, DIRY, TOP_PLANE, TOP_DOME } from '../sim/world';
+import { Shape, Mat, Edge, DIRX, DIRY, TOP_PLANE, TOP_DOME, TOP_TENT } from '../sim/world';
 import { heightfield } from './heightfield';
 import { City, Rect, USE, inset } from './city';
 
@@ -346,6 +346,83 @@ export class Shapes {
     const q = R0 * 0.7; // (the square that fits inside its round foot: the corners of a box round it are open ground)
     this.place('stupa', o.name ?? 'Stupa', { x0: Math.floor(cx - q), y0: Math.floor(cy - q), x1: Math.ceil(cx + q) - 1, y1: Math.ceil(cy + q) - 1 }, G, Math.ceil(ht + spireH), { cx, cy, top: ht + spireH, rTop, zTop: G + T });
     return { top: ht + spireH, rTop, zTop: G + T, rOut: R0 + step };
+  }
+
+  // ---------------------------------------------------------------- temples at any angle (free-form solids)
+  /** The corners of a square of half-width `half` centred at (cx, cy), turned by `ang`. */
+  private sq(cx: number, cy: number, half: number, ang: number) {
+    const c = Math.cos(ang), s = Math.sin(ang), px: number[] = [], py: number[] = [];
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { px.push(cx + (u * c - v * s) * half); py.push(cy + (u * s + v * c) * half); }
+    return { px, py };
+  }
+  /** Take the ground under a turned square, so nothing else is put there. */
+  private ownSq(cx: number, cy: number, half: number, ang: number) {
+    const c = Math.cos(ang), s = Math.sin(ang), r = Math.ceil(half * 1.5);
+    this.c.each({ x0: Math.floor(cx - r), y0: Math.floor(cy - r), x1: Math.ceil(cx + r), y1: Math.ceil(cy + r) }, (x, y) => { const dx = x + 0.5 - cx, dy = y + 0.5 - cy; if (Math.abs(dx * c + dy * s) <= half + 0.3 && Math.abs(-dx * s + dy * c) <= half + 0.3) this.own(x, y); });
+  }
+  /**
+   * A stepped platform standing at any angle: square tiers, each a block in from the one
+   * below, with a flight of steps on each face listed (0 to 3: the faces that look north,
+   * east, south and west before it is turned). The steps stand out from the platform, as
+   * they do in life, so the climb is gentler than the tiers. Returns the top tier's half-width
+   * and the height of its floor.
+   */
+  plinthAt(cx: number, cy: number, ang: number, base: number, tiers: number, stairs: Face[], mat: number = Mat.Brick, o: { z?: number; guards?: boolean } = {}): { half: number; z: number } {
+    const w = this.w, G = o.z ?? this.c.G, h0 = base / 2, ca = Math.cos(ang), sa = Math.sin(ang);
+    // (routes are planned over the top tier only, by the steps: the lower tiers are a block wide, can be walked, and are left by stepping down)
+    for (let k = 0; k < tiers; k++) w.addSolid({ ...this.sq(cx, cy, h0 - k, ang), z0: G, z1: G + k + 1, mat, ...(k < tiers - 1 ? { roof: true } : {}) });
+    const hTop = h0 - (tiers - 1), extra = 0.25 * tiers + 1, grade = tiers / (h0 + extra - hTop), hw = base >= 12 ? 1.5 : 1;
+    for (const f of stairs) {
+      // the face's outward direction, and the direction along the face
+      const lx = [0, 1, 0, -1][f], ly = [-1, 0, 1, 0][f];
+      const nx = lx * ca - ly * sa, ny = lx * sa + ly * ca, tx = -ny, ty = nx;
+      const P = (d: number, side: number) => ({ x: cx + nx * d + tx * side, y: cy + ny * d + ty * side });
+      const D = h0 + extra, c0 = P(D, -hw), c1 = P(D, hw), c2 = P(hTop, hw), c3 = P(hTop, -hw);
+      w.addSolid({ px: [c0.x, c1.x, c2.x, c3.x], py: [c0.y, c1.y, c2.y, c3.y], z0: G, z1: G, top: TOP_PLANE, a: -nx * grade, b: -ny * grade, cx: cx + nx * D, cy: cy + ny * D, mat: Mat.Stone });
+      if (o.guards) for (let k = 0; k < tiers - 1; k++) for (const side of [-1, 1]) {
+        // A guardian each side of the steps on every tier below the top (which is left clear to walk
+        // round), on a pedestal too tall to reach from the steps even with a jump.
+        const q = P(h0 - k - 0.5, side * (hw + 0.55));
+        w.addSolid({ ...this.sq(q.x, q.y, 0.42, ang), z0: G, z1: G + k + 3.5, mat: Mat.Stone, roof: true });
+        this.deco('figure', { x0: q.x - 0.35, y0: q.y - 0.35, x1: q.x + 0.35, y1: q.y + 0.35, z0: G + k + 3.5, z1: G + k + 4.4 }, { x: q.x, y: q.y, z: G + k + 3.5, size: 0.7, rot: Math.atan2(nx, ny) });
+      }
+    }
+    this.ownSq(cx, cy, h0 + extra, ang);
+    return { half: hTop, z: G + tiers };
+  }
+  /**
+   * A tiered temple standing at any angle: the platform, then brick storeys one above another,
+   * each two blocks narrower, each under a tiled roof that slopes on all four sides and
+   * overhangs its walls. Everything is a free-form solid.
+   */
+  pagodaAt(cx: number, cy: number, ang: number, o: { name?: string; plinthTiers?: number; base?: number; tiers?: number; storeyH?: number; eave?: number; pitch?: number; stairs?: Face[]; guards?: boolean; body?: number; z?: number } = {}) {
+    const w = this.w, pt = o.plinthTiers ?? 3, base = o.base ?? 13, tiers = o.tiers ?? 3, sh = o.storeyH ?? 2, eave = o.eave ?? 1, pitch = o.pitch ?? 0.8;
+    const { half, z } = pt > 0 ? this.plinthAt(cx, cy, ang, base, pt, o.stairs ?? [2], Mat.Brick, { z: o.z, guards: o.guards }) : { half: base / 2, z: o.z ?? this.c.G };
+    const side = o.body ?? Math.max(1, Math.min(2 * half - 2, 2 * tiers - 1));
+    let zb = z, peak = z;
+    for (let i = 0; i < tiers; i++) {
+      const s = Math.max(1, side - 2 * i), high = i === 0 ? Math.max(2, sh) : sh, wallTop = zb + high;
+      w.addSolid({ ...this.sq(cx, cy, s / 2, ang), z0: z, z1: wallTop, mat: Mat.Brick });
+      // the roof: a thin slab out past the walls with air under it, rising to a point that the storey above stands through
+      const rh = s / 2 + eave, zr = wallTop - pitch * eave;
+      w.addSolid({ ...this.sq(cx, cy, rh, ang), z0: zr - 0.2, z1: zr, top: TOP_TENT, cx, cy, h: pitch * rh, mat: Mat.Tile, roof: true });
+      peak = zr + pitch * rh;
+      zb = wallTop;
+    }
+    this.deco('finial', { x0: cx - 0.2, y0: cy - 0.2, x1: cx + 0.2, y1: cy + 0.2, z0: peak, z1: peak + 1.4 }, { x: cx, y: cy, z: peak, h: 1.4 });
+    // (the square that fits inside the turned platform: the corners of a box round it are open ground)
+    const q = (base / 2) / (Math.abs(Math.cos(ang)) + Math.abs(Math.sin(ang)));
+    this.place('temple', o.name ?? 'Temple', { x0: Math.floor(cx - q), y0: Math.floor(cy - q), x1: Math.ceil(cx + q) - 1, y1: Math.ceil(cy + q) - 1 }, z - pt, Math.ceil(peak + 1.4), { cx, cy, ang, topHalf: half, zTop: z });
+  }
+  /** A stone temple tower standing at any angle: a platform, a square shaft, and a top that tapers to a point. */
+  shikharaAt(cx: number, cy: number, ang: number, o: { name?: string; size?: number; h?: number; plinthTiers?: number; stairs?: Face[] } = {}) {
+    const w = this.w, size = o.size ?? 7, h = o.h ?? 9, pt = o.plinthTiers ?? 2, base = size + 2 + 2 * pt;
+    const { half, z } = this.plinthAt(cx, cy, ang, base, pt, o.stairs ?? [2], Mat.Stone);
+    const hs = Math.floor(h / 2);
+    w.addSolid({ ...this.sq(cx, cy, size / 2, ang), z0: z, z1: z + hs, top: TOP_TENT, cx, cy, h: h - hs, mat: Mat.Stone, roof: true });
+    this.deco('finial', { x0: cx - 0.2, y0: cy - 0.2, x1: cx + 0.2, y1: cy + 0.2, z0: z + h, z1: z + h + 1.2 }, { x: cx, y: cy, z: z + h, h: 1.2 });
+    const q = (base / 2) / (Math.abs(Math.cos(ang)) + Math.abs(Math.sin(ang)));
+    this.place('temple', o.name ?? 'Temple', { x0: Math.floor(cx - q), y0: Math.floor(cy - q), x1: Math.ceil(cx + q) - 1, y1: Math.ceil(cy + q) - 1 }, z - pt, Math.ceil(z + h + 1.2), { cx, cy, ang, topHalf: half, zTop: z });
   }
 
   /** A line of prayer flags on a sagging string between two points. */

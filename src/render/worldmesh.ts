@@ -540,7 +540,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
     for (let k = 0; k < P.length - 1; k++) {
       const pw = hw + 1.05, zp = rb.z + 0.002;
       roadB.quad([pv(k, -pw, zp), pv(k, pw, zp), pv(k + 1, pw, zp), pv(k + 1, -pw, zp)], 0x8f9296);
-      for (const sd of [-1, 1]) { const ze = rb.z + 0.001, a0 = pv(k, sd * pw, ze), a1 = pv(k, sd * (pw + 0.07), ze), b0 = pv(k + 1, sd * pw, ze), b1 = pv(k + 1, sd * (pw + 0.07), ze); // (lower than any pavement, so where two roads meet the line does not run across the other's pavement) roadB.quad(sd < 0 ? [a1, a0, b0, b1] : [a0, a1, b1, b0], 0x6f7275); }
+      // (the edge line lies lower than any pavement, so where two roads meet it does not run across the other's pavement)
+      for (const sd of [-1, 1]) { const ze = rb.z + 0.001, a0 = pv(k, sd * pw, ze), a1 = pv(k, sd * (pw + 0.07), ze), b0 = pv(k + 1, sd * pw, ze), b1 = pv(k + 1, sd * (pw + 0.07), ze); roadB.quad(sd < 0 ? [a1, a0, b0, b1] : [a0, a1, b1, b0], 0x6f7275); }
     }
     for (let k = 0; k < P.length - 1; k++) {
       // (left is -d, right is +d of the direction of travel; the quad is wound to face up)

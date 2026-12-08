@@ -18,6 +18,7 @@ import { addProj } from './weapons';
 
 /** ram: the damage comes from a collision or crash, not a weapon. speed is the closing speed of that collision. */
 export function damageCar(sim: Sim, car: Car, dmg: number, by: number, ram = false, speed = 99) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (car.dead || car.fireT >= 0) return;
   if (by >= 0) {
     car.lastBy = by; car.lastByT = sim.time;
@@ -54,6 +55,7 @@ export function damageCar(sim: Sim, car: Car, dmg: number, by: number, ram = fal
  * its speed, dazed, and hurt in proportion to the blow. Traffic riders become pedestrians.
  */
 export function spill(sim: Sim, car: Car, hit: number, by: number) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (!CARS[car.type].bike) return;
   let v: Char | undefined = car.driver >= 0 ? sim.charMap.get(car.driver) : undefined;
   if (v && v.dead) v = undefined;
@@ -105,6 +107,7 @@ export function shedStar(sim: Sim, p: Player) {
 }
 
 export function explodeCar(sim: Sim, car: Car) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (car.dead) return;
   car.dead = true; car.deadT = 0; car.fireT = -1;
   const by = sim.time - car.lastByT < 8 ? car.lastBy : -1;
@@ -142,6 +145,7 @@ export function explodeCar(sim: Sim, car: Car) {
 }
 
 export function explode(sim: Sim, x: number, y: number, z: number, r: number, dmg: number, by: number, cause: string, srcCar = -1) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   sim.events.push({ t: 'boom', x, y, z, r });
   scarePeds(sim, x, y, 12);
   for (let gy = Math.floor(y - r); gy <= Math.floor(y + r); gy++)
@@ -206,6 +210,7 @@ export function explode(sim: Sim, x: number, y: number, z: number, r: number, dm
 
 // ---------------------------------------------------------------- damage & death
 export function hurt(sim: Sim, c: Char, dmg: number, by: number, cause: string) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   sim.onHurt?.(c, dmg, by, cause);
   if (c.dead || c.invulnT > 0) return;
   if (by >= 0 && by !== c.player) { c.lastBy = by; c.lastByT = sim.time; }
@@ -218,6 +223,7 @@ export function hurt(sim: Sim, c: Char, dmg: number, by: number, cause: string) 
 
 /** Somebody from the city who was down is brought round by a medic: on their feet again, shaken, with a little health. */
 export function revive(sim: Sim, c: Char) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (!c.dead || c.kind !== KIND_PED) return;
   c.dead = false; c.deadT = 0; c.hp = 20; c.stunT = 1.1; c.burnT = 0; c.vx = 0; c.vy = 0; c.px = c.x; c.py = c.y; c.pz = c.z;
   if (c.ai) { c.ai.claim = null; c.ai.mode = c.ai.post ? 'post' : 'walk'; c.ai.tx = Math.floor(c.x) + 0.5; c.ai.ty = Math.floor(c.y) + 0.5; c.ai.cross = 0; c.ai.follow = null; c.ai.target = -1; }
@@ -226,6 +232,7 @@ export function revive(sim: Sim, c: Char) {
 
 /** The water cannon on a fire engine lets go one puff of its jet along the way it is pointing. */
 export function spray(sim: Sim, car: Car, by: number, owner: number) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const def = CARS[car.type], fx = Math.cos(car.h), fy = Math.sin(car.h), tx = Math.cos(car.turret), ty = Math.sin(car.turret);
   const ox = car.x + fx * def.len * 0.1 + tx * 0.6, oy = car.y + fy * def.len * 0.1 + ty * 0.6;
   const p = addProj(sim, PK_WATER, ox, oy, car.z + 0.7, car.turret + (sim.rng.next() - 0.5) * 0.09, 13, 0.55, 0, by, owner, car.id);
@@ -233,6 +240,7 @@ export function spray(sim: Sim, car: Car, by: number, owner: number) {
 }
 
 export function kill(sim: Sim, c: Char, by: number, cause: string) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (c.dead) return;
   c.dead = true; c.deadT = 0; c.hp = 0; c.burnT = 0;
   if (c.car >= 0) { const car = sim.carMap.get(c.car); if (car && car.driver === c.id) car.driver = -1; c.car = -1; }
@@ -248,6 +256,7 @@ export function kill(sim: Sim, c: Char, by: number, cause: string) {
 }
 
 export function addPoints(sim: Sim, p: Player, base: number) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (sim.cfg.mode !== 'points' || sim.over) return;
   const before = 1 + Math.min(4, Math.floor(p.streak / 4));
   p.streak++;
@@ -299,6 +308,7 @@ export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause:
  * Nothing vanishes: the car stays where it stopped, door open.
  */
 export function bust(sim: Sim, p: Player, copId = -1) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const c = sim.playerChar(p);
   if (!c || c.arrestT > 0) return;
   const cop = sim.charMap.get(copId);
@@ -318,6 +328,7 @@ export function bust(sim: Sim, p: Player, copId = -1) {
 
 /** The end of an arrest: the player is taken away. */
 export function takeAway(sim: Sim, c: Char) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const p = sim.players[c.player];
   c.arrestT = 0;
   c.dead = true; c.deadT = 99;

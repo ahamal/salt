@@ -80,6 +80,7 @@ export function freeDoor(sim: Sim, car: Car, c: Char, out: boolean): number {
 }
 
 export function exitCar(sim: Sim, c: Char, car: Car) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const sp = Math.hypot(car.vx, car.vy);
   if (CARS[car.type].boat && car.wet) {
     // out of a boat: up on to the quay or the bank beside it. Out on open water there is nowhere to go.
@@ -175,6 +176,7 @@ export function doorStep(sim: Sim, c: Char): Input | true | null {
 
 /** Whoever is driving comes out on to the road beside the door (side 0: wherever there is room), dazed. A police crew piles out armed instead. */
 export function throwOut(sim: Sim, car: Car, by: Char, side: number) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const land = (v: Char) => {
     const fx = Math.cos(car.h), fy = Math.sin(car.h);
     const [dx, dy] = doorPoint(sim, car, side);
@@ -213,6 +215,7 @@ export function throwOut(sim: Sim, car: Car, by: Char, side: number) {
 }
 
 export function tryEnter(sim: Sim, c: Char) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   let best: Car | null = null, bd = 1.2;
   for (const car of sim.cars) {
     if (car.dead || car.sinkT > 0 || car.over) continue;

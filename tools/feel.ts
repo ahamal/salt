@@ -80,7 +80,7 @@ for (let t = 0; t < CARS.length; t++) {
 // steering assist: a hands-off car, nudged off line, should come back to its lane
 {
   for (const on of [true, false]) {
-    const sim = mk(); sim.cfg.steerAssist = on;
+    const sim = mk(); sim.cfg.steerAssist = on; sim.players[sim.human].opts.steerAssist = on;
     const c = sim.humanChar()!; c.invulnT = 1e9;
     for (const o of sim.cars) sim.removeCar(o);
     const car = sim.addCar(1, 16, 10.9, 3, 0.1); sim.enterCar(c, car); // eastbound lane centre is y = 10.5
@@ -88,7 +88,7 @@ for (let t = 0; t < CARS.length; t++) {
     for (let i = 0; i < 6 * TICK; i++) { c.input.throttle = car.x < 60 ? 0.6 : 0; c.input.steer = 0; sim.cars = [car]; sim.chars = [c]; sim.step(); if (car.x > 20) maxOff = Math.max(maxOff, Math.abs(car.y - 10.5)); end = Math.abs(car.y - 10.5); }
     console.log(`STEERING AID ${on ? 'on ' : 'off'}: started 0.4 off-centre and 6 degrees askew; after ${(car.x - 16).toFixed(0)} blocks it is ${end.toFixed(2)} from the lane centre (worst ${maxOff.toFixed(2)})`);
   }
-  const yaw = (on: boolean) => { const sim = mk(); sim.cfg.steerAssist = on; const c = sim.humanChar()!; c.invulnT = 1e9; const car = sim.addCar(1, 16, 10.5, 3, 0); sim.enterCar(c, car); for (let i = 0; i < 120; i++) { c.input.throttle = 1; sim.cars = [car]; sim.chars = [c]; sim.step(); } const h0 = car.h; c.input.steer = 1; sim.cars = [car]; sim.chars = [c]; sim.step(); return (car.h - h0) * 60; };
+  const yaw = (on: boolean) => { const sim = mk(); sim.cfg.steerAssist = on; sim.players[sim.human].opts.steerAssist = on; const c = sim.humanChar()!; c.invulnT = 1e9; const car = sim.addCar(1, 16, 10.5, 3, 0); sim.enterCar(c, car); for (let i = 0; i < 120; i++) { c.input.throttle = 1; sim.cars = [car]; sim.chars = [c]; sim.step(); } const h0 = car.h; c.input.steer = 1; sim.cars = [car]; sim.chars = [c]; sim.step(); return (car.h - h0) * 60; };
   console.log(`STEERING AID: yaw rate on a full turn is ${yaw(true).toFixed(2)} rad/s with it on and ${yaw(false).toFixed(2)} with it off`);
 }
 

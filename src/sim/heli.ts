@@ -137,6 +137,7 @@ export function updateHeli(sim: Sim, car: Car, def: CarDef, drv: Char | undefine
  * or a car a player is driving. With nobody there it rakes the ground ahead.
  */
 export function fireHeli(sim: Sim, c: Char, car: Car, def: CarDef) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (car.cd > 0 || car.mg <= 0 || car.rotor < 0.5) return;
   car.cd = 0.085; car.mg--;
   const aim = c.input.face ?? car.h;

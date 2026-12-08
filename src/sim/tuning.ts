@@ -69,3 +69,16 @@ export const LOCK_REACH = 22, LOCK_HEIGHT = 9;
 export const LOCK_CHAIN = 4;
 export const PROBATION = 10, RAM_BONUS = 2.4, RAM_SELF = 0.5;
 
+
+/** Copy every field of one person on to another record (ammunition and input by value, not shared). */
+export function copyChar(dst: import('./defs').Char, src: import('./defs').Char) {
+  const ammo = dst.ammo, input = dst.input;
+  Object.assign(dst, src);
+  dst.ammo = ammo && ammo !== src.ammo ? ammo : src.ammo.slice();
+  for (let i = 0; i < src.ammo.length; i++) dst.ammo[i] = src.ammo[i];
+  dst.input = input && input !== src.input ? Object.assign(input, src.input) : { ...src.input };
+}
+/** The same for a vehicle. (Its driving and service state are shared, not copied: prediction never touches them.) */
+export function copyCar(dst: import('./defs').Car, src: import('./defs').Car) {
+  Object.assign(dst, src);
+}

@@ -192,6 +192,8 @@ export interface WorldMeshes {
   update(time: number): void;
   /** Hide a glass block or thin edge that the simulation just broke. */
   onBreak(e: Extract<Ev, { t: 'break' }>): void;
+  /** Put back every pane and rail broken so far (a new match starts on a mended map). */
+  mend(): void;
 }
 
 /** A billboard's face: its message in big letters on a flat colour, with a border. */
@@ -834,11 +836,17 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const onBreak = (e: Extract<Ev, { t: 'break' }>) => {
     if (e.kind === 0) {
       const i = glassAt.get(w.idx(e.x, e.y, e.l));
-      if (i !== undefined) { glassMesh.setMatrixAt(i, zero); glassMesh.instanceMatrix.needsUpdate = true; }
+      if (i !== undefined) { const m = new THREE.Matrix4(); glassMesh.getMatrixAt(i, m); gone.push({ mesh: glassMesh, i, m }); glassMesh.setMatrixAt(i, zero); glassMesh.instanceMatrix.needsUpdate = true; }
     } else {
       const i = edgeAt.get(w.idx(e.x, e.y, e.l) * 4 + e.d);
-      if (i !== undefined) { edgeMesh.setMatrixAt(i, zero); edgeMesh.instanceMatrix.needsUpdate = true; }
+      if (i !== undefined) { const m = new THREE.Matrix4(); edgeMesh.getMatrixAt(i, m); gone.push({ mesh: edgeMesh, i, m }); edgeMesh.setMatrixAt(i, zero); edgeMesh.instanceMatrix.needsUpdate = true; }
     }
+  };
+  const gone: { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[] = [];
+  const mend = () => {
+    // (newest first, so something broken twice ends as it began)
+    for (let k = gone.length - 1; k >= 0; k--) { const g = gone[k]; g.mesh.setMatrixAt(g.i, g.m); g.mesh.instanceMatrix.needsUpdate = true; }
+    gone.length = 0;
   };
 
   const col = new THREE.Color();
@@ -856,7 +864,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
   };
   update(0);
-  return { cut, group, water, lights, lightInfo, update, onBreak };
+  return { cut, group, water, lights, lightInfo, update, onBreak, mend };
 }
 
 /** Top-down colour image of the map for the minimap. */

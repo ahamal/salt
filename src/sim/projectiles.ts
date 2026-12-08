@@ -161,6 +161,7 @@ export function updateProjs(sim: Sim) {
 }
 
 export function ignite(sim: Sim, x: number, y: number, z: number, by: number) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   sim.fires.push({ x, y, z, r: 1.15, life: 5.5, by });
   sim.events.push({ t: 'boom', x, y, z, r: 1 });
   scarePeds(sim, x, y, 7);

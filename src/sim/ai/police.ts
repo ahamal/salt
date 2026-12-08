@@ -13,13 +13,12 @@ import { clearWalk, newWalk, walkTo } from './walk';
 export function spawnCopCar(sim: Sim, target: Char, swat: boolean): boolean {
   const g = sim.map.lanes;
   if (!g.segs.length) return false;
-  const hc = sim.humanChar();
   for (let tries = 0; tries < 30; tries++) {
     const p = g.randomPoint(sim.rng);
     const { x, y } = p;
     const d = Math.hypot(target.x - x, target.y - y);
     if (d < 16 || d > 30) continue;
-    if (hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange - 2) continue;
+    if (sim.inHumanView(x, y, sim.cfg.viewRange - 2)) continue;
     let ok = true;
     for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3 && Math.abs(o.y - y) < 3 && Math.abs(o.z - p.z) < 1.5) { ok = false; break; }
     if (!ok) continue;

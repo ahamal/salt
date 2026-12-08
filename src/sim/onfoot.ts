@@ -283,7 +283,7 @@ export function updateChar(sim: Sim, c: Char) {
   let mx = inp.mx, my = inp.my;
   const ml = Math.hypot(mx, my);
   if (ml > 1) { mx /= ml; my /= ml; }
-  if (sim.cfg.autoTarget && c.player >= 0 && !sim.players[c.player].bot) updateLock(sim, c, inp);
+  if (c.player >= 0 && !sim.players[c.player].bot && sim.players[c.player].opts.autoTarget) updateLock(sim, c, inp);
   else { c.lockId = -1; c.candId = -1; }
   if (c.stunT <= 0) {
     const lk = c.lockId >= 0 ? lockPos(sim, c) : null;

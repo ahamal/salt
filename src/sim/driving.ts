@@ -311,15 +311,20 @@ export function shiftCar(sim: Sim, car: Car, x: number, y: number) {
 }
 
 export function breakEdge(sim: Sim, x: number, y: number, l: number, d: number) {
-  sim.world.setEdge(x, y, l, d, Edge.None);
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
+  const w = sim.world;
+  if (w.inb(x, y) && l >= 0 && l < w.lv) { const i = w.idx(x, y, l); if (w.edgeMask[i] & (1 << d)) sim.broken.push({ kind: 1, x, y, l, d, was: w.edgeType[i], mat: 0 }); }
+  w.setEdge(x, y, l, d, Edge.None);
   sim.events.push({ t: 'break', kind: 1, x, y, l, d });
 }
 
 export function breakGlass(sim: Sim, x: number, y: number, l: number) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const w = sim.world;
   if (!w.inb(x, y) || l < 0 || l >= w.lv) return;
   const i = w.idx(x, y, l);
   if (w.shape[i] !== Shape.Glass) return;
+  sim.broken.push({ kind: 0, x, y, l, d: 0, was: w.shape[i], mat: w.mat[i] });
   w.shape[i] = Shape.Empty; w.mat[i] = 0;
   sim.nav.refreshColumn(x, y);
   sim.events.push({ t: 'break', kind: 0, x, y, l, d: 0 });
@@ -366,7 +371,7 @@ export function updateCar(sim: Sim, car: Car) {
     if (drv.door === 5) { thr = 0; steer = 0; hb = true; } // getting out
     // steering assist for human drivers: with hands off the wheel and the car roughly
     // following a lane, ease it onto the lane line. Any steering input cancels it.
-    if (steer === 0 && !hb && sim.cfg.steerAssist && drv.player >= 0 && !sim.players[drv.player].bot && car.grounded && Math.hypot(car.vx, car.vy) > 2) {
+    if (steer === 0 && !hb && drv.player >= 0 && !sim.players[drv.player].bot && sim.players[drv.player].opts.steerAssist && car.grounded && Math.hypot(car.vx, car.vy) > 2) {
       const lanes = sim.map.lanes;
       const sg = lanes.segAt(car.x, car.y, car.z);
       if (sg && sg.pts) {
@@ -543,6 +548,7 @@ export function updateCar(sim: Sim, car: Car) {
  * one once in 30 seconds.
  */
 export function bodyShop(sim: Sim, car: Car, drv: Char) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const p = sim.players[drv.player];
   if (p.sprayT > 0) { p.sprayT -= DT; return; }
   if ((sim.tick + car.id) % 8 !== 0 || car.dead || car.fireT >= 0 || !car.grounded || Math.hypot(car.vx, car.vy) > 3) return;

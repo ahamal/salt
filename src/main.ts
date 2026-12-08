@@ -80,7 +80,7 @@ function makeCfg(human: boolean): MatchCfg {
 
 let sim = new Sim(map, makeCfg(false));
 const renderer = new Renderer(canvas, sim);
-const applyTune = () => { renderer.tune.turn = settings.camTurn; renderer.tune.dist = settings.camDist; renderer.tune.shake = settings.shake; sim.cfg.steerAssist = settings.assist; sim.cfg.autoTarget = settings.autoTarget; };
+const applyTune = () => { renderer.tune.turn = settings.camTurn; renderer.tune.dist = settings.camDist; renderer.tune.shake = settings.shake; sim.cfg.steerAssist = settings.assist; sim.cfg.autoTarget = settings.autoTarget; for (const p of sim.players) if (!p.bot) { p.opts.steerAssist = settings.assist; p.opts.autoTarget = settings.autoTarget; } };
 applyTune();
 let state: State = 'menu';
 let endT = 0;
@@ -435,6 +435,7 @@ function setState(s: State) {
 function startMatch() {
   sound.init();
   sound.setMuted(settings.muted);
+  sim.restoreWorld(); // the map is shared: mend what the last match broke
   sim = new Sim(map, makeCfg(true));
   renderer.reset(sim);
   applyTune();
@@ -443,6 +444,7 @@ function startMatch() {
   hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
 }
 function toMenu() {
+  sim.restoreWorld();
   sim = new Sim(map, makeCfg(false));
   renderer.reset(sim);
   buildMenu();

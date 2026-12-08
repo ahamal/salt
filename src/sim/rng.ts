@@ -4,6 +4,8 @@ export class Rng {
   constructor(seed: number) {
     this.s = seed >>> 0;
   }
+  /** Where the generator has got to (for fingerprinting a match). */
+  state(): number { return this.s | 0; }
   next(): number {
     let t = (this.s += 0x6d2b79f5);
     t = Math.imul(t ^ (t >>> 15), t | 1);

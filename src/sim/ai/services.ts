@@ -22,9 +22,8 @@ export function spawnService(sim: Sim, kind: 'amb' | 'fire', tx: number, ty: num
   const g = sim.map.lanes, G = sim.world.ground;
   const homes = sim.places(kind === 'amb' ? 'hospital' : 'fire');
   if (!g.segs.length || !homes.length) return false;
-  const hc = sim.humanChar();
   const free = (x: number, y: number, z: number) => {
-    if (hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange - 2) return false;
+    if (sim.inHumanView(x, y, sim.cfg.viewRange - 2)) return false;
     for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3 && Math.abs(o.y - y) < 3 && Math.abs(o.z - z) < 1.5) return false;
     return true;
   };

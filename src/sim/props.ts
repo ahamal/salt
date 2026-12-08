@@ -31,6 +31,7 @@ export function nearProps(sim: Sim, x: number, y: number, reach: number, f: (p: 
 }
 
 export function breakProp(sim: Sim, p: Prop, by: number) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (p.st !== 0) return;
   const def = PROPS[p.type];
   if (def.cls === PC_VOLATILE) { if (p.fuse <= 0) { p.fuse = 0.05; p.by = by; } return; }

@@ -173,6 +173,10 @@ export interface Player {
   /** Where and how they last died (for coming back at a hospital or a police station), and seconds until a body shop will serve them again. */
   dx: number; dy: number; dcause: string; sprayT: number;
   brain: any;
+  /** Choices that belong to the person in this seat, not to the match: steering aid, lock-on, and how wide the aim assist reaches. */
+  opts: { steerAssist: boolean; autoTarget: boolean; aimAssist: number };
+  /** The name this seat goes by when a bot is playing it. */
+  botName: string;
 }
 
 /** A prop as placed in a map. */
@@ -188,6 +192,10 @@ export interface MatchCfg {
   bots: number; copCap: number; difficulty: number; seed: number; playerName: string; human: boolean; aimAssist: number;
   /** How far the human can see along the ground; traffic and pedestrians appear beyond it. */
   viewRange: number;
+  /** How many players the match has in all. When absent it is the human, if any, plus the bots. A server makes a match of bots only and hands seats to people as they arrive. */
+  seats?: number;
+  /** A network client's copy of a match: it is filled from snapshots and never stepped, so nothing is spawned in it. */
+  replica?: boolean;
   /** Ease a human driver's car onto its lane when they are not steering. */
   steerAssist: boolean;
   /** Lock-on: pressing fire snaps to the enemy beside the reticle and holds it while fire stays pressed. */

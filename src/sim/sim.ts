@@ -73,14 +73,20 @@ export class Sim {
     this.world = map.world;
     this.nav = map.nav;
     this.rng = new Rng(cfg.seed);
-    const names = ['Vex', 'Rook', 'Jinx', 'Moss', 'Dax', 'Kira', 'Bolt'];
+    const names = ['Vex', 'Rook', 'Jinx', 'Moss', 'Dax', 'Kira', 'Bolt', 'Nyx'];
     const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa];
     const mk = (name: string, bot: boolean) => {
       const idx = this.players.length;
-      this.players.push({ idx, name, color: colors[idx % colors.length], bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null });
+      this.players.push({ idx, name, color: colors[idx % colors.length], bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: cfg.steerAssist, autoTarget: cfg.autoTarget, aimAssist: cfg.aimAssist }, botName: bot ? name : names[idx % names.length] });
     };
-    if (cfg.human) { mk(cfg.playerName, false); this.human = 0; }
-    for (let i = 0; i < cfg.bots; i++) mk(names[i % names.length], true);
+    // A network client's copy holds what the map gives every machine alike (pickups and props,
+    // made below in the map's order so their ids agree) and nothing else: the rest arrives in snapshots.
+    const replica = !!cfg.replica;
+    if (!replica) {
+      if (cfg.human) { mk(cfg.playerName, false); this.human = 0; }
+      const bots = cfg.seats !== undefined ? cfg.seats - this.players.length : cfg.bots;
+      for (let i = 0; i < bots; i++) mk(names[i % names.length], true);
+    }
 
     // pickups by category
     const tables: Record<string, number[]> = {
@@ -96,12 +102,13 @@ export class Sim {
       this.pickups.push({ id: this.nextId++, x: s.x, y: s.y, z: s.z, type: t[k % t.length], active: true, at: 0, temp: false, amount: 0 });
     }
     // parked cars
-    for (let i = 0; i < map.parking.length; i++) this.spawnParked(i, map.parking[i].type ?? -1);
+    if (!replica) for (let i = 0; i < map.parking.length; i++) this.spawnParked(i, map.parking[i].type ?? -1);
     for (const pp of map.props) {
       const p: Prop = { ...pp, id: this.props.length, st: 0, vx: 0, vy: 0, vz: 0, hx: pp.x, hy: pp.y, t: 0, fuse: 0, by: -1, cell: -1, moved: false };
       this.props.push(p);
       bucket(this, p);
     }
+    if (replica) return;
     for (const p of this.players) this.spawnPlayer(p);
     aiInit(this);
     if (cfg.mode === 'tag') setIt(this, 0);
@@ -192,6 +199,73 @@ export class Sim {
   }
   humanChar(): Char | null {
     return this.human >= 0 ? this.playerChar(this.players[this.human]) : null;
+  }
+  /**
+   * Is this spot within r of somebody a person is playing? Traffic, pedestrians and police
+   * are kept from appearing inside anybody's view. (`human` above is only the seat this
+   * view belongs to; the rules never ask about it, since online there are several people.)
+   */
+  inHumanView(x: number, y: number, r: number): boolean {
+    for (const p of this.players) {
+      if (p.bot) continue;
+      const c = this.playerChar(p);
+      if (c && Math.hypot(c.x - x, c.y - y) < r) return true;
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- seats
+  /** A person takes over a seat a bot was playing, where the bot stood and with its score. */
+  seatTake(idx: number, name: string, opts?: Player['opts']) {
+    const p = this.players[idx];
+    p.bot = false; p.name = name; p.brain = null;
+    if (opts) p.opts = { ...opts };
+    const c = this.charMap.get(p.char);
+    if (c) c.input = emptyInput();
+  }
+  /** The person has gone: a bot plays the seat again, keeping the score. */
+  seatRelease(idx: number) {
+    const p = this.players[idx];
+    p.bot = true; p.name = p.botName; p.brain = null;
+    const c = this.charMap.get(p.char);
+    if (c) c.input = emptyInput();
+  }
+
+  // ---------------------------------------------------------------- what a match breaks
+  /** Glass and thin edges broken in this match, with what was there, so the map can be put back and a late joiner told. */
+  broken: { kind: number; x: number; y: number; l: number; d: number; was: number; mat: number }[] = [];
+  /** Put back everything this match broke. The map is shared by every match played on it. */
+  restoreWorld() {
+    const w = this.world;
+    for (let i = this.broken.length - 1; i >= 0; i--) {
+      const b = this.broken[i];
+      if (b.kind === 0) { const k = w.idx(b.x, b.y, b.l); w.shape[k] = b.was; w.mat[k] = b.mat; this.nav.refreshColumn(b.x, b.y); }
+      else w.setEdge(b.x, b.y, b.l, b.d, b.was);
+    }
+    this.broken.length = 0;
+  }
+
+  /** True while a network client reruns its own movement: nothing is hurt, fired, broken, collected or scored. */
+  predicting = false;
+
+  // ---------------------------------------------------------------- a fingerprint of the match
+  private hbuf = new DataView(new ArrayBuffer(8));
+  /**
+   * A hash of everything that moves and every score: two matches that agree on it have, for
+   * all practical purposes, played out the same. Used to prove the simulation repeats itself.
+   */
+  hash(): number {
+    let h = 0x811c9dc5;
+    const dv = this.hbuf;
+    const f = (v: number) => { dv.setFloat32(0, v); h = Math.imul(h ^ dv.getUint32(0), 0x01000193); };
+    const n = (v: number) => { h = Math.imul(h ^ (v | 0), 0x01000193); };
+    n(this.tick); n(this.rng.state());
+    for (const c of this.chars) { n(c.id); f(c.x); f(c.y); f(c.z); f(c.h); f(c.vx); f(c.vy); f(c.vz); f(c.hp); n(c.car); n(c.dead ? 1 : 0); }
+    for (const c of this.cars) { n(c.id); f(c.x); f(c.y); f(c.z); f(c.h); f(c.vx); f(c.vy); f(c.vz); f(c.hp); f(c.w); n(c.driver); n(c.dead ? 1 : 0); }
+    for (const p of this.projs) { n(p.k); f(p.x); f(p.y); f(p.z); f(p.vx); f(p.vy); }
+    for (const p of this.props) { n(p.st); f(p.x); f(p.y); f(p.z); }
+    for (const p of this.players) { n(p.frags); n(p.points); f(p.tagT); n(p.kills); n(p.deaths); f(p.heat); n(p.wanted); n(p.char); }
+    return h >>> 0;
   }
 
   /** Is there room for a person here: nobody else standing on the spot, no car over it, no prop in it? */

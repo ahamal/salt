@@ -16,14 +16,13 @@ for (const c of CARS) weightSum += c.weight;
 export function spawnTraffic(sim: Sim, initial: boolean): boolean {
   const g = sim.map.lanes;
   if (!g.segs.length) return false;
-  const hc = sim.humanChar();
   const vr = sim.cfg.viewRange;
   for (let tries = 0; tries < 10; tries++) {
     const p = g.randomPoint(sim.rng);
     const { x, y } = p;
     const d = sim.nearestAnchorDist(x, y);
     if (initial ? d < 6 : d < 19 || d > 34 + (vr - 19)) continue;
-    if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < vr) continue;
+    if (!initial && sim.inHumanView(x, y, vr)) continue;
     let ok = true;
     for (const o of sim.cars) if (!o.dead && Math.abs(o.x - x) < 3.5 && Math.abs(o.y - y) < 3.5 && Math.abs(o.z - p.z) < 1.5) { ok = false; break; }
     for (const o of sim.chars) if (!o.dead && o.car < 0 && Math.abs(o.x - x) < 2.2 && Math.abs(o.y - y) < 2.2 && Math.abs(o.z - p.z) < 1.5) { ok = false; break; }
@@ -74,13 +73,12 @@ export function spawnPed(sim: Sim, initial: boolean): boolean {
   const w = sim.world;
   const pc = sim.map.paveCells;
   if (!pc.length) return false;
-  const hc = sim.humanChar();
   for (let tries = 0; tries < 8; tries++) {
     const i = pc[sim.rng.int(0, pc.length - 1)];
     const x = (i % w.w) + 0.5, y = Math.floor(i / w.w) + 0.5;
     const d = sim.nearestAnchorDist(x, y);
     if (initial ? d < 4 || d > 30 : d < 16 || d > 28 + (sim.cfg.viewRange - 19)) continue;
-    if (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange - 3) continue;
+    if (!initial && sim.inHumanView(x, y, sim.cfg.viewRange - 3)) continue;
     if (!sim.spotClear(x, y, w.ground)) continue;
     const cls = sim.districtClass(x, y);
     const role = pickMix(cls ? PEOPLE_MIX[cls] : ANYWHERE, sim.rng.next());
@@ -136,7 +134,7 @@ export function post(c: Char, x: number, y: number, face: number, sit: boolean, 
  * and somebody who is killed is not replaced for a while.
  */
 export function spawnStaff(sim: Sim, initial: boolean) {
-  const w = sim.world, G = w.ground, hc = sim.humanChar();
+  const w = sim.world, G = w.ground;
   // (well beyond where ordinary people are put: somebody driving up fast must still find them there)
   const reach = 42 + (sim.cfg.viewRange - 19);
   for (const kind in STAFF) for (const zn of sim.places(kind)) {
@@ -161,7 +159,7 @@ export function spawnStaff(sim: Sim, initial: boolean) {
         const bx = where === 'g' ? P.gx : where === 'p' ? P.px : where === 'r' ? P.rx : null;
         if (where !== 'c' && typeof bx !== 'number') break;
         const by = (where === 'g' ? P.gy : where === 'p' ? P.py : P.ry) as number;
-        if (where !== 'c' && (sim.nearestAnchorDist(bx as number, by) > reach || (!initial && hc && Math.hypot(hc.x - (bx as number), hc.y - by) < sim.cfg.viewRange + 3))) break;
+        if (where !== 'c' && (sim.nearestAnchorDist(bx as number, by) > reach || (!initial && sim.inHumanView((bx as number), by, sim.cfg.viewRange + 3)))) break;
         // (a place up on a hill or a platform says how high its people stand: params.z)
         const sz = typeof P.z === 'number' ? P.z : G;
         for (let tries = 0; tries < 8; tries++) {
@@ -169,7 +167,7 @@ export function spawnStaff(sim: Sim, initial: boolean) {
           let y = where === 'c' ? sim.rng.range(zn.y0 + 0.3, zn.y1 + 0.7) : by + sim.rng.range(-1.6, 1.6);
           // (those walking round a stupa start somewhere on the way round it)
           if (kind === 'kora') { const k = koraPoint(P as Record<string, number>, sim.rng.range(-Math.PI, Math.PI)); x = k[0] + sim.rng.range(-0.5, 0.5); y = k[1] + sim.rng.range(-0.5, 0.5); }
-          if (where === 'c' && (sim.nearestAnchorDist(x, y) > reach || (!initial && hc && Math.hypot(hc.x - x, hc.y - y) < sim.cfg.viewRange + 1))) continue;
+          if (where === 'c' && (sim.nearestAnchorDist(x, y) > reach || (!initial && sim.inHumanView(x, y, sim.cfg.viewRange + 1)))) continue;
           if (Math.abs(w.surface(x, y, sz + 0.6) - sz) > 0.05 || !sim.canStand(x, y, sz) || !sim.spotClear(x, y, sz, null, 0.45)) continue;
           if (w.matAt(x, y, sz) === Mat.Water || (w.matAt(x, y, sz) === Mat.Road && kind !== 'fire')) continue;
           if (kind === 'beach' && w.matAt(x, y, sz) !== Mat.Sand) continue;

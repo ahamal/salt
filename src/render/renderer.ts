@@ -226,6 +226,7 @@ export class Renderer {
     for (const sk of this.skids) this.scene.remove(sk.mesh);
     this.skids = [];
     this.fx.list = []; this.smoke.list = [];
+    this.world.mend();
     this.buildProps();
   }
 

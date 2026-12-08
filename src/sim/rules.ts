@@ -44,6 +44,7 @@ export function updatePickups(sim: Sim) {
 }
 
 export function collect(sim: Sim, p: Player, c: Char, pk: Pickup): boolean {
+  if (sim.predicting) return false; // a network client rerunning its own movement decides nothing
   const t = pk.type;
   if (t < WP_COUNT) {
     const d = WDEF[t];

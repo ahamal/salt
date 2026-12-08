@@ -15,6 +15,7 @@ export function canAttack(sim: Sim, c: Char): boolean {
 }
 
 export function cycleWeapon(sim: Sim, c: Char, dir: number) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   for (let i = 1; i <= WP_COUNT; i++) {
     const k = (c.wp + dir * i + WP_COUNT * 4) % WP_COUNT;
     if (k === Wp.Pistol || c.ammo[k] > 0) { c.wp = k; return; }
@@ -42,7 +43,7 @@ export function addProj(sim: Sim, k: number, x: number, y: number, z: number, an
 
 /** Gentle aim assist for human players: nudge the shot towards a target near the crosshair. */
 export function assist(sim: Sim, c: Char, range: number): number {
-  const cone = sim.cfg.aimAssist;
+  const cone = c.player >= 0 ? sim.players[c.player].opts.aimAssist : 0;
   const lk = c.lockId >= 0 ? lockPos(sim, c) : null;
   if (lk) { const t = Math.hypot(lk.x - c.x, lk.y - c.y) / 24; return Math.atan2(lk.y + lk.vy * t - c.y, lk.x + lk.vx * t - c.x); }
   if (!cone || c.player < 0 || sim.players[c.player].bot) return c.h;
@@ -77,6 +78,7 @@ function hillAim(sim: Sim, c: Char, aim: number): number {
 }
 
 export function fireChar(sim: Sim, c: Char, srcCar = -1) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const wp = c.wp, d = WDEF[wp];
   const mul = c.ddT > 0 ? 2 : 1;
   const by = c.kind === KIND_COP ? -2 : c.player;
@@ -115,6 +117,7 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
 }
 
 export function fireElectro(sim: Sim, c: Char) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (c.kind === KIND_PLAYER) {
     if (c.ammo[Wp.Electro] <= 0) { bestWeapon(sim, c); return; }
     c.ammo[Wp.Electro] -= 0.5;
@@ -156,11 +159,13 @@ export function fireElectro(sim: Sim, c: Char) {
 }
 
 export function cycleCarWeapon(sim: Sim, car: Car) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const has = [car.mg > 0 || car.type === CAR_TANK, car.mines > 0, car.oil > 0];
   for (let i = 1; i <= 3; i++) { const k = (car.cwp + i) % 3; if (has[k]) { car.cwp = k; return; } }
 }
 
 export function fireCar(sim: Sim, c: Char, car: Car) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (car.cd > 0) return;
   const def = CARS[car.type];
   const fx = Math.cos(car.h), fy = Math.sin(car.h);
@@ -203,6 +208,7 @@ export function fireCar(sim: Sim, c: Char, car: Car) {
 }
 
 export function dropCarItem(sim: Sim, c: Char, car: Car) {
+  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (car.cd > 0) return;
   const def = CARS[car.type];
   const bx = car.x - Math.cos(car.h) * (def.len / 2 + 0.45), by = car.y - Math.sin(car.h) * (def.len / 2 + 0.45);

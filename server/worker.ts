@@ -1,4 +1,4 @@
-// Carjack City on Cloudflare. The Worker answers the addresses that are not files:
+// Salt City on Cloudflare. The Worker answers the addresses that are not files:
 //   GET  /api/quick?map=&mode=   an open match with room, or a new one     -> { code, map }
 //   POST /api/create             a private match with the settings posted  -> { code, map }
 //   GET  /api/list               open matches and how many are playing

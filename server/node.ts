@@ -107,4 +107,4 @@ setInterval(() => {
   while (owed >= 1) { owed -= 1; for (const m of matches.values()) m.server.tick(); }
 }, 8);
 
-http.listen(PORT, () => console.log(`Carjack City server on port ${PORT}: maps ${MAPS.join(', ')}${DELAY ? `, ${DELAY} ms delay each way` : ''}${LOSS ? `, ${LOSS * 100}% loss` : ''}`));
+http.listen(PORT, () => console.log(`Salt City server on port ${PORT}: maps ${MAPS.join(', ')}${DELAY ? `, ${DELAY} ms delay each way` : ''}${LOSS ? `, ${LOSS * 100}% loss` : ''}`));

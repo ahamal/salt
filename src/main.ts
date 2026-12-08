@@ -27,10 +27,10 @@ interface Settings { mode: Mode; bots: number; difficulty: number; cops: number;
   quality: number }
 type Scheme = 'direct' | 'mouse';
 
-const LS = 'carjack-city-settings-v1', LS_OLD = 'bcb-settings-v3'; // settings saved under the game's old working title are carried over
+const LS = 'salt-settings-v1', LS_OLD = ['carjack-city-settings-v1', 'bcb-settings-v3']; // settings saved under the game's earlier names are carried over
 const settings: Settings = Object.assign(
   { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh', quality: -1, still: false, quiet: false } as Settings,
-  JSON.parse(localStorage.getItem(LS) || localStorage.getItem(LS_OLD) || '{}'),
+  JSON.parse(localStorage.getItem(LS) || localStorage.getItem(LS_OLD[0]) || localStorage.getItem(LS_OLD[1]) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
 // Cursor aim became the default; settings saved before that switch over to it once.
@@ -419,8 +419,8 @@ function feelSettings(): HTMLDetailsElement {
   return box;
 }
 
-/** The CC monogram: two overlapping letter Cs, yellow then red, on a dark plate. */
-const LOGO = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 64 64" role="img" aria-label="Carjack City"><rect x="3" y="3" width="58" height="58" rx="13" fill="#14171c" stroke="#ffd23f" stroke-width="4"/><path d="M33.2 22.8 A13 13 0 1 0 33.2 41.2" fill="none" stroke="#ffd23f" stroke-width="7.5"/><path d="M50.2 22.8 A13 13 0 1 0 50.2 41.2" fill="none" stroke="#ff5e5b" stroke-width="7.5"/></svg>`;
+/** The SC monogram: a yellow S and a red C overlapping it, on a dark plate. */
+const LOGO = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 64 64" role="img" aria-label="Salt City"><rect x="3" y="3" width="58" height="58" rx="13" fill="#14171c" stroke="#ffd23f" stroke-width="4"/><path d="M31.5 23.6 C31.5 16.8 12.5 16.8 12.5 25.2 C12.5 33.6 31.5 30.4 31.5 38.8 C31.5 47.2 12.5 47.2 12.5 40.4" fill="none" stroke="#ffd23f" stroke-width="7"/><path d="M50.2 22.8 A13 13 0 1 0 50.2 41.2" fill="none" stroke="#ff5e5b" stroke-width="7.5"/></svg>`;
 
 /** Which card the home screen shows beside the buttons. */
 let menuView: 'practice' | 'private' = 'practice';
@@ -440,7 +440,7 @@ function buildMenu() {
 
   // left: who we are, your name, and the ways in
   const hero = document.createElement('div'); hero.className = 'hero'; home.appendChild(hero);
-  hero.innerHTML = `<div class="brand">${LOGO()}<h1 class="wordmark">Carjack <em>City</em></h1></div>` +
+  hero.innerHTML = `<div class="brand">${LOGO()}<h1 class="wordmark">Salt <em>City</em></h1></div>` +
     `<p class="tagline">Steal it. Wreck it. Run.</p>`;
   const card = document.createElement('div'); card.className = 'card setup'; home.appendChild(card);
   const summary = document.createElement('div'); summary.className = 'summary';
@@ -640,7 +640,7 @@ function buildPause() {
   pauseEl.innerHTML = '';
   const card = document.createElement('div'); card.className = 'card'; card.style.width = 'min(380px, 92vw)'; pauseEl.appendChild(card);
   // online the match does not stop for anybody: this is a menu over it, not a pause
-  card.innerHTML = `<div class="pausehead">${LOGO('small')}<h1>${net ? 'Menu' : 'Paused'}</h1></div><p class="sub">${net ? `Match ${netCode} · it carries on without you · Esc to go back` : 'Carjack City · Esc to resume'}</p>`;
+  card.innerHTML = `<div class="pausehead">${LOGO('small')}<h1>${net ? 'Menu' : 'Paused'}</h1></div><p class="sub">${net ? `Match ${netCode} · it carries on without you · Esc to go back` : 'Salt City · Esc to resume'}</p>`;
   const act = document.createElement('div'); act.className = 'actions'; act.style.flexWrap = 'wrap'; card.appendChild(act);
   const mk = (t: string, f: () => void, cls = '') => { const b = document.createElement('button'); b.textContent = t; b.className = cls; b.onclick = f; act.appendChild(b); };
   mk('RESUME', () => setState('play'), 'go');
@@ -687,7 +687,7 @@ function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn:
   }
   sound.init(); sound.setMuted(settings.muted);
   if (typeof how === 'string') leaveNet();
-  const tokenKey = 'carjack-token-' + code;
+  const tokenKey = 'salt-token-' + code;
   if (how === 'peer') {
     // a match in somebody's browser: be introduced, connect to them, then carry on as for any match
     netNote = 'Connecting to the host…'; buildMenu();

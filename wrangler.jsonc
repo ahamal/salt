@@ -1,9 +1,13 @@
 {
-  // Carjack City on Cloudflare: the built game as static files, a Worker for the few
+  // Salt City on Cloudflare: the built game as static files, a Worker for the few
   // addresses that are not files, one Durable Object per match, and one for the lobby.
   // Build first (npm run build), then: npx wrangler dev (to try it here) or npx wrangler deploy.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "carjack-city",
+  "name": "salt",
+  // The game's own address. Cloudflare makes the DNS record and the certificate for it.
+  // The workers.dev address is kept as a second way in.
+  "routes": [{ "pattern": "salt.ashween.com", "custom_domain": true }],
+  "workers_dev": true,
   "main": "server/worker.ts",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./dist", "binding": "ASSETS" },

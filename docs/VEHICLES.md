@@ -1,7 +1,7 @@
 # Special vehicles — study and implementation notes
 
 Written 2026-12-07. This covers the vehicles beyond ordinary cars that the GTA series uses,
-which of them would make Carjack City better, and how each would be built in this codebase.
+which of them would make Salt City better, and how each would be built in this codebase.
 Everything here is to be built in our own form: our own names, models and rules. The series
 is the reference for what is fun, not a thing to copy.
 

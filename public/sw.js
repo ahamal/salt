@@ -3,7 +3,7 @@
 // once) and from the copy kept here when there is not. Everything else the page asks for
 // from this site (the script, whose name changes with its contents, and the maps) is kept
 // the first time it is fetched. Calls to the match servers are never kept.
-const KEEP = 'carjack-v1';
+const KEEP = 'salt-v1';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== KEEP) await caches.delete(k);

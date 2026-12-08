@@ -1,4 +1,4 @@
-# Carjack City
+# Salt City
 
 An original top-down 3D city combat game for the browser: you against other people and
 bots in a living city with traffic, pedestrians and police. Steal cars, climb fire escapes

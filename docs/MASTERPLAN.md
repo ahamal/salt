@@ -27,7 +27,7 @@ detailed specification of the things they describe, and this plan points into th
 
 ## 0. The goal in one paragraph
 
-Carjack City today is a complete match against bots that runs entirely in one browser tab. The
+Salt City today is a complete match against bots that runs entirely in one browser tab. The
 goal is a game people play together: open a link, press play, and be in a match with other
 people within seconds, with bots filling the empty seats, on a phone as well as a computer,
 at a cost of about a cent per match-hour to run. After that, the game gets deeper (more to do in
@@ -1072,7 +1072,7 @@ Parts 3 to 7 were built in one run, in the plan's order. Online play as a whole 
 |---|---|---|
 | 3 Groundwork | Seats that pass between bots and people, per-player options, `inHumanView`, a fresh world per match (`Sim.broken`, `restoreWorld`), `Sim.hash`, the `predicting` guard, `replica` mode | Every test, soak and compiled map identical before and after; `tests/determinism.test.ts` |
 | 4 Online core | `src/net/`: protocol, `MatchServer`, `NetClient` with smoothing and prediction on foot and driving, rewound bullets | `protocol`, `netplay`, `predict`, `lagcomp` suites; `tools/netsoak.ts` |
-| 5.1 Cloudflare | `server/worker.ts`, `wrangler.jsonc`; deployed as the Worker `carjack-city` | `tools/cftrial.ts` against the live site |
+| 5.1 Cloudflare | `server/worker.ts`, `wrangler.jsonc`; deployed as the Worker `salt` | `tools/cftrial.ts` against the live site |
 | 5.2 Own server | `server/node.ts` (`npm run server`) | Two browser tabs in one match on it |
 | 5.3 Browser host | `src/net/hostworker.ts`, `src/net/p2p.ts`, the `Signal` relay object | One tab hosting, a second joining over WebRTC |
 | 6 Front end | Home (name, quick play, private match, join by code, practice), private setup, waiting room, online results and menu, ping and bot marks on the scoreboard, a slow-link warning | Looked at in the browser pane, locally and on the live site |

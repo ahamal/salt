@@ -1,6 +1,8 @@
 # Master plan: from a bots-only game to a finished online one
 
-Status: plan, not started. Written 2026-12-08 against commit `321abd0`.
+Status: parts 3 to 7 built on 2026-12-08 (section 15 at the end records what was built, what
+was measured and where it differs). Parts 8 to 10 are not started. Written 2026-12-08 against
+commit `321abd0`; the plan itself is left as written.
 
 This is the one document that orders everything still to be built. It is written to be worked
 through from top to bottom by a model working alone, one stage at a time, without asking
@@ -1055,3 +1057,65 @@ was measured, where it differs from the plan, what was left. Leave the plan itse
 - **Shared folder.** Other sessions commit here. Pull before each stage, stage files by name,
   and if a test that passed starts failing in a file you did not touch, look at `git log`
   before looking for your own mistake.
+
+---
+
+## 15. As built (2026-12-08)
+
+Parts 3 to 7 were built in one run, in the plan's order. Online play as a whole is described in
+[NETCODE.md](NETCODE.md); this section is the record against the plan.
+
+### What exists
+
+| Part | Built | Proved by |
+|---|---|---|
+| 3 Groundwork | Seats that pass between bots and people, per-player options, `inHumanView`, a fresh world per match (`Sim.broken`, `restoreWorld`), `Sim.hash`, the `predicting` guard, `replica` mode | Every test, soak and compiled map identical before and after; `tests/determinism.test.ts` |
+| 4 Online core | `src/net/`: protocol, `MatchServer`, `NetClient` with smoothing and prediction on foot and driving, rewound bullets | `protocol`, `netplay`, `predict`, `lagcomp` suites; `tools/netsoak.ts` |
+| 5.1 Cloudflare | `server/worker.ts`, `wrangler.jsonc`; deployed as the Worker `carjack-city` | `tools/cftrial.ts` against the live site |
+| 5.2 Own server | `server/node.ts` (`npm run server`) | Two browser tabs in one match on it |
+| 5.3 Browser host | `src/net/hostworker.ts`, `src/net/p2p.ts`, the `Signal` relay object | One tab hosting, a second joining over WebRTC |
+| 6 Front end | Home (name, quick play, private match, join by code, practice), private setup, waiting room, online results and menu, ping and bot marks on the scoreboard, a slow-link warning | Looked at in the browser pane, locally and on the live site |
+| 7 Reach | Gamepad, touch controls, drawing quality with Auto, manifest and service worker | Touch driven by synthetic pointers in a 844 x 390 view; the rest by reading |
+
+### Numbers
+
+- **The Cloudflare trial passed.** On the deployed Worker, two clients on Saltmarsh for five
+  minutes: 60.03 ticks a second, no ticks dropped, worst gap between timer turns 16 ms, 17 ms
+  ping. Eight clients on Kathmandu for two and a half minutes: 60.11 ticks a second, none
+  dropped. An empty match was gone from the lobby 30 seconds after the last client left.
+  The 16 ms `setInterval` and reading `Date.now()` once a turn work as planned; no fallback was
+  needed.
+- Bandwidth, server time, prediction error and hit rates are in NETCODE.md part 5.
+
+### Where it differs from the plan
+
+- **`main.ts` kept its loop and menus.** The session seam (4.2) is a `net` variable and a branch
+  in the frame loop, not a `Session` interface, and the menus were not moved to `src/ui/`. Input
+  for sticks is in `src/input/sticks.ts`; the keyboard and mouse stayed where they were.
+- **Platform fact learned:** a Durable Object receives binary WebSocket messages as Blobs unless
+  `binaryType` is set to `'arraybuffer'` on the accepted socket.
+- **A match's map checksum** is checked by the client on welcome, so a server must build its
+  maps as `tools/compile-maps.ts` does (named by title). `server/node.ts` does.
+- **Snapshots are stamped with the server's running tick count**, not the match's, so a match
+  waiting to start is not taken for a dead link.
+- **Quick play prefers the map the asker has loaded**: it joins the fullest open match anywhere,
+  but will not send somebody to an empty match on another map (which would mean a page reload).
+  Joining a match on another map reloads the page on that map.
+- **Browser-hosted matches use two WebRTC channels** (one that loses nothing for hello, welcome
+  and the lobby; one that never waits for inputs and snapshots) in place of splitting large
+  messages. No TURN relay is configured, so players behind strict networks cannot join one.
+- **Not built from part 6:** the six fixed call-outs, the hold-to-see scoreboard on backquote
+  (the compact scoreboard is always shown, as before, now with ping and bot marks), spectating
+  the killer, "bots stand still" and "no traffic" practice toggles, the first-run prompt.
+- **Not built from part 7:** rumble on a nearby blast (only on being hit); the phone frame-rate
+  target was not measured; touch was never tried on a real phone.
+- **Tests not written:** `worker.test.ts`, `nodeserver.test.ts`, `p2p.test.ts`. Those three
+  hosts were checked by running them.
+
+### Waiting for the owner
+
+- **Play it from two networks.** Everything was measured by script or seen in one browser.
+- **The deployment is live** at the Worker's `workers.dev` address on the free plan. Decide on
+  the paid plan and a spending limit before sharing it widely; a custom domain if wanted.
+- **TURN key** for browser-hosted matches across strict networks (optional).
+- **A real phone and a real gamepad** have not touched it.

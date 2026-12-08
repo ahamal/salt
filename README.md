@@ -1,7 +1,7 @@
 # Carjack City
 
-An original top-down 3D city combat game for the browser: you against bots in a
-living city with traffic, pedestrians and police. Steal cars, climb fire escapes
+An original top-down 3D city combat game for the browser: you against other people and
+bots in a living city with traffic, pedestrians and police. Steal cars, climb fire escapes
 to rooftops, grab weapons and power-ups, and win one of three match modes.
 
 The map and art are placeholders. Graphics are low-poly boxes generated in
@@ -20,12 +20,35 @@ npm run dev
 Then open the address Vite prints. Add `?map=miami`, `?map=saltmarsh` or `?map=kathmandu` to start on a map
 (`?map=templetest` shows every temple shape on one small test map; `?map=fabrictest` a round stupa in a tangle of lanes and angled houses).
 
+## Play online
+
+The home screen offers four ways in:
+
+- **Quick play** puts you in an open match with room, or starts one filled with bots that others can join.
+- **Private match** sets up a match and gives you a link to send. It runs on the game's servers, or, on a computer, in your own browser tab with friends connecting straight to you (the match then ends when you close the tab).
+- **Join** takes a match code; a link with `?game=<code>` does the same.
+- **Practice** is you against bots in your own browser, with no connection needed.
+
+Bots fill empty seats and are marked as bots. A person who joins takes over a bot's seat and score; when they leave, a bot takes it back.
+
+There are three ways to run the match servers, all running the same code (`src/net/server.ts`):
+
+| Where | How |
+|---|---|
+| Cloudflare (the public game) | `npm run build`, then `npx wrangler deploy`. One Durable Object per match, billed only while somebody is in it. `npx wrangler dev` runs the same thing on this machine. |
+| A server of your own | `npm run server` (Node, port 8787; `--port`, `--maps`, and `--delay`/`--loss` to feel a bad link). Open the game with `?server=ws://localhost:8787`. A page served over https needs a secure address: put a tunnel such as `cloudflared tunnel --url http://localhost:8787` in front and use the `wss://` address it prints. |
+| In a browser tab | Private match, "This computer". Nothing to install. |
+
+How it works, and what was measured, is in [docs/NETCODE.md](docs/NETCODE.md).
+
 Other scripts:
 
 - `npm test` runs every test suite in `tests/`, a few at a time, and lists any failures. `npm test -- cars people` runs just those.
 - `npm run build` typechecks and makes a production build in `dist/`.
 - `npm run maps` compiles the map recipes in `maps/` into `public/maps/*.map` (done automatically by `dev` and `build`).
 - `npm run soak` plays bot-only matches headless in all three modes and prints stats; `npm run pace -- miami 8` measures a map's pace over four seeded matches.
+- `npm run netsoak -- kathmandu 8 60 2` measures what online play costs (bandwidth, server time, prediction error) for a map, a number of clients, a delay in ms and a loss in percent.
+- `npx tsx tools/cftrial.ts <http address> 2 60` connects real clients to a running server and reports whether the match keeps time.
 
 ## Controls
 
@@ -41,6 +64,8 @@ Other scripts:
 | Full map (the match carries on) | `Tab`, or the button on the minimap |
 | Helicopter: climb / sink | `Space` / `Shift` (then `W` `S` `A` `D` to fly and turn, fire for the nose gun) |
 | Horn, mute, pause | `H`, `M`, `Esc` |
+
+A gamepad works throughout: left stick moves, right stick aims, right trigger fires (and accelerates when driving, with the left trigger as the brake and the right bumper to fire), `A` jumps, `B` rolls, `X` gets in and out, `Y` and the bumpers change weapon, `Start` pauses. On a touch screen the left thumb gets a stick wherever it lands and the right an aiming stick that fires when pushed past half way, with buttons above it.
 
 The table shows the keys shared by all schemes. Two control modes are in the menu, and both aim with the mouse:
 
@@ -88,11 +113,16 @@ src/
                     the height-field tool and the temple shapes built with it, the street fabric
                     (grown lanes and plots), the clean-up
                     pass, the compiled .map format, and the old procedural island
+  net/              online play: the protocol, the match server, the client with its copy of the
+                    match and prediction, the lobby list, hosting in a browser over WebRTC
+  input/            gamepad and touch controls
   render/           the Three.js view (renderer, models, world mesh, particles), HUD and sound
 maps/               the map recipes: Saltmarsh, Miami, Kathmandu, the old island, the road test, the temple test
+server/             the match server's hosts: worker.ts for Cloudflare, node.ts for a machine of your own
 tests/              the test suites (npm test)
 tools/              the map compiler and headless soaks and reports
-docs/               design notes: physics, vehicles, city life, the roadmap, the plan for sloped
+docs/               MASTERPLAN.md orders everything still to build; NETCODE.md is online play as built;
+                    design notes: physics, vehicles, city life, the roadmap, the plan for sloped
                     ground, domes and curved roads (HIFI_WORLD.md), and free-form buildings and
                     grown streets (FREEFORM.md);
                     research/ holds the reference research on the games that inspired the mechanics

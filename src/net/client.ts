@@ -12,6 +12,7 @@ import { Edge, Shape } from '../sim/world';
 import { updateChar } from '../sim/onfoot';
 import { updateCar } from '../sim/driving';
 import { bucket } from '../sim/props';
+import { predictContacts } from './predict';
 import type { Conn } from './transport';
 import { Reader, Writer } from './wire';
 import {
@@ -312,9 +313,13 @@ export class NetClient {
     own.input = input; own.ai = ai; own.kind = kind; own.player = player; own.color = color; own.walk = walk;
     this.ownCar = car;
     if (!can) {
-      // back to where the blend had it; frame() goes on placing it
+      // back to where it was; frame() goes on placing it from the snapshots. If it was being
+      // moved ahead until now, it is eased from where it was drawn to where the snapshots have it.
       own.x = bx; own.y = by; own.z = bz; own.px = px; own.py = py; own.pz = pz;
-      this.predicting = false; this.predictingCar = false; this.offX = this.offY = this.offZ = this.offH = 0;
+      if (was) this.hand = { x: wasCar ? wasCar.x : bx, y: wasCar ? wasCar.y : by, z: wasCar ? wasCar.z : bz };
+      this.predicting = false; this.predictingCar = false;
+      if (!was && !this.hand) this.offX = this.offY = this.offZ = 0;
+      this.offH = 0;
       return;
     }
     if (car) { const pxc = car.px, pyc = car.py, pzc = car.pz, ph = car.ph; Object.assign(car, this.sv); car.px = pxc; car.py = pyc; car.pz = pzc; car.ph = ph; }
@@ -323,7 +328,13 @@ export class NetClient {
     const n = (this.seq - ackSeq) & 0xffff;
     if (n < RING - 1) for (let k = n - 1; k >= 0; k--) this.predictOne(this.inputs[(this.seq - k) & (RING - 1)]);
     own.px = px; own.py = py; own.pz = pz;
-    if (!was || wasCar !== car) { this.offX = this.offY = this.offZ = this.offH = 0; return; }
+    if (!was || wasCar !== car) {
+      // taking the body up again: ease from where the snapshots had it drawn to where it is now
+      const ex = (car && wasCar === car ? cbx : bx) - (car ? car.x : own.x), ey = (car && wasCar === car ? cby : by) - (car ? car.y : own.y), ez = (car && wasCar === car ? cbz : bz) - (car ? car.z : own.z);
+      this.hand = null; this.offH = 0;
+      if (Math.hypot(ex, ey, ez) < 3) { this.offX = ex; this.offY = ey; this.offZ = ez; } else this.offX = this.offY = this.offZ = 0;
+      return;
+    }
     // How far the answer moved the body from where it was being drawn. It is not shown as a
     // jump: the body is drawn that much off, and the offset is let go over a moment.
     const ex = (car ? cbx : bx) - (car ? car.x : own.x), ey = (car ? cby : by) - (car ? car.y : own.y), ez = (car ? cbz : bz) - (car ? car.z : own.z);
@@ -342,6 +353,7 @@ export class NetClient {
     sim.predicting = true;
     updateChar(sim, own);
     if (this.ownCar && own.car === this.ownCar.id) { updateCar(sim, this.ownCar); own.x = this.ownCar.x; own.y = this.ownCar.y; own.z = this.ownCar.z; }
+    else predictContacts(sim, own);
     sim.predicting = false;
     sim.events.length = n;
   }
@@ -366,7 +378,8 @@ export class NetClient {
     sim.tick++; sim.time += DT;
     if (this.own && this.predicting) this.predictOne(inp);
     // the offset that hides a correction is let go, a quarter at a time
-    this.offX *= 0.75; this.offY *= 0.75; this.offZ *= 0.75; this.offH *= 0.72;
+    this.offX *= 0.8; this.offY *= 0.8; this.offZ *= 0.8; this.offH *= 0.75;
+    if (Math.abs(this.offX) + Math.abs(this.offY) + Math.abs(this.offZ) < 0.002) this.offX = this.offY = this.offZ = 0;
     for (const e of this.chars.values()) {
       const c = e.o;
       if (c.dead) c.deadT += DT;
@@ -417,6 +430,19 @@ export class NetClient {
       c.px = c.x; c.py = c.y; c.pz = c.z;
       if (!c.dead) c.walk += Math.min(0.5, Math.hypot(c.x - ox, c.y - oy));
     }
+    // the player's own body drawn from snapshots, just after it stopped being moved ahead: eased across
+    if (this.own && !this.predicting) {
+      const c = this.own, car = c.car >= 0 ? sim.carMap.get(c.car) ?? null : null, o = car ?? c;
+      if (this.hand) {
+        const ex = this.hand.x - o.x, ey = this.hand.y - o.y, ez = this.hand.z - o.z;
+        this.hand = null;
+        if (Math.hypot(ex, ey, ez) < 3) { this.offX = ex; this.offY = ey; this.offZ = ez; } else this.offX = this.offY = this.offZ = 0;
+      }
+      if (this.offX || this.offY || this.offZ) {
+        if (car) { car.x += this.offX; car.y += this.offY; car.z += this.offZ; car.px = car.x; car.py = car.y; car.pz = car.z; }
+        c.x += this.offX; c.y += this.offY; c.z += this.offZ; c.px = c.x; c.py = c.y; c.pz = c.z;
+      }
+    }
     // the player's own body, drawn where it was before the last correction and easing to where it is
     if (this.own && this.predicting && (this.offX || this.offY || this.offZ || this.offH)) {
       const o = this.ownCar && this.predictingCar ? this.ownCar : null, c = this.own;
@@ -426,6 +452,8 @@ export class NetClient {
     }
   }
   private dX = 0; private dY = 0; private dZ = 0; private dH = 0; private dCar: Car | null = null;
+  /** Where the player's own body was last drawn while it was being moved ahead, when that has just stopped. */
+  private hand: { x: number; y: number; z: number } | null = null;
   /** Take the drawing offset back off, so the next tick starts from where the body really is. */
   private unoffset() {
     if (!this.drawn) return;

@@ -498,7 +498,7 @@ let netCode = '';
 async function quickPlay() {
   netNote = 'Finding a match…'; buildMenu();
   try {
-    const res = await fetch(`${httpBase}/api/quick`);
+    const res = await fetch(`${httpBase}/api/quick?prefer=${encodeURIComponent(mapId)}`);
     const j = await res.json();
     if (!res.ok || !j.code) throw new Error(j.error || 'No answer from the server.');
     joinOnline(j.code, j.map);

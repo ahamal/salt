@@ -46,10 +46,11 @@ const http = createServer((req, res) => {
   if (url.pathname === '/api/list') return json(200, lobby.summary(nowS()));
   if (url.pathname === '/api/quick') {
     const want = url.searchParams.get('map') ?? undefined, mode = url.searchParams.get('mode') ?? undefined;
-    const found = lobby.quick(nowS(), want && MAPS.includes(want) ? want : undefined, mode);
+    const prefer = url.searchParams.get('prefer') ?? undefined;
+    const found = lobby.quick(nowS(), want && MAPS.includes(want) ? want : undefined, mode, prefer);
     if (found) return json(200, { code: found.code, map: found.map });
     if (matches.size >= 200) return json(503, { error: 'The servers are full. Try again in a minute.' });
-    const settings = cleanSettings({ map: want, mode }, MAPS, true);
+    const settings = cleanSettings({ map: want ?? prefer, mode }, MAPS, true);
     const code = newCode(); open(code, settings, true);
     return json(200, { code, map: settings.map });
   }

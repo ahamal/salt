@@ -22,14 +22,19 @@ export class LobbyList {
   }
   /** Forget matches not heard from for a minute. */
   prune(now: number) { for (const [k, v] of this.list) if (now - v.at > 60) this.list.delete(k); }
-  /** The open match with room that has the most people in it (on this map and in this mode, if asked for). */
-  quick(now: number, map?: string, mode?: string): Listed | null {
+  /**
+   * The open match with room that has the most people in it (on this map and in this mode, if
+   * asked for). `prefer` is the map the asker already has loaded: it wins a tie, and an empty
+   * match on some other map is not worth sending them to (null: make a new one on theirs).
+   */
+  quick(now: number, map?: string, mode?: string, prefer?: string): Listed | null {
     this.prune(now);
     let best: Listed | null = null;
     for (const e of this.list.values()) {
       if (!e.open || e.humans >= e.seats || (map && e.map !== map) || (mode && e.mode !== mode)) continue;
-      if (!best || e.humans > best.humans) best = e;
+      if (!best || e.humans > best.humans || (e.humans === best.humans && e.map === prefer && best.map !== prefer)) best = e;
     }
+    if (best && best.humans === 0 && prefer && best.map !== prefer) return null;
     return best;
   }
   summary(now: number) {

@@ -23,7 +23,8 @@ export function audit(sim: Sim, since = 0): Record<string, number> {
   for (const c of chars) {
     if (!fresh(c)) continue;
     // (a rider thrown off a bike starts where the bike is, which is as intended)
-    for (const a of cars) if (!CARS[a.type].bike && Math.abs(a.z - c.z) < 0.8 && sim.pointInCar(a, c.x, c.y, 0.1)) n['person in car']++;
+    // (nor is a car that is on the move: it drove into them in the tick they appeared, which is a collision and not a bad placing)
+    for (const a of cars) if (!CARS[a.type].bike && Math.abs(a.z - c.z) < 0.8 && (since === 0 || Math.hypot(a.vx, a.vy) < 1) && sim.pointInCar(a, c.x, c.y, 0.1)) n['person in car']++;
     for (const p of props) if (Math.abs(p.z - c.z) < 0.6 && Math.hypot(p.x - c.x, p.y - c.y) < PROPS[p.type].r + 0.1) n['person in prop']++;
     for (const o of chars) if (o.id < c.id && Math.abs(o.z - c.z) < 0.7 && Math.hypot(o.x - c.x, o.y - c.y) < 0.3) n['person on person']++; // (well inside each other: two people squeezed beside a car can touch closer than they stand apart)
   }

@@ -245,7 +245,8 @@ export class Hud {
         this.weapon.innerHTML = `<span>${isIt ? 'NO WEAPONS' : parts.join(' · ') || 'No car weapons'}</span><span></span>`;
       } else {
         this.carinfo.style.display = 'none';
-        const a = c.wp === Wp.Pistol ? '∞' : String(Math.ceil(c.ammo[c.wp]));
+        const md = WDEF[c.wp];
+        const a = c.reloadT > 0 ? 'reloading' : md.mag > 0 ? `${c.mag[c.wp]} / ${c.wp === Wp.Pistol ? '∞' : Math.max(0, Math.ceil(c.ammo[c.wp]) - c.mag[c.wp])}` : c.wp === Wp.Pistol ? '∞' : String(Math.ceil(c.ammo[c.wp]));
         this.weapon.innerHTML = isIt ? '<span>NO WEAPONS</span><span></span>' : `<span>${WDEF[c.wp].name}</span><span>${a}</span>`;
       }
       const b: string[] = [];

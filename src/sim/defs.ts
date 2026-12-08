@@ -25,6 +25,8 @@ export interface Input {
   throttle: number; steer: number; handbrake: boolean; horn: boolean;
   /** Hold to sprint on foot (uses stamina); tap roll to dodge, vault a rail, or put out fire. */
   sprint: boolean; roll: boolean;
+  /** Tap to reload the weapon in hand (it reloads by itself when the magazine is empty). */
+  reload: boolean;
   /**
    * The character or car the player's cursor is on (picked on screen by the client), or -1
    * for nobody. -2 means the control scheme has no cursor, and the game picks whoever is ahead.
@@ -41,7 +43,7 @@ export interface Input {
 }
 
 export function emptyInput(): Input {
-  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, aimId: -2, aimCar: false, lockDir: null, tz: null, td: 0 };
+  return { mx: 0, my: 0, face: null, fire: false, jump: false, enter: false, wnext: 0, special: false, throttle: 0, steer: 0, handbrake: false, horn: false, sprint: false, roll: false, reload: false, aimId: -2, aimCar: false, lockDir: null, tz: null, td: 0 };
 }
 
 export const KIND_PLAYER = 0, KIND_PED = 1, KIND_COP = 2;
@@ -52,6 +54,12 @@ export interface Char {
   vx: number; vy: number; vz: number; grounded: boolean; fallFrom: number;
   hp: number; armor: number; dead: boolean; deadT: number; car: number;
   ammo: number[]; wp: number; cd: number; speed: number;
+  /**
+   * Rounds loaded, per weapon (players only; police and armed people of the city never reload).
+   * reloadT is the time left reloading the weapon in hand, reloadWp which weapon that is, and
+   * bloom (0..1) how much sustained fire has loosened the aim: it tightens again in under a second.
+   */
+  mag: number[]; reloadT: number; reloadWp: number; bloom: number; pReload: boolean;
   /** Soft lock: id of the locked character or car (-1 none), the aim angle when it was taken, and timers. */
   lockId: number; lockCar: boolean; lockLost: number; lockIdle: number; pFire: boolean;
   /** The target that pressing fire would lock on to right now (-1 none), for the preview bracket. */
@@ -148,6 +156,8 @@ export interface Proj {
   k: number; x: number; y: number; z: number; px: number; py: number; pz: number;
   vx: number; vy: number; vz: number; life: number;
   by: number; src: number; srcCar: number; dmg: number; hit: number[] | null; rest: boolean;
+  /** How long the shot had to live when fired (a bullet hits softer over the second half of its flight). */
+  max?: number;
 }
 
 export const PK_BULLET = 0, PK_ROCKET = 1, PK_FLAME = 2, PK_GRENADE = 3, PK_MOLOTOV = 4, PK_SHELL = 5, /** a fire engine's jet: knocks down, puts out, does no damage */ PK_WATER = 6;

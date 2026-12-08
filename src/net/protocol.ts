@@ -12,7 +12,7 @@ import { CARS } from '../sim/data/vehicles';
 import { WP_COUNT } from '../sim/data/weapons';
 
 /** Raised whenever a table or message below changes. A server refuses a client with another number. */
-export const PROTO = 2;
+export const PROTO = 3;
 
 // message types, client to server
 export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5, /** one of the fixed call-outs, by number */ C_CALL = 6;
@@ -39,7 +39,7 @@ const clampI8 = (v: number) => Math.max(-127, Math.min(127, Math.round(v)));
 
 // ---------------------------------------------------------------- inputs
 const B_FIRE = 1, B_JUMP = 2, B_ENTER = 4, B_SPECIAL = 8, B_HAND = 16, B_HORN = 32, B_SPRINT = 64, B_ROLL = 128,
-  B_NEXT = 256, B_PREV = 512, B_FACE = 1024, B_LOCKDIR = 2048, B_TZ = 4096, B_AIMCAR = 8192;
+  B_NEXT = 256, B_PREV = 512, B_FACE = 1024, B_LOCKDIR = 2048, B_TZ = 4096, B_AIMCAR = 8192, B_RELOAD = 16384;
 /** Bytes one packed input takes. */
 export const INPUT_BYTES = 15;
 
@@ -48,7 +48,7 @@ export function packInput(w: Writer, i: Input) {
   if (i.fire) b |= B_FIRE; if (i.jump) b |= B_JUMP; if (i.enter) b |= B_ENTER; if (i.special) b |= B_SPECIAL;
   if (i.handbrake) b |= B_HAND; if (i.horn) b |= B_HORN; if (i.sprint) b |= B_SPRINT; if (i.roll) b |= B_ROLL;
   if (i.wnext > 0) b |= B_NEXT; if (i.wnext < 0) b |= B_PREV;
-  if (i.face != null) b |= B_FACE; if (i.lockDir != null) b |= B_LOCKDIR; if (i.tz != null) b |= B_TZ; if (i.aimCar) b |= B_AIMCAR;
+  if (i.face != null) b |= B_FACE; if (i.lockDir != null) b |= B_LOCKDIR; if (i.tz != null) b |= B_TZ; if (i.aimCar) b |= B_AIMCAR; if (i.reload) b |= B_RELOAD;
   w.u16(b);
   w.i8(clampI8(i.mx * 127)); w.i8(clampI8(i.my * 127));
   // throttle and steering share a byte: each a whole number from -7 to 7 (the keyboard only uses the ends)
@@ -63,7 +63,7 @@ export function packInput(w: Writer, i: Input) {
 export function unpackInput(r: Reader, out: Input = emptyInput()): Input {
   const b = r.u16();
   out.fire = !!(b & B_FIRE); out.jump = !!(b & B_JUMP); out.enter = !!(b & B_ENTER); out.special = !!(b & B_SPECIAL);
-  out.handbrake = !!(b & B_HAND); out.horn = !!(b & B_HORN); out.sprint = !!(b & B_SPRINT); out.roll = !!(b & B_ROLL);
+  out.handbrake = !!(b & B_HAND); out.horn = !!(b & B_HORN); out.sprint = !!(b & B_SPRINT); out.roll = !!(b & B_ROLL); out.reload = !!(b & B_RELOAD);
   out.wnext = b & B_NEXT ? 1 : b & B_PREV ? -1 : 0;
   out.mx = r.i8() / 127; out.my = r.i8() / 127;
   const ts = r.u8();
@@ -203,7 +203,7 @@ export function readGroups<T>(r: Reader, fields: Field<T>[], base: Int32Array | 
 // ---------------------------------------------------------------- the client's own body, in full
 // Not rounded to a grid: the client reruns its inputs from these, and must start where the server was.
 const OWN_CHAR_F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'h', 'fallFrom', 'stamina', 'stamDelay', 'rollT', 'rollCd', 'rollA', 'slideT', 'stunT', 'hp', 'armor', 'cd',
-  'invulnT', 'invisT', 'ddT', 'burnT', 'doorT', 'arrestT', 'drownT', 'hitCd', 'speed', 'lockX', 'lockY', 'lockLost', 'lockIdle'] as const;
+  'invulnT', 'invisT', 'ddT', 'burnT', 'doorT', 'arrestT', 'drownT', 'hitCd', 'speed', 'lockX', 'lockY', 'lockLost', 'lockIdle', 'reloadT', 'bloom'] as const;
 const OWN_CAR_F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'w', 'pitch', 'roll', 'pitchV', 'rollV', 'thr', 'steer', 'slipT', 'airT', 'rotor', 'turret', 'hp', 'holdT', 'overT', 'cd', 'fireT', 'sinkT', 'door', 'doorT'] as const;
 
 export function packOwnChar(w: Writer, c: Char) {
@@ -214,6 +214,8 @@ export function packOwnChar(w: Writer, c: Char) {
   w.i8(c.climb); w.i8(c.slide); w.i8(c.pNext); w.u8(c.door); w.i8(c.doorSide); w.u8(c.wp);
   w.varint(c.onCar + 1); w.varint(c.doorCar + 1); w.varint(c.car + 1); w.i32(c.lockId); w.i32(c.candId);
   for (let i = 0; i < WP_COUNT; i++) w.u16(Math.max(0, Math.min(65535, c.ammo[i])));
+  for (let i = 0; i < WP_COUNT; i++) w.u8(Math.max(0, Math.min(255, c.mag[i])));
+  w.u8(c.reloadWp);
 }
 export function unpackOwnChar(r: Reader, c: Char) {
   c.id = r.varint();
@@ -224,6 +226,8 @@ export function unpackOwnChar(r: Reader, c: Char) {
   c.climb = r.i8(); c.slide = r.i8(); c.pNext = r.i8(); c.door = r.u8(); c.doorSide = r.i8(); c.wp = r.u8();
   c.onCar = r.varint() - 1; c.doorCar = r.varint() - 1; c.car = r.varint() - 1; c.lockId = r.i32(); c.candId = r.i32();
   for (let i = 0; i < WP_COUNT; i++) c.ammo[i] = r.u16();
+  for (let i = 0; i < WP_COUNT; i++) c.mag[i] = r.u8();
+  c.reloadWp = r.u8();
 }
 export function packOwnCar(w: Writer, c: Car) {
   w.varint(c.id);

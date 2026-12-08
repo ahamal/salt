@@ -41,6 +41,10 @@ export function placeBeside(sim: Sim, c: Char, car: Car): boolean {
     // not on the far side of a wall or fence from the car
     if (!canStand(sim, x, y, car.z) || sim.world.edgeBlocks(car.x, car.y, x, y, car.z, MOVER_CHAR)) continue;
     if (sim.spotClear(x, y, car.z, c)) { bx = x; by = y; room = 99; break; }
+    // (a spot inside another vehicle is no spot at all, however few people are near it)
+    let inCar = false;
+    for (const o2 of sim.cars) if (o2 !== car && !o2.dead && Math.abs(o2.z - car.z) < 0.8 && Math.abs(o2.x - x) < 5 && Math.abs(o2.y - y) < 5 && pointInCar(sim, o2, x, y, 0.15)) { inCar = true; break; }
+    if (inCar) continue;
     let near = 9;
     for (const p of sim.chars) if (p !== c && !p.dead && p.car < 0 && Math.abs(p.z - car.z) < 0.8) near = Math.min(near, Math.hypot(p.x - x, p.y - y));
     if (near > room) { room = near; bx = x; by = y; }

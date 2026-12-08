@@ -50,7 +50,7 @@ export function projHit(sim: Sim, p: Proj): boolean {
       continue;
     }
     if (p.k === PK_BULLET) {
-      hurt(sim, c, p.dmg, p.by, 'shot');
+      hurt(sim, c, p.dmg * falloff(p), p.by, 'shot');
       c.vx += p.vx * 0.03; c.vy += p.vy * 0.03;
       sim.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 1, by: p.by });
     } else hurt(sim, c, p.dmg, p.by, 'rocket');
@@ -79,12 +79,19 @@ export function projHit(sim: Sim, p: Proj): boolean {
     }
     if (p.k === PK_BULLET) {
       // (armour plate lets only a share of a bullet through)
-      damageCar(sim, car, p.dmg * 0.55 * (CARS[car.type].armor ?? 1), p.by);
+      damageCar(sim, car, p.dmg * falloff(p) * 0.55 * (CARS[car.type].armor ?? 1), p.by);
       sim.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 0, by: p.by });
     } else damageCar(sim, car, p.dmg * 0.7, p.by);
     return true;
   }
   return false;
+}
+
+/** A bullet hits at full strength over the first half of its flight, then softer, down to 65% at the very end of its reach. */
+function falloff(p: Proj): number {
+  if (!p.max) return 1;
+  const f = 1 - p.life / p.max;
+  return f < 0.5 ? 1 : 1 - (f - 0.5) * 0.7;
 }
 
 export function updateProjs(sim: Sim) {

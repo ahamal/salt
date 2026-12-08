@@ -8,7 +8,7 @@ export interface Sticks {
   /** Right stick, the same way. Pushed far enough, it is where the player aims. */
   rx: number; ry: number;
   fire: boolean; sprint: boolean; jump: boolean; roll: boolean; enter: boolean; special: boolean; horn: boolean;
-  next: boolean; prev: boolean;
+  next: boolean; prev: boolean; reload: boolean;
   /** Fire while driving (the trigger is the accelerator then). */
   carFire: boolean;
   /** Pedals, 0..1 each. */
@@ -16,7 +16,7 @@ export interface Sticks {
   /** Start and Back on a pad. */
   pause: boolean; map: boolean;
 }
-export const noSticks = (): Sticks => ({ lx: 0, ly: 0, rx: 0, ry: 0, fire: false, sprint: false, jump: false, roll: false, enter: false, special: false, horn: false, next: false, prev: false, carFire: false, gas: 0, brake: 0, pause: false, map: false });
+export const noSticks = (): Sticks => ({ lx: 0, ly: 0, rx: 0, ry: 0, fire: false, sprint: false, jump: false, roll: false, enter: false, special: false, horn: false, next: false, prev: false, reload: false, carFire: false, gas: 0, brake: 0, pause: false, map: false });
 
 // ---------------------------------------------------------------- gamepad
 const DEAD = 0.18;
@@ -34,7 +34,7 @@ export function readPad(out: Sticks): boolean {
   // right trigger fire and the accelerator, left trigger sprint and the brake, click the left stick for the horn
   out.jump = b(0); out.roll = b(1); out.special = b(1); out.enter = b(2); out.next = b(3) || b(5); out.prev = b(4);
   out.gas = v(7); out.brake = v(6); out.fire = v(7) > 0.3; out.sprint = v(6) > 0.3 || b(10); out.horn = b(10);
-  out.carFire = b(5);
+  out.carFire = b(5); out.reload = b(11);
   out.pause = b(9); out.map = b(8);
   let any = out.lx !== 0 || out.ly !== 0 || out.rx !== 0 || out.ry !== 0 || out.gas > 0.05 || out.brake > 0.05;
   for (let i = 0; i < p.buttons.length && !any; i++) if (p.buttons[i].pressed) any = true;

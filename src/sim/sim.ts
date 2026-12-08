@@ -15,7 +15,7 @@ import { Nav } from './nav';
 import { GameMap } from './gamemap';
 import { Rng } from './rng';
 import { DT, MOVE, Input, emptyInput, Char, Car, Proj, FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, KIND_PLAYER, KIND_PED, TEAMS } from './defs';
-import { Wp, WP_COUNT, PT, ptName } from './data/weapons';
+import { Wp, WP_COUNT, WDEF, PT, ptName } from './data/weapons';
 import { CARS, CAR_MOTO, CAR_BICYCLE, HELI, CarDef } from './data/vehicles';
 import { DISTRICT_CLASS, PARKED, pickMix } from './data/districts';
 import { PROPS, PropT } from './data/props';
@@ -121,6 +121,7 @@ export class Sim {
       id: this.nextId++, kind, player: -1, x, y, z, px: x, py: y, pz: z, h: 0, vx: 0, vy: 0, vz: 0, grounded: true, fallFrom: z,
       hp: kind === KIND_PED ? 40 : 100, armor: 0, dead: false, deadT: 0, car: -1,
       ammo: new Array(WP_COUNT).fill(0), wp: Wp.Pistol, cd: 0, speed: kind === KIND_PED ? 0.9 : MOVE.run,
+      mag: WDEF.map(d => d.mag), reloadT: 0, reloadWp: 0, bloom: 0, pReload: false,
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
@@ -358,7 +359,8 @@ export class Sim {
     doors.sort((a, b) => Math.hypot((a.params!.rx as number) - p.dx, (a.params!.ry as number) - p.dy) - Math.hypot((b.params!.rx as number) - p.dx, (b.params!.ry as number) - p.dy));
     for (const zn of doors) {
       const x = zn.params!.rx as number, y = zn.params!.ry as number, z = this.world.surface(x, y, this.world.ground + 0.6);
-      if (Math.abs(z - this.world.ground) > 0.05 || !canStand(this, x, y, z)) continue;
+      // (ground to stand on, and nothing standing on it: a car left across the door sends them to the next)
+      if (Math.abs(z - this.world.ground) > 0.05 || !canStand(this, x, y, z) || !this.spotClear(x, y, z)) continue;
       let near = false;
       for (const q of this.players) { if (q === p) continue; const c = this.playerChar(q); if (c && Math.hypot(c.x - x, c.y - y) < 14) { near = true; break; } }
       if (!near) return { x, y, z };

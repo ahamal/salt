@@ -13,7 +13,7 @@ import { hurt, takeAway } from './damage';
 import { doorStep, exitCar, freeDoor, tryEnter } from './doors';
 import { lockPos, updateLock } from './lockon';
 import { charProps } from './props';
-import { canAttack, cycleCarWeapon, cycleWeapon, dropCarItem, fireCar, fireChar, fireElectro } from './weapons';
+import { canAttack, cycleCarWeapon, cycleWeapon, dropCarItem, fireCar, fireChar, fireElectro, loaded, reloadStep } from './weapons';
 
 // ---------------------------------------------------------------- characters
 const GR = { gx: 0, gy: 0 };
@@ -256,7 +256,8 @@ export function updateChar(sim: Sim, c: Char) {
       if (CARS[car.type].bike) {
         // a rider has their hands free enough for a handgun, fired where they aim (or straight ahead)
         if (nextEdge) cycleWeapon(sim, c, inp.wnext);
-        if (inp.fire && c.cd <= 0 && (c.wp === Wp.Pistol || c.wp === Wp.SMG) && canAttack(sim, c)) { if (inp.face != null) c.h = inp.face; fireChar(sim, c, car.id); }
+        if (!sim.predicting) reloadStep(sim, c, DT);
+        if (inp.fire && c.cd <= 0 && (c.wp === Wp.Pistol || c.wp === Wp.SMG) && loaded(c) && canAttack(sim, c)) { if (inp.face != null) c.h = inp.face; fireChar(sim, c, car.id); }
       } else {
         if (nextEdge) cycleCarWeapon(sim, car);
         if (inp.fire && canAttack(sim, c)) fireCar(sim, c, car);
@@ -456,10 +457,11 @@ export function updateChar(sim: Sim, c: Char) {
   }
 
   if (nextEdge) cycleWeapon(sim, c, inp.wnext);
+  if (c.kind === KIND_PLAYER && !sim.predicting) reloadStep(sim, c, DT);
   const heavy = c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov;
   if (inp.fire && c.stunT <= 0 && c.climb === 0 && c.rollT <= 0 && !(c.sprinting && heavy) && canAttack(sim, c)) {
     if (c.wp === Wp.Electro) fireElectro(sim, c);
-    else if (c.cd <= 0) fireChar(sim, c);
+    else if (c.cd <= 0 && loaded(c)) fireChar(sim, c);
   }
   if (enterEdge && !cancelled && c.door === 0 && c.stunT <= 0 && c.grounded) tryEnter(sim, c);
 }

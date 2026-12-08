@@ -14,6 +14,30 @@ export function canAttack(sim: Sim, c: Char): boolean {
   return !(sim.cfg.mode === 'tag' && c.player >= 0 && c.player === sim.it);
 }
 
+/** A player's weapon with a magazine can only be fired with a round in it and no reload under way. (Anybody else just fires.) */
+export function loaded(c: Char): boolean {
+  if (c.kind !== KIND_PLAYER) return true;
+  const d = WDEF[c.wp];
+  return d.mag === 0 || (c.mag[c.wp] > 0 && c.reloadT <= 0);
+}
+
+/**
+ * Reloading, once a tick for each player: an empty magazine reloads by itself, a tap of the
+ * reload key tops one up, and changing weapon calls it off. Also lets the aim tighten.
+ */
+export function reloadStep(sim: Sim, c: Char, DT: number) {
+  if (c.bloom > 0) c.bloom = Math.max(0, c.bloom - 1.6 * DT);
+  const d = WDEF[c.wp], tap = c.input.reload && !c.pReload;
+  c.pReload = c.input.reload;
+  if (c.reloadT > 0 && c.reloadWp !== c.wp) c.reloadT = 0;
+  if (d.mag === 0) return;
+  // (the pistol's supply never runs out; the others can only load what is left)
+  const reserve = c.wp === Wp.Pistol ? d.mag : Math.min(d.mag, Math.ceil(c.ammo[c.wp]));
+  if (c.mag[c.wp] > reserve) c.mag[c.wp] = reserve;
+  if (c.reloadT > 0) { c.reloadT -= DT; if (c.reloadT <= 0) { c.reloadT = 0; c.mag[c.wp] = reserve; } }
+  else if (c.mag[c.wp] < reserve && (c.mag[c.wp] <= 0 || tap)) { c.reloadT = d.reload; c.reloadWp = c.wp; }
+}
+
 export function cycleWeapon(sim: Sim, c: Char, dir: number) {
   if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   for (let i = 1; i <= WP_COUNT; i++) {
@@ -84,6 +108,10 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
   const by = c.kind === KIND_COP ? -2 : c.player;
   const [ox, oy, oz] = muzzle(sim, c);
   c.cd = d.cd;
+  // A player's aim loosens with each shot of sustained fire and tightens again when they let
+  // up: the first shots are closer than the table's spread, a long burst wider.
+  const loose = c.kind === KIND_PLAYER ? 0.65 + c.bloom * 1.1 : 1;
+  if (c.kind === KIND_PLAYER) { c.bloom = Math.min(1, c.bloom + d.bloom); if (d.mag > 0) c.mag[wp]--; }
   if (c.kind === KIND_PLAYER && wp !== Wp.Pistol) {
     c.ammo[wp]--;
     if (c.ammo[wp] <= 0) { c.ammo[wp] = 0; bestWeapon(sim, c); }
@@ -99,7 +127,7 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
   if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
     for (let i = 0; i < d.pellets; i++) {
       const sp = d.speed * r.range(0.9, 1.1);
-      addProj(sim, PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * (c.sprinting ? 2 : 1), sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp);
+      addProj(sim, PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * loose * (c.sprinting ? 2 : 1), sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp).max = d.life;
     }
   } else if (wp === Wp.Rocket) {
     addProj(sim, PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1, c.input.tz != null ? slope * d.speed : 0);

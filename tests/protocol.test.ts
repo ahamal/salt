@@ -79,7 +79,7 @@ function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 
   const pc = sim.playerChar(sim.players.find(p => sim.playerChar(p))!)!;
   pc.x = 12.3456789; pc.vx = -3.21987; pc.stamina = 0.4321; pc.ammo[2] = 77; pc.lockId = 4242; pc.climb = -1;
   w.reset(); packOwnChar(w, pc);
-  const oc = { ammo: new Array(8).fill(0) } as unknown as Char; unpackOwnChar(new Reader(w.done()), oc);
+  const oc = { ammo: new Array(8).fill(0), mag: new Array(8).fill(0) } as unknown as Char; unpackOwnChar(new Reader(w.done()), oc);
   check('the player\'s own character crosses in full (32-bit floats)', oc.x === Math.fround(pc.x) && oc.vx === Math.fround(pc.vx) && oc.stamina === Math.fround(pc.stamina) && oc.ammo[2] === 77 && oc.lockId === 4242 && oc.climb === -1 && oc.id === pc.id, `${w.n} bytes`);
   const car = sim.cars[0]; car.w = 0.777; car.jam = 12;
   w.reset(); packOwnCar(w, car);

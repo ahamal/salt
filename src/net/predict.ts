@@ -42,9 +42,12 @@ export function predictContacts(sim: Sim, c: Char) {
     if (d > 1e-6) { if (d >= rr) continue; ex /= d; ey /= d; pen = rr - d; }
     else { const px = hl - Math.abs(lx), py = hw - Math.abs(ly); if (px < py) { ex = lx >= 0 ? 1 : -1; ey = 0; pen = px + rr; } else { ex = 0; ey = ly >= 0 ? 1 : -1; pen = py + rr; } }
     const nx = ex * cf - ey * sf, ny = ex * sf + ey * cf;
-    // a car coming on fast knocks people down, and that is for the server to say
-    const appr = (car.vx - c.vx) * nx + (car.vy - c.vy) * ny;
-    if (Math.hypot(car.vx, car.vy) > 3 && appr > 2.4) continue;
+    // Only a car standing still is trusted to be where it is drawn. One on the move is drawn
+    // a moment in the past: pushing the body out of where it was would throw it somewhere the
+    // server never put it. What a moving car does to somebody is for the server to say.
+    if (Math.hypot(car.vx, car.vy) > 0.6) continue;
+    // (and never more than a stride at a time: if the body is deep inside, it is eased out)
+    pen = Math.min(pen, 0.12);
     const px = c.x + nx * pen, py = c.y + ny * pen;
     if (canMove(sim, c, px, py)) { c.x = px; c.y = py; }
     slideRound(sim, c, nx, ny);

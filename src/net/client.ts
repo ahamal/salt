@@ -71,7 +71,7 @@ export class NetClient {
   private pingAt = -1;
 
   constructor(private conn: Conn, private map: GameMap & { info?: { checksum: number } }, private hello: Hello) {
-    this.sc = { ammo: new Array(WP_COUNT).fill(0) } as unknown as Char;
+    this.sc = { ammo: new Array(WP_COUNT).fill(0), mag: new Array(WP_COUNT).fill(0) } as unknown as Char;
     this.sv = {} as Car;
     for (let i = 0; i < RING; i++) this.inputs.push(emptyInput());
     conn.onMessage = b => this.onMessage(b);
@@ -312,9 +312,11 @@ export class NetClient {
     const can = this.predict && !sc.dead && sc.arrestT <= 0 && sc.stunT <= 0 && sc.onCar < 0 && (sc.car < 0 ? sc.door === 0 : !!car && !this.sv.dead && sc.door === 0);
     const bx = own.x, by = own.y, bz = own.z, bh = car ? car.h : own.h, was = this.predicting, wasCar = this.ownCar;
     const cbx = car ? car.x : 0, cby = car ? car.y : 0, cbz = car ? car.z : 0;
+    const mag = own.mag; for (let i = 0; i < WP_COUNT; i++) mag[i] = this.sc.mag[i];
     const ammo = own.ammo, input = own.input, ai = own.ai, kind = own.kind, player = own.player, color = own.color, px = own.px, py = own.py, pz = own.pz, walk = own.walk;
     Object.assign(own, sc);
     own.ammo = ammo; for (let i = 0; i < WP_COUNT; i++) ammo[i] = sc.ammo[i];
+    own.mag = mag;
     own.input = input; own.ai = ai; own.kind = kind; own.player = player; own.color = color; own.walk = walk;
     this.ownCar = car;
     if (!can) {

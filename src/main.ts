@@ -9,6 +9,8 @@ import { Hud } from './render/hud';
 import { Sound } from './render/audio';
 import { NetClient } from './net/client';
 import { wsConn } from './net/transport';
+import type { Conn } from './net/transport';
+import { hostMatch, joinPeer, Hosted } from './net/p2p';
 import { emptyInput } from './sim/defs';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
@@ -359,7 +361,7 @@ let menuView: 'practice' | 'private' = 'practice';
 /** What the server said about who is playing (null until it answers; false if it cannot be reached). */
 let online: { matches: number; players: number } | null | false = null;
 /** Settings for a private match being set up. */
-const priv = { mode: 'dm' as Mode, length: 1, seats: 8, difficulty: 1, cops: 2, map: '' };
+const priv = { mode: 'dm' as Mode, length: 1, seats: 8, difficulty: 1, cops: 2, map: '', here: false };
 async function askOnline() {
   try { const res = await fetch(`${httpBase}/api/list`); const j = await res.json(); if (!res.ok || !j.matches) throw new Error(); online = { matches: j.matches.length, players: j.players }; }
   catch { online = false; }
@@ -451,7 +453,7 @@ function buildMenu() {
 /** Find out which map a match is on, and join it. */
 async function joinByCode(code: string) {
   netNote = 'Looking for that match…'; buildMenu();
-  try { const res = await fetch(`${httpBase}/api/where/${encodeURIComponent(code)}`); const j = await res.json(); if (!res.ok) throw new Error(j.error || 'No such match.'); joinOnline(code, j.map); }
+  try { const res = await fetch(`${httpBase}/api/where/${encodeURIComponent(code)}`); const j = await res.json(); if (!res.ok) throw new Error(j.error || 'No such match.'); joinOnline(code, j.map, j.p2p ? 'peer' : 'server'); }
   catch (err) { netNote = `Could not join that match. ${(err as Error).message || ''}`.trim(); buildMenu(); }
 }
 
@@ -469,15 +471,27 @@ function buildPrivate(card: HTMLElement) {
   card.appendChild(seg('Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], () => priv.difficulty, v => (priv.difficulty = v)));
   card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => priv.cops, v => (priv.cops = v)));
   card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => priv.length, v => (priv.length = v)));
+  const hereInfo = document.createElement('div'); hereInfo.className = 'modeinfo';
+  const setHere = () => { hereInfo.textContent = priv.here ? 'The match runs in this tab and friends connect straight to you. It ends if you close the tab, you have no lag and they have theirs, and some networks will not let them through.' : 'The match runs on the game\'s servers: the same for everybody, and it carries on if you leave.'; };
+  if (typeof RTCPeerConnection !== 'undefined' && typeof Worker !== 'undefined' && !('ontouchstart' in window)) {
+    card.appendChild(seg('Runs on', [[false, 'Our servers'], [true, 'This computer']], () => priv.here, v => { priv.here = v; if (v) priv.map = mapId; buildMenu(); }, setHere));
+    card.appendChild(hereInfo); setHere();
+  } else priv.here = false;
   const p = document.createElement('p'); p.className = 'sub'; p.style.margin = '10px 0 0'; p.textContent = 'Empty seats are played by bots. You get a link to send; the match starts when you say so.'; card.appendChild(p);
   const go = document.createElement('button'); go.className = 'go'; go.style.marginTop = '14px'; go.textContent = 'CREATE MATCH';
   go.onclick = async () => {
     netNote = 'Making the match…'; buildMenu();
     try {
-      const res = await fetch(`${httpBase}/api/create`, { method: 'POST', body: JSON.stringify(priv) });
+      const res = await fetch(`${httpBase}/api/${priv.here ? 'host' : 'create'}`, { method: 'POST', body: JSON.stringify(priv.here ? { ...priv, map: mapId } : priv) });
       const j = await res.json();
       if (!res.ok || !j.code) throw new Error(j.error || 'No answer from the server.');
-      joinOnline(j.code, j.map);
+      if (!priv.here) { joinOnline(j.code, j.map); return; }
+      // hosting here: the match runs in a worker in this page, on a copy of the map file
+      leaveNet();
+      const bytes = await (await fetch(`${import.meta.env.BASE_URL}maps/${mapId}.map`)).arrayBuffer();
+      const h = await hostMatch(bytes, j.settings, `${wsBase}/sig/${j.code}?key=${j.key}`, text => hud.say('RELAY', text, 3, 1));
+      hosted = h;
+      joinOnline(j.code, mapId, { conn: h.conn });
     } catch (err) { netNote = `Could not make the match. ${(err as Error).message || ''}`.trim(); buildMenu(); }
   };
   card.appendChild(go);
@@ -563,8 +577,11 @@ function setState(s: State) {
   keys.clear(); mouse.down = false; mouse.right = false;
 }
 
-/** Leave an online match, if in one. */
+/** A match this page is hosting for others, if any. */
+let hosted: Hosted | null = null;
+/** Leave an online match, if in one (and if this page was hosting it, that is the end of it for everybody). */
 function leaveNet() {
+  if (hosted) { hosted.close(); hosted = null; }
   if (!net) return;
   net.close(); net = null;
 }
@@ -573,7 +590,7 @@ function leaveNet() {
  * Join the match with this code. The map has to be the one loaded: if it is another, the
  * page is reloaded on that map and joins when it comes up.
  */
-function joinOnline(code: string, want: string) {
+function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn: Conn } = 'server') {
   if (want !== mapId) {
     // (a map this build does not have cannot be played: say so rather than reload for ever)
     if (!mapList.some(m => m.id === want) || params.get('game') === code && params.get('tried') === want) { netNote = `That match is on a map this page does not have (${want}).`; buildMenu(); return; }
@@ -583,10 +600,16 @@ function joinOnline(code: string, want: string) {
     return;
   }
   sound.init(); sound.setMuted(settings.muted);
-  leaveNet();
+  if (typeof how === 'string') leaveNet();
   const tokenKey = 'carjack-token-' + code;
-  const ws = new WebSocket(`${wsBase}/ws/${code}`);
-  const cl = new NetClient(wsConn(ws), map, { name: settings.name || 'Player', token: sessionStorage.getItem(tokenKey) || '', steerAssist: settings.assist, autoTarget: settings.autoTarget, reticle: scheme() === 'mouse' });
+  if (how === 'peer') {
+    // a match in somebody's browser: be introduced, connect to them, then carry on as for any match
+    netNote = 'Connecting to the host…'; buildMenu();
+    joinPeer(`${wsBase}/sig/${code}`).then(conn => joinOnline(code, want, { conn }), err => { netNote = (err as Error).message; buildMenu(); });
+    return;
+  }
+  const cl = new NetClient(how === 'server' ? wsConn(new WebSocket(`${wsBase}/ws/${code}`)) : how.conn, map, { name: settings.name || 'Player', token: sessionStorage.getItem(tokenKey) || '', steerAssist: settings.assist, autoTarget: settings.autoTarget, reticle: scheme() === 'mouse' });
+  cl.clock = () => performance.now();
   net = cl; netCode = code; netNote = 'Connecting…';
   cl.onMatch = () => {
     if (net !== cl || !cl.sim) return;

@@ -51,6 +51,8 @@ export class NetClient {
   pace = 1;
   /** For measuring: how far the server's answer was from where the client had put its own body, each snapshot. */
   errLast = 0; errMax = 0; errSum = 0; errN = 0; snapsIn = 0; snapsDropped = 0;
+  /** A clock in milliseconds, for timing the round trip finely. Without one it is counted in ticks (the tests have no clock). */
+  clock: (() => number) | null = null;
   /** Called when the replica is replaced (the first hello, and each new match). */
   onMatch: () => void = () => {};
 
@@ -101,7 +103,7 @@ export class NetClient {
     switch (r.u8()) {
       case S_WELCOME: this.welcome(JSON.parse(r.str())); break;
       case S_SNAP: if (this.sim) this.snap(r); break;
-      case S_PONG: { const t = r.u32(); this.ping = Math.round((this.now - t) * 1000 / 60); break; }
+      case S_PONG: { const t = r.u32(); this.ping = this.clock ? Math.max(0, Math.round(((this.clock() >>> 0) - t) | 0)) : Math.round((this.now - t) * 1000 / 60); break; }
       case S_LOBBY: {
         this.lobby = JSON.parse(r.str());
         if (this.sim && this.lobby) this.lobby.seats.forEach((s, i) => { const p = this.sim!.players[i]; if (p) { p.name = s.name; p.bot = s.bot; p.color = s.color; } });
@@ -373,7 +375,7 @@ export class NetClient {
       for (let k = 0; k < n; k++) packInput(w, this.inputs[(this.seq - k) & (RING - 1)]);
       this.conn.send(w.done());
     }
-    if (this.now % 60 === 0) this.conn.send(new Writer(8).u8(C_PING).u32(this.now).done());
+    if (this.now % 60 === 0) this.conn.send(new Writer(8).u8(C_PING).u32(this.clock ? this.clock() >>> 0 : this.now).done());
     sim.tick++; sim.time += DT;
     if (this.own && this.predicting) this.predictOne(inp);
     // the offset that hides a correction is let go, a quarter at a time

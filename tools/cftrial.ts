@@ -21,7 +21,9 @@ const bytes = encodeMap(r.title, r.build());
 const clients: NetClient[] = [];
 for (let i = 0; i < N; i++) {
   const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws/${q.code}`);
-  clients.push(new NetClient(wsConn(ws as unknown as WebSocket), decodeMap(bytes), { name: `Trial${i + 1}`, token: '', steerAssist: true, autoTarget: false, reticle: false }));
+  const cl = new NetClient(wsConn(ws as unknown as WebSocket), decodeMap(bytes), { name: `Trial${i + 1}`, token: "", steerAssist: true, autoTarget: false, reticle: false });
+  cl.clock = () => performance.now();
+  clients.push(cl);
 }
 // each client's clock: sixty ticks a second, at the pace the client asks for
 let t = 0, owed = 0, last = performance.now();

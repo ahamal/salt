@@ -4,6 +4,8 @@
 //   GET  /api/list               open matches and how many are playing
 //   GET  /api/where/<code>       which map a match is on
 //   GET  /ws/<code>              the WebSocket of a match
+//   POST /api/host               a match somebody will host in their own browser  -> { code, map, key }
+//   GET  /sig/<code>[?key=]      the introductions relay for such a match (see src/net/p2p.ts)
 // Each match is one Durable Object (MatchRoom) holding a MatchServer; one more (Lobby) keeps
 // the list of open matches. Everything else is the built game, served as static files.
 // See docs/MASTERPLAN.md part 5.1 and docs/NETCODE.md.
@@ -18,7 +20,7 @@ import { LobbyList, makeCode, validCode, cleanSettings } from '../src/net/lobby'
 import type { Conn } from '../src/net/transport';
 
 declare const WebSocketPair: { new(): { 0: any; 1: any } };
-interface Env { ASSETS: { fetch(req: Request | string): Promise<Response> }; MATCH: any; LOBBY: any }
+interface Env { ASSETS: { fetch(req: Request | string): Promise<Response> }; MATCH: any; LOBBY: any; SIGNAL: any }
 
 /** The maps a match may be played on. */
 const MAPS = ['saltmarsh', 'miami', 'kathmandu'];
@@ -60,10 +62,30 @@ export default {
       }
       return json({ error: 'Could not make a match. Try again.' }, 503);
     }
+    const signal = (code: string) => env.SIGNAL.get(env.SIGNAL.idFromName(code));
     if (path.startsWith('/api/where/')) {
       const code = path.slice(11);
       if (!validCode(code)) return json({ error: 'No such match.' }, 404);
-      return room(code).fetch('https://room/where');
+      const res = await room(code).fetch('https://room/where');
+      // (not one of ours: perhaps one somebody is hosting themselves)
+      return res.ok ? res : signal(code).fetch('https://signal/where');
+    }
+    if (path === '/api/host' && req.method === 'POST') {
+      let s: unknown = {};
+      try { const t = await req.text(); if (t.length < 2000) s = JSON.parse(t || '{}'); } catch { /* defaults */ }
+      const settings = cleanSettings(s, MAPS, false);
+      for (let tries = 0; tries < 4; tries++) {
+        const code = makeCode(rand), key = makeCode(rand, 8) + makeCode(rand, 8);
+        if ((await room(code).fetch('https://room/where')).ok) continue;
+        const res = await signal(code).fetch('https://signal/open', { method: 'POST', body: JSON.stringify({ map: settings.map, key }) });
+        if (res.ok) return json({ code, map: settings.map, key, settings });
+      }
+      return json({ error: 'Could not make a match. Try again.' }, 503);
+    }
+    if (path.startsWith('/sig/')) {
+      const code = path.slice(5);
+      if (!validCode(code) || req.headers.get('upgrade') !== 'websocket') return new Response('not a match', { status: 404 });
+      return signal(code).fetch(req);
     }
     if (path.startsWith('/ws/')) {
       const code = path.slice(4);
@@ -207,5 +229,72 @@ export class Lobby extends DurableObject {
       return json({ code, map: m, fresh: true });
     }
     return json({ error: 'not found' }, 404);
+  }
+}
+
+// ---------------------------------------------------------------- introductions for a match hosted in a browser
+// The host's page keeps a socket open here for as long as it hosts; each friend opens one for
+// the few seconds it takes to be introduced. Messages are passed between a friend and the
+// host and nothing else is done with them. The sockets are the hibernating kind: between
+// messages this object is asleep and costs nothing, however long the match lasts.
+export class Signal extends DurableObject {
+  declare ctx: any;
+  private async info(): Promise<{ map: string; key: string } | null> { return (await this.ctx.storage.get('info')) ?? null; }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/open') {
+      if (await this.info()) return json({ error: 'taken' }, 409);
+      await this.ctx.storage.put('info', await req.json());
+      // forgotten if the host never turns up
+      await this.ctx.storage.setAlarm(Date.now() + 5 * 60 * 1000);
+      return json({ ok: true });
+    }
+    const info = await this.info();
+    if (!info) return json({ error: 'No such match.' }, 404);
+    if (url.pathname === '/where') return json({ map: info.map, p2p: true });
+    if (req.headers.get('upgrade') !== 'websocket') return json({ error: 'not found' }, 404);
+    const pair = new WebSocketPair();
+    const client = pair[0], ws = pair[1];
+    if (url.searchParams.get('key') === info.key) {
+      for (const old of this.ctx.getWebSockets('host')) { try { old.close(1000, 'replaced'); } catch { /* closed */ } }
+      this.ctx.acceptWebSocket(ws, ['host']);
+      ws.serializeAttachment({ host: true });
+    } else {
+      const id = ((await this.ctx.storage.get('n')) ?? 0) + 1;
+      await this.ctx.storage.put('n', id);
+      this.ctx.acceptWebSocket(ws, ['peer', 'p' + id]);
+      ws.serializeAttachment({ id });
+      const host = this.ctx.getWebSockets('host')[0];
+      if (host) host.send(JSON.stringify({ t: 'peer', id })); else ws.send(JSON.stringify({ t: 'nohost' }));
+    }
+    return new Response(null, { status: 101, webSocket: client } as ResponseInit);
+  }
+
+  async webSocketMessage(ws: any, data: unknown) {
+    if (typeof data !== 'string' || data.length > 20000) return;
+    let m: any; try { m = JSON.parse(data); } catch { return; }
+    const who = ws.deserializeAttachment() ?? {};
+    if (who.host) {
+      if (typeof m.to !== 'number') return;
+      for (const peer of this.ctx.getWebSockets('p' + m.to)) peer.send(JSON.stringify({ t: m.t, sdp: m.sdp }));
+    } else {
+      const host = this.ctx.getWebSockets('host')[0];
+      if (host) host.send(JSON.stringify({ t: m.t, id: who.id, sdp: m.sdp }));
+    }
+  }
+
+  async webSocketClose(ws: any) {
+    const who = ws.deserializeAttachment() ?? {};
+    try { ws.close(); } catch { /* closed */ }
+    if (who.host) await this.ctx.storage.setAlarm(Date.now() + 5 * 60 * 1000); // the host may only have lost the line for a moment
+    else { const host = this.ctx.getWebSockets('host')[0]; if (host) host.send(JSON.stringify({ t: 'gone', id: who.id })); }
+  }
+
+  /** Five minutes with no host: the match is over, forget it. */
+  async alarm() {
+    if (this.ctx.getWebSockets('host').length) return;
+    for (const w of this.ctx.getWebSockets()) { try { w.close(1000, 'over'); } catch { /* closed */ } }
+    await this.ctx.storage.deleteAll();
   }
 }

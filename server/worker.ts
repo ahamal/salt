@@ -225,7 +225,7 @@ export class Lobby extends DurableObject {
       let code = makeCode(rand);
       while (this.list.list.has(code)) code = makeCode(rand);
       const m = map ?? prefer ?? MAPS[0];
-      this.list.report({ code, map: m, mode: mode && ['dm', 'points', 'tag', 'tdm'].includes(mode) ? mode : 'dm', humans: 0, seats: 8, open: true }, now);
+      this.list.report({ code, map: m, mode: mode && ['dm', 'points', 'tag', 'tdm', 'surv', 'cap'].includes(mode) ? mode : 'dm', humans: 0, seats: 8, open: true }, now);
       return json({ code, map: m, fresh: true });
     }
     return json({ error: 'not found' }, 404);

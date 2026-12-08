@@ -12,7 +12,7 @@ import { CARS } from '../sim/data/vehicles';
 import { WP_COUNT } from '../sim/data/weapons';
 
 /** Raised whenever a table or message below changes. A server refuses a client with another number. */
-export const PROTO = 6;
+export const PROTO = 7;
 
 // message types, client to server
 export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5, /** one of the fixed call-outs, by number */ C_CALL = 6;

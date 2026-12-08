@@ -14,7 +14,7 @@ import type { Zone } from './world';
 import { Nav } from './nav';
 import { GameMap } from './gamemap';
 import { Rng } from './rng';
-import { DT, MOVE, Input, emptyInput, Char, Car, Proj, FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, KIND_PLAYER, KIND_PED, TEAMS } from './defs';
+import { DT, MOVE, Input, emptyInput, Char, Car, Proj, FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, KIND_PLAYER, KIND_PED, TEAMS, CapZone, CAP_R } from './defs';
 import { Wp, WP_COUNT, WDEF, PT, ptName } from './data/weapons';
 import { CARS, CAR_MOTO, CAR_BICYCLE, HELI, CarDef } from './data/vehicles';
 import { DISTRICT_CLASS, PARKED, pickMix } from './data/districts';
@@ -77,7 +77,7 @@ export class Sim {
     const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa];
     const mk = (name: string, bot: boolean) => {
       const idx = this.players.length;
-      this.players.push({ idx, name, color: colors[idx % colors.length], bot, team: -1, run: 0, bestRun: 0, roadkills: 0, blasts: 0, tackles: 0, air: 0, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: cfg.steerAssist, autoTarget: cfg.autoTarget, aimAssist: cfg.aimAssist }, botName: bot ? name : names[idx % names.length] });
+      this.players.push({ idx, name, color: colors[idx % colors.length], bot, team: -1, run: 0, bestRun: 0, roadkills: 0, blasts: 0, tackles: 0, air: 0, wins: 0, out: false, roundKills: 0, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: cfg.steerAssist, autoTarget: cfg.autoTarget, aimAssist: cfg.aimAssist }, botName: bot ? name : names[idx % names.length] });
     };
     // A network client's copy holds what the map gives every machine alike (pickups and props,
     // made below in the map's order so their ids agree) and nothing else: the rest arrives in snapshots.
@@ -109,6 +109,7 @@ export class Sim {
       this.props.push(p);
       bucket(this, p);
     }
+    if (cfg.mode === 'cap') this.makeZones();
     if (replica) return;
     for (const p of this.players) this.spawnPlayer(p);
     if (!cfg.quiet) aiInit(this);
@@ -225,7 +226,7 @@ export class Sim {
    * `paint` gives each player their team's colours.
    */
   assignTeams(paint: boolean) {
-    const tdm = this.cfg.mode === 'tdm', half = Math.ceil(this.players.length / 2);
+    const tdm = this.teams, half = Math.ceil(this.players.length / 2);
     for (const p of this.players) {
       p.team = tdm ? (p.idx < half ? 0 : 1) : -1;
       if (tdm && paint) { const cs = TEAMS[p.team].colors; p.color = cs[(p.team ? p.idx - half : p.idx) % cs.length]; }
@@ -233,9 +234,39 @@ export class Sim {
   }
   /** Are these two players on the same side? (Never, outside a team match; and nobody is their own team-mate.) */
   sameTeam(a: number, b: number): boolean {
-    return a >= 0 && b >= 0 && a !== b && this.cfg.mode === 'tdm' && this.players[a].team === this.players[b].team;
+    return a >= 0 && b >= 0 && a !== b && this.teams && this.players[a].team === this.players[b].team;
   }
-  teamScore(team: number): number { let n = 0; for (const p of this.players) if (p.team === team) n += p.frags; return n; }
+  /** Is this a match of two teams? */
+  get teams(): boolean { return this.cfg.mode === 'tdm' || this.cfg.mode === 'cap'; }
+  /** A team's score: its members' frags together, or in a capture match the points its zones have earned. */
+  teamScore(team: number): number {
+    if (this.cfg.mode === 'cap') return Math.floor(this.teamPts[team]);
+    let n = 0; for (const p of this.players) if (p.team === team) n += p.frags; return n;
+  }
+
+  // ---------------------------------------------------------------- survivor and capture
+  /** Survivor: the round in play, how long it has run, and the pause left before the next (0 while one is in play). */
+  round = 1; roundT = 0; roundGap = 0;
+  /** Capture: the zones, and the points each team's zones have earned it. */
+  zones: CapZone[] = []; teamPts = [0, 0];
+  /**
+   * The three zones of a capture match, the same on every machine for a given map: of the
+   * map's spawn points at street level, the one nearest the middle, and two more that make
+   * as near as can be a triangle forty blocks a side with it. Close enough to fight over all
+   * three, far enough that nobody can watch two at once.
+   */
+  private makeZones() {
+    const w = this.world, g = this.map.spawns.filter(s => Math.abs(s.z - w.ground) < 0.05);
+    const pool = g.length >= 3 ? g : this.map.spawns;
+    if (pool.length < 3) return;
+    const d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+    const mid = { x: w.w / 2, y: w.h / 2 };
+    const SIDE = 40;
+    const pick = [pool.reduce((a, b) => (d(b, mid) < d(a, mid) ? b : a))];
+    const off = (s: { x: number; y: number }) => pick.reduce((n, p) => n + Math.abs(d(s, p) - SIDE), 0);
+    while (pick.length < 3) pick.push(pool.filter(s => !pick.includes(s)).reduce((a, b) => (off(b) < off(a) ? b : a)));
+    this.zones = pick.map(s => ({ x: s.x, y: s.y, z: s.z, r: CAP_R, owner: -1, prog: 0 }));
+  }
 
   // ---------------------------------------------------------------- seats
   /** A person takes over a seat a bot was playing, where the bot stood and with its score. */
@@ -374,7 +405,14 @@ export class Sim {
     let first = true;
     const door = this.placeSpawn(p);
     if (door) { best = door; first = false; bestD = 1e9; }
-    for (const s of door ? [] : this.map.spawns) {
+    // (capture is fought round the zones: everybody starts within reach of them, when the map has spawn points enough there)
+    let pool = this.map.spawns;
+    if (this.zones.length) {
+      const cx = this.zones.reduce((n, z) => n + z.x, 0) / this.zones.length, cy = this.zones.reduce((n, z) => n + z.y, 0) / this.zones.length;
+      const near = pool.filter(s => Math.hypot(s.x - cx, s.y - cy) < 55 && !this.zones.some(z => Math.hypot(s.x - z.x, s.y - z.y) < z.r + 2));
+      if (near.length >= 6) pool = near;
+    }
+    for (const s of door ? [] : pool) {
       let d = 1e9;
       for (const q of this.players) {
         if (q === p) continue;
@@ -414,6 +452,7 @@ export class Sim {
     if (!this.over) {
       for (const p of this.players) {
         if (this.playerChar(p)) continue;
+        if (p.out) continue; // (survivor: out until the next round)
         p.respawnT -= DT;
         if (p.respawnT <= 0) this.spawnPlayer(p);
       }

@@ -21,7 +21,7 @@ const SELF: Record<string, string> = {
   water: 'went for a swim', fall: 'fell to their death', busted: 'was busted', fire: 'burned', carexp: 'went up with the car',
   rocket: 'blew themselves up', grenade: 'blew themselves up', mine: 'hit a mine', shot: 'was shot by police', roadkill: 'was run down',
 };
-const MODE_NAME = { dm: 'Deathmatch', points: 'Points', tag: 'Tag', tdm: 'Teams' };
+const MODE_NAME = { dm: 'Deathmatch', points: 'Points', tag: 'Tag', tdm: 'Teams', surv: 'Survivor', cap: 'Capture' };
 
 /** Size in pixels of the full map's drawing (it is scaled to fit the window). */
 const FULL = 720;
@@ -178,18 +178,20 @@ export class Hud {
     // scoreboard (rebuilt only when it changes)
     if (this.frame % 6 === 0) {
       // (in a team match the teams are kept together, the leading team first)
-      const lead = cfg.mode === 'tdm' && sim.teamScore(1) > sim.teamScore(0) ? 1 : 0;
-      const order = [...sim.players].sort((a, b) => (cfg.mode === 'tdm' && a.team !== b.team ? (a.team === lead ? -1 : 1) : sim.score(b) - sim.score(a)));
+      const lead = sim.teams && sim.teamScore(1) > sim.teamScore(0) ? 1 : 0;
+      const order = [...sim.players].sort((a, b) => (sim.teams && a.team !== b.team ? (a.team === lead ? -1 : 1) : sim.score(b) - sim.score(a)));
       const fmt = (p: typeof order[0]) => (cfg.mode === 'tag' ? p.tagT.toFixed(0) + 's' : String(sim.score(p)));
       const on = this.link !== '';
-      const key = order.map(p => `${p.idx}:${fmt(p)}:${sim.playerChar(p) ? 1 : 0}:${sim.it}:${p.name}:${on ? (p.bot ? 'b' : ((p as { ping?: number }).ping ?? 0) >> 4) : ''}`).join('|') + this.link;
+      const key = order.map(p => `${p.idx}:${fmt(p)}:${sim.playerChar(p) ? 1 : 0}:${sim.it}:${p.name}:${on ? (p.bot ? 'b' : ((p as { ping?: number }).ping ?? 0) >> 4) : ''}`).join('|') + this.link + (sim.teams ? `${sim.teamScore(0)},${sim.teamScore(1)}` : '') + sim.round + sim.zones.map(z => z.owner).join('');
       if (key !== this.scoreKey) {
         this.scoreKey = key;
-        const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : cfg.mode === 'tdm' ? `first team to ${cfg.fragLimit}` : `first to ${cfg.pointLimit}`;
+        const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : cfg.mode === 'tdm' ? `first team to ${cfg.fragLimit}` : cfg.mode === 'cap' ? `first team to ${cfg.capLimit}` : cfg.mode === 'surv' ? `round ${sim.round} · first to ${cfg.roundLimit}` : `first to ${cfg.pointLimit}`;
         let h = `<h4>${MODE_NAME[cfg.mode]} · ${lim}</h4>`;
+        // capture: the three zones, each in the colour of the team that holds it
+        if (cfg.mode === 'cap') h += `<div class="zones">${sim.zones.map((z, i) => `<span style="color:${z.owner >= 0 ? hex(TEAMS[z.owner].colors[0]) : '#8a8f98'}">${'ABC'[i]} ●</span>`).join(' ')}</div>`;
         let team = -2;
         for (const p of order) {
-          if (cfg.mode === 'tdm' && p.team !== team) { team = p.team; h += `<div class="row team"><span class="dot" style="background:${hex(TEAMS[team].colors[0])}"></span><span class="nm">${TEAMS[team].name}</span><span>${sim.teamScore(team)}</span></div>`; }
+          if (sim.teams && p.team !== team) { team = p.team; h += `<div class="row team"><span class="dot" style="background:${hex(TEAMS[team].colors[0])}"></span><span class="nm">${TEAMS[team].name}</span><span>${sim.teamScore(team)}</span></div>`; }
           h += `<div class="row${p.idx === sim.human ? ' me' : ''}${sim.playerChar(p) ? '' : ' dead'}"><span class="dot" style="background:${hex(p.color)}"></span><span class="nm">${p.name}</span>${on ? (p.bot ? '<span class="bot">bot</span>' : `<span class="ping">${(p as { ping?: number }).ping ?? 0}</span>`) : ''}${cfg.mode === 'tag' && sim.it === p.idx ? '<span class="tag">IT</span>' : ''}<span>${fmt(p)}</span></div>`;
         }
         this.scores.innerHTML = h;
@@ -258,7 +260,7 @@ export class Hud {
       this.buffs.textContent = b.join('  ');
     } else if (me) {
       this.hpBar.style.width = '0%';
-      if (!sim.over) this.say(this.big.firstChild?.textContent || 'WASTED', `respawn in ${Math.max(0, me.respawnT).toFixed(1)}`, 0.2, 3);
+      if (!sim.over) this.say(this.big.firstChild?.textContent || 'WASTED', me.out ? (sim.roundGap > 0 ? 'next round coming' : 'out until the round is over') : `respawn in ${Math.max(0, me.respawnT).toFixed(1)}`, 0.2, 3);
     }
 
     // big message & feed timers
@@ -347,6 +349,8 @@ export class Hud {
         g.drawImage(this.mapImg, sx, sy, span, span, 0, 0, S, S);
       }
       const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect((x - sx) * k - size / 2, (y - sy) * k - size / 2, size, size); };
+      // capture: the zones, in the colour of whoever holds them
+      for (const z of sim.zones) { g.strokeStyle = z.owner >= 0 ? hex(TEAMS[z.owner].colors[0]) : '#d0d4da'; g.lineWidth = 2; g.beginPath(); g.arc((z.x - sx) * k, (z.y - sy) * k, Math.max(4, z.r * k), 0, Math.PI * 2); g.stroke(); }
       for (const pk of sim.pickups) if (pk.active) dot(pk.x, pk.y, pk.type < WP_COUNT ? '#ffe066' : pk.type <= PT.Armor ? '#ff6b6b' : pk.type <= PT.Double ? '#ff7ad9' : '#7fe0d0', 3);
       if (me && me.wanted > 0) {
         // police chasing you are not shown: watch the road, not the map. (Unless you are in a
@@ -409,7 +413,7 @@ export class Hud {
           dot(o.x, o.y, hex(p.color), 8);
         }
       }
-      this.fullTitle.textContent = `MAP · ${sim.cfg.mode === 'dm' ? 'Deathmatch' : sim.cfg.mode === 'tdm' ? 'Teams' : sim.cfg.mode === 'points' ? 'Points' : 'Tag'} · Tab to close`;
+      this.fullTitle.textContent = `MAP · ${sim.cfg.mode === 'dm' ? 'Deathmatch' : sim.cfg.mode === 'tdm' ? 'Teams' : sim.cfg.mode === 'surv' ? 'Survivor' : sim.cfg.mode === 'cap' ? 'Capture' : sim.cfg.mode === 'points' ? 'Points' : 'Tag'} · Tab to close`;
     }
   }
 }

@@ -88,6 +88,7 @@ function makeCfg(human: boolean): MatchCfg {
   const L = settings.length;
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
+    roundLimit: [2, 3, 5][L], capLimit: [250, 500, 800][L],
     fragLimit: settings.mode === 'tdm' ? [10, 20, 30][L] : [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
     seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: 28, steerAssist: settings.assist, autoTarget: settings.autoTarget,
     still: human && settings.still, quiet: human && settings.quiet, ...(human && settings.quiet ? { copCap: 0 } : {}),
@@ -360,10 +361,12 @@ function applyInput(c: Char) {
 const menuEl = document.getElementById('menu')!;
 const endEl = document.getElementById('end')!;
 const pauseEl = document.getElementById('pause')!;
-const MODE_TITLE: Record<Mode, string> = { dm: 'Deathmatch', points: 'Points', tag: 'Tag', tdm: 'Team Deathmatch' };
-const MODE_SHOUT: Record<Mode, string> = { dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG', tdm: 'TEAM DEATHMATCH' };
-const MODE_CHOICES: [Mode, string][] = [['dm', 'Deathmatch'], ['tdm', 'Teams'], ['points', 'Points'], ['tag', 'Tag']];
+const MODE_TITLE: Record<Mode, string> = { dm: 'Deathmatch', points: 'Points', tag: 'Tag', tdm: 'Team Deathmatch', surv: 'Survivor', cap: 'Capture' };
+const MODE_SHOUT: Record<Mode, string> = { dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG', tdm: 'TEAM DEATHMATCH', surv: 'SURVIVOR', cap: 'CAPTURE' };
+const MODE_CHOICES: [Mode, string][] = [['dm', 'Deathmatch'], ['tdm', 'Teams'], ['cap', 'Capture'], ['surv', 'Survivor'], ['points', 'Points'], ['tag', 'Tag']];
 const MODE_INFO: Record<Mode, string> = {
+  surv: 'One life a round. The last player alive takes the round, and nobody comes back until it is over. If two and a half minutes pass, it goes to whoever of the living has killed most. First to the limit of rounds wins.',
+  cap: 'Two teams and three zones, A, B and C. Stand in a zone with no enemy in it to take it; every zone your team holds scores a point a second. The first team to the limit wins.',
   tdm: 'Two teams, Gold and Blue. A kill scores for your team and you cannot hurt your own side. The first team to the limit wins.',
   dm: 'Kill the other players. +1 per kill, −1 if you kill yourself, drown or get busted. First to the limit wins.',
   points: 'Score from everything: 2,000 for a kill, 1,000 for a roadkill, 3,000 for a kill by exploding car or mine, plus pedestrians, cops and wrecked cars. Chain kills to raise your multiplier.',
@@ -599,11 +602,11 @@ function buildEnd() {
   const sc = (p: typeof w) => (sim.cfg.mode === 'tag' ? p.tagT.toFixed(0) + 's' : String(sim.score(p)));
   const ping = (p: typeof w) => (net ? `<td>${p.bot ? '<span class="bot">bot</span>' : ((p as typeof w & { ping?: number }).ping ?? 0) + ' ms'}</td>` : '');
   const mine = sim.human >= 0 ? sim.players[sim.human] : null;
-  const head = sim.cfg.mode === 'tdm' && sim.winTeam >= 0
+  const head = sim.teams && sim.winTeam >= 0
     ? (mine && mine.team === sim.winTeam ? `<em>YOUR TEAM WINS</em>` : `${TEAMS[sim.winTeam].name} team wins`) + ` <small style="font-size:16px;color:var(--dim)">${sim.teamScore(0)} – ${sim.teamScore(1)}</small>`
     : w && w.idx === sim.human ? '<em>YOU WIN</em>' : `${w ? w.name : 'Nobody'} wins`;
   card.innerHTML = `<h1>${head}</h1><p class="sub">${MODE_TITLE[sim.cfg.mode]} · ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')} played</p>` +
-    `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm' ? 'Frags' : sim.cfg.mode === 'points' ? 'Points' : 'Time as IT'}</th><th>Kills</th><th>Deaths</th>${net ? '<th>Ping</th>' : ''}</tr>` +
+    `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'surv' ? 'Rounds' : sim.cfg.mode === 'points' ? 'Points' : sim.cfg.mode === 'tag' ? 'Time as IT' : 'Frags'}</th><th>Kills</th><th>Deaths</th>${net ? '<th>Ping</th>' : ''}</tr>` +
     order.map((p, i) => `<tr class="${p.idx === sim.human ? 'me' : ''}"><td>${i + 1}</td><td>${p.team >= 0 ? `<span class="dot" style="background:#${p.color.toString(16).padStart(6, '0')}"></span> ` : ''}${p.name}</td><td>${sc(p)}</td><td>${p.kills}</td><td>${p.deaths}</td>${ping(p)}</tr>`).join('') + '</table>';
   // awards: whoever did most of each thing worth a mention (nobody, if nobody did it at all)
   {

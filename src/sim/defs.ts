@@ -192,6 +192,8 @@ export interface Player {
    * driving was in the air (in tenths of a second).
    */
   run: number; bestRun: number; roadkills: number; blasts: number; tackles: number; air: number;
+  /** Survivor: rounds won, whether they are out of the round in play, and their kills in it. */
+  wins: number; out: boolean; roundKills: number;
   frags: number; points: number; tagT: number; kills: number; deaths: number;
   heat: number; wanted: number;
   /** Pursuing police cars wrecked towards shedding the current star; probation seconds left on the last shed star, and the heat it was shed at. */
@@ -212,8 +214,16 @@ export interface PropPlace { type: number; x: number; y: number; z: number; h: n
 /** A prop in play: st 0 intact, 1 broken, 2 gone. */
 export interface Prop extends PropPlace { id: number; st: number; vx: number; vy: number; /** upward speed while thrown through the air */ vz: number; hx: number; hy: number; t: number; fuse: number; by: number; cell: number; moved: boolean }
 
-/** Deathmatch, points, tag, and team deathmatch (two teams; a team's score is its members' frags together). */
-export type Mode = 'dm' | 'points' | 'tag' | 'tdm';
+/**
+ * Deathmatch, points, tag, team deathmatch (two teams; a team's score is its members' frags
+ * together), survivor (one life a round; the last alive takes the round) and capture (two
+ * teams; three zones; a team scores for every second it holds one).
+ */
+export type Mode = 'dm' | 'points' | 'tag' | 'tdm' | 'surv' | 'cap';
+/** A zone of a capture match: where, how big, who holds it (-1 nobody), and how far it has been taken: +1 wholly team 0's, -1 wholly team 1's. */
+export interface CapZone { x: number; y: number; z: number; r: number; owner: number; prog: number }
+/** Capture: seconds to take a zone that nobody holds (twice that from the other side), and its radius. Survivor: seconds a round may last, and the pause before the next. */
+export const CAP_SECS = 4, CAP_R = 3.5, ROUND_SECS = 150, ROUND_GAP = 4;
 /** The two teams of a team match: what they are called and the colours their players wear. */
 export const TEAMS = [
   { name: 'Gold', colors: [0xffd23f, 0xffb703, 0xffe066, 0xf4a300] },
@@ -223,6 +233,8 @@ export const TEAMS = [
 export interface MatchCfg {
   mode: Mode; fragLimit: number; pointLimit: number; tagLimit: number; timeLimit: number;
   bots: number; copCap: number; difficulty: number; seed: number; playerName: string; human: boolean; aimAssist: number;
+  /** Survivor: rounds to win the match. Capture: points to win it (a held zone is a point a second). */
+  roundLimit: number; capLimit: number;
   /** How far the human can see along the ground; traffic and pedestrians appear beyond it. */
   viewRange: number;
   /** How many players the match has in all. When absent it is the human, if any, plus the bots. A server makes a match of bots only and hands seats to people as they arrive. */
@@ -238,7 +250,7 @@ export interface MatchCfg {
 }
 
 export function defaultCfg(): MatchCfg {
-  return { mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true, aimAssist: 0.16, viewRange: 19, steerAssist: true, autoTarget: true };
+  return { roundLimit: 3, capLimit: 150, mode: 'dm', fragLimit: 10, pointLimit: 30000, tagLimit: 90, timeLimit: 600, bots: 5, copCap: 2, difficulty: 1, seed: 1234, playerName: 'You', human: true, aimAssist: 0.16, viewRange: 19, steerAssist: true, autoTarget: true };
 }
 
 export type Ev =

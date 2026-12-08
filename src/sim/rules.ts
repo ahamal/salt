@@ -1,5 +1,5 @@
 // Match rules: pickups, the wanted level, scores and how a match ends.
-import { DT, Char, Pickup, Player, KIND_COP } from './defs';
+import { DT, Char, Pickup, Player, KIND_COP, TEAMS, CAP_SECS, ROUND_SECS, ROUND_GAP } from './defs';
 import { Wp, WP_COUNT, WDEF, PT } from './data/weapons';
 import type { Sim } from './sim';
 import { WANTED_AT } from './tuning';
@@ -105,11 +105,71 @@ export function updateWanted(sim: Sim) {
 
 // ---------------------------------------------------------------- match rules
 export function score(sim: Sim, p: Player): number {
-  return sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm' ? p.frags : sim.cfg.mode === 'points' ? p.points : p.tagT;
+  const m = sim.cfg.mode;
+  return m === 'surv' ? p.wins : m === 'points' ? p.points : m === 'tag' ? p.tagT : p.frags;
 }
 
 export function limit(sim: Sim): number {
-  return sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm' ? sim.cfg.fragLimit : sim.cfg.mode === 'points' ? sim.cfg.pointLimit : sim.cfg.tagLimit;
+  const m = sim.cfg.mode;
+  return m === 'surv' ? sim.cfg.roundLimit : m === 'cap' ? sim.cfg.capLimit : m === 'points' ? sim.cfg.pointLimit : m === 'tag' ? sim.cfg.tagLimit : sim.cfg.fragLimit;
+}
+
+/**
+ * Capture. A zone with living players of one team only in it moves towards that team, and is
+ * theirs when it gets all the way; with both teams in it, or nobody, it stays as it is. A
+ * zone that is held earns its team a point a second.
+ */
+function updateZones(sim: Sim) {
+  for (const z of sim.zones) {
+    let a = 0, b = 0;
+    for (const p of sim.players) {
+      const c = sim.playerChar(p);
+      if (!c || Math.abs(c.z - z.z) > 1.6 || Math.hypot(c.x - z.x, c.y - z.y) > z.r) continue;
+      if (p.team === 0) a++; else b++;
+    }
+    if (a > 0 && b === 0) z.prog = Math.min(1, z.prog + DT / CAP_SECS);
+    else if (b > 0 && a === 0) z.prog = Math.max(-1, z.prog - DT / CAP_SECS);
+    const was = z.owner;
+    if (z.prog >= 1) z.owner = 0; else if (z.prog <= -1) z.owner = 1;
+    if (z.owner !== was) sim.events.push({ t: 'msg', text: `${TEAMS[z.owner].name} take zone ${'ABC'[sim.zones.indexOf(z)]}`, player: -1 });
+    if (z.owner >= 0) sim.teamPts[z.owner] += DT;
+  }
+}
+
+/**
+ * Survivor. Nobody comes back until the round is over. The last player alive takes it; if
+ * time runs out first, whoever of the living has killed most in the round does (then whoever
+ * has most health). After a short pause everybody starts again; first to the limit wins.
+ */
+function updateRounds(sim: Sim) {
+  if (sim.roundGap > 0) {
+    sim.roundGap -= DT;
+    if (sim.roundGap > 0) return;
+    // a new round: everybody afresh, at a fresh place
+    sim.round++; sim.roundT = 0;
+    for (const p of sim.players) { const c = sim.playerChar(p); if (c) sim.removeChar(c); p.out = false; p.roundKills = 0; }
+    for (const p of sim.players) sim.spawnPlayer(p);
+    sim.events.push({ t: 'msg', text: `ROUND ${sim.round}`, player: -1 });
+    return;
+  }
+  sim.roundT += DT;
+  const alive = sim.players.filter(p => sim.playerChar(p));
+  if (alive.length > 1 && sim.roundT < ROUND_SECS) return;
+  if (alive.length === sim.players.length && sim.players.length < 2) return; // (nobody to play against)
+  let w: Player | null = null;
+  for (const p of alive) {
+    if (!w) { w = p; continue; }
+    const c = sim.playerChar(p)!, wc = sim.playerChar(w)!;
+    if (p.roundKills > w.roundKills || (p.roundKills === w.roundKills && c.hp + c.armor > wc.hp + wc.armor)) w = p;
+  }
+  if (w) { w.wins++; sim.events.push({ t: 'msg', text: `${w.name} takes round ${sim.round}`, player: -1 }); }
+  else sim.events.push({ t: 'msg', text: `Nobody takes round ${sim.round}`, player: -1 });
+  if ((w && w.wins >= sim.cfg.roundLimit) || sim.time >= sim.cfg.timeLimit) {
+    let best = sim.players[0];
+    for (const p of sim.players) if (p.wins > best.wins || (p.wins === best.wins && p.kills > best.kills)) best = p;
+    sim.over = true; sim.winner = best.idx;
+    sim.events.push({ t: 'over', winner: best.idx });
+  } else sim.roundGap = ROUND_GAP;
 }
 
 export function updateMatch(sim: Sim) {
@@ -121,7 +181,9 @@ export function updateMatch(sim: Sim) {
     const p = sim.players[sim.it];
     if (sim.playerChar(p)) p.tagT += DT;
   }
-  if (sim.cfg.mode === 'tdm') {
+  if (sim.cfg.mode === 'cap') updateZones(sim);
+  if (sim.cfg.mode === 'surv') { updateRounds(sim); return; }
+  if (sim.teams) {
     // a team's score is its members' frags together; the winner named is the best of the winning team
     const a = sim.teamScore(0), b = sim.teamScore(1);
     if (Math.max(a, b) >= limit(sim) || sim.time >= sim.cfg.timeLimit) {

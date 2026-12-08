@@ -286,6 +286,7 @@ export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause:
   vp.respawnT = 3;
   vp.heat = 0; vp.wanted = 0; vp.wrecks = 0; vp.probT = 0;
   vp.streak = 0; vp.run = 0;
+  if (sim.cfg.mode === 'surv' && sim.roundGap <= 0) vp.out = true; // one life a round
   if (c.wp !== Wp.Pistol && c.ammo[c.wp] >= 1 && cause !== 'water') {
     sim.pickups.push({ id: sim.nextId++, x: c.x, y: c.y, z: c.z, type: c.wp, active: true, at: sim.time + 20, temp: true, amount: Math.ceil(c.ammo[c.wp]) });
   }
@@ -296,7 +297,8 @@ export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause:
     kp.run++; if (kp.run > kp.bestRun) kp.bestRun = kp.run;
     if (cause === 'roadkill') kp.roadkills++;
     else if (cause === 'carexp' || cause === 'rocket' || cause === 'grenade' || cause === 'mine') kp.blasts++;
-    if (sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm') {
+    kp.roundKills++;
+    if (sim.cfg.mode !== 'points' && sim.cfg.mode !== 'tag') {
       kp.frags++;
       kp.streak = kp.streakT > 0 ? kp.streak + 1 : 1;
       kp.streakT = 4;
@@ -306,7 +308,7 @@ export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause:
     } else if (sim.cfg.mode === 'points') {
       addPoints(sim, kp, cause === 'roadkill' ? 1000 : cause === 'carexp' || cause === 'mine' ? 3000 : 2000);
     }
-  } else if (sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm') vp.frags = Math.max(0, vp.frags - 1);
+  } else if (sim.cfg.mode !== 'points' && sim.cfg.mode !== 'tag') vp.frags = Math.max(0, vp.frags - 1);
   if (sim.cfg.mode === 'tag' && vp.idx === sim.it) {
     if (kp) setIt(sim, kp.idx);
     else {

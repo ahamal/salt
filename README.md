@@ -2,7 +2,7 @@
 
 An original top-down 3D city combat game for the browser: you against other people and
 bots in a living city with traffic, pedestrians and police. Steal cars, climb fire escapes
-to rooftops, grab weapons and power-ups, and win one of three match modes.
+to rooftops, grab weapons and power-ups, and win one of six match modes.
 
 The map and art are placeholders. Graphics are low-poly boxes generated in
 code; there are no asset files.
@@ -58,7 +58,7 @@ Other scripts:
 | Turn / steer | `A` `D` or `←` `→` |
 | Fire | `J`, `Ctrl` or mouse click |
 | Jump, or handbrake in a car | `Space` |
-| Get in / out of a car | `E` or `Enter` |
+| Get in / out of a car (beside a team-mate who is driving: ride with them and shoot) | `E` or `Enter` |
 | Sprint (into somebody: knock them down) | `Shift` |
 | Roll: dodge, vault a rail, put out fire | `Q` or right click |
 | Reload (it also reloads by itself) | `R` |
@@ -82,6 +82,8 @@ The camera is a tilted chase view: while you are moving it eases round behind th
 
 ## Modes
 
+- **Capture**: two teams and three zones. Stand in a zone with no enemy in it to take it; every zone your team holds scores a point a second. The first team to the limit wins.
+- **Survivor**: one life a round. The last player alive takes the round; first to the limit of rounds wins.
 - **Team Deathmatch**: Gold against Blue. A kill scores for your team and nobody can hurt their own side. The first team to the limit wins.
 - **Deathmatch**: +1 per kill, −1 if you kill yourself, drown or get busted. First to the limit wins.
 - **Points**: 2,000 for a kill, 1,000 for a roadkill, 3,000 for a kill by exploding car or mine, plus points for pedestrians, cops and wrecked cars. Chained kills raise a multiplier up to x5.

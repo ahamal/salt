@@ -4,7 +4,7 @@ import { World, Shape } from '../sim/world';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
 import { CARS, CAR_TANK } from '../sim/data/vehicles';
-import { Ev, Prop, KIND_PLAYER, KIND_PED, KIND_COP, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL, PK_WATER } from '../sim/defs';
+import { Ev, Prop, KIND_PLAYER, KIND_PED, KIND_COP, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL, PK_WATER, TEAMS } from '../sim/defs';
 import { PROPS } from '../sim/data/props';
 import { PT, Wp } from '../sim/data/weapons';
 import { PEOPLE } from '../sim/data/people';
@@ -72,6 +72,7 @@ export class Renderer {
   private arcPts: number[] = [];
   /** The path a thrown weapon would take, shown while one is in hand (x, y, z triples; empty for none), and whether its end is too close to the thrower. */
   throwPts: number[] = []; throwClose = false;
+  private zoneMeshes: { ring: THREE.Mesh; disc: THREE.Mesh }[] = [];
   private throwLine: THREE.Line | null = null; private throwRing: THREE.Mesh | null = null;
   private arcLife = 0;
   private flash: THREE.PointLight;
@@ -764,6 +765,28 @@ export class Renderer {
     // decals fade
     for (const d of this.decals) { d.life -= dt; if (d.life < 4) (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / 4) * 0.8; }
     while (this.decals.length && this.decals[0].life <= 0) this.scene.remove(this.decals.shift()!.mesh);
+
+    // capture zones: a ring on the ground in the colour of the team that holds it, and inside it a disc that grows as it is taken
+    {
+      const zs = sim.zones;
+      while (this.zoneMeshes.length < zs.length) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+        ring.rotation.x = disc.rotation.x = -Math.PI / 2;
+        this.scene.add(ring, disc); this.zoneMeshes.push({ ring, disc });
+      }
+      this.zoneMeshes.forEach((m, i) => {
+        const z = zs[i];
+        m.ring.visible = m.disc.visible = !!z;
+        if (!z) return;
+        m.ring.position.set(z.x, z.z + 0.05, z.y); m.ring.scale.setScalar(z.r);
+        (m.ring.material as THREE.MeshBasicMaterial).color.setHex(z.owner >= 0 ? TEAMS[z.owner].colors[0] : 0xd0d4da);
+        const k = Math.abs(z.prog);
+        m.disc.visible = k > 0.02;
+        m.disc.position.set(z.x, z.z + 0.04, z.y); m.disc.scale.setScalar(Math.max(0.01, z.r * k));
+        (m.disc.material as THREE.MeshBasicMaterial).color.setHex(TEAMS[z.prog >= 0 ? 0 : 1].colors[0]);
+      });
+    }
 
     // where a thrown weapon would land: a line through the air and a ring on the ground
     {

@@ -41,6 +41,7 @@ export function settingsCfg(s: MatchSettings, seed: number): MatchCfg {
   const L = Math.max(0, Math.min(2, s.length | 0));
   return {
     ...defaultCfg(), mode: s.mode, human: false, bots: s.seats, seats: s.seats, difficulty: s.difficulty, copCap: s.cops,
+    roundLimit: [2, 3, 5][L], capLimit: [250, 500, 800][L],
     fragLimit: s.mode === 'tdm' ? [10, 20, 30][L] : [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: [300, 600, 900][L],
     seed, viewRange: 28, aimAssist: 0.17,
   };
@@ -221,7 +222,7 @@ export class MatchServer {
       const s = m.settings, cur = this.settings;
       // (the map is the owner's to change: it has to be loaded, which this class cannot do)
       const next: MatchSettings = {
-        map: cur.map, quick: cur.quick, mode: ['dm', 'points', 'tag', 'tdm'].includes(s.mode) ? s.mode : cur.mode,
+        map: cur.map, quick: cur.quick, mode: ['dm', 'points', 'tag', 'tdm', 'surv', 'cap'].includes(s.mode) ? s.mode : cur.mode,
         length: clampInt(s.length, 0, 2, cur.length), seats: cur.seats, difficulty: clampInt(s.difficulty, 0, 2, cur.difficulty), cops: clampInt(s.cops, 0, 3, cur.cops),
       };
       this.settings = next;
@@ -391,15 +392,18 @@ export class MatchServer {
   private playersKey = '';
   private playersBlock(): Uint8Array {
     const sim = this.sim, w = new Writer(256);
-    let key = `${sim.it},${sim.over ? sim.winner : -1}`;
-    for (const p of sim.players) { const cl = this.clients.find(c => c.seat === p.idx); key += `|${p.frags},${p.points},${Math.floor(p.tagT)},${p.kills},${p.deaths},${p.wanted},${p.wrecks},${p.probT > 0 ? 1 : 0},${p.respawnT > 0 ? 1 : 0},${p.char},${p.bot ? 1 : 0},${cl ? cl.rtt >> 4 : 0},${p.streak},${p.bestRun},${p.roadkills},${p.blasts},${p.tackles},${p.air}`; }
+    let key = `${sim.it},${sim.over ? sim.winner : -1},${sim.round},${sim.roundGap > 0 ? 1 : 0},${Math.floor(sim.teamPts[0])},${Math.floor(sim.teamPts[1])},${sim.zones.map(z => `${z.owner}:${Math.round(z.prog * 8)}`).join('/')}`;
+    for (const p of sim.players) { const cl = this.clients.find(c => c.seat === p.idx); key += `|${p.frags},${p.points},${Math.floor(p.tagT)},${p.kills},${p.deaths},${p.wanted},${p.wrecks},${p.probT > 0 ? 1 : 0},${p.respawnT > 0 ? 1 : 0},${p.char},${p.bot ? 1 : 0},${cl ? cl.rtt >> 4 : 0},${p.streak},${p.bestRun},${p.roadkills},${p.blasts},${p.tackles},${p.air},${p.wins},${p.out ? 1 : 0}`; }
     this.playersKey = key;
     w.u8(sim.players.length); w.i8(sim.it); w.i8(sim.over ? sim.winner : -1); w.u32(Math.round(sim.time * 60));
+    w.u8(Math.min(255, sim.round)); w.u8(sim.roundGap > 0 ? 1 : 0); w.u16(Math.min(65535, Math.floor(sim.teamPts[0]))); w.u16(Math.min(65535, Math.floor(sim.teamPts[1])));
+    w.u8(sim.zones.length); for (const z of sim.zones) { w.i8(z.owner); w.i8(Math.round(z.prog * 100)); }
     for (const p of sim.players) {
       const cl = this.clients.find(c => c.seat === p.idx);
       w.i16(p.frags); w.i32(p.points); w.u16(Math.min(65535, Math.round(p.tagT * 10))); w.u16(p.kills); w.u16(p.deaths);
       w.u8(p.wanted); w.u8(Math.max(0, Math.min(255, Math.round(p.heat)))); w.u8(p.wrecks); w.u8(Math.min(255, Math.round(p.probT * 10))); w.u8(Math.max(0, Math.min(255, Math.round(p.respawnT * 10))));
       w.varint(p.char + 1); w.u8(p.bot ? 1 : 0); w.u8(cl ? Math.min(255, cl.rtt >> 2) : 0); w.u8(p.streak);
+      w.u8(Math.min(255, p.wins)); w.u8(p.out ? 1 : 0);
       w.u8(Math.min(255, p.bestRun)); w.u8(Math.min(255, p.roadkills)); w.u8(Math.min(255, p.blasts)); w.u8(Math.min(255, p.tackles)); w.u8(Math.min(255, p.air));
     }
     return w.done();

@@ -11,6 +11,8 @@ import { walkTo, newWalk, clearWalk, WalkState } from './walk';
 import { canRide } from '../doors';
 
 interface Brain {
+  /** Capture: the wander point is a spot in a zone to go to and stay at. */
+  hold: boolean;
   /** Riding beside a team-mate: how long the car has stood still. */
   rideT: number;
   /** In the water: the bank being swum for, and ticks until it is looked for again. */
@@ -67,7 +69,7 @@ const SKILL = [
 const PK_VALUE = [0, 32, 30, 62, 46, 20, 26, 52];
 
 function newBrain(): Brain {
-  return { swimX: NaN, swimY: 0, swimT: 0, rideT: 0,
+  return { swimX: NaN, swimY: 0, swimT: 0, rideT: 0, hold: false,
     think: 0, goal: 'wander', tgt: -1, pk: null, carId: -1, carT: 0, exit: false, walk: newWalk(), drive: newDrive(),
     aimErr: 0, react: 0, hadLos: false, strafe: 1, strafeT: 0, lx: 0, ly: 0, stuckT: 0, dodgeT: 0, dodgeA: 0,
     wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0, lastHp: 100, hi: null, hiT: 0, hiCd: 0, hiUp: false,
@@ -115,21 +117,24 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     // a bot choosing afresh each time climbed to a roof for one thing, saw from there that it
     // was no longer worth the climb down to the next, turned back, and went round again.
     const car = sim.charCar(c);
+    const careful = sim.cfg.mode === 'surv';
     /** What a pickup is worth to this bot as it stands now (nothing, if it has no use for it). */
     const worth = (pk: Pickup): number => {
       const t = pk.type;
       if (t >= PT.CarMG) return !car ? 0 : t === PT.CarMG ? (car.mg < 40 ? 26 : 0) : t === PT.CarMines ? (car.mines < 2 ? 14 : 0) : 6;
       if (inCar && bd < 14) return 0;
       if (t < WP_COUNT) return c.ammo[t] < WDEF[t].pickup * 0.5 ? PK_VALUE[t] * (armed ? 0.6 : 1) + (armed ? 0 : 26) : 0;
-      if (t === PT.Health) return c.hp < 70 ? (100 - c.hp) * 0.9 : 0;
-      if (t === PT.Armor) return c.armor < 50 ? 34 : 0;
+      // (with one life a round, health and armour are worth going out of the way for)
+      if (t === PT.Health) return careful ? (c.hp < 95 ? (100 - c.hp) * 1.6 + 10 : 0) : c.hp < 70 ? (100 - c.hp) * 0.9 : 0;
+      if (t === PT.Armor) return careful ? (c.armor < 90 ? 52 : 0) : c.armor < 50 ? 34 : 0;
       return 44;
     };
     // (still wanted, that is: a bot that had healed on the way stood on the medkit it could no longer take)
     want = !!had && (had.type >= PT.CarMG ? !!car : worth(had) > 0);
     if (!fighting && had && had.active && (b.bad.get(had.id) ?? 0) <= sim.time && (had.type >= PT.CarMG ? !!car : inCar || worth(had) > 0)) b.pk = had;
     else if (!fighting) {
-      let best = tag ? 12 : 0;
+      // (in tag and in capture there is something better to do than collect: only what is well worth it)
+      let best = tag ? 12 : sim.cfg.mode === 'cap' ? (armed ? 30 : 4) : 0;
       for (const pk of sim.pickups) {
         if (!pk.active) continue;
         const v = worth(pk);
@@ -149,6 +154,22 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     if (b.pkT > 14) { const again = b.bad.has(b.pk.id); b.bad.set(b.pk.id, sim.time + (again ? 1e6 : 40)); b.pk = null; b.pkT = 0; }
   } else { b.pkId = b.pk ? b.pk.id : -1; b.pkT = 0; }
   b.goal = isIt ? 'flee' : b.pk ? 'pickup' : tc ? 'hunt' : 'wander';
+  // Capture: with no fight at hand, go and stand in a zone: the nearest the team does not
+  // hold, or if it holds them all, the nearest that somebody is taking back; failing that,
+  // the nearest. (Fights happen where the zones are, so hunting takes over when an enemy is close.)
+  b.hold = false;
+  if (sim.cfg.mode === 'cap' && sim.zones.length && b.goal !== 'pickup' && !(tc && bd < 9)) {
+    let best = sim.zones[0], bs = 1e9;
+    for (const z of sim.zones) {
+      const mine = z.owner === p.team, losing = mine && (p.team === 0 ? z.prog < 1 : z.prog > -1);
+      // (each bot leans towards a zone of its own, so a team spreads over the three)
+      const s = Math.hypot(z.x - c.x, z.y - c.y) + (mine ? (losing ? 0 : 60) : 0) - (sim.zones.indexOf(z) === p.idx % 3 ? 25 : 0);
+      if (s < bs) { bs = s; best = z; }
+    }
+    // (each to their own spot in it, so a team does not stand in a heap)
+    const a = p.idx * 2.4;
+    b.goal = 'wander'; b.hold = true; b.wx = best.x + Math.cos(a) * 1.2; b.wy = best.y + Math.sin(a) * 1.2; b.wz = best.z; b.wT = 6;
+  }
 
   // The high ground. Somebody with a gun and nobody near goes up to the nearest roof there is
   // a way on to, and holds it for a while: shoots at whoever comes within range below, and
@@ -242,6 +263,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
       if (Math.hypot(it.cx - car.x, it.cy - car.y) < 4.5 && !clearWalk(sim, car.x, car.y, car.z, tc.x, tc.y)) b.exit = true;
     }
     else if (b.goal === 'pickup' && b.pk!.type < PT.CarMG && dd < 4.5) b.exit = true;
+    else if (b.hold && dd < 6) b.exit = true; // (capture: at the zone, out and stand in it)
     else if (b.goal === 'hunt' && tc && !tag) {
       if (dd < 7 && tc.z - car.z > 0.8) b.exit = true;
       else if (dd < 6 && sp < 3 && hasGun(c) && tc.car < 0 && car.type !== CAR_TANK && car.mg <= 0) b.exit = true;
@@ -395,6 +417,8 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
   }
   // flee or wander: head for a far spawn point
   b.wT -= DT;
+  // (holding a zone: there is where to be, and once there, there to stay)
+  if (b.hold) { if (Math.hypot(b.wx - c.x, b.wy - c.y) > 0.7) walkTo(sim, c, b.walk, b.wx, b.wy, b.wz); return; }
   if (b.wT <= 0 || Math.hypot(b.wx - c.x, b.wy - c.y) < 2) {
     b.wT = 6;
     let best = sim.map.spawns[0], bs = -1e9;
@@ -427,6 +451,7 @@ function carControl(sim: Sim, p: Player, c: Char, b: Brain, car: Car) {
   let tx = b.wx, ty = b.wy, tz = b.wz, has = false;
   if (b.goal === 'pickup' && b.pk) { tx = b.pk.x; ty = b.pk.y; tz = b.pk.z; has = true; }
   else if (b.goal === 'hunt' && tc) { tx = tc.x + tc.vx * 0.35; ty = tc.y + tc.vy * 0.35; tz = tc.z; has = true; }
+  else if (b.hold) has = true; // (capture: the zone is somewhere to drive to, not a reason to roam)
   // at two stars or more the only way down is to wreck the cars chasing us, so ram the nearest one
   if (p.wanted >= 2 && car.hp > 35) {
     let bd = 22;
@@ -532,7 +557,7 @@ export function botsStep(sim: Sim) {
       b.walk.jm = 0;
       footControl(sim, p, c, b);
       // a team-mate's car standing beside us with a seat free: get in
-      if (c.door === 0 && sim.cfg.mode === 'tdm' && sim.tick % 15 === p.idx) {
+      if (c.door === 0 && sim.teams && sim.tick % 15 === p.idx) {
         for (const o of sim.cars) if (Math.abs(o.x - c.x) < 3 && Math.abs(o.y - c.y) < 3 && Math.abs(o.z - c.z) < 0.8 && Math.hypot(o.vx, o.vy) < 1.5 && canRide(sim, c, o) && sim.distToCar(o, c.x, c.y) < 1.1) { inp.enter = true; break; }
       }
       // sprint to close distance or get away; never while lining up a shot

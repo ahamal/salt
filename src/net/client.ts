@@ -123,7 +123,7 @@ export class NetClient {
     sim.tick = m.tick; sim.time = m.tick / 60;
     m.seats.forEach((s: any, idx: number) => sim.players.push({
       idx, name: s.name, color: s.color, bot: s.bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0,
-      team: -1, run: 0, bestRun: 0, roadkills: 0, blasts: 0, tackles: 0, air: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: this.hello.steerAssist, autoTarget: this.hello.autoTarget, aimAssist: this.hello.reticle ? 0.06 : 0.17 }, botName: s.name,
+      team: -1, wins: 0, out: false, roundKills: 0, run: 0, bestRun: 0, roadkills: 0, blasts: 0, tackles: 0, air: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: this.hello.steerAssist, autoTarget: this.hello.autoTarget, aimAssist: this.hello.reticle ? 0.06 : 0.17 }, botName: s.name,
     } as Player));
     sim.assignTeams(false);
     sim.human = this.seat = m.seat;
@@ -198,13 +198,16 @@ export class NetClient {
     const sim = this.sim!;
     const n = r.u8(); sim.it = r.i8(); const win = r.i8(); sim.winner = win; sim.time = r.u32() / 60;
     sim.winTeam = win >= 0 && sim.players[win] ? sim.players[win].team : -1;
+    sim.round = r.u8(); sim.roundGap = r.u8() ? 1 : 0; sim.teamPts[0] = r.u16(); sim.teamPts[1] = r.u16();
+    { const nz = r.u8(); for (let i = 0; i < nz; i++) { const owner = r.i8(), prog = r.i8() / 100; const z = sim.zones[i]; if (z) { z.owner = owner; z.prog = prog; } } }
     for (let i = 0; i < n; i++) {
       const frags = r.i16(), points = r.i32(), tagT = r.u16() / 10, kills = r.u16(), deaths = r.u16(), wanted = r.u8(), heat = r.u8(), wrecks = r.u8(), probT = r.u8() / 10, respawnT = r.u8() / 10;
       const char = r.varint() - 1, bot = r.u8() === 1, ping = r.u8() * 4, streak = r.u8();
+      const wins = r.u8(), out = r.u8() === 1;
       const bestRun = r.u8(), roadkills = r.u8(), blasts = r.u8(), tackles = r.u8(), air = r.u8();
       const p = sim.players[i]; if (!p) continue;
       p.frags = frags; p.points = points; p.tagT = tagT; p.kills = kills; p.deaths = deaths; p.wanted = wanted; p.heat = heat; p.wrecks = wrecks; p.probT = probT; p.respawnT = respawnT;
-      p.char = char; p.bot = bot; p.streak = streak; p.bestRun = bestRun; p.roadkills = roadkills; p.blasts = blasts; p.tackles = tackles; p.air = air; (p as Player & { ping?: number }).ping = ping;
+      p.char = char; p.bot = bot; p.streak = streak; p.wins = wins; p.out = out; p.bestRun = bestRun; p.roadkills = roadkills; p.blasts = blasts; p.tackles = tackles; p.air = air; (p as Player & { ping?: number }).ping = ping;
     }
   }
   private readProjs(r: Reader) {

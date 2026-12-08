@@ -208,3 +208,25 @@ against them, drawing, the fabric builder, a test map, and Kathmandu rebuilt on 
 - Pickups and spawns are on the ground only; none are placed on free-form roofs.
 - A dome's shaded side is flat grey: smooth shading has nothing to catch the light there.
 - Not played by hand: every check is a headless test or a screenshot.
+
+### Playability pass (2026-12-08)
+
+- **Rooftops.** A house's steps now run the whole width of its plot along its street side,
+  with a level landing at the top, and a house too tall for its plot to carry steps is built
+  lower. `Fabric.seal` then works out which flat roofs form a network joined to the street
+  both ways (by steps, across to neighbours of the same height, down to ones low enough to
+  step off) and routes are planned over those only. Kathmandu: 61 houses with steps, 40
+  roofs on the routes (it was 3).
+- **Pickups on roofs.** `Fabric.roofs` lists a spot on each such roof; Kathmandu puts 26
+  pickups on them. None are left on the fenced institutions' roofs.
+- **Thin blocks.** A second, closer scatter (`Fabric.infill`) builds smaller houses in the
+  gaps the first left. Kathmandu: 677 houses (it was 641).
+- **Signals** wherever a road meets an avenue, not only at the largest crossings: 20
+  signalled junctions on Kathmandu (it was 3).
+- **Off the routes.** Somebody who has run on to a tiled roof, where no route goes, is found
+  the nearest route up to three cells away, so a bot there walks back instead of standing.
+- A flight of steps stops rising at the floor it leads to (a plane top may carry a cap).
+
+Measured on Kathmandu after it: a death every 5.2 s, 2.3 stuck events a match, 0.37 ms a
+tick, audit clean. Traffic is 64% moving at any moment: the signals bound how long anything
+waits (27 s at most) but a car at a red light counts as stopped.

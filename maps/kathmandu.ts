@@ -207,15 +207,22 @@ export const kathmandu: Recipe = {
     const shrink = (poly: Pt[], k: number) => { let cx = 0, cy = 0; for (const p of poly) { cx += p.x; cy += p.y; } cx /= poly.length; cy /= poly.length; return poly.map(p => ({ x: cx + (p.x - cx) * k, y: cy + (p.y - cy) * k })); };
     fab.plots(R(3, 3, W - 4, H - 4), (x, y) => { const d = districtOf(x, y); return d !== 'tundikhel' && d !== 'ratna' && d !== 'palace' && d !== 'swayambhu' && d !== 'edge'; }, 4.5, (poly, s) => {
       const d = districtOf(s.x, s.y), t = rng.next(), u = rng.next();
-      if (d === 'thamel') fab.house(poly, 3 + Math.floor(t * 3), { mat: u < 0.7 ? Mat.Wall : Mat.Brick, tint: pick(CONCRETE), roof: 'flat', stair: t < 0.34 });
-      else if (d === 'marg' || d === 'newroad') fab.house(poly, 3 + Math.floor(t * 5), { mat: Mat.Wall, tint: pick(d === 'marg' ? GLASS : CONCRETE), roof: 'flat', stair: t < 0.2 });
+      if (d === 'thamel') fab.house(poly, 3 + Math.floor(t * 3), { mat: u < 0.7 ? Mat.Wall : Mat.Brick, tint: pick(CONCRETE), roof: 'flat', stair: true });
+      else if (d === 'marg' || d === 'newroad') fab.house(poly, 3 + Math.floor(t * 5), { mat: Mat.Wall, tint: pick(d === 'marg' ? GLASS : CONCRETE), roof: 'flat', stair: t < 0.5 });
       // (yards and gardens: the building stands free in the middle of its plot, with open ground all round it)
       else if (d === 'teku') fab.house(shrink(poly, 0.7), 1 + Math.floor(t * 2), { mat: Mat.Wall, tint: pick(PLAIN), roof: 'flat' });
       else if (d === 'lazimpat' || d === 'west') fab.house(shrink(poly, 0.58), 1 + Math.floor(t * 2.5), { mat: Mat.Wall, tint: pick(PLAIN), roof: u < 0.5 ? 'tile' : 'flat' });
-      else fab.house(poly, 2 + Math.floor(t * 3), { roof: u < 0.45 ? 'tile' : 'flat', stair: t < 0.67, tint: rng.int(0, 3) });   // the old town: brick
+      else fab.house(poly, 2 + Math.floor(t * 3), { roof: u < 0.45 ? 'tile' : 'flat', stair: true, tint: rng.int(0, 3) });   // the old town: brick
+    });
+    // and a smaller house in whatever gaps that left, at the backs of blocks and beside the lanes
+    fab.infill(R(3, 3, W - 4, H - 4), (x, y) => { const d = districtOf(x, y); return d === 'thamel' || d === 'asan' || d === 'durbar' || d === 'basantapur' || d === 'bhaktapur' || d === 'patan' || d === 'boudha' || d === 'marg' || d === 'newroad'; }, 3.3, (poly, s) => {
+      const d = districtOf(s.x, s.y), t = rng.next(), modern = d === 'thamel' || d === 'marg' || d === 'newroad';
+      fab.house(poly, (modern ? 2 : 1) + Math.floor(t * 3), { mat: modern ? Mat.Wall : Mat.Brick, tint: modern ? pick(CONCRETE) : rng.int(0, 3), roof: modern || t < 0.6 ? 'flat' : 'tile', stair: true });
     });
     const sealed = fab.seal({ x: 106.5, y: 60.5 });
-    if (process.env.FABRIC) console.log(`fabric: ${fab.seeds} points, ${fab.dropped.join('/')} plots given up (off open ground / cut to nothing / too small), ${sealed} cells sealed; throws refused: ${fab.why.join('/')} (outside / not free / too near a street / too near another)`);
+    // things to pick up on the roofs that can be walked to: a spread of them, the higher ones worth more
+    { const rs = fab.roofs.slice().sort((p, q) => p.y - q.y || p.x - q.x); const step = Math.max(1, Math.floor(rs.length / 26)); for (let k = Math.floor(step / 2); k < rs.length; k += step) extra.push({ x: rs[k].x, y: rs[k].y, z: rs[k].z, cat: rs[k].z - G >= 4 ? 'high' : 'roof' }); }
+    if (process.env.FABRIC) console.log(`fabric: ${fab.seeds} points, ${fab.dropped.join('/')} plots given up (off open ground / cut to nothing / too small), ${sealed} cells sealed, ${fab.roofs.length} roofs on the routes (first look: ${fab.pruned[0]} never reached, ${fab.pruned[1]} with a spot that cannot be left); throws refused: ${fab.why.join('/')} (outside / not free / too near a street / too near another)`);
 
     // ---------------------------------------------------------------- names
     const zone = (name: string, r: Rect, type: 'district' | 'neighbourhood' = 'district') => w.zones.push({ type, name, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, l0: 0, l1: LV - 1 });
@@ -227,6 +234,9 @@ export const kathmandu: Recipe = {
 
     const map = c.finish({ spawns: 40, street: 60, roof: 12, high: 6, car: 10 }, extra);
     pl.finish(map);
+    // Nothing to pick up on the roofs of the police stations, hospitals and school: the only way up is a
+    // ladder in a fenced yard full of parked cars, and bots sent there spent the match at its foot.
+    for (let k = map.spots.length - 1; k >= 0; k--) { const p = map.spots[k]; if (p.z > G + 0.5 && w.zones.some(zn => zn.type === 'place' && zn.params && ['police', 'hospital', 'school', 'fire'].includes(zn.params.kind as string) && p.x >= zn.x0 - 1 && p.x <= zn.x1 + 2 && p.y >= zn.y0 - 1 && p.y <= zn.y1 + 2)) map.spots.splice(k, 1); }
     // (a ladder set on a cell that had a fence turns the fence into a stub of ladder: take those away)
     for (let l = 0; l < LV; l++) for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const i = w.idx(x, y, l);

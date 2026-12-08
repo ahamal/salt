@@ -16,6 +16,8 @@ for (const r of RECIPES) {
   const add = (k: string, s: string) => (bad[k] ??= []).push(s);
   // what stands at a point for something whose base is at z: '' if it is plain level ground
   const ground = (x: number, y: number, z: number): string => {
+    // (on a free-form roof: level if the roof is flat and at this height)
+    if (w.sN !== null) { const gs = w.surface(x, y, z + 0.6), o = w.hitSolid; if (o) return o.top !== 0 ? 'a sloping roof' : Math.abs(gs - z) > 0.05 ? `a roof ${f(Math.abs(gs - z))} ${gs > z ? 'higher' : 'lower'}` : ''; }
     const g = w.stackTop(x, y, z + 0.6);
     if (w.hitL < 0) return 'nothing under it';
     const sh = w.hitShape;

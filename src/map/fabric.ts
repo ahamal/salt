@@ -2,7 +2,7 @@
 // and plots that are whatever ground lies nearest each of a scatter of points. Every plot is a
 // convex polygon at its own angles, pressed against its neighbours, and becomes a free-form
 // solid (a house). See docs/FREEFORM.md part 2.4.
-import { Mat, TOP_PLANE, TOP_TENT, Solid } from '../sim/world';
+import { Mat, TOP_PLANE, TOP_TENT, Solid, inSolid } from '../sim/world';
 import type { Rng } from '../sim/rng';
 import { City, USE } from './city';
 import { Nav } from '../sim/nav';
@@ -35,6 +35,9 @@ export class Fabric {
   private grid = new Map<number, number[]>();
   private discs: { x: number; y: number; r: number }[] = [];
   private blocks: Pt[][] = [];
+  private blockGrid = new Map<number, number[]>();
+  /** The plan of every house built, and how many of them plots have already been told to keep off. */
+  private built: Pt[][] = []; private builtOff = 0;
   group = 1;
   /** For tuning a map: how many points were scattered, and how many plots were given up (not on open ground, cut to nothing, too small). */
   seeds = 0; dropped = [0, 0, 0]; why = [0, 0, 0, 0];
@@ -67,7 +70,9 @@ export class Fabric {
   keepOff(poly: Pt[], mat?: number) {
     let ar = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) ar += poly[j].x * poly[i].y - poly[i].x * poly[j].y;
     if (ar < 0) poly = poly.slice().reverse();
+    const k = this.blocks.length;
     this.blocks.push(poly);
+    { const xs = poly.map(p => p.x), ys = poly.map(p => p.y); for (let y = Math.floor((Math.min(...ys) - 1) / 8); y <= Math.floor((Math.max(...ys) + 1) / 8); y++) for (let x = Math.floor((Math.min(...xs) - 1) / 8); x <= Math.floor((Math.max(...xs) + 1) / 8); x++) { const b = y * 64 + x; let a = this.blockGrid.get(b); if (!a) this.blockGrid.set(b, (a = [])); a.push(k); } }
     if (mat !== undefined) { const xs = poly.map(p => p.x), ys = poly.map(p => p.y); this.paintWhere(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (x, y) => this.outOf(poly, x, y) <= 0, mat); }
   }
   /** How far outside a kept-off shape a point is (negative: inside), and which side it is nearest to beyond. */
@@ -95,7 +100,7 @@ export class Fabric {
       if (d < best) best = d;
     }
     for (const o of this.discs) { const d = Math.hypot(x - o.x, y - o.y) - o.r; if (d < best) best = d; }
-    for (const b of this.blocks) { const d = this.outOf(b, x, y); if (d < best) best = d; }
+    for (const i of this.blockGrid.get(b) ?? []) { const d = this.outOf(this.blocks[i], x, y); if (d < best) best = d; }
     return best;
   }
 
@@ -185,7 +190,10 @@ export class Fabric {
         poly = clipHalf(poly, qx + nx * (sg.hw + setback), qy + ny * (sg.hw + setback), nx, ny);
       }
       for (const dsc of this.discs) { const d = Math.hypot(s.x - dsc.x, s.y - dsc.y); if (d > dsc.r + lim || d < 1e-6) continue; const nx = (s.x - dsc.x) / d, ny = (s.y - dsc.y) / d; poly = clipHalf(poly, dsc.x + nx * (dsc.r + setback), dsc.y + ny * (dsc.r + setback), nx, ny); }
-      for (const blk of this.blocks) {
+      const seenB = new Set<number>();
+      for (const kb of [b, b - 1, b + 1, b - 64, b + 64, b - 65, b - 63, b + 63, b + 65]) for (const bi of this.blockGrid.get(kb) ?? []) {
+        if (seenB.has(bi)) continue; seenB.add(bi);
+        const blk = this.blocks[bi];
         const d = this.outOf(blk, s.x, s.y); if (d <= 0 || d > lim) continue;
         const i = this.side, j = (i + blk.length - 1) % blk.length, ex = blk[i].x - blk[j].x, ey = blk[i].y - blk[j].y, L = Math.hypot(ex, ey), nx = ey / L, ny = -ex / L;
         poly = clipHalf(poly, blk[j].x + nx * setback, blk[j].y + ny * setback, nx, ny);
@@ -236,27 +244,80 @@ export class Fabric {
    */
   seal(from: Pt, height = 5): number {
     const c = this.c, w = c.w, G = c.G;
-    w.indexSolids();
-    const nav = new Nav(w);
-    const start = nav.nodeAt(from.x, from.y, G);
-    if (start < 0) return 0;
-    // what can be walked to from the street, and what can be walked back from (the same links, run backwards):
-    // a scrap that can only be dropped into counts as closed too
-    const N = w.w * w.h * w.lv, nv = nav as unknown as { nb: Int32Array; neighbours(id: number): number };
-    nav.jumps = false; nav.flood(start);
-    const fwd = nav.reach.slice(), rev = new Map<number, number[]>();
-    for (let i = 0; i < N; i++) { if (!nav.ok[i] || !fwd[i]) continue; const k = nv.neighbours(i); for (let q = 0; q < k; q++) { const j = nv.nb[q]; let a = rev.get(j); if (!a) rev.set(j, (a = [])); a.push(i); } }
-    const back = new Uint8Array(N), queue = [start]; back[start] = 1;
-    while (queue.length) { const j = queue.pop()!; for (const i of rev.get(j) ?? []) if (!back[i]) { back[i] = 1; queue.push(i); } }
+    // what can be walked to from the street, and what can be walked back from (the same links, run backwards)
+    const N = w.w * w.h * w.lv;
+    const survey = () => {
+      w.indexSolids();
+      const nav = new Nav(w), nv = nav as unknown as { nb: Int32Array; neighbours(id: number): number };
+      const start = nav.nodeAt(from.x, from.y, G);
+      const fwd = new Uint8Array(N), back = new Uint8Array(N);
+      if (start < 0) return { nav, fwd, back };
+      nav.jumps = false; nav.flood(start); fwd.set(nav.reach);
+      const rev = new Map<number, number[]>();
+      for (let i = 0; i < N; i++) { if (!nav.ok[i] || !fwd[i]) continue; const k = nv.neighbours(i); for (let q = 0; q < k; q++) { const j = nv.nb[q]; let a = rev.get(j); if (!a) rev.set(j, (a = [])); a.push(i); } }
+      const queue = [start]; back[start] = 1;
+      while (queue.length) { const j = queue.pop()!; for (const i of rev.get(j) ?? []) if (!back[i]) { back[i] = 1; queue.push(i); } }
+      return { nav, fwd, back };
+    };
+    /** The route nodes on a flat roof: how many can be reached but not left, and how many can be both reached and left. */
+    const roofNodes = (s: Solid, sv: ReturnType<typeof survey>): [number, number] => {
+      let n = 0, good = 0;
+      const l = Math.floor(s.z1 - 1e-6);
+      for (let y = Math.floor(s.y0!); y <= Math.floor(s.y1!); y++) for (let x = Math.floor(s.x0!); x <= Math.floor(s.x1!); x++) {
+        if (x < 0 || y < 0 || x >= w.w || y >= w.h || !inSolid(s, x + 0.5, y + 0.5)) continue;
+        const i = w.idx(x, y, l);
+        if (!sv.nav.ok[i]) continue;
+        // (a spot on the roof that nothing leads to does no harm; one that can be got to and not left does)
+        if (sv.fwd[i] && sv.back[i]) good++; else if (sv.fwd[i]) n++;
+      }
+      return [n, good];
+    };
+    // Roofs. Every flat roof starts as somewhere a route may go; any that cannot be reached, or
+    // can be dropped on to but not left, is taken out of the routes (it can still be run across),
+    // and that is repeated until what is left is a set of roofs joined to the street both ways:
+    // by a house's own steps, across to its neighbours of the same height, down to lower ones
+    // that are low enough to step off.
+    let sv = survey();
+    for (let pass = 0; pass < 6; pass++) {
+      let cut = 0;
+      for (const s of this.flats) { if (s.roof) continue; const [n, good] = roofNodes(s, sv); if (n > 0 || good === 0) { s.roof = true; cut++; if (pass === 0) this.pruned[n > 0 ? 1 : 0]++; } }
+      if (!cut) break;
+      sv = survey();
+    }
+    // The ground. A scrap that cannot be walked to, or only dropped into, is built over.
     let n = 0;
     for (let y = 2; y < c.H - 2; y++) for (let x = 2; x < c.W - 2; x++) {
       const i = w.idx(x, y, G - 1);
-      if (!nav.ok[i] || (fwd[i] && back[i]) || c.use[c.i2(x, y)] === USE.Water || c.use[c.i2(x, y)] === USE.Road) continue;
+      if (!sv.nav.ok[i] || (sv.fwd[i] && sv.back[i]) || c.use[c.i2(x, y)] === USE.Water || c.use[c.i2(x, y)] === USE.Road) continue;
       w.addSolid({ px: [x, x + 1, x + 1, x], py: [y, y, y + 1, y + 1], z0: G, z1: G + height, top: TOP_TENT, cx: x + 0.5, cy: y + 0.5, h: 0.8, mat: Mat.Brick, roof: true });
       c.use[c.i2(x, y)] = USE.Built;
       n++;
     }
+    // (the infill may have closed a way between two roofs: look once more, and remember which roofs are left)
+    if (n) { sv = survey(); for (const s of this.flats) { if (s.roof) continue; const [k, good] = roofNodes(s, sv); if (k > 0 || good === 0) s.roof = true; } sv = survey(); }
+    this.roofs = [];
+    for (const s of this.flats) {
+      if (s.roof) continue;
+      const cx = s.px.reduce((a, b) => a + b, 0) / s.px.length, cy = s.py.reduce((a, b) => a + b, 0) / s.py.length;
+      const node = sv.nav.nodeAt(cx, cy, s.z1);
+      if (node >= 0 && sv.fwd[node] && sv.back[node] && polyArea(s.px.map((x, k) => ({ x, y: s.py[k] }))) >= 8) { const p = sv.nav.nodePos(node); if (Math.abs(p.z - s.z1) < 0.05) this.roofs.push({ x: p.x, y: p.y, z: s.z1 }); }
+    }
     return n;
+  }
+  /** After seal(): a spot on each flat roof that can be walked to and left again, for putting things on. */
+  roofs: { x: number; y: number; z: number }[] = [];
+  private flats: Solid[] = [];
+  /** For tuning: flat roofs taken out of the routes on the first look, because nothing reached them, or because a spot on them could be reached and not left. */
+  pruned = [0, 0];
+
+  /**
+   * Scatter again, closer together, over whatever ground the first scatter left: the gaps at
+   * the backs of blocks and beside lanes, where a full-sized plot would not fit. The houses
+   * already built are kept off like any other obstacle.
+   */
+  infill(box: { x0: number; y0: number; x1: number; y1: number }, inside: (x: number, y: number) => boolean, spacing: number, build: (poly: Pt[], seed: Pt, n: number) => void) {
+    for (; this.builtOff < this.built.length; this.builtOff++) this.keepOff(this.built[this.builtOff]);
+    this.plots(box, inside, spacing, build, { setback: 0 });
   }
 
   /** Mark the ground a polygon stands on as built, so nothing else is put there. */
@@ -282,26 +343,37 @@ export class Fabric {
     if (ar < 0) poly = poly.slice().reverse();
     let body = poly, stairs = false;
     if (o.stair && o.roof !== 'tile') {
-      // the side on the street (the one nearest a street or lane), if it is long enough for steps no steeper than a stair
-      let bi = -1, bl = 0, bc = 1.2;
-      for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], L = Math.hypot(q.x - p.x, q.y - p.y); if (L < storeys / 0.9) continue; const cl = this.clear((p.x + q.x) / 2, (p.y + q.y) / 2); if (cl < bc) { bc = cl; bl = L; bi = i; } }
+      // the side on the street: the one nearest a street or lane
+      let bi = -1, bc = 1.2;
+      for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; if (Math.hypot(q.x - p.x, q.y - p.y) < 1) continue; const cl = this.clear((p.x + q.x) / 2, (p.y + q.y) / 2); if (cl < bc) { bc = cl; bi = i; } }
       if (bi >= 0) {
-        const p = poly[bi], q = poly[(bi + 1) % poly.length], ex = (q.x - p.x) / bl, ey = (q.y - p.y) / bl;
+        const p = poly[bi], q = poly[(bi + 1) % poly.length], bl = Math.hypot(q.x - p.x, q.y - p.y), ex = (q.x - p.x) / bl, ey = (q.y - p.y) / bl;
         // inward from that side (the inside is on the right of a side, going clockwise)
         const nx = -ey, ny = ex, wd = 2.2;
         const strip = tidyPoly(clipHalf(poly, p.x + nx * wd, p.y + ny * wd, -nx, -ny)), rest = tidyPoly(clipHalf(poly, p.x + nx * wd, p.y + ny * wd, nx, ny));
-        if (strip.length >= 3 && rest.length >= 3 && polyArea(rest) > 5) {
+        // The flight runs the whole width of the plot along that side, from the ground at one end
+        // to the roof at the other, if that is no steeper than a stair.
+        let t0 = 1e9, t1 = -1e9;
+        for (const v of strip) { const t = (v.x - p.x) * ex + (v.y - p.y) * ey; if (t < t0) t0 = t; if (t > t1) t1 = t; }
+        // (the last block and a bit of it is a level landing at the roof's height, so there is always a place to step across from)
+        // A house too tall for its plot's width to carry steps to its roof is built a storey or two lower, down to two.
+        const fit = Math.floor((t1 - t0 - 1.3) * 0.95);
+        if (fit < storeys && fit >= 2) storeys = fit;
+        const g = storeys / Math.max(0.1, t1 - t0 - 1.3);
+        if (strip.length >= 3 && rest.length >= 3 && polyArea(rest) > 4 && g <= 0.95) {
           body = rest; stairs = true;
-          const g = storeys / bl;
-          w.addSolid({ px: strip.map(v => v.x), py: strip.map(v => v.y), z0: G, z1: G, top: TOP_PLANE, a: ex * g, b: ey * g, cx: p.x, cy: p.y, mat: Mat.Stone, group });
+          w.addSolid({ px: strip.map(v => v.x), py: strip.map(v => v.y), z0: G, z1: G, top: TOP_PLANE, a: ex * g, b: ey * g, cx: p.x + ex * t0, cy: p.y + ey * t0, h: storeys, mat: Mat.Stone, group });
         }
       }
     }
     const cen = centroid(body);
     const s = w.addSolid({ px: body.map(v => v.x), py: body.map(v => v.y), z0: G, z1: G + storeys, mat: o.mat ?? Mat.Brick, tint: o.tint ?? 0, group,
-      // (routes are planned only over a roof that has its own steps: any other can be run across, but there is no walking off it)
-      ...(o.roof === 'tile' ? { top: TOP_TENT, cx: cen.x, cy: cen.y, h: Math.min(2, Math.sqrt(polyArea(body)) * 0.3), roof: true } : stairs ? {} : { roof: true }) });
+      // (which flat roofs the routes may cross is settled in seal(), when every house is in)
+      ...(o.roof === 'tile' ? { top: TOP_TENT, cx: cen.x, cy: cen.y, h: Math.min(2, Math.sqrt(polyArea(body)) * 0.3), roof: true } : {}) });
+    if (o.roof !== 'tile') this.flats.push(s);
+    void stairs;
     this.claim(poly);
+    this.built.push(poly);
     return s;
   }
 }

@@ -8,6 +8,7 @@ import { City, Rect } from '../src/map/city';
 import { Shapes } from '../src/map/shapes';
 import { Fabric } from '../src/map/fabric';
 import { tidy } from '../src/map/tidy';
+import type { Spot } from '../src/sim/gamemap';
 
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0, y0, x1, y1 });
 const N = 112, G = 3;
@@ -50,14 +51,15 @@ export const fabrictest: Recipe = {
     fab.plots(R(4, 4, N - 5, N - 5), inside, 4.4, (poly, _s, n) => {
       const storeys = rng.int(2, 4), flat = rng.chance(0.65);
       void n;
-      fab.house(poly, storeys, { roof: flat ? 'flat' : 'tile', stair: flat && storeys <= 3, tint: rng.int(0, 3) });
+      fab.house(poly, storeys, { roof: flat ? 'flat' : 'tile', stair: flat, tint: rng.int(0, 3) });
     });
 
     fab.seal({ x: 12.5, y: 14.5 });
+    const extra: Spot[] = fab.roofs.filter((_, k) => k % 3 === 0).map(r => ({ x: r.x, y: r.y, z: r.z, cat: 'roof' as const }));
     c.w.zones.push({ type: 'district', name: 'Fabric Test', x0: 0, y0: 0, x1: N - 1, y1: N - 1, l0: 0, l1: 19 });
     c.w.zones.push({ type: 'place', name: 'the walk round the stupa', x0: STUPA.x - 16, y0: STUPA.y - 16, x1: STUPA.x + 16, y1: STUPA.y + 16, l0: G, l1: G, params: { kind: 'kora', cx: STUPA.x, cy: STUPA.y, r: 13.6 } });
     void st;
-    const map = c.finish({ spawns: 12, street: 14, roof: 0, high: 0, car: 2 });
+    const map = c.finish({ spawns: 12, street: 14, roof: 0, high: 0, car: 2 }, extra);
     tidy(map);
     return map;
   },

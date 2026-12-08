@@ -99,7 +99,8 @@ export function inSolid(s: Solid, x: number, y: number): boolean {
 /** Height of the solid's top at (x, y), which should be inside its plan. */
 export function solidTop(s: Solid, x: number, y: number): number {
   if (s.top === TOP_FLAT) return s.z1;
-  if (s.top === TOP_PLANE) return Math.max(s.z0, s.z1 + s.a * (x - s.cx) + s.b * (y - s.cy));
+  // (a plane rises no higher than h above z1, if h is given: a flight of steps stops at the floor it leads to)
+  if (s.top === TOP_PLANE) { const z = Math.max(s.z0, s.z1 + s.a * (x - s.cx) + s.b * (y - s.cy)); return s.h > 0 && z > s.z1 + s.h ? s.z1 + s.h : z; }
   if (s.top === TOP_DOME) { const d = Math.hypot(x - s.cx, y - s.cy) / s.r; return d >= 1 ? s.z1 : s.z1 + s.h * Math.sqrt(1 - d * d); }
   // a tent: each side's share of the way to the middle point, and the least of them is where we are
   const px = s.px, py = s.py, n = px.length, ed = s.ed!;

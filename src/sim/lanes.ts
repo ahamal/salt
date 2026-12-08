@@ -273,10 +273,13 @@ function bentJunction(j: Junction, segs: LaneSeg[], conns: Connector[]) {
     const g = groups.find(q => Math.abs(angd(q.h, h)) < 0.6);
     if (g) g.outs.push(s); else groups.push({ h, outs: [s] });
   }
-  j.signal = groups.length >= 3 && (j.x1 - j.x0 + 1) * (j.y1 - j.y0 + 1) >= 16;
-  j.phase = (j.id * 7.3 + (j.x0 * 0.37 + j.y0 * 0.11)) % 18;
   let maxPrio = 0;
   for (const i of j.ins) maxPrio = Math.max(maxPrio, segs[i].prio);
+  // Lights at any big junction, and wherever a road meets an avenue or better: without them a
+  // side street waits for a gap in the avenue's traffic that never comes, and queues back.
+  const area = (j.x1 - j.x0 + 1) * (j.y1 - j.y0 + 1);
+  j.signal = groups.length >= 3 && (area >= 16 || (area >= 8 && maxPrio >= 2));
+  j.phase = (j.id * 7.3 + (j.x0 * 0.37 + j.y0 * 0.11)) % 18;
   // the two signal phases: lanes running the same way as the first approach, or against it, go together
   if (j.ins.length) {
     const h0 = endH(segs[j.ins[0]]);

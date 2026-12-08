@@ -109,13 +109,14 @@ export class Nav {
     const cx = Math.floor(x), cy = Math.floor(y);
     if (w.shape[id] === Shape.Slope || (w.sN !== null && w.sN[cy * this.W + cx])) {
       let best = -1, bd = 1e9;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      // (up to three cells off: somebody who has run on to a tiled roof, where there are no nodes at all, is still within reach of the roof beside it)
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
         if (!dx && !dy) continue;
-        const nx = cx + dx, ny = cy + dy;
+        const nx = cx + dx, ny = cy + dy, far = Math.max(Math.abs(dx), Math.abs(dy)) > 1;
         if (nx < 0 || ny < 0 || nx >= this.W || ny >= this.H) continue;
-        const g = w.surface(nx + 0.5, ny + 0.5, h + STEP);
-        if (w.hitL < 0 || g > h + STEP || Math.abs(g - h) > 1) continue;
-        const n = this.own(w.idx(nx, ny, w.hitL)), dd = Math.abs(g - h) + Math.hypot(nx + 0.5 - x, ny + 0.5 - y);
+        const g = w.surface(nx + 0.5, ny + 0.5, h + (far ? 1.2 : STEP));
+        if (w.hitL < 0 || g > h + (far ? 1.2 : STEP) || Math.abs(g - h) > (far ? 1.2 : 1)) continue;
+        const n = this.own(w.idx(nx, ny, w.hitL)), dd = Math.abs(g - h) + Math.hypot(nx + 0.5 - x, ny + 0.5 - y) + (far ? 2 : 0);
         if (this.ok[n] && dd < bd) { bd = dd; best = n; }
       }
       return best;

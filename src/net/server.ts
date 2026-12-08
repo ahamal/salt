@@ -27,7 +27,8 @@ const SILENT_TICKS = 600; // a client that says nothing for this long is gone
 const EMPTY_TICKS = 1800; // a match nobody is in for this long is over
 const END_SHOW = 720;     // how long the results stand before the next match
 const QUEUE_MAX = 5, QUEUE_TRIM = 3;
-const HIST = 16;          // ticks of where everybody was, for shots fired by somebody whose view is behind
+const HIST = 20;          // ticks of where everybody was, for shots fired by somebody whose view is behind
+const REWIND_MAX = 16;    // the most a shot is carried back: about a quarter of a second
 
 export interface MatchSettings {
   map: string; mode: MatchCfg['mode']; length: number; seats: number; difficulty: number; cops: number;
@@ -79,6 +80,8 @@ export class MatchServer {
   private hist: Map<number, Float32Array>[] = [];
   // props that have moved lately: id to the snapshots left in which to say so
   private propSeen = new Float32Array(0); private propDirty = new Map<number, number>();
+  /** Carry a bullet forward against where its target was when the shooter saw it (see rewindShots). Off only to measure what it buys. */
+  rewind = true;
   /** Counters for measuring: time spent, bytes sent. */
   stats = { snaps: 0, bytes: 0, full: 0, starved: 0, own: 0, players: 0, chars: 0, cars: 0, rest: 0, events: 0 };
 
@@ -284,12 +287,14 @@ export class MatchServer {
   private rewindShots() {
     const sim = this.sim;
     for (const p of sim.projs) {
-      if (p.k !== PK_BULLET || this.projSeen.has(p) || p.by < 0 || p.srcCar >= 0) continue;
+      if (!this.rewind || p.k !== PK_BULLET || this.projSeen.has(p) || p.by < 0 || p.srcCar >= 0) continue;
       const cl = this.clients.find(c => c.seat === p.by);
       if (!cl) continue;
       const sh = sim.charMap.get(p.src);
       if (sh && sh.lockId >= 0) continue;
-      const k = Math.min(12, Math.round(cl.rtt / 2 / (1000 / 60)) + 6, this.hist.length);
+      // how old the shooter's picture was when they fired: the trip down, the client's own
+      // smoothing delay, the trip back up, and a tick or two waiting in the queue
+      const k = Math.min(REWIND_MAX, Math.round(cl.rtt / (1000 / 60)) + 8, this.hist.length);
       if (k <= 0) continue;
       // Stand every other player's character where it was k ticks ago, and let the ordinary
       // shot code carry the bullet forward through those k ticks. Then put everybody back.

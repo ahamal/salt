@@ -11,7 +11,8 @@
     "test": "tsx tests/run.ts",
     "soak": "tsx tools/soak.ts",
     "pace": "tsx tools/pace.ts",
-    "server": "tsx server/node.ts"
+    "server": "tsx server/node.ts",
+    "netsoak": "tsx tools/netsoak.ts"
   },
   "dependencies": {
     "three": "^0.170.0"

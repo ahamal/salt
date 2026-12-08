@@ -248,6 +248,8 @@ export class Renderer {
         if (qz >= w.lv) break;
         const sh = w.getShape(Math.floor(qx), Math.floor(qy), Math.floor(qz));
         if (sh === Shape.Cube) return false;
+        // (and anything else that is solid there: sloping ground, a diagonal wall, a free-form house; a grate or a pane of glass still does not count)
+        if ((sh >= Shape.Slope || (w.sN !== null && sh !== Shape.Grate && sh !== Shape.Glass)) && w.solidAt(qx, qy, qz)) return false;
       }
     }
     return true;

@@ -10,7 +10,7 @@ import { CARS } from './data/vehicles';
 import type { Sim } from './sim';
 import { CHAR_R, EXIT_T, MAX_GRADE_FOOT, ROOF_BASE, ROOF_STEP, SLIDE_GRADE, SLIDE_SPEED, segBars } from './tuning';
 import { hurt, takeAway } from './damage';
-import { doorStep, exitCar, freeDoor, tryEnter } from './doors';
+import { doorStep, exitCar, freeDoor, tryEnter, doorUsable } from './doors';
 import { lockPos, updateLock } from './lockon';
 import { charProps } from './props';
 import { canAttack, cycleCarWeapon, cycleWeapon, dropCarItem, fireCar, fireChar, fireElectro, loaded, reloadStep } from './weapons';
@@ -263,6 +263,16 @@ export function updateChar(sim: Sim, c: Char) {
         car.doorT = 0.25; car.doorSide = c.doorSide || 1;
         c.doorT -= DT;
         if (c.doorT <= 0) exitCar(sim, c, car);
+        return;
+      }
+      if (car.driver !== c.id) {
+        // riding beside the driver: hands free for a handgun, fired where they aim
+        if (car.rider !== c.id) { c.car = -1; c.door = 0; return; } // (the seat is no longer theirs)
+        if (nextEdge) cycleWeapon(sim, c, inp.wnext);
+        if (!sim.predicting) reloadStep(sim, c, DT);
+        if (inp.face != null) c.h = inp.face;
+        if (inp.fire && c.cd <= 0 && (c.wp === Wp.Pistol || c.wp === Wp.SMG) && loaded(c) && canAttack(sim, c)) fireChar(sim, c, car.id);
+        if (enterEdge) { c.door = 5; c.doorT = EXIT_T; c.doorSide = doorUsable(sim, car, -1) ? -1 : freeDoor(sim, car, c, true); sim.events.push({ t: 'door', x: car.x, y: car.y, z: car.z }); }
         return;
       }
       if (CARS[car.type].bike) {

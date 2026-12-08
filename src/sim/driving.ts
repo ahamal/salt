@@ -397,6 +397,8 @@ export function updateCar(sim: Sim, car: Car) {
     if (sim.cfg.mode === 'tag' && drv.player === sim.it) damageCar(sim, car, 3.5 * DT, -1);
   } else if (car.npc) { thr = car.thr; steer = car.steer; hb = car.hb; car.sleeping = false; empty = false; }
   else if (car.driver >= 0) car.driver = -1;
+  // (a seat whose rider has died or gone is empty)
+  if (car.rider >= 0) { const rd = sim.charMap.get(car.rider); if (!rd || rd.dead || rd.car !== car.id) car.rider = -1; }
   // a boat out of the water goes nowhere under its own power
   if (def.boat && !car.wet && car.grounded) { thr = 0; hb = true; }
   if (car.doorT > 0) car.doorT -= DT;
@@ -426,6 +428,10 @@ export function updateCar(sim: Sim, car: Car) {
       // a pursuer shoved or driven into the water is a wreck like any other
       const credit = car.cop ? creditWreck(sim, car, sby) : null;
       const h0 = credit ? credit.heat : 0;
+      // (somebody riding beside the driver comes up swimming too)
+      const rd = car.rider >= 0 ? sim.charMap.get(car.rider) : undefined;
+      if (rd && !rd.dead) { rd.car = -1; rd.door = 0; rd.x = car.x + 0.4; rd.y = car.y + 0.4; rd.z = sim.world.surface(rd.x, rd.y, sim.world.ground + 0.6); rd.vx = 0; rd.vy = 0; rd.vz = 0; rd.grounded = true; rd.fallFrom = rd.z; rd.drownT = DT; }
+      car.rider = -1;
       if (drv && !drv.dead) {
         drv.car = -1; drv.door = 0;
         if (drv.kind === KIND_PLAYER && !car.npc) {

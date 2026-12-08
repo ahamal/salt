@@ -138,7 +138,7 @@ export class Sim {
     const def = CARS[type];
     const car: Car = {
       id: this.nextId++, type, color: this.rng.pick(def.colors), x, y, z, h, px: x, py: y, pz: z, ph: h,
-      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, used: false, hp: def.hp, driver: -1, npc: false, drive: null, cop: null, svc: null, wet: false,
+      vx: 0, vy: 0, vz: 0, grounded: true, pitch: 0, roll: 0, pitchV: 0, rollV: 0, over: 0, overT: 0, airT: 0, rotor: 0, used: false, hp: def.hp, driver: -1, rider: -1, npc: false, drive: null, cop: null, svc: null, wet: false,
       thr: 0, steer: 0, hb: false, w: 0, turret: h, fireT: -1, sinkT: 0, dead: false, deadT: 0, lastBy: -1, lastByT: -99, rammed: false,
       mg: def.heli ? HELI.rounds : def.mount && def.mount.kind === 'gun' ? def.mount.rounds : 0, mines: 0, oil: 0, cwp: 0, cd: 0, slipT: 0, holdT: 0, jam: 0, doorSide: 1, door: 0, doorT: 0, spot: -1, idleT: 0, sleeping: false, siren: false, horn: 0, skid: 0,
     };

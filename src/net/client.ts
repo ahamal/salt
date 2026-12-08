@@ -292,7 +292,7 @@ export class NetClient {
     const f = r[VI.flags], own = c === this.ownCar && this.predictingCar;
     c.type = r[VI.type]; c.color = r[VI.color];
     c.npc = !!(f & VF_NPC); c.siren = !!(f & VF_SIREN); c.sleeping = !!(f & VF_SLEEP);
-    c.driver = r[VI.driver] - 1;
+    c.driver = r[VI.driver] - 1; c.rider = r[VI.rider] - 1;
     c.cop = r[VI.cop] > -2 ? ({ target: r[VI.cop], state: 'drive', crew: 0, out: [], t: 0 }) : null;
     if (!was && (f & 1)) c.deadT = 30;
     if (own) return;
@@ -312,7 +312,8 @@ export class NetClient {
     if (!own || !this.hasSc || this.sc.id !== own.id) { this.predicting = false; this.predictingCar = false; this.ownCar = null; return; }
     const sc = this.sc;
     const carEnt = this.hasSv ? this.cars.get(this.sv.id) : undefined;
-    const car = carEnt && sc.car === this.sv.id ? carEnt.o : null;
+    // (the car is theirs to move ahead of the server only if they are at its wheel: riding beside the driver, they are carried)
+    const car = carEnt && sc.car === this.sv.id && carEnt.o.driver === own.id ? carEnt.o : null;
     // Things the server does to the body that the client does not act out for itself: then it is drawn from snapshots like anybody else.
     const can = this.predict && !sc.dead && sc.arrestT <= 0 && sc.stunT <= 0 && sc.onCar < 0 && (sc.car < 0 ? sc.door === 0 : !!car && !this.sv.dead && sc.door === 0);
     const bx = own.x, by = own.y, bz = own.z, bh = car ? car.h : own.h, was = this.predicting, wasCar = this.ownCar;

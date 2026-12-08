@@ -1,7 +1,7 @@
 // Getting into and out of vehicles: doors, dragging drivers out, boats, and where people are put down.
 import { Mat, MOVER_CHAR } from './world';
 import { DT, Input, Char, Car, KIND_PLAYER, KIND_PED } from './defs';
-import { CAR_AMBULANCE } from './data/vehicles';
+import { CAR_AMBULANCE, CAR_TANK } from './data/vehicles';
 import { CARS } from './data/vehicles';
 import { copDeploy } from './ai/police';
 import type { Sim } from './sim';
@@ -95,6 +95,7 @@ export function exitCar(sim: Sim, c: Char, car: Car) {
     c.h = Math.atan2(to.y - car.y, to.x - car.x);
     c.car = -1;
     if (car.driver === c.id) car.driver = -1;
+    if (car.rider === c.id) car.rider = -1;
     sim.events.push({ t: 'door', x: c.x, y: c.y, z: c.z });
     return;
   }
@@ -108,6 +109,7 @@ export function exitCar(sim: Sim, c: Char, car: Car) {
   } else placeBeside(sim, c, car);
   c.car = -1; c.door = 0;
   if (car.driver === c.id) car.driver = -1;
+  if (car.rider === c.id) car.rider = -1;
   c.vx = car.vx * 0.5; c.vy = car.vy * 0.5;
   c.px = c.x; c.py = c.y; c.pz = c.z;
   if (sp > 4.5) { hurt(sim, c, (sp - 4.5) * 4, -1, 'fall'); c.stunT = 0.5; }
@@ -165,12 +167,16 @@ export function doorStep(sim: Sim, c: Char): Input | true | null {
     // slide from the door to the seat
     const k = Math.max(0, c.doorT / IN_T);
     c.x = car.x + (dx - car.x) * k; c.y = car.y + (dy - car.y) * k;
-    if (c.doorT <= 0) { c.door = 0; enterCar(sim, c, car); }
+    if (c.doorT <= 0) { c.door = 0; if (canRide(sim, c, car)) rideCar(sim, c, car); else enterCar(sim, c, car); }
     return true;
   }
   c.x += (dx - c.x) * 0.4; c.y += (dy - c.y) * 0.4;
   if (c.doorT > 0) return true;
-  if (c.door === 2 && (car.npc || live)) {
+  if (c.door === 2 && canRide(sim, c, car)) {
+    // a team-mate at the wheel: nobody is dragged out, the other seat is taken
+    if (sp > 2.2) return drop();
+    c.door = 4; c.doorT = IN_T;
+  } else if (c.door === 2 && (car.npc || live)) {
     if (sp > (car.npc ? 5 : 2.2)) return drop();
     throwOut(sim, car, c, s);
     c.door = 3; c.doorT = PULL_T;
@@ -202,6 +208,12 @@ export function throwOut(sim: Sim, car: Car, by: Char, side: number) {
     }
     car.driver = -1;
   }
+  // whoever was riding beside them comes out too
+  if (car.rider >= 0) {
+    const o = sim.charMap.get(car.rider);
+    if (o && !o.dead && o !== by) { o.car = -1; o.door = 0; placeBeside(sim, o, car); o.px = o.x; o.py = o.y; o.pz = o.z; o.vx = 0; o.vy = 0; o.stunT = 0.9; }
+    car.rider = -1;
+  }
   if (car.npc) {
     if (car.cop && car.cop.crew > 0) {
       copDeploy(sim, car);
@@ -216,6 +228,27 @@ export function throwOut(sim: Sim, car: Car, by: Char, side: number) {
     }
     car.npc = false; car.drive = null; car.cop = null; car.svc = null; car.siren = false;
   }
+}
+
+/**
+ * Can this character ride in this car beside its driver? Only with a team-mate at the wheel
+ * (so only in a team match), only in something with a second seat, and only if it is free.
+ * In every other case getting into an occupied car means taking it.
+ */
+export function canRide(sim: Sim, c: Char, car: Car): boolean {
+  const def = CARS[car.type];
+  if (def.bike || def.heli || def.boat || def.mount || car.type === CAR_TANK || car.dead || car.npc) return false;
+  const drv = car.driver >= 0 ? sim.charMap.get(car.driver) : undefined;
+  if (!drv || drv.dead || drv === c || !sim.sameTeam(c.player, drv.player)) return false;
+  const r = car.rider >= 0 ? sim.charMap.get(car.rider) : undefined;
+  return !r || r.dead || r === c;
+}
+
+/** Take the seat beside the driver. */
+export function rideCar(sim: Sim, c: Char, car: Car) {
+  car.rider = c.id;
+  c.car = car.id; c.door = 0;
+  c.x = car.x; c.y = car.y; c.z = car.z;
 }
 
 export function tryEnter(sim: Sim, c: Char) {
@@ -241,7 +274,9 @@ export function tryEnter(sim: Sim, c: Char) {
   const drv = best.driver >= 0 ? sim.charMap.get(best.driver) : undefined;
   const taken = best.npc || (!!drv && !drv.dead);
   if (taken && Math.hypot(best.vx, best.vy) > 5) return;
-  c.door = 1; c.doorT = 0; c.doorCar = best.id; c.doorSide = freeDoor(sim, best, c, false);
+  // (to ride beside a team-mate, the door on the far side from the wheel, if it can be got to)
+  c.door = 1; c.doorT = 0; c.doorCar = best.id;
+  c.doorSide = canRide(sim, c, best) && doorUsable(sim, best, -1) ? -1 : freeDoor(sim, best, c, false);
 }
 
 export function enterCar(sim: Sim, c: Char, car: Car): boolean {

@@ -410,7 +410,8 @@ export class MatchServer {
     const sim = this.sim, w = this.w.reset();
     const me = sim.players[cl.seat];
     const own = sim.charMap.get(me.char);
-    const ownCar = own && own.car >= 0 ? sim.carMap.get(own.car) : undefined;
+    const ownCarAny = own && own.car >= 0 ? sim.carMap.get(own.car) : undefined;
+    const ownCar = ownCarAny && ownCarAny.driver === own!.id ? ownCarAny : undefined; // (in full only for the driver, who moves it ahead)
     if (own && !own.dead) { cl.fx = own.x; cl.fy = own.y; }
     const fx = cl.fx, fy = cl.fy;
     const base = cl.acked >= 0 ? cl.snaps.find(s => s.id === cl.acked) ?? null : null;

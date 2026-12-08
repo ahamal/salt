@@ -137,7 +137,10 @@ export interface Car {
   used: boolean;
   /** A helicopter's rotor: 0 stopped, 1 at flying speed. */
   rotor: number;
-  hp: number; driver: number; npc: boolean; drive: Drive | null; cop: CopState | null; svc: SvcState | null;
+  hp: number; driver: number;
+  /** Somebody riding in the other front seat (a character id, -1 for nobody): a team-mate of the driver, who can shoot from there. */
+  rider: number;
+  npc: boolean; drive: Drive | null; cop: CopState | null; svc: SvcState | null;
   /** All of it is over water. A boat rides there; anything else sinks. */
   wet: boolean;
   thr: number; steer: number; hb: boolean;

@@ -8,8 +8,11 @@ import { CARS, CAR_TANK } from '../data/vehicles';
 import { Wp, WDEF, WP_COUNT, PT } from '../data/weapons';
 import { newDrive, driveStep, chaseStep, setRoute } from './drive';
 import { walkTo, newWalk, clearWalk, WalkState } from './walk';
+import { canRide } from '../doors';
 
 interface Brain {
+  /** Riding beside a team-mate: how long the car has stood still. */
+  rideT: number;
   /** In the water: the bank being swum for, and ticks until it is looked for again. */
   swimX: number; swimY: number; swimT: number;
   think: number; goal: 'hunt' | 'pickup' | 'flee' | 'wander';
@@ -64,7 +67,7 @@ const SKILL = [
 const PK_VALUE = [0, 32, 30, 62, 46, 20, 26, 52];
 
 function newBrain(): Brain {
-  return { swimX: NaN, swimY: 0, swimT: 0,
+  return { swimX: NaN, swimY: 0, swimT: 0, rideT: 0,
     think: 0, goal: 'wander', tgt: -1, pk: null, carId: -1, carT: 0, exit: false, walk: newWalk(), drive: newDrive(),
     aimErr: 0, react: 0, hadLos: false, strafe: 1, strafeT: 0, lx: 0, ly: 0, stuckT: 0, dodgeT: 0, dodgeA: 0,
     wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0, lastHp: 100, hi: null, hiT: 0, hiCd: 0, hiUp: false,
@@ -465,6 +468,25 @@ function carControl(sim: Sim, p: Player, c: Char, b: Brain, car: Car) {
 }
 
 /**
+ * Riding beside a team-mate: shoot at whoever we are after when they are in reach and in
+ * sight, and get out if the car is on fire or has stood still for a while.
+ */
+function rideControl(sim: Sim, c: Char, b: Brain, car: Car) {
+  const inp = c.input;
+  b.rideT = Math.hypot(car.vx, car.vy) < 0.4 ? b.rideT + DT : 0;
+  if ((car.fireT >= 0 || b.rideT > 6) && sim.tick % 20 === 0) { inp.enter = true; b.rideT = 0; return; }
+  const tc = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
+  if (!tc) return;
+  const d = Math.hypot(tc.x - c.x, tc.y - c.y);
+  if (d > 8 || !sim.sees(c.x, c.y, c.z, tc.x, tc.y, tc.z)) return;
+  if (c.wp !== Wp.Pistol && c.wp !== Wp.SMG) c.wp = c.ammo[Wp.SMG] > 0 ? Wp.SMG : Wp.Pistol;
+  const skill = SKILL[clamp(sim.cfg.difficulty, 0, 2)];
+  const lead = d / WDEF[c.wp].speed;
+  inp.face = Math.atan2(tc.y + (tc.vy - car.vy) * lead - c.y, tc.x + (tc.vx - car.vx) * lead - c.x) + (sim.rng.next() - 0.5) * 2 * skill.err;
+  inp.fire = true;
+}
+
+/**
  * In the water: make for the nearest bank that can be climbed out on to, looking again every
  * half second. (No route is planned: the bank is found by looking outwards in rings.)
  */
@@ -504,10 +526,15 @@ export function botsStep(sim: Sim) {
     if (b.think <= 0) decide(sim, p, c, b);
     const car = sim.charCar(c);
     inp.sprint = false; inp.roll = false;
-    if (car) carControl(sim, p, c, b, car);
+    if (car && car.driver !== c.id) rideControl(sim, c, b, car);
+    else if (car) carControl(sim, p, c, b, car);
     else {
       b.walk.jm = 0;
       footControl(sim, p, c, b);
+      // a team-mate's car standing beside us with a seat free: get in
+      if (c.door === 0 && sim.cfg.mode === 'tdm' && sim.tick % 15 === p.idx) {
+        for (const o of sim.cars) if (Math.abs(o.x - c.x) < 3 && Math.abs(o.y - c.y) < 3 && Math.abs(o.z - c.z) < 0.8 && Math.hypot(o.vx, o.vy) < 1.5 && canRide(sim, c, o) && sim.distToCar(o, c.x, c.y) < 1.1) { inp.enter = true; break; }
+      }
       // sprint to close distance or get away; never while lining up a shot
       const tc2 = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
       const far = tc2 ? Math.hypot(tc2.x - c.x, tc2.y - c.y) > 6 : true;

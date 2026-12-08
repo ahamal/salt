@@ -1137,7 +1137,8 @@ Parts 3 to 7 were built in one run, in the plan's order. Online play as a whole 
 | D6 Swimming | Built. A player in the water swims at 1.4 blocks a second for 8 seconds of breath, with no weapon, jump or sprint. Pushing against a bank no more than 1.7 above the water, they haul themselves out in 0.7 s. This replaces the plan's ladders and slipways: every street-level quay is an exit, so no map had to change and no exit audit was needed; only open water far from any bank drowns. A player whose car sinks comes up swimming. Bots in the water make for the nearest bank. People of the city and police still go under at once. Deaths by water over 4 seeds of 5 minutes went from 11, 7 and 15 (Saltmarsh, Miami, Kathmandu) to none; pace 7.5, 6.3 and 5.5 s a death. `tests/swim.test.ts`. |
 | D13 Awards (part) | End-of-match awards built: longest run of kills, most run over, most blown up, most knocked down, longest in the air in a car. Frenzies and medals are not. |
 | Practice toggles (part 6) | Built: bots that stand still, and a city with no traffic, pedestrians or police. |
-| D7 to D12, D14 to D16 | Not started: passengers and drive-bys, more modes, police escalation, vehicle depth, the special vehicles left over, more weapons, traffic and city life, territories, map polish and arenas. |
+| D7 Passengers | Built (2026-12-09). In a team match, pressing enter at a car a team-mate is driving takes the seat beside them (`Car.rider`); in every other case the same key takes the car, as before. A passenger aims with the mouse or right stick and fires a pistol or SMG from the seat, gets out with enter, is thrown clear and hurt when the car blows up (the driver dies), comes up swimming when it sinks, and is put out on the road with the driver when an enemy takes the car. Bots get into a team-mate's car standing beside them and shoot from it; they get out if it burns or stands for six seconds. Online the seat is a field of the car, and a passenger's client is carried, not predicted. Left out: riding in bikes, boats, the tank and the helicopter; riding with strangers outside team matches; bots that stop to pick team-mates up. `tests/passengers.test.ts`. Protocol 6. |
+| D8 to D12, D14 to D16 | Not started: more modes, police escalation, vehicle depth, the special vehicles left over, more weapons, traffic and city life, territories, map polish and arenas. |
 
 Three faults turned up and were fixed while measuring D3: somebody getting out of a car could
 be placed inside another vehicle when every spot was crowded; a respawn at a hospital or
@@ -1145,4 +1146,4 @@ station door did not check the door was clear; and a client's predicted body cou
 by a moving car drawn where it had been a moment before (only cars standing still now block
 the predicted body; the server answers for the rest).
 
-The protocol number stands at 5.
+The protocol number stands at 6.

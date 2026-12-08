@@ -261,8 +261,9 @@ function applySticks(c: Char, st: Sticks) {
     inp.steer = Math.max(-1, Math.min(1, st.lx));
     inp.mx = 0; inp.my = 0;
     // a turret or a rider's gun follows the right stick; anything else points where the car does
-    const turret = !!car && (car.type === CAR_TANK || !!CARS[car.type].bike || !!CARS[car.type].heli || !!CARS[car.type].mount);
-    if (turret) { inp.face = face; if (!touch || !touch.used) inp.fire = st.carFire || st.fire && !!CARS[car!.type].bike; } else { inp.face = null; face = c.h; }
+    const riding = !!car && car.driver !== c.id;
+    const turret = !!car && (car.type === CAR_TANK || !!CARS[car.type].bike || !!CARS[car.type].heli || !!CARS[car.type].mount || riding);
+    if (turret) { inp.face = face; if (riding) inp.fire = st.fire || st.carFire; else if (!touch || !touch.used) inp.fire = st.carFire || st.fire && !!CARS[car!.type].bike; } else { inp.face = null; face = c.h; }
     aim.ang = face;
     return;
   }
@@ -296,7 +297,7 @@ function applyInput(c: Char) {
   inp.steer = right - left;
   if (c.car >= 0) {
     const car = sim.charCar(c);
-    if (car && (car.type === CAR_TANK || CARS[car.type].bike || CARS[car.type].heli || CARS[car.type].mount)) {
+    if (car && (car.type === CAR_TANK || CARS[car.type].bike || CARS[car.type].heli || CARS[car.type].mount || car.driver !== c.id)) {
       // A tank's turret follows the mouse, independent of where the hull is driving, in either
       // control mode: the cursor where it is free, the reticle where the mouse is captured.
       // A bike's rider aims their handgun the same way.
@@ -504,7 +505,7 @@ function buildMenu() {
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
       '<b>Shift</b> sprint (uses stamina)', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
       '<b>R</b> reload (it also reloads by itself when empty)',
-      '<b>E or Enter</b> get in / out of a car', '<b>Helicopter</b>: Space climbs, Shift sinks, W S A D fly and turn, fire for the nose gun', '<b>X / Z or wheel</b> switch weapon',
+      '<b>E or Enter</b> get in / out of a car · in a team match, beside a team-mate who is driving: ride with them and shoot', '<b>Helicopter</b>: Space climbs, Shift sinks, W S A D fly and turn, fire for the nose gun', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',
       '<b>C</b> swing camera behind you',
       `<b>1 to 6</b> online, say: ${CALLS.join(' · ')}`,
@@ -777,7 +778,7 @@ function pollSticks() {
   const live = readPad(padState);
   if (touch) {
     const hc = sim.humanChar();
-    touch.driving = !!hc && hc.car >= 0;
+    touch.driving = !!hc && hc.car >= 0 && sim.charCar(hc)?.driver === hc.id; // (riding beside the driver, the thumbs aim and shoot as on foot)
     if (hc && hc.car < 0) { let near = false; for (const car of sim.cars) if (!car.dead && Math.abs(car.x - hc.x) < 3 && Math.abs(car.y - hc.y) < 3 && sim.distToCar(car, hc.x, hc.y) < 1.3) { near = true; break; } touch.canEnter = near; }
     touch.layout();
     touch.show(state === 'play');
@@ -921,7 +922,7 @@ function frame(now: number) {
   // the game-drawn reticle, only while the mouse is captured and the player is on foot
   const rc = state === 'play' && captured() ? sim.humanChar() : null;
   const rcCar = rc && rc.car >= 0 ? sim.charCar(rc) : null;
-  if (rc && (rc.car < 0 || (rcCar && (rcCar.type === CAR_TANK || CARS[rcCar.type].bike || CARS[rcCar.type].heli || CARS[rcCar.type].mount))) && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
+  if (rc && (rc.car < 0 || (rcCar && (rcCar.type === CAR_TANK || CARS[rcCar.type].bike || CARS[rcCar.type].heli || CARS[rcCar.type].mount || rcCar.driver !== rc.id))) && renderer.project(rc.x + Math.cos(aim.ang) * aim.dist, rc.y + Math.sin(aim.ang) * aim.dist, rc.z + 0.5, pt2)) {
     reticle.style.display = 'block';
     reticle.style.transform = `translate(${pt2.x}px, ${pt2.y}px)`;
   } else reticle.style.display = 'none';

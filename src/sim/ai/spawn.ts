@@ -222,7 +222,7 @@ export function populate(sim: Sim) {
     if (car.npc && !(car.cop && car.cop.target >= 0) && !car.svc) {
       if (d > 38 + (sim.cfg.viewRange - 19) || (car.drive && car.drive.fails > 3 && d > 15)) { sim.removeCar(car); continue; }
       traffic++;
-    } else if (car.driver < 0 && car.spot < 0 && !car.npc) {
+    } else if (car.driver < 0 && car.rider < 0 && car.spot < 0 && !car.npc) {
       car.idleT += 20 * DT;
       if (d > 40 || (car.idleT > 45 && d > 18)) sim.removeCar(car);
     }

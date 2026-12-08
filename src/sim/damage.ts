@@ -9,7 +9,7 @@ import { scarePeds, pedHurt } from './ai/people';
 import { copDeploy } from './ai/police';
 import type { Sim } from './sim';
 import { PROBATION, RAM_BONUS, WANTED_AT } from './tuning';
-import { throwOut } from './doors';
+import { throwOut, placeBeside } from './doors';
 import { breakGlass } from './driving';
 import { ignite } from './projectiles';
 import { breakProp, nearProps } from './props';
@@ -114,6 +114,17 @@ export function explodeCar(sim: Sim, car: Car) {
   const drv = car.driver >= 0 ? sim.charMap.get(car.driver) : undefined;
   car.driver = -1;
   if (drv && !drv.dead) { drv.car = -1; drv.invulnT = 0; hurt(sim, drv, 999, by, 'carexp'); }
+  // whoever was riding beside them is thrown clear: hurt and knocked down, but out of the worst of it
+  const rider = car.rider >= 0 ? sim.charMap.get(car.rider) : undefined;
+  car.rider = -1;
+  if (rider && !rider.dead) {
+    rider.car = -1; rider.door = 0;
+    placeBeside(sim, rider, car); rider.px = rider.x; rider.py = rider.y; rider.pz = rider.z;
+    const d = Math.hypot(rider.x - car.x, rider.y - car.y) || 1;
+    rider.vx = (rider.x - car.x) / d * 5; rider.vy = (rider.y - car.y) / d * 5; rider.stunT = 1.1;
+    hurt(sim, rider, 45, by, 'carexp');
+    if (!rider.dead) rider.invulnT = Math.max(rider.invulnT, 0.2);
+  }
   if (by >= 0) addPoints(sim, sim.players[by], car.cop ? 600 : 300);
   const credit = car.cop && car.rammed ? creditWreck(sim, car, by) : null;
   car.npc = false; car.drive = null; car.cop = null;
@@ -244,7 +255,7 @@ export function kill(sim: Sim, c: Char, by: number, cause: string) {
   if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   if (c.dead) return;
   c.dead = true; c.deadT = 0; c.hp = 0; c.burnT = 0;
-  if (c.car >= 0) { const car = sim.carMap.get(c.car); if (car && car.driver === c.id) car.driver = -1; c.car = -1; }
+  if (c.car >= 0) { const car = sim.carMap.get(c.car); if (car && car.driver === c.id) car.driver = -1; if (car && car.rider === c.id) car.rider = -1; c.car = -1; }
   sim.events.push({ t: 'blood', x: c.x, y: c.y, z: c.z });
   if ((by === -1 || by === c.player) && c.lastBy >= 0 && c.lastBy !== c.player && sim.time - c.lastByT < 4) by = c.lastBy;
   scarePeds(sim, c.x, c.y, 6, by >= 0 && by !== c.player ? by : -1);
@@ -321,7 +332,7 @@ export function bust(sim: Sim, p: Player, copId = -1) {
     // out through the door on the officer's side
     const side = cop && (cop.x - car.x) * -Math.sin(car.h) + (cop.y - car.y) * Math.cos(car.h) < 0 ? -1 : 1;
     throwOut(sim, car, cop ?? c, CARS[car.type].bike || CARS[car.type].heli ? 0 : side);
-    if (c.car >= 0) { c.car = -1; if (car.driver === c.id) car.driver = -1; } // (nobody was at the wheel to throw out: a passenger, one day)
+    if (c.car >= 0) { c.car = -1; if (car.driver === c.id) car.driver = -1; if (car.rider === c.id) car.rider = -1; } // (riding beside the driver, not at the wheel)
     car.holdT = 1; car.vx *= 0.3; car.vy *= 0.3;
     if (!CARS[car.type].bike && !CARS[car.type].heli) { car.doorSide = side; car.doorT = ARREST_T; }
   }

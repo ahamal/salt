@@ -12,7 +12,7 @@ import { CARS } from '../sim/data/vehicles';
 import { WP_COUNT } from '../sim/data/weapons';
 
 /** Raised whenever a table or message below changes. A server refuses a client with another number. */
-export const PROTO = 5;
+export const PROTO = 6;
 
 // message types, client to server
 export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5, /** one of the fixed call-outs, by number */ C_CALL = 6;
@@ -149,6 +149,7 @@ export const CAR_FIELDS: Field<Car>[] = [
   { name: 'sinkT', g: 5, t: 'u8', get: c => qT30(c.sinkT) },
   { name: 'over', g: 5, t: 'u8', get: c => c.over },
   { name: 'driver', g: 6, t: 'var', get: c => c.driver + 1 },
+  { name: 'rider', g: 6, t: 'var', get: c => c.rider + 1 },
   { name: 'rotor', g: 7, t: 'u8', get: c => Math.round(Math.max(0, Math.min(1, c.rotor)) * 255) },
   { name: 'turret', g: 7, t: 'u16', get: c => qAng16(c.turret) },
   { name: 'door', g: 7, t: 'u8', get: c => Math.round(Math.max(0, Math.min(1, c.door)) * 255) },

@@ -2,10 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>Carjack City</title>
 <meta name="description" content="Carjack City: a top-down city crime game for the browser. Steal cars, outrun the police, wreck everyone." />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0e1116" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
 <style>
   :root { --ink: #f4f1e8; --dim: #b9b4a6; --panel: rgba(16, 18, 22, 0.78); --line: rgba(255, 255, 255, 0.14); --hot: #ffd23f; --bad: #ff5e5b; }
   * { box-sizing: border-box; }
@@ -128,6 +132,35 @@
   .wayrow { display: flex; gap: 8px; align-items: center; width: 100%; }
   .wayrow input { width: 130px; }
   .hero p.note { color: var(--hot); }
+  /* thumbs on a touch screen: sticks where the thumbs land, buttons above the right thumb */
+  #touch { position: fixed; inset: 0; z-index: 4; touch-action: none; -webkit-touch-callout: none; }
+  .tstick { position: absolute; display: none; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(16, 18, 22, 0.25); pointer-events: none; }
+  .tstick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255, 255, 255, 0.55); }
+  .tbtn { position: absolute; width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.4); background: rgba(16, 18, 22, 0.45); color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; display: flex; align-items: center; justify-content: center; }
+  .tbtn.on { background: var(--hot); color: #14171c; border-color: var(--hot); }
+  .t-jump { right: calc(22px + env(safe-area-inset-right)); bottom: calc(190px + env(safe-area-inset-bottom)); }
+  .t-roll { right: calc(96px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); }
+  .t-enter { right: calc(170px + env(safe-area-inset-right)); bottom: calc(250px + env(safe-area-inset-bottom)); }
+  .t-next { right: calc(22px + env(safe-area-inset-right)); bottom: calc(264px + env(safe-area-inset-bottom)); }
+  .t-gas { right: calc(30px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 84px; height: 84px; }
+  .t-brake { right: calc(130px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); width: 74px; height: 74px; }
+  .t-special { right: calc(96px + env(safe-area-inset-right)); bottom: calc(140px + env(safe-area-inset-bottom)); }
+  .t-carFire { right: calc(170px + env(safe-area-inset-right)); bottom: calc(160px + env(safe-area-inset-bottom)); }
+  .t-pause { right: calc(12px + env(safe-area-inset-right)); top: calc(44px + env(safe-area-inset-top)); width: 40px; height: 40px; }
+  .t-map { right: calc(60px + env(safe-area-inset-right)); top: calc(44px + env(safe-area-inset-top)); width: 40px; height: 40px; font-size: 9px; }
+  /* a phone held upright: the game is played sideways */
+  #turn { display: none; position: fixed; inset: 0; z-index: 30; background: #0e1116; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 16px; line-height: 1.5; }
+  @media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) { #turn { display: flex; } }
+  /* on a touch screen the corners belong to the thumbs: the map moves up beside the pause button, health to the bottom middle */
+  @media (pointer: coarse) {
+    #scores { font-size: 11px; min-width: 150px; } #hint { display: none; }
+    #mini { top: 8px; right: 112px; bottom: auto; } #mini canvas { width: 92px; height: 92px; } #mini .mapbtn { display: none; }
+    #feed { top: 116px; } #status { left: 50%; bottom: 6px; transform: translateX(-50%); min-width: 200px; font-size: 11px; }
+    .t-pause, .t-map { top: calc(8px + env(safe-area-inset-top)); }
+  }
+  body.touching #mini { top: 8px; right: 112px; bottom: auto; } body.touching #mini canvas { width: 92px; height: 92px; } body.touching #mini .mapbtn { display: none; }
+  body.touching #feed { top: 116px; } body.touching #status { left: 50%; bottom: 6px; transform: translateX(-50%); min-width: 200px; font-size: 11px; } body.touching #hint { display: none; }
+  body.touching .t-pause, body.touching .t-map { top: 8px; }
 </style>
 </head>
 <body>
@@ -136,6 +169,7 @@
 <div id="menu" class="overlay"></div>
 <div id="end" class="overlay hidden"></div>
 <div id="pause" class="overlay hidden"></div>
+<div id="turn">Turn your phone on its side to play.</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

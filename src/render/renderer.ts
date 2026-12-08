@@ -230,6 +230,19 @@ export class Renderer {
     this.buildProps();
   }
 
+  /** How finely to draw: 2 full, 1 three quarters of the resolution, 0 six tenths and no shadows. For slower machines and phones. */
+  quality = 2;
+  setQuality(q: number) {
+    q = Math.max(0, Math.min(2, q | 0));
+    if (q === this.quality) return;
+    this.quality = q;
+    this.three.setPixelRatio(Math.min(window.devicePixelRatio, 2) * [0.6, 0.75, 1][q]);
+    this.three.shadowMap.enabled = q > 0;
+    // (materials compiled with shadows have to be compiled again without, and the other way)
+    this.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(m)) m.forEach(x => (x.needsUpdate = true)); else if (m) m.needsUpdate = true; });
+    this.resize();
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.three.setSize(w, h, false);

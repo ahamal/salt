@@ -12,18 +12,21 @@ import { wsConn } from './net/transport';
 import type { Conn } from './net/transport';
 import { hostMatch, joinPeer, Hosted } from './net/p2p';
 import { emptyInput } from './sim/defs';
+import { Sticks, noSticks, readPad, rumble, TouchPad } from './input/sticks';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
 interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; name: string; muted: boolean;
   /** Feel settings: mouse sensitivity, camera turn speed, lean and distance multipliers, steering aid, screen shake. */
   sens: number; camTurn: number; camLean: number; camDist: number; assist: boolean; shake: number; autoTarget: boolean;
   /** Id of the map to play. */
-  map: string }
+  map: string;
+  /** How finely to draw: -1 lets the game choose from how fast frames are coming, else 0 low, 1 medium, 2 high. */
+  quality: number }
 type Scheme = 'direct' | 'mouse';
 
 const LS = 'carjack-city-settings-v1', LS_OLD = 'bcb-settings-v3'; // settings saved under the game's old working title are carried over
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh' } as Settings,
+  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh', quality: -1 } as Settings,
   JSON.parse(localStorage.getItem(LS) || localStorage.getItem(LS_OLD) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
@@ -100,7 +103,7 @@ const idleInput = emptyInput();
 
 let sim = new Sim(map, makeCfg(false));
 const renderer = new Renderer(canvas, sim);
-const applyTune = () => { renderer.tune.turn = settings.camTurn; renderer.tune.dist = settings.camDist; renderer.tune.shake = settings.shake; sim.cfg.steerAssist = settings.assist; sim.cfg.autoTarget = settings.autoTarget; for (const p of sim.players) if (!p.bot) { p.opts.steerAssist = settings.assist; p.opts.autoTarget = settings.autoTarget; } };
+const applyTune = () => { if (settings.quality >= 0) renderer.setQuality(settings.quality); renderer.tune.turn = settings.camTurn; renderer.tune.dist = settings.camDist; renderer.tune.shake = settings.shake; sim.cfg.steerAssist = settings.assist; sim.cfg.autoTarget = settings.autoTarget; for (const p of sim.players) if (!p.bot) { p.opts.steerAssist = settings.assist; p.opts.autoTarget = settings.autoTarget; } };
 applyTune();
 let state: State = 'menu';
 let endT = 0;
@@ -111,6 +114,18 @@ const keys = new Set<string>();
 const mouse = { x: 0, y: 0, down: false, right: false };
 let wheel = 0, lastNext = 0;
 let face = 0, faceChar = -1;
+// ---- a gamepad, or thumbs on a touch screen (see src/input/sticks.ts) ------------------
+// Whichever was touched last is in charge: keys and mouse, or sticks.
+const padState = noSticks();
+let sticks: Sticks | null = null;
+let padPause = false, padMap = false, padGo = false;
+const touch: TouchPad | null = ('ontouchstart' in window || new URLSearchParams(location.search).has('touch'))
+  ? new TouchPad(document.body, what => { if (what === 'map') hud.toggleMap(); else if (state === 'play') setState('paused'); })
+  : null;
+const usingKeys = () => { if (!touch || !touch.used) sticks = null; };
+window.addEventListener('keydown', usingKeys);
+window.addEventListener('mousedown', e => { if ((e as MouseEvent & { pointerType?: string }).pointerType !== 'touch') usingKeys(); });
+
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Enter', 'ControlLeft', 'ShiftLeft']);
 window.addEventListener('keydown', e => {
   if (state === 'play' && GAME_KEYS.has(e.code)) e.preventDefault();
@@ -217,7 +232,42 @@ function pickUnder(c: Char, sx: number, sy: number) {
   }
 }
 
+/** The player's input from two sticks and some buttons. */
+function applySticks(c: Char, st: Sticks) {
+  const inp = c.input;
+  if (faceChar !== c.id) { faceChar = c.id; face = c.h; aim.ang = c.h; aim.dist = 5; }
+  const driving = c.car >= 0;
+  inp.jump = st.jump; inp.handbrake = st.jump; inp.enter = st.enter; inp.horn = st.horn;
+  inp.roll = !driving && st.roll; inp.sprint = !driving && st.sprint; inp.special = driving && st.special;
+  inp.fire = driving ? st.carFire : st.fire;
+  inp.wnext = st.next ? 1 : st.prev ? -1 : 0;
+  // no cursor to pick with: the game takes whoever is ahead
+  inp.lockDir = null; inp.aimId = -2; inp.aimCar = false;
+  // sticks are relative to the view: up is away from the camera
+  const yaw = renderer.cam.yaw;
+  const world = (x: number, y: number, out: { x: number; y: number }) => { const f = -y, r = x; out.x = Math.cos(yaw) * f - Math.sin(yaw) * r; out.y = Math.sin(yaw) * f + Math.cos(yaw) * r; };
+  world(st.rx, st.ry, gp);
+  const aiming = Math.hypot(st.rx, st.ry) > 0.35;
+  if (aiming) face = Math.atan2(gp.y, gp.x);
+  if (driving) {
+    const car = sim.charCar(c);
+    inp.throttle = Math.max(-1, Math.min(1, st.gas - st.brake));
+    inp.steer = Math.max(-1, Math.min(1, st.lx));
+    inp.mx = 0; inp.my = 0;
+    // a turret or a rider's gun follows the right stick; anything else points where the car does
+    const turret = !!car && (car.type === CAR_TANK || !!CARS[car.type].bike || !!CARS[car.type].heli || !!CARS[car.type].mount);
+    if (turret) { inp.face = face; if (!touch || !touch.used) inp.fire = st.carFire || st.fire && !!CARS[car!.type].bike; } else { inp.face = null; face = c.h; }
+    aim.ang = face;
+    return;
+  }
+  world(st.lx, st.ly, gp);
+  inp.mx = gp.x; inp.my = gp.y; inp.throttle = 0; inp.steer = 0;
+  if (aiming) inp.face = face; else { inp.face = null; face = c.h; }
+  aim.ang = face;
+}
+
 function applyInput(c: Char) {
+  if (sticks) { applySticks(c, sticks); return; }
   const inp = c.input;
   const up = k('ArrowUp', 'KeyW') ? 1 : 0, down = k('ArrowDown', 'KeyS') ? 1 : 0;
   const left = k('ArrowLeft', 'KeyA') ? 1 : 0, right = k('ArrowRight', 'KeyD') ? 1 : 0;
@@ -349,6 +399,7 @@ function feelSettings(): HTMLDetailsElement {
   box.appendChild(slider('Camera distance', 0.8, 1.4, 0.02, () => settings.camDist, v => (settings.camDist = v)));
   box.appendChild(slider('Screen shake', 0, 1, 0.05, () => settings.shake, v => (settings.shake = v)));
   box.appendChild(seg('Steering aid', [[true, 'On'], [false, 'Off']], () => settings.assist, v => (settings.assist = v), applyTune));
+  box.appendChild(seg('Drawing', [[-1, 'Auto'], [2, 'High'], [1, 'Medium'], [0, 'Low']], () => settings.quality, v => (settings.quality = v), applyTune));
   box.appendChild(seg('Auto-target', [[true, 'On'], [false, 'Off']], () => settings.autoTarget, v => (settings.autoTarget = v), applyTune));
   return box;
 }
@@ -670,10 +721,50 @@ function toMenu() {
 let last = performance.now(), acc = 0;
 const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, flying: false, h: -Math.PI / 2, turnWithFacing: false, firing: false, aimDriven: false, always: false, lookX: 0, lookY: 0 };
 
+/**
+ * With drawing left on Auto: step it down when frames have been slow for three seconds on
+ * end, and back up when they have been quick for ten. (Never while the page is hidden,
+ * when the browser holds frames back on purpose.)
+ */
+let slowT = 0, fastT = 0;
+function autoQuality(dt: number) {
+  if (settings.quality >= 0 || document.hidden || state !== 'play') { slowT = fastT = 0; return; }
+  if (dt > 0.03) { slowT += dt; fastT = 0; } else if (dt < 0.0125) { fastT += dt; slowT = Math.max(0, slowT - dt); } else { slowT = Math.max(0, slowT - dt); fastT = 0; }
+  if (slowT > 3 && renderer.quality > 0) { renderer.setQuality(renderer.quality - 1); slowT = 0; fastT = -20; }
+  else if (fastT > 10 && renderer.quality < 2) { renderer.setQuality(renderer.quality + 1); fastT = 0; }
+}
+
+/** Read the gamepad and the touch pad: who is in charge of the controls, and the buttons that work outside a match. */
+function pollSticks() {
+  const live = readPad(padState);
+  if (touch) {
+    const hc = sim.humanChar();
+    touch.driving = !!hc && hc.car >= 0;
+    if (hc && hc.car < 0) { let near = false; for (const car of sim.cars) if (!car.dead && Math.abs(car.x - hc.x) < 3 && Math.abs(car.y - hc.y) < 3 && sim.distToCar(car, hc.x, hc.y) < 1.3) { near = true; break; } touch.canEnter = near; }
+    touch.layout();
+    touch.show(state === 'play');
+    if (touch.used) sticks = touch.s;
+  }
+  if (live && !(touch && touch.used)) sticks = padState;
+  if (sticks !== padState) { padPause = padMap = padGo = false; return; }
+  // Start pauses and resumes; Back opens the map; A presses the main button of whatever screen is up
+  if (padState.pause && !padPause) { if (state === 'play') setState('paused'); else if (state === 'paused') setState('play'); }
+  if (padState.map && !padMap && state === 'play') hud.toggleMap();
+  if (padState.jump && !padGo && state !== 'play') {
+    const over = state === 'menu' ? menuEl : state === 'end' ? endEl : pauseEl;
+    const b = [...over.querySelectorAll('button.go')].find(x => !(x as HTMLButtonElement).disabled) as HTMLButtonElement | undefined;
+    b?.click();
+  }
+  padPause = padState.pause; padMap = padState.map; padGo = padState.jump;
+}
+
+let lastFrameAt = performance.now();
 function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  pollSticks();
+  autoQuality((now - lastFrameAt) / 1000); lastFrameAt = now;
   if (net) {
     // Online the match runs on the server whatever this page is doing: keep the clock going
     // through pauses and results, with hands off the controls when not playing.
@@ -737,7 +828,7 @@ function frame(now: number) {
     // with tank-style controls (and for bots on the menu screen) the camera simply stays behind the character
     focus.turnWithFacing = fc.player !== sim.human;
     focus.firing = fc.player === sim.human && fc.input.fire;
-    focus.aimDriven = fc.player === sim.human && scheme() === 'mouse';
+    focus.aimDriven = fc.player === sim.human && scheme() === 'mouse' && !sticks;
     focus.always = fc.player !== sim.human; // the menu's bot camera keeps turning
     // lean the view towards the reticle while aiming on foot with a captured mouse
     // (a fifth of the way, at most 1.6 blocks, so the character never slides to the edge of the screen)
@@ -756,7 +847,7 @@ function frame(now: number) {
   if (state === 'play') sound.handle(sim.events, focus.x, focus.y, sim.human);
   renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);
   if (state !== 'menu') hud.update(sim, renderer, dt);
-  if (hud.jolt > 0) { renderer.shake(hud.jolt * 0.45); hud.jolt = 0; }
+  if (hud.jolt > 0) { renderer.shake(hud.jolt * 0.45); if (sticks === padState) rumble(hud.jolt); hud.jolt = 0; }
   // the game-drawn reticle, only while the mouse is captured and the player is on foot
   const rc = state === 'play' && captured() ? sim.humanChar() : null;
   const rcCar = rc && rc.car >= 0 ? sim.charCar(rc) : null;
@@ -771,6 +862,8 @@ buildMenu();
 setState('menu');
 void askOnline();
 requestAnimationFrame(frame);
+// Installed, or visited once, the game is kept by the browser: practice then works with no connection.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
 // a link to a match: join it (the server says which map it is on)
 {
   const code = params.get('game');

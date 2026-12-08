@@ -213,6 +213,7 @@ export function hurt(sim: Sim, c: Char, dmg: number, by: number, cause: string) 
   if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   sim.onHurt?.(c, dmg, by, cause);
   if (c.dead || c.invulnT > 0) return;
+  if (sim.sameTeam(by, c.player)) return; // nobody is hurt by their own side
   if (by >= 0 && by !== c.player) { c.lastBy = by; c.lastByT = sim.time; }
   if (by >= 0 && c.kind !== KIND_PLAYER) sim.players[by].heat += c.kind === KIND_COP ? dmg * 0.5 : dmg * 0.12;
   if (c.kind !== KIND_PLAYER && c.ai) pedHurt(sim, c, by);
@@ -281,7 +282,7 @@ export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause:
   if (kp) {
     kp.kills++;
     kp.heat += 12;
-    if (sim.cfg.mode === 'dm') {
+    if (sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm') {
       kp.frags++;
       kp.streak = kp.streakT > 0 ? kp.streak + 1 : 1;
       kp.streakT = 4;
@@ -291,7 +292,7 @@ export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause:
     } else if (sim.cfg.mode === 'points') {
       addPoints(sim, kp, cause === 'roadkill' ? 1000 : cause === 'carexp' || cause === 'mine' ? 3000 : 2000);
     }
-  } else if (sim.cfg.mode === 'dm') vp.frags = Math.max(0, vp.frags - 1);
+  } else if (sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm') vp.frags = Math.max(0, vp.frags - 1);
   if (sim.cfg.mode === 'tag' && vp.idx === sim.it) {
     if (kp) setIt(sim, kp.idx);
     else {

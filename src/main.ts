@@ -11,7 +11,7 @@ import { NetClient } from './net/client';
 import { wsConn } from './net/transport';
 import type { Conn } from './net/transport';
 import { hostMatch, joinPeer, Hosted } from './net/p2p';
-import { emptyInput } from './sim/defs';
+import { emptyInput, TEAMS } from './sim/defs';
 import { Sticks, noSticks, readPad, rumble, TouchPad } from './input/sticks';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
@@ -85,7 +85,7 @@ function makeCfg(human: boolean): MatchCfg {
   const L = settings.length;
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
-    fragLimit: [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
+    fragLimit: settings.mode === 'tdm' ? [10, 20, 30][L] : [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: human ? [300, 600, 900][L] : 1e9,
     seed: (Math.random() * 1e9) | 0, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: 28, steerAssist: settings.assist, autoTarget: settings.autoTarget,
   };
 }
@@ -352,7 +352,11 @@ function applyInput(c: Char) {
 const menuEl = document.getElementById('menu')!;
 const endEl = document.getElementById('end')!;
 const pauseEl = document.getElementById('pause')!;
+const MODE_TITLE: Record<Mode, string> = { dm: 'Deathmatch', points: 'Points', tag: 'Tag', tdm: 'Team Deathmatch' };
+const MODE_SHOUT: Record<Mode, string> = { dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG', tdm: 'TEAM DEATHMATCH' };
+const MODE_CHOICES: [Mode, string][] = [['dm', 'Deathmatch'], ['tdm', 'Teams'], ['points', 'Points'], ['tag', 'Tag']];
 const MODE_INFO: Record<Mode, string> = {
+  tdm: 'Two teams, Gold and Blue. A kill scores for your team and you cannot hurt your own side. The first team to the limit wins.',
   dm: 'Kill the other players. +1 per kill, −1 if you kill yourself, drown or get busted. First to the limit wins.',
   points: 'Score from everything: 2,000 for a kill, 1,000 for a roadkill, 3,000 for a kill by exploding car or mine, plus pedestrians, cops and wrecked cars. Chain kills to raise your multiplier.',
   tag: 'One player is IT: unarmed, cannot collect pickups, and any car they drive slowly breaks down. Only time spent as IT scores. Kill IT to become IT.',
@@ -431,7 +435,7 @@ function buildMenu() {
   const summary = document.createElement('div'); summary.className = 'summary';
   const setSummary = () => {
     const map = mapList.find(m => m.id === settings.map);
-    summary.innerHTML = [{ dm: 'Deathmatch', points: 'Points', tag: 'Tag' }[settings.mode], map ? map.title : '', `${settings.bots} bot${settings.bots === 1 ? '' : 's'}`, settings.cops ? `police up to ${settings.cops}★` : 'no police']
+    summary.innerHTML = [MODE_TITLE[settings.mode], map ? map.title : '', `${settings.bots} bot${settings.bots === 1 ? '' : 's'}`, settings.cops ? `police up to ${settings.cops}★` : 'no police']
       .filter(Boolean).join(' <span>·</span> ');
   };
 
@@ -470,7 +474,7 @@ function buildMenu() {
   card.addEventListener('click', () => setSummary());
   const info = document.createElement('div'); info.className = 'modeinfo';
   const setInfo = () => { info.textContent = MODE_INFO[settings.mode]; };
-  card.appendChild(seg<Mode>('Mode', [['dm', 'Deathmatch'], ['points', 'Points'], ['tag', 'Tag']], () => settings.mode, v => (settings.mode = v), setInfo));
+  card.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => settings.mode, v => (settings.mode = v), setInfo));
   card.appendChild(info); setInfo();
   const shown = mapList.filter(m => !m.hidden);
   if (shown.length > 1) card.appendChild(seg('Map', shown.map(m => [m.id, `${m.title} (${m.players[0]}–${m.players[1]})`] as [string, string]), () => settings.map, v => { settings.map = v; save(); const u = new URL(location.href); u.searchParams.delete('map'); location.href = u.toString(); }));
@@ -514,7 +518,7 @@ function buildPrivate(card: HTMLElement) {
   if (!priv.map) priv.map = mapId;
   const info = document.createElement('div'); info.className = 'modeinfo';
   const setInfo = () => { info.textContent = MODE_INFO[priv.mode]; };
-  card.appendChild(seg<Mode>('Mode', [['dm', 'Deathmatch'], ['points', 'Points'], ['tag', 'Tag']], () => priv.mode, v => (priv.mode = v), setInfo));
+  card.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => priv.mode, v => (priv.mode = v), setInfo));
   card.appendChild(info); setInfo();
   const shown = mapList.filter(m => !m.hidden);
   card.appendChild(seg('Map', shown.map(m => [m.id, m.title] as [string, string]), () => priv.map, v => (priv.map = v)));
@@ -565,10 +569,10 @@ function buildLobby(hero: HTMLElement, card: HTMLElement) {
   card.appendChild(tb);
   tb.querySelectorAll('button[data-kick]').forEach(b => { (b as HTMLButtonElement).onclick = () => net?.admin({ kick: Number((b as HTMLElement).dataset.kick) }); });
   const sum = document.createElement('p'); sum.className = 'sub'; sum.style.margin = '6px 0 0';
-  sum.textContent = [{ dm: 'Deathmatch', points: 'Points', tag: 'Tag' }[lb.settings.mode as Mode], map ? map.title : lb.settings.map, ['short', 'medium', 'long'][lb.settings.length] + ' match', lb.settings.cops ? `police up to ${lb.settings.cops}★` : 'no police'].join(' · ');
+  sum.textContent = [MODE_TITLE[lb.settings.mode as Mode], map ? map.title : lb.settings.map, ['short', 'medium', 'long'][lb.settings.length] + ' match', lb.settings.cops ? `police up to ${lb.settings.cops}★` : 'no police'].join(' · ');
   card.appendChild(sum);
   if (host) {
-    card.appendChild(seg<Mode>('Mode', [['dm', 'Deathmatch'], ['points', 'Points'], ['tag', 'Tag']], () => lb.settings.mode, v => net?.admin({ settings: { ...lb.settings, mode: v } })));
+    card.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => lb.settings.mode, v => net?.admin({ settings: { ...lb.settings, mode: v } })));
     card.appendChild(seg('Match', [[0, 'Short'], [1, 'Medium'], [2, 'Long']], () => lb.settings.length, v => net?.admin({ settings: { ...lb.settings, length: v } })));
     card.appendChild(seg('Police', [[0, 'Off'], [1, '1 star'], [2, '2 stars'], [3, '3 stars']], () => lb.settings.cops, v => net?.admin({ settings: { ...lb.settings, cops: v } })));
     const go = document.createElement('button'); go.className = 'go'; go.style.marginTop = '14px'; go.textContent = 'START MATCH'; go.onclick = () => net?.admin({ start: true }); card.appendChild(go);
@@ -582,9 +586,13 @@ function buildEnd() {
   const order = [...sim.players].sort((a, b) => sim.score(b) - sim.score(a));
   const sc = (p: typeof w) => (sim.cfg.mode === 'tag' ? p.tagT.toFixed(0) + 's' : String(sim.score(p)));
   const ping = (p: typeof w) => (net ? `<td>${p.bot ? '<span class="bot">bot</span>' : ((p as typeof w & { ping?: number }).ping ?? 0) + ' ms'}</td>` : '');
-  card.innerHTML = `<h1>${w && w.idx === sim.human ? '<em>YOU WIN</em>' : `${w ? w.name : 'Nobody'} wins`}</h1><p class="sub">${{ dm: 'Deathmatch', points: 'Points', tag: 'Tag' }[sim.cfg.mode]} · ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')} played</p>` +
-    `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'dm' ? 'Frags' : sim.cfg.mode === 'points' ? 'Points' : 'Time as IT'}</th><th>Kills</th><th>Deaths</th>${net ? '<th>Ping</th>' : ''}</tr>` +
-    order.map((p, i) => `<tr class="${p.idx === sim.human ? 'me' : ''}"><td>${i + 1}</td><td>${p.name}</td><td>${sc(p)}</td><td>${p.kills}</td><td>${p.deaths}</td>${ping(p)}</tr>`).join('') + '</table>';
+  const mine = sim.human >= 0 ? sim.players[sim.human] : null;
+  const head = sim.cfg.mode === 'tdm' && sim.winTeam >= 0
+    ? (mine && mine.team === sim.winTeam ? `<em>YOUR TEAM WINS</em>` : `${TEAMS[sim.winTeam].name} team wins`) + ` <small style="font-size:16px;color:var(--dim)">${sim.teamScore(0)} – ${sim.teamScore(1)}</small>`
+    : w && w.idx === sim.human ? '<em>YOU WIN</em>' : `${w ? w.name : 'Nobody'} wins`;
+  card.innerHTML = `<h1>${head}</h1><p class="sub">${MODE_TITLE[sim.cfg.mode]} · ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')} played</p>` +
+    `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm' ? 'Frags' : sim.cfg.mode === 'points' ? 'Points' : 'Time as IT'}</th><th>Kills</th><th>Deaths</th>${net ? '<th>Ping</th>' : ''}</tr>` +
+    order.map((p, i) => `<tr class="${p.idx === sim.human ? 'me' : ''}"><td>${i + 1}</td><td>${p.team >= 0 ? `<span class="dot" style="background:#${p.color.toString(16).padStart(6, '0')}"></span> ` : ''}${p.name}</td><td>${sc(p)}</td><td>${p.kills}</td><td>${p.deaths}</td>${ping(p)}</tr>`).join('') + '</table>';
   const act = document.createElement('div'); act.className = 'actions'; card.appendChild(act);
   if (net) {
     // online the next match is the server's to start: quick play rolls on by itself, a private match waits for its host
@@ -674,7 +682,7 @@ function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn:
     setState(cl.lobby && cl.lobby.state === 'waiting' ? 'menu' : 'play');
     if (state === 'menu') buildMenu();
     const u = new URL(location.href); u.searchParams.set('game', code); u.searchParams.delete('tried'); history.replaceState(null, '', u.toString());
-    if (state === 'play') hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], 'online', 2.2, 2);
+    if (state === 'play') hud.say(MODE_SHOUT[sim.cfg.mode], 'online', 2.2, 2);
   };
   buildMenu();
 }
@@ -705,7 +713,7 @@ function startMatch() {
   applyTune();
   endT = 0; faceChar = -1;
   setState('play');
-  hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
+  hud.say(MODE_SHOUT[sim.cfg.mode], sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
 }
 function toMenu() {
   leaveNet();
@@ -789,7 +797,7 @@ function frame(now: number) {
           if (key !== lobbyKey) {
             lobbyKey = key;
             if (lb.state === 'waiting') { if (state !== 'menu') setState('menu'); buildMenu(); }
-            else if (lb.state === 'playing' && state === 'menu') { setState('play'); hud.say({ dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG' }[sim.cfg.mode], 'go', 2.2, 2); }
+            else if (lb.state === 'playing' && state === 'menu') { setState('play'); hud.say(MODE_SHOUT[sim.cfg.mode], 'go', 2.2, 2); }
             else if (state === 'end') buildEnd();
           }
         }

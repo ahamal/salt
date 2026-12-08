@@ -165,6 +165,8 @@ export interface Pickup {
 
 export interface Player {
   idx: number; name: string; color: number; bot: boolean; char: number;
+  /** Which team (0 or 1) in a team match; -1 when everybody is for themselves. */
+  team: number;
   frags: number; points: number; tagT: number; kills: number; deaths: number;
   heat: number; wanted: number;
   /** Pursuing police cars wrecked towards shedding the current star; probation seconds left on the last shed star, and the heat it was shed at. */
@@ -185,7 +187,13 @@ export interface PropPlace { type: number; x: number; y: number; z: number; h: n
 /** A prop in play: st 0 intact, 1 broken, 2 gone. */
 export interface Prop extends PropPlace { id: number; st: number; vx: number; vy: number; /** upward speed while thrown through the air */ vz: number; hx: number; hy: number; t: number; fuse: number; by: number; cell: number; moved: boolean }
 
-export type Mode = 'dm' | 'points' | 'tag';
+/** Deathmatch, points, tag, and team deathmatch (two teams; a team's score is its members' frags together). */
+export type Mode = 'dm' | 'points' | 'tag' | 'tdm';
+/** The two teams of a team match: what they are called and the colours their players wear. */
+export const TEAMS = [
+  { name: 'Gold', colors: [0xffd23f, 0xffb703, 0xffe066, 0xf4a300] },
+  { name: 'Blue', colors: [0x3ec1d3, 0x48cae4, 0x2a9fd6, 0x90e0ef] },
+];
 
 export interface MatchCfg {
   mode: Mode; fragLimit: number; pointLimit: number; tagLimit: number; timeLimit: number;

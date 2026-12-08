@@ -41,7 +41,7 @@ export function settingsCfg(s: MatchSettings, seed: number): MatchCfg {
   const L = Math.max(0, Math.min(2, s.length | 0));
   return {
     ...defaultCfg(), mode: s.mode, human: false, bots: s.seats, seats: s.seats, difficulty: s.difficulty, copCap: s.cops,
-    fragLimit: [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: [300, 600, 900][L],
+    fragLimit: s.mode === 'tdm' ? [10, 20, 30][L] : [5, 10, 20][L], pointLimit: [15000, 30000, 60000][L], tagLimit: [60, 90, 150][L], timeLimit: [300, 600, 900][L],
     seed, viewRange: 28, aimAssist: 0.17,
   };
 }
@@ -213,7 +213,7 @@ export class MatchServer {
       const s = m.settings, cur = this.settings;
       // (the map is the owner's to change: it has to be loaded, which this class cannot do)
       const next: MatchSettings = {
-        map: cur.map, quick: cur.quick, mode: ['dm', 'points', 'tag'].includes(s.mode) ? s.mode : cur.mode,
+        map: cur.map, quick: cur.quick, mode: ['dm', 'points', 'tag', 'tdm'].includes(s.mode) ? s.mode : cur.mode,
         length: clampInt(s.length, 0, 2, cur.length), seats: cur.seats, difficulty: clampInt(s.difficulty, 0, 2, cur.difficulty), cops: clampInt(s.cops, 0, 3, cur.cops),
       };
       this.settings = next;

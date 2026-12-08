@@ -39,13 +39,13 @@ export function lockCandidates(sim: Sim, c: Char, each: (id: number, isCar: bool
     return dist <= range && Math.abs(z - c.z) <= 0.8 && sim.world.los(c.x, c.y, c.z, x, y, z);
   };
   for (const o of sim.chars) {
-    if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0 || !ok(o.x, o.y, o.z)) continue;
+    if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0 || sim.sameTeam(c.player, o.player) || !ok(o.x, o.y, o.z)) continue;
     each(o.id, false, o.x, o.y, o.kind === KIND_PLAYER ? 0 : o.kind === KIND_COP ? 1.5 : 100);
   }
   // any car can be aimed at: traffic, parked or driven. Only one with a player at the wheel
   // counts as an enemy (for passing the lock on after a kill).
   for (const car of sim.cars) {
-    if (car.dead || car.sinkT > 0 || car.fireT >= 0 || !ok(car.x, car.y, car.z)) continue;
+    if (car.dead || car.sinkT > 0 || car.fireT >= 0 || sim.sameTeam(c.player, driverPlayer(sim, car)) || !ok(car.x, car.y, car.z)) continue;
     each(car.id, true, car.x, car.y, driverPlayer(sim, car) >= 0 ? 0.5 : 100);
   }
 }

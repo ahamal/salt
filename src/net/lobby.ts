@@ -50,7 +50,7 @@ export function cleanSettings(s: any, maps: string[], quick: boolean): MatchSett
   const int = (v: unknown, a: number, b: number, dflt: number) => (typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, Math.round(v))) : dflt);
   s = s && typeof s === 'object' ? s : {};
   return {
-    map: maps.includes(s.map) ? s.map : maps[0], mode: ['dm', 'points', 'tag'].includes(s.mode) ? s.mode : d.mode,
+    map: maps.includes(s.map) ? s.map : maps[0], mode: ['dm', 'points', 'tag', 'tdm'].includes(s.mode) ? s.mode : d.mode,
     length: int(s.length, 0, 2, d.length), seats: int(s.seats, 2, 8, d.seats), difficulty: int(s.difficulty, 0, 2, d.difficulty), cops: int(s.cops, 0, 3, d.cops), quick,
   };
 }

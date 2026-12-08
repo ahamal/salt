@@ -14,7 +14,7 @@ import type { Zone } from './world';
 import { Nav } from './nav';
 import { GameMap } from './gamemap';
 import { Rng } from './rng';
-import { DT, MOVE, Input, emptyInput, Char, Car, Proj, FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, KIND_PLAYER, KIND_PED } from './defs';
+import { DT, MOVE, Input, emptyInput, Char, Car, Proj, FirePatch, Mine, Oil, Pickup, Player, MatchCfg, Ev, Prop, KIND_PLAYER, KIND_PED, TEAMS } from './defs';
 import { Wp, WP_COUNT, PT, ptName } from './data/weapons';
 import { CARS, CAR_MOTO, CAR_BICYCLE, HELI, CarDef } from './data/vehicles';
 import { DISTRICT_CLASS, PARKED, pickMix } from './data/districts';
@@ -77,7 +77,7 @@ export class Sim {
     const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa];
     const mk = (name: string, bot: boolean) => {
       const idx = this.players.length;
-      this.players.push({ idx, name, color: colors[idx % colors.length], bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: cfg.steerAssist, autoTarget: cfg.autoTarget, aimAssist: cfg.aimAssist }, botName: bot ? name : names[idx % names.length] });
+      this.players.push({ idx, name, color: colors[idx % colors.length], bot, team: -1, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: cfg.steerAssist, autoTarget: cfg.autoTarget, aimAssist: cfg.aimAssist }, botName: bot ? name : names[idx % names.length] });
     };
     // A network client's copy holds what the map gives every machine alike (pickups and props,
     // made below in the map's order so their ids agree) and nothing else: the rest arrives in snapshots.
@@ -86,6 +86,7 @@ export class Sim {
       if (cfg.human) { mk(cfg.playerName, false); this.human = 0; }
       const bots = cfg.seats !== undefined ? cfg.seats - this.players.length : cfg.bots;
       for (let i = 0; i < bots; i++) mk(names[i % names.length], true);
+      this.assignTeams(true);
     }
 
     // pickups by category
@@ -213,6 +214,27 @@ export class Sim {
     }
     return false;
   }
+
+  // ---------------------------------------------------------------- teams
+  /** The team that won a team match (-1 until it is over, and in every other mode). */
+  winTeam = -1;
+  /**
+   * In a team match the first half of the seats are one team and the rest the other, so
+   * people who join one after another (who take the lowest seats a bot holds) land together.
+   * `paint` gives each player their team's colours.
+   */
+  assignTeams(paint: boolean) {
+    const tdm = this.cfg.mode === 'tdm', half = Math.ceil(this.players.length / 2);
+    for (const p of this.players) {
+      p.team = tdm ? (p.idx < half ? 0 : 1) : -1;
+      if (tdm && paint) { const cs = TEAMS[p.team].colors; p.color = cs[(p.team ? p.idx - half : p.idx) % cs.length]; }
+    }
+  }
+  /** Are these two players on the same side? (Never, outside a team match; and nobody is their own team-mate.) */
+  sameTeam(a: number, b: number): boolean {
+    return a >= 0 && b >= 0 && a !== b && this.cfg.mode === 'tdm' && this.players[a].team === this.players[b].team;
+  }
+  teamScore(team: number): number { let n = 0; for (const p of this.players) if (p.team === team) n += p.frags; return n; }
 
   // ---------------------------------------------------------------- seats
   /** A person takes over a seat a bot was playing, where the bot stood and with its score. */

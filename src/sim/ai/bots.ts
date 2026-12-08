@@ -86,7 +86,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
   // nearest enemy
   let tgt = -1, bd = 1e9;
   for (const q of sim.players) {
-    if (q === p) continue;
+    if (q === p || sim.sameTeam(p.idx, q.idx)) continue;
     const qc = sim.playerChar(q);
     if (!qc) continue;
     let d = Math.hypot(qc.x - c.x, qc.y - c.y);

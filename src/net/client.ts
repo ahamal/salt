@@ -121,8 +121,9 @@ export class NetClient {
     sim.tick = m.tick; sim.time = m.tick / 60;
     m.seats.forEach((s: any, idx: number) => sim.players.push({
       idx, name: s.name, color: s.color, bot: s.bot, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0,
-      streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: this.hello.steerAssist, autoTarget: this.hello.autoTarget, aimAssist: this.hello.reticle ? 0.06 : 0.17 }, botName: s.name,
+      team: -1, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: this.hello.steerAssist, autoTarget: this.hello.autoTarget, aimAssist: this.hello.reticle ? 0.06 : 0.17 }, botName: s.name,
     } as Player));
+    sim.assignTeams(false);
     sim.human = this.seat = m.seat;
     for (const b of m.broken as number[][]) applyBreak(sim, b[0], b[1], b[2], b[3], b[4]);
     for (const p of m.props as number[][]) { const q = sim.props[p[0]]; if (q) { q.st = p[1]; q.x = p[2]; q.y = p[3]; q.z = p[4]; q.h = p[5]; bucket(sim, q); } }
@@ -192,6 +193,7 @@ export class NetClient {
   private readPlayers(r: Reader) {
     const sim = this.sim!;
     const n = r.u8(); sim.it = r.i8(); const win = r.i8(); sim.winner = win; sim.time = r.u32() / 60;
+    sim.winTeam = win >= 0 && sim.players[win] ? sim.players[win].team : -1;
     for (let i = 0; i < n; i++) {
       const frags = r.i16(), points = r.i32(), tagT = r.u16() / 10, kills = r.u16(), deaths = r.u16(), wanted = r.u8(), heat = r.u8(), wrecks = r.u8(), probT = r.u8() / 10, respawnT = r.u8() / 10;
       const char = r.varint() - 1, bot = r.u8() === 1, ping = r.u8() * 4, streak = r.u8();

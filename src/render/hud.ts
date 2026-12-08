@@ -3,7 +3,7 @@
 import type { Sim } from '../sim/sim';
 import type { Renderer } from './renderer';
 import { CARS, CAR_TANK } from '../sim/data/vehicles';
-import { Ev, KIND_COP } from '../sim/defs';
+import { Ev, KIND_COP, TEAMS } from '../sim/defs';
 import { WDEF, Wp, PT, WP_COUNT } from '../sim/data/weapons';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -21,7 +21,7 @@ const SELF: Record<string, string> = {
   water: 'went for a swim', fall: 'fell to their death', busted: 'was busted', fire: 'burned', carexp: 'went up with the car',
   rocket: 'blew themselves up', grenade: 'blew themselves up', mine: 'hit a mine', shot: 'was shot by police', roadkill: 'was run down',
 };
-const MODE_NAME = { dm: 'Deathmatch', points: 'Points', tag: 'Tag' };
+const MODE_NAME = { dm: 'Deathmatch', points: 'Points', tag: 'Tag', tdm: 'Teams' };
 
 /** Size in pixels of the full map's drawing (it is scaled to fit the window). */
 const FULL = 720;
@@ -171,15 +171,19 @@ export class Hud {
 
     // scoreboard (rebuilt only when it changes)
     if (this.frame % 6 === 0) {
-      const order = [...sim.players].sort((a, b) => sim.score(b) - sim.score(a));
+      // (in a team match the teams are kept together, the leading team first)
+      const lead = cfg.mode === 'tdm' && sim.teamScore(1) > sim.teamScore(0) ? 1 : 0;
+      const order = [...sim.players].sort((a, b) => (cfg.mode === 'tdm' && a.team !== b.team ? (a.team === lead ? -1 : 1) : sim.score(b) - sim.score(a)));
       const fmt = (p: typeof order[0]) => (cfg.mode === 'tag' ? p.tagT.toFixed(0) + 's' : String(sim.score(p)));
       const on = this.link !== '';
       const key = order.map(p => `${p.idx}:${fmt(p)}:${sim.playerChar(p) ? 1 : 0}:${sim.it}:${p.name}:${on ? (p.bot ? 'b' : ((p as { ping?: number }).ping ?? 0) >> 4) : ''}`).join('|') + this.link;
       if (key !== this.scoreKey) {
         this.scoreKey = key;
-        const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : `first to ${cfg.pointLimit}`;
+        const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : cfg.mode === 'tdm' ? `first team to ${cfg.fragLimit}` : `first to ${cfg.pointLimit}`;
         let h = `<h4>${MODE_NAME[cfg.mode]} · ${lim}</h4>`;
+        let team = -2;
         for (const p of order) {
+          if (cfg.mode === 'tdm' && p.team !== team) { team = p.team; h += `<div class="row team"><span class="dot" style="background:${hex(TEAMS[team].colors[0])}"></span><span class="nm">${TEAMS[team].name}</span><span>${sim.teamScore(team)}</span></div>`; }
           h += `<div class="row${p.idx === sim.human ? ' me' : ''}${sim.playerChar(p) ? '' : ' dead'}"><span class="dot" style="background:${hex(p.color)}"></span><span class="nm">${p.name}</span>${on ? (p.bot ? '<span class="bot">bot</span>' : `<span class="ping">${(p as { ping?: number }).ping ?? 0}</span>`) : ''}${cfg.mode === 'tag' && sim.it === p.idx ? '<span class="tag">IT</span>' : ''}<span>${fmt(p)}</span></div>`;
         }
         this.scores.innerHTML = h;
@@ -397,7 +401,7 @@ export class Hud {
           dot(o.x, o.y, hex(p.color), 8);
         }
       }
-      this.fullTitle.textContent = `MAP · ${sim.cfg.mode === 'dm' ? 'Deathmatch' : sim.cfg.mode === 'points' ? 'Points' : 'Tag'} · Tab to close`;
+      this.fullTitle.textContent = `MAP · ${sim.cfg.mode === 'dm' ? 'Deathmatch' : sim.cfg.mode === 'tdm' ? 'Teams' : sim.cfg.mode === 'points' ? 'Points' : 'Tag'} · Tab to close`;
     }
   }
 }

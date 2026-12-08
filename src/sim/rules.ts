@@ -105,11 +105,11 @@ export function updateWanted(sim: Sim) {
 
 // ---------------------------------------------------------------- match rules
 export function score(sim: Sim, p: Player): number {
-  return sim.cfg.mode === 'dm' ? p.frags : sim.cfg.mode === 'points' ? p.points : p.tagT;
+  return sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm' ? p.frags : sim.cfg.mode === 'points' ? p.points : p.tagT;
 }
 
 export function limit(sim: Sim): number {
-  return sim.cfg.mode === 'dm' ? sim.cfg.fragLimit : sim.cfg.mode === 'points' ? sim.cfg.pointLimit : sim.cfg.tagLimit;
+  return sim.cfg.mode === 'dm' || sim.cfg.mode === 'tdm' ? sim.cfg.fragLimit : sim.cfg.mode === 'points' ? sim.cfg.pointLimit : sim.cfg.tagLimit;
 }
 
 export function updateMatch(sim: Sim) {
@@ -120,6 +120,18 @@ export function updateMatch(sim: Sim) {
   if (sim.cfg.mode === 'tag' && sim.it >= 0) {
     const p = sim.players[sim.it];
     if (sim.playerChar(p)) p.tagT += DT;
+  }
+  if (sim.cfg.mode === 'tdm') {
+    // a team's score is its members' frags together; the winner named is the best of the winning team
+    const a = sim.teamScore(0), b = sim.teamScore(1);
+    if (Math.max(a, b) >= limit(sim) || sim.time >= sim.cfg.timeLimit) {
+      const team = a >= b ? 0 : 1;
+      let top: Player | null = null;
+      for (const p of sim.players) if (p.team === team && (!top || p.frags > top.frags)) top = p;
+      sim.over = true; sim.winTeam = team; sim.winner = top ? top.idx : 0;
+      sim.events.push({ t: 'over', winner: sim.winner });
+    }
+    return;
   }
   let best: Player | null = null;
   for (const p of sim.players) if (!best || score(sim, p) > score(sim, best)) best = p;

@@ -72,10 +72,10 @@ export class Hud {
     mc.width = 176; mc.height = 176;
     this.mini = mc.getContext('2d')!;
     this.mini.imageSmoothingEnabled = false;
-    // a button on the minimap opens the whole map; Tab does the same (the mouse may be captured)
-    const mb = el('button', 'mapbtn', mini); mb.textContent = '⤢'; mb.title = 'Full map (Tab)';
+    // a click on the minimap opens the whole map; Tab does the same (the mouse may be captured)
+    mini.title = 'Full map (Tab)';
     // (a click here must not also fire the weapon)
-    for (const ev of ['mousedown', 'mouseup', 'click'] as const) mb.addEventListener(ev, e => { e.stopPropagation(); e.preventDefault(); if (ev === 'click') this.toggleMap(); });
+    for (const ev of ['mousedown', 'mouseup', 'click'] as const) mini.addEventListener(ev, e => { e.stopPropagation(); e.preventDefault(); if (ev === 'click') this.toggleMap(); });
     this.full = el('div', 'panel', root); this.full.id = 'fullmap'; this.full.style.display = 'none';
     const head = el('div', 'fmhead', this.full);
     this.fullTitle = el('span', '', head);

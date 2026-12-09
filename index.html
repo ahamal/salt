@@ -56,10 +56,10 @@
   #carinfo { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
   #mini { right: 12px; bottom: 12px; padding: 4px; border-radius: 50%; }
   #mini canvas { display: block; width: 176px; height: 176px; border-radius: 50%; image-rendering: pixelated; }
+  #mini { pointer-events: auto; cursor: pointer; }
   .mapbtn { pointer-events: auto; cursor: pointer; font: inherit; font-size: 14px; line-height: 1; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; width: 24px; height: 24px; padding: 0; }
   .mapbtn:hover { background: var(--hot); color: var(--deep); }
-  #mini .mapbtn { position: absolute; left: -2px; top: -2px; }
-  #fullmap { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px; z-index: 6; }
+  #fullmap { pointer-events: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px; z-index: 6; }
   #fullmap canvas { display: block; width: min(78vh, 78vw); height: min(78vh, 78vw); border-radius: 3px; image-rendering: pixelated; }
   #fullmap .fmhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
   #fullmap .fmlegend { margin-top: 8px; font-size: 11px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
@@ -164,31 +164,67 @@
   .tbtn { position: absolute; width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(243, 239, 230, 0.4); background: rgba(9, 15, 26, 0.55); color: var(--ink); font-family: var(--display); font-style: italic; font-size: 11px; font-weight: 900; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center; }
   .tbtn.on { background: var(--hot); color: var(--deep); border-color: var(--hot); }
   .t-gas { border-color: var(--hot); color: var(--hot); }
-  .t-jump { right: calc(22px + env(safe-area-inset-right)); bottom: calc(190px + env(safe-area-inset-bottom)); }
-  .t-roll { right: calc(96px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); }
-  .t-enter { right: calc(170px + env(safe-area-inset-right)); bottom: calc(250px + env(safe-area-inset-bottom)); }
-  .t-next { right: calc(22px + env(safe-area-inset-right)); bottom: calc(264px + env(safe-area-inset-bottom)); }
-  .t-gas { right: calc(30px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 84px; height: 84px; }
-  .t-brake { right: calc(130px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); width: 74px; height: 74px; }
-  .t-special { right: calc(96px + env(safe-area-inset-right)); bottom: calc(140px + env(safe-area-inset-bottom)); }
-  .t-carFire { right: calc(170px + env(safe-area-inset-right)); bottom: calc(160px + env(safe-area-inset-bottom)); }
-  .t-pause { right: calc(12px + env(safe-area-inset-right)); top: calc(44px + env(safe-area-inset-top)); width: 40px; height: 40px; }
-  .t-map { right: calc(60px + env(safe-area-inset-right)); top: calc(44px + env(safe-area-inset-top)); width: 40px; height: 40px; font-size: 9px; }
+  /* on foot: three buttons up the right edge and inward, clear of where the right thumb rests */
+  .t-jump { right: calc(14px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); }
+  .t-roll { right: calc(84px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .t-next { right: calc(14px + env(safe-area-inset-right)); bottom: calc(188px + env(safe-area-inset-bottom)); }
+  .t-enter { right: calc(154px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); }
+  /* driving: the pedals under the thumb, the rest in two rows above them */
+  .t-gas { right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 84px; height: 84px; }
+  .t-brake { right: calc(112px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 72px; height: 72px; }
+  #touch.drive .t-jump { right: calc(14px + env(safe-area-inset-right)); bottom: calc(112px + env(safe-area-inset-bottom)); }
+  #touch.drive .t-carFire { right: calc(82px + env(safe-area-inset-right)); bottom: calc(100px + env(safe-area-inset-bottom)); }
+  #touch.drive .t-special { right: calc(150px + env(safe-area-inset-right)); bottom: calc(92px + env(safe-area-inset-bottom)); }
+  #touch.drive .t-next { right: calc(14px + env(safe-area-inset-right)); bottom: calc(180px + env(safe-area-inset-bottom)); }
+  #touch.drive .t-enter { right: calc(82px + env(safe-area-inset-right)); bottom: calc(168px + env(safe-area-inset-bottom)); }
+  .t-pause { right: calc(104px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); width: 38px; height: 38px; }
   /* a phone held upright: the game is played sideways */
   #turn { display: none; position: fixed; inset: 0; z-index: 30; background: var(--deep); flex-direction: column; gap: 18px; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); line-height: 1.5; }
   #turn .logo { transform: none; filter: none; width: 72px; height: 72px; }
   #turn .wordmark { font-size: 40px; }
   @media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) { #turn { display: flex; } }
-  /* on a touch screen the corners belong to the thumbs: the map moves up beside the pause button, health to the bottom middle */
-  @media (pointer: coarse) {
-    #scores { font-size: 11px; min-width: 150px; } #hint { display: none; }
-    #mini { top: 8px; right: 112px; bottom: auto; } #mini canvas { width: 92px; height: 92px; } #mini .mapbtn { display: none; }
-    #feed { top: 116px; } #status { left: 50%; bottom: 6px; transform: translateX(-50%); min-width: 200px; font-size: 11px; }
-    .t-pause, .t-map { top: calc(8px + env(safe-area-inset-top)); }
+  /* On a touch screen (body.touching) the corners belong to the thumbs and the middle to the player:
+     the map sits in the top right corner (touch it for the whole map), the scores shrink to the leader
+     and you, the news goes under them, and health and the weapon become one slim strip at the bottom. */
+  body.touching #hint { display: none; }
+  body.touching #scores { top: 6px; left: calc(6px + env(safe-area-inset-left)); min-width: 132px; max-width: 150px; font-size: 10px; padding: 5px 7px; background: rgba(9, 15, 26, 0.55); }
+  body.touching #scores h4 { font-size: 8px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touching #scores .row:not(.me):not(.team) ~ .row:not(.me):not(.team) { display: none; }
+  body.touching #scores .ping { display: none; }
+  body.touching #feed { top: 62px; right: auto; left: calc(6px + env(safe-area-inset-left)); align-items: flex-start; text-align: left; gap: 2px; }
+  body.touching #feed .f { font-size: 10px; padding: 2px 6px; background: rgba(9, 15, 26, 0.55); }
+  body.touching #feed .f:nth-child(n+4) { display: none; }
+  body.touching #mini { top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); bottom: auto; padding: 3px; }
+  body.touching #mini canvas { width: 84px; height: 84px; }
+  body.touching #top { top: 4px; }
+  body.touching #timer { font-size: 17px; }
+  body.touching #wanted { font-size: 14px; min-height: 16px; margin-top: 0; }
+  body.touching #zone { top: 46px; font-size: 14px; }
+  body.touching #zone small { display: none; }
+  body.touching #net { top: 44px; font-size: 11px; }
+  body.touching #big { top: 30%; font-size: clamp(22px, 9vh, 40px); }
+  body.touching #big small { font-size: 10px; margin-top: 5px; }
+  body.touching #status { left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-width: 0; width: 190px; padding: 0; background: none; border: 0; font-size: 10px; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
+  body.touching #status .lbl { display: none; }
+  body.touching #status .bar { height: 5px; margin: 2px 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+  body.touching #status .bar.stam { height: 3px; margin: 0 0 2px; }
+  body.touching #weapon { font-size: 12px; margin-top: 1px; }
+  body.touching #buffs { margin-top: 0; font-size: 9px; min-height: 0; }
+  body.touching #carinfo { margin-top: 2px; border-top: 0; padding-top: 0; }
+  body.touching #fullmap canvas { width: min(74vh, 74vw); height: min(74vh, 74vw); }
+  body.touching #fullmap .fmlegend { display: none; }
+  /* a short screen (a phone on its side): smaller buttons, closer together */
+  @media (max-height: 460px) {
+    .tbtn { width: 54px; height: 54px; font-size: 10px; }
+    .tstick { width: 100px; height: 100px; margin: -50px 0 0 -50px; }
+    .tstick i { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+    .t-jump { bottom: calc(104px + env(safe-area-inset-bottom)); } .t-next { bottom: calc(164px + env(safe-area-inset-bottom)); }
+    .t-roll { right: calc(74px + env(safe-area-inset-right)); bottom: calc(132px + env(safe-area-inset-bottom)); } .t-enter { right: calc(134px + env(safe-area-inset-right)); bottom: calc(132px + env(safe-area-inset-bottom)); }
+    .t-gas { width: 74px; height: 74px; } .t-brake { width: 64px; height: 64px; right: calc(100px + env(safe-area-inset-right)); }
+    #touch.drive .t-jump { bottom: calc(98px + env(safe-area-inset-bottom)); } #touch.drive .t-next { bottom: calc(158px + env(safe-area-inset-bottom)); }
+    #touch.drive .t-carFire { right: calc(74px + env(safe-area-inset-right)); bottom: calc(88px + env(safe-area-inset-bottom)); } #touch.drive .t-enter { right: calc(74px + env(safe-area-inset-right)); bottom: calc(148px + env(safe-area-inset-bottom)); }
+    #touch.drive .t-special { right: calc(134px + env(safe-area-inset-right)); bottom: calc(82px + env(safe-area-inset-bottom)); }
   }
-  body.touching #mini { top: 8px; right: 112px; bottom: auto; } body.touching #mini canvas { width: 92px; height: 92px; } body.touching #mini .mapbtn { display: none; }
-  body.touching #feed { top: 116px; } body.touching #status { left: 50%; bottom: 6px; transform: translateX(-50%); min-width: 200px; font-size: 11px; } body.touching #hint { display: none; }
-  body.touching .t-pause, body.touching .t-map { top: 8px; }
 </style>
 </head>
 <body>

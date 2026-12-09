@@ -395,7 +395,7 @@ export class Renderer {
       this.cam.z = lerp(this.cam.z, focus.z, 1 - Math.exp(-4 * dt));
       // close on foot, pulling back with speed in a car (the signature top-down zoom)
       // (further back still in a helicopter, to see where it is going and what is below)
-      const th = (focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) + (focus.flying ? 7 : 0) : 12.8) * this.tune.dist;
+      const th = (focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) + (focus.flying ? 7 : 0) : 12.8) * this.tune.dist * (window.innerHeight < 520 ? 0.8 : 1); // (closer on a phone's short screen, where everything is drawn small)
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
       {
         // The camera has its own heading. It is not locked to the character: it eases

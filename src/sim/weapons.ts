@@ -52,13 +52,25 @@ export function throwPath(sim: Sim, c: Char, ang: number, out: number[]): number
   const [ox, oy, oz] = muzzle(sim, c);
   c.h = h;
   sim.predicting = true;
-  const p = addProj(sim, c.wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, ang, d.speed, d.life, 0, -1, c.id, -1, 4.2);
+  const p = addProj(sim, c.wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, ang, throwSpeed(c), d.life, 0, -1, c.id, -1, 4.2);
   sim.projs.length = np;
   p.vx += c.vx * 0.6; p.vy += c.vy * 0.6;
   for (let i = 0; i < 200; i++) { out.push(p.x, p.y, p.z); if (stepProj(sim, p) || p.rest) break; }
   out.push(p.x, p.y, p.z);
   sim.predicting = was; sim.events.length = ne;
   return out;
+}
+
+/**
+ * How hard a grenade or a petrol bomb leaves the hand. A player who says how far off they are
+ * aiming (input.td, with no height given) throws to land about there, between a lob at the
+ * feet and a good half as far again as the table's throw; anybody else throws as the table says.
+ */
+export function throwSpeed(c: Char): number {
+  const d = WDEF[c.wp], td = c.input.tz == null ? c.input.td : 0;
+  // (blocks covered for each unit of speed, measured on flat ground: a grenade bounces and rolls on before it bursts, a petrol bomb breaks where it lands)
+  const reach = c.wp === Wp.Grenade ? 0.96 : 0.73;
+  return td > 0 ? clamp(td / reach, d.speed * 0.25, d.speed * 1.6) : d.speed;
 }
 
 export function cycleWeapon(sim: Sim, c: Char, dir: number) {
@@ -170,7 +182,7 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
     const p = addProj(sim, PK_FLAME, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed, d.life, d.dmg * mul, by, c.id, -1, slope * d.speed);
     p.vx += c.vx * 0.5; p.vy += c.vy * 0.5;
   } else {
-    const p = addProj(sim, wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, c.h, d.speed, d.life, d.dmg * mul, by, c.id, -1, 4.2);
+    const p = addProj(sim, wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, c.h, throwSpeed(c), d.life, d.dmg * mul, by, c.id, -1, 4.2);
     p.vx += c.vx * 0.6; p.vy += c.vy * 0.6;
   }
   if (wp !== Wp.Flame || sim.tick % 6 === 0) {

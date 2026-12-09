@@ -257,7 +257,9 @@ function applySticks(c: Char, st: Sticks) {
   const yaw = renderer.cam.yaw;
   const world = (x: number, y: number, out: { x: number; y: number }) => { const f = -y, r = x; out.x = Math.cos(yaw) * f - Math.sin(yaw) * r; out.y = Math.sin(yaw) * f + Math.cos(yaw) * r; };
   world(st.rx, st.ry, gp);
-  const aiming = Math.hypot(st.rx, st.ry) > 0.35;
+  const push = Math.hypot(st.rx, st.ry), aiming = push > 0.35;
+  // the farther the right stick is pushed, the farther a grenade or a petrol bomb is thrown (a bare tap: a middling throw)
+  inp.td = aiming ? 1.5 + (Math.min(1, push) - 0.35) / 0.65 * (AIM_MAX - 1.5) : 0;
   if (aiming) face = Math.atan2(gp.y, gp.x);
   if (driving) {
     const car = sim.charCar(c);
@@ -280,6 +282,8 @@ function applySticks(c: Char, st: Sticks) {
 function applyInput(c: Char) {
   if (sticks) { applySticks(c, sticks); return; }
   const inp = c.input;
+  // how far off the player is aiming (a grenade or a petrol bomb is thrown to land about there)
+  inp.td = captured() ? aim.dist : renderer.groundPoint(mouse.x, mouse.y, c.z + 0.5, gp) ? Math.min(AIM_MAX, Math.hypot(gp.x - c.x, gp.y - c.y)) : 0;
   const up = k('ArrowUp', 'KeyW') ? 1 : 0, down = k('ArrowDown', 'KeyS') ? 1 : 0;
   const left = k('ArrowLeft', 'KeyA') ? 1 : 0, right = k('ArrowRight', 'KeyD') ? 1 : 0;
   if (faceChar !== c.id) { faceChar = c.id; face = c.h; aim.ang = c.h; aim.dist = 5; }

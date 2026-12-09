@@ -77,12 +77,14 @@ export class TouchPad {
     };
     mkStick(this.left); mkStick(this.right);
     const mk = (key: string, label: string) => { const b = document.createElement('div'); b.className = 'tbtn t-' + key; b.textContent = label; b.dataset.k = key; root.appendChild(b); this.btn[key] = b; };
-    mk('jump', 'JUMP'); mk('roll', 'ROLL'); mk('enter', 'CAR'); mk('next', 'GUN'); mk('gas', 'GO'); mk('brake', 'STOP'); mk('special', 'DROP'); mk('carFire', 'FIRE'); mk('pause', 'II'); mk('map', 'MAP');
+    mk('jump', 'JUMP'); mk('roll', 'ROLL'); mk('enter', 'CAR'); mk('next', 'GUN'); mk('gas', 'GO'); mk('brake', 'STOP'); mk('special', 'DROP'); mk('carFire', 'FIRE'); mk('pause', 'II');
     root.addEventListener('pointerdown', e => this.down(e));
     root.addEventListener('pointermove', e => this.move(e));
     const up = (e: PointerEvent) => this.up(e);
     root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up);
     root.addEventListener('contextmenu', e => e.preventDefault());
+    // a phone or tablet: the HUD makes room for the thumbs from the start (a laptop with a touch screen, once it is touched)
+    if (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) document.body.classList.add('touching');
     this.layout();
   }
 
@@ -94,15 +96,20 @@ export class TouchPad {
     const d = this.driving;
     const vis = (k: string, on: boolean) => { this.btn[k].style.display = on ? '' : 'none'; };
     vis('jump', true); vis('roll', !d); vis('next', true); vis('enter', d || this.canEnter); vis('gas', d); vis('brake', d); vis('special', d); vis('carFire', d);
+    this.root.classList.toggle('drive', d);
     this.btn.jump.textContent = d ? 'BRAKE' : 'JUMP';
     this.btn.enter.textContent = d ? 'OUT' : 'CAR';
   }
 
   private down(e: PointerEvent) {
-    if (!this.used) document.body.classList.add('touching'); // (the HUD makes room for the thumbs)
+    if (!this.used) document.body.classList.add('touching');
     this.used = true;
     e.preventDefault();
     const t = e.target as HTMLElement, k = t.dataset ? t.dataset.k : undefined;
+    // the whole map, if it is open, closes at a touch; the small one in the corner opens it
+    const fm = document.getElementById('fullmap'), mini = document.getElementById('mini');
+    if (fm && fm.style.display !== 'none') { this.onTap('map'); return; }
+    if (!k && mini) { const b = mini.getBoundingClientRect(); if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) { this.onTap('map'); return; } }
     try { this.root.setPointerCapture(e.pointerId); } catch { /* not a pointer the browser will follow: its moves still arrive while it stays on the screen */ }
     if (k) {
       if (k === 'pause' || k === 'map') { this.onTap(k); return; }

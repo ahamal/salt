@@ -12,7 +12,7 @@ import { CARS } from '../sim/data/vehicles';
 import { WP_COUNT } from '../sim/data/weapons';
 
 /** Raised whenever a table or message below changes. A server refuses a client with another number. */
-export const PROTO = 7;
+export const PROTO = 8;
 
 // message types, client to server
 export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5, /** one of the fixed call-outs, by number */ C_CALL = 6;
@@ -212,24 +212,24 @@ export function packOwnChar(w: Writer, c: Char) {
   w.varint(c.id);
   for (const k of OWN_CHAR_F) w.f32(c[k]);
   w.u16((c.grounded ? 1 : 0) | (c.winded ? 2 : 0) | (c.sprinting ? 4 : 0) | (c.dead ? 8 : 0) | (c.pEnter ? 16 : 0) | (c.pJump ? 32 : 0) | (c.pRoll ? 64 : 0) | (c.pFire ? 128 : 0)
-    | (c.pSpecial ? 256 : 0) | (c.lockCar ? 512 : 0) | (c.candCar ? 1024 : 0));
+    | (c.pSpecial ? 256 : 0) | (c.lockCar ? 512 : 0) | (c.candCar ? 1024 : 0) | (c.pReload ? 2048 : 0));
   w.i8(c.climb); w.i8(c.slide); w.i8(c.pNext); w.u8(c.door); w.i8(c.doorSide); w.u8(c.wp);
   w.varint(c.onCar + 1); w.varint(c.doorCar + 1); w.varint(c.car + 1); w.i32(c.lockId); w.i32(c.candId);
   for (let i = 0; i < WP_COUNT; i++) w.u16(Math.max(0, Math.min(65535, c.ammo[i])));
   for (let i = 0; i < WP_COUNT; i++) w.u8(Math.max(0, Math.min(255, c.mag[i])));
-  w.u8(c.reloadWp);
+  w.u8(c.reloadWp); w.u16(c.shots);
 }
 export function unpackOwnChar(r: Reader, c: Char) {
   c.id = r.varint();
   for (const k of OWN_CHAR_F) c[k] = r.f32();
   const b = r.u16();
   c.grounded = !!(b & 1); c.winded = !!(b & 2); c.sprinting = !!(b & 4); c.dead = !!(b & 8); c.pEnter = !!(b & 16); c.pJump = !!(b & 32); c.pRoll = !!(b & 64); c.pFire = !!(b & 128);
-  c.pSpecial = !!(b & 256); c.lockCar = !!(b & 512); c.candCar = !!(b & 1024);
+  c.pSpecial = !!(b & 256); c.lockCar = !!(b & 512); c.candCar = !!(b & 1024); c.pReload = !!(b & 2048);
   c.climb = r.i8(); c.slide = r.i8(); c.pNext = r.i8(); c.door = r.u8(); c.doorSide = r.i8(); c.wp = r.u8();
   c.onCar = r.varint() - 1; c.doorCar = r.varint() - 1; c.car = r.varint() - 1; c.lockId = r.i32(); c.candId = r.i32();
   for (let i = 0; i < WP_COUNT; i++) c.ammo[i] = r.u16();
   for (let i = 0; i < WP_COUNT; i++) c.mag[i] = r.u8();
-  c.reloadWp = r.u8();
+  c.reloadWp = r.u8(); c.shots = r.u16();
 }
 export function packOwnCar(w: Writer, c: Car) {
   w.varint(c.id);
@@ -254,7 +254,7 @@ const rxyz = (r: Reader) => ({ x: r.u16() / POS, y: r.u16() / POS, z: r.i16() / 
 export function packEvent(w: Writer, e: Ev) {
   w.u8(EV_I[e.t]);
   switch (e.t) {
-    case 'shot': xyz(w, e); w.u8(e.wp); w.u16(qAng16(e.h)); break;
+    case 'shot': xyz(w, e); w.u8(e.wp); w.u16(qAng16(e.h)); w.i8(e.seat ?? -1); w.u8((e.n ?? 0) & 255); break;
     case 'boom': xyz(w, e); w.u8(Math.min(255, Math.round(e.r * 16))); break;
     case 'kill': w.i8(e.killer); w.i8(e.victim); w.str(e.cause); break;
     case 'msg': w.i8(e.player); w.str(e.text); break;
@@ -273,7 +273,7 @@ export function packEvent(w: Writer, e: Ev) {
 export function unpackEvent(r: Reader): Ev {
   const t = EV_T[r.u8()];
   switch (t) {
-    case 'shot': return { t, ...rxyz(r), wp: r.u8(), h: dAng16(r.u16()) };
+    case 'shot': { const o = { t, ...rxyz(r), wp: r.u8(), h: dAng16(r.u16()) } as Extract<Ev, { t: 'shot' }>; const seat = r.i8(), n = r.u8(); if (seat >= 0) { o.seat = seat; o.n = n; } return o; }
     case 'boom': return { t, ...rxyz(r), r: r.u8() / 16 };
     case 'kill': return { t, killer: r.i8(), victim: r.i8(), cause: r.str() };
     case 'msg': { const player = r.i8(); return { t, text: r.str(), player }; }

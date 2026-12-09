@@ -11,6 +11,7 @@ import { WP_COUNT } from '../sim/data/weapons';
 import { Edge, Shape } from '../sim/world';
 import { updateChar } from '../sim/onfoot';
 import { updateCar } from '../sim/driving';
+import { stepProj } from '../sim/projectiles';
 import { bucket } from '../sim/props';
 import { predictContacts } from './predict';
 import type { Conn } from './transport';
@@ -65,6 +66,15 @@ export class NetClient {
   private own: Char | null = null; private ownCar: Car | null = null;
   private sc: Char; private sv: Car; private hasSc = false; private hasSv = false;
   private predicting = false; private predictingCar = false;
+  /**
+   * The player's own bullets, shown the moment they fire: flown here, harming nothing, until
+   * they hit something or run out. The server's copies of those same shots, and its word that
+   * they were fired, are passed over (each shot has a number; `shown` is the ones shown here
+   * and when).
+   */
+  private mine = new Set<Proj>();
+  private shown = new Map<number, number>();
+  private wasShown(n: number | undefined): boolean { const t = n === undefined ? undefined : this.shown.get(n & 255); return t !== undefined && this.now - t < 180; }
   private offX = 0; private offY = 0; private offZ = 0; private offH = 0; private drawn = false;
   private qd: number[] = [];
   private w = new Writer(256);
@@ -131,7 +141,7 @@ export class NetClient {
     for (const p of m.props as number[][]) { const q = sim.props[p[0]]; if (q) { q.st = p[1]; q.x = p[2]; q.y = p[3]; q.z = p[4]; q.h = p[5]; bucket(sim, q); } }
     this.sim = sim; this.token = m.token; this.match = m.match; this.state = 'playing';
     this.chars.clear(); this.cars.clear(); this.snaps = []; this.lastSnap = 0xffff; this.lastTick = -1; this.evSeen = 0;
-    this.own = null; this.ownCar = null; this.predicting = false; this.predictingCar = false; this.offSet = false;
+    this.own = null; this.ownCar = null; this.predicting = false; this.predictingCar = false; this.offSet = false; this.mine.clear(); this.shown.clear();
     this.offX = this.offY = this.offZ = this.offH = 0;
     this.heardAt = this.now;
     this.onMatch();
@@ -178,6 +188,7 @@ export class NetClient {
             const ev = unpackEvent(r);
             if (first + i <= this.evSeen) continue;
             this.evSeen = first + i;
+            if (ev.t === 'shot' && ev.seat === this.seat && this.wasShown(ev.n)) continue; // (seen and heard when the trigger was pulled)
             if (ev.t === 'break') applyBreak(sim, ev.kind, ev.x, ev.y, ev.l, ev.d);
             if (ev.t === 'prop') { const p = sim.props[ev.id]; if (p) { p.st = ev.st; p.x = ev.x; p.y = ev.y; p.z = ev.z; p.moved = true; bucket(sim, p); } }
             sim.events.push(ev);
@@ -187,7 +198,7 @@ export class NetClient {
         default: return; // something this build does not know: stop reading rather than guess
       }
     }
-    if (!gotProjs) sim.projs = [];
+    if (!gotProjs) sim.projs = [...this.mine];
     this.snaps.push({ id, chars, cars });
     if (this.snaps.length > KEEP) this.snaps.shift();
     this.applyMaps(tick, chars, cars);
@@ -213,9 +224,11 @@ export class NetClient {
   private readProjs(r: Reader) {
     const sim = this.sim!, n = r.u16(), out: Proj[] = [];
     for (let i = 0; i < n; i++) {
-      const kb = r.u8(), x = r.u16() / POS, y = r.u16() / POS, z = r.i16() / 256, vx = r.i16() / 128, vy = r.i16() / 128, vz = r.i16() / 128, life = r.u8() / 30;
-      out.push({ k: kb & 127, x, y, z, px: x - vx * DT, py: y - vy * DT, pz: z - vz * DT, vx, vy, vz, life, by: -1, src: -1, srcCar: -1, dmg: 0, hit: null, rest: !!(kb & 128) });
+      const kb = r.u8(), shot = kb & 64 ? r.u8() : undefined, x = r.u16() / POS, y = r.u16() / POS, z = r.i16() / 256, vx = r.i16() / 128, vy = r.i16() / 128, vz = r.i16() / 128, life = r.u8() / 30;
+      if (this.wasShown(shot)) continue; // (one of the player's own, already in the air here)
+      out.push({ k: kb & 63, x, y, z, px: x - vx * DT, py: y - vy * DT, pz: z - vz * DT, vx, vy, vz, life, by: -1, src: -1, srcCar: -1, dmg: 0, hit: null, rest: !!(kb & 128), shot });
     }
+    for (const p of this.mine) out.push(p);
     sim.projs = out;
   }
   private readHaz(r: Reader) {
@@ -355,7 +368,8 @@ export class NetClient {
     // run again every input the server has not answered yet
     const n = (this.seq - ackSeq) & 0xffff;
     if (n < RING - 1) for (let k = n - 1; k >= 0; k--) this.predictOne(this.inputs[(this.seq - k) & (RING - 1)]);
-    own.px = px; own.py = py; own.pz = pz;
+    // (ground gone over again is not walked twice: the legs keep the stride they had)
+    own.px = px; own.py = py; own.pz = pz; own.walk = walk;
     if (!was || wasCar !== car) {
       // taking the body up again: ease from where the snapshots had it drawn to where it is now
       const ex = (car && wasCar === car ? cbx : bx) - (car ? car.x : own.x), ey = (car && wasCar === car ? cby : by) - (car ? car.y : own.y), ez = (car && wasCar === car ? cbz : bz) - (car ? car.z : own.z);
@@ -375,15 +389,20 @@ export class NetClient {
   }
 
   /** Act out one input on the player's own body, deciding nothing but where it goes. */
-  private predictOne(inp: Input) {
-    const sim = this.sim!, own = this.own!, n = sim.events.length;
+  /** `fresh`: the tick is one the player has not lived before, so a shot fired in it is shown. */
+  private predictOne(inp: Input, fresh = false) {
+    const sim = this.sim!, own = this.own!, n = sim.events.length, np = sim.projs.length;
     Object.assign(own.input, inp);
-    sim.predicting = true;
+    sim.predicting = true; sim.showShots = fresh;
     updateChar(sim, own);
     if (this.ownCar && own.car === this.ownCar.id) { updateCar(sim, this.ownCar); own.x = this.ownCar.x; own.y = this.ownCar.y; own.z = this.ownCar.z; }
     else predictContacts(sim, own);
-    sim.predicting = false;
-    sim.events.length = n;
+    sim.predicting = false; sim.showShots = false;
+    // nothing that happened is news (the server will say), except the player's own shot just fired
+    let keep = n;
+    for (let i = n; i < sim.events.length; i++) { const e = sim.events[i]; if (fresh && e.t === 'shot' && e.n !== undefined) { sim.events[keep++] = e; this.shown.set(e.n & 255, this.now); } }
+    sim.events.length = keep;
+    for (let i = np; i < sim.projs.length; i++) this.mine.add(sim.projs[i]);
   }
 
   // ---------------------------------------------------------------- the local clock
@@ -404,7 +423,7 @@ export class NetClient {
     }
     if (this.now % 60 === 0) this.conn.send(new Writer(8).u8(C_PING).u32(this.clock ? this.clock() >>> 0 : this.now).done());
     sim.tick++; sim.time += DT;
-    if (this.own && this.predicting) this.predictOne(inp);
+    if (this.own && this.predicting) this.predictOne(inp, true);
     // the offset that hides a correction is let go, a quarter at a time
     this.offX *= 0.8; this.offY *= 0.8; this.offZ *= 0.8; this.offH *= 0.75;
     if (Math.abs(this.offX) + Math.abs(this.offY) + Math.abs(this.offZ) < 0.002) this.offX = this.offY = this.offZ = 0;
@@ -417,7 +436,15 @@ export class NetClient {
     }
     for (const e of this.cars.values()) if (e.o.dead) e.o.deadT += DT;
     if (!sim.over) for (const p of sim.players) { if (p.respawnT > 0) p.respawnT -= DT; if (p.probT > 0) p.probT -= DT; if (p.idx === sim.it && sim.cfg.mode === 'tag') p.tagT += DT; }
-    for (const p of sim.projs) { if (p.rest) continue; p.px = p.x; p.py = p.y; p.pz = p.z; p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.life -= DT; }
+    if (this.mine.size) {
+      // the player's own bullets fly by the game's own rules, with every outcome switched off
+      const ne = sim.events.length;
+      sim.predicting = true;
+      for (const p of this.mine) if (stepProj(sim, p)) this.mine.delete(p);
+      sim.predicting = false; sim.events.length = ne;
+      sim.projs = sim.projs.filter(p => p.src < 0 || this.mine.has(p)); // (the ones flown here are the only ones that know who fired them)
+    }
+    for (const p of sim.projs) { if (p.rest || this.mine.has(p)) continue; p.px = p.x; p.py = p.y; p.pz = p.z; p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.life -= DT; }
     sim.buildGrids();
   }
 

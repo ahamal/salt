@@ -122,7 +122,7 @@ export class Sim {
       id: this.nextId++, kind, player: -1, x, y, z, px: x, py: y, pz: z, h: 0, vx: 0, vy: 0, vz: 0, grounded: true, fallFrom: z,
       hp: kind === KIND_PED ? 40 : 100, armor: 0, dead: false, deadT: 0, car: -1,
       ammo: new Array(WP_COUNT).fill(0), wp: Wp.Pistol, cd: 0, speed: kind === KIND_PED ? 0.9 : MOVE.run,
-      mag: WDEF.map(d => d.mag), reloadT: 0, reloadWp: 0, bloom: 0, pReload: false, tackleCd: 0, mantleT: 0, mantleX: 0, mantleY: 0, mantleZ: 0,
+      mag: WDEF.map(d => d.mag), reloadT: 0, reloadWp: 0, bloom: 0, pReload: false, shots: 0, tackleCd: 0, mantleT: 0, mantleX: 0, mantleY: 0, mantleZ: 0,
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
@@ -301,6 +301,13 @@ export class Sim {
 
   /** True while a network client reruns its own movement: nothing is hurt, fired, broken, collected or scored. */
   predicting = false;
+  /**
+   * Set by a network client for the one tick its player has not lived before (never while going
+   * back over inputs the server has yet to answer): a bullet fired then is shown at once, as a
+   * shot that harms nothing. What a shot does to the shooter (the wait before the next, the
+   * magazine) is carried forward whenever their movement is.
+   */
+  showShots = false;
 
   // ---------------------------------------------------------------- a fingerprint of the match
   private hbuf = new DataView(new ArrayBuffer(8));

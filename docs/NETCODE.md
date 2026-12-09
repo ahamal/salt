@@ -82,6 +82,26 @@ without a lock is at once carried forward over the ticks the shooter's picture w
 round trip, plus 8 ticks for smoothing and queueing, at most 16), each step tested against
 where the others were then. Rockets, grenades, flames and roadkill use the present.
 
+### The player's own shots are shown at once
+
+A player on foot firing a pistol, SMG or shotgun sees and hears the shot on the tick the
+trigger is pulled, not when the server's word comes back.
+
+- **Numbered shots.** Each such shot has a number (`Char.shots`, sent in the player's own
+  record). Its scatter comes from that number and the seat, not from the match's generator,
+  so the client works out the same path the server will (`shotRng` in `src/sim/weapons.ts`).
+- **On the client.** In the one tick it has not lived before (`sim.showShots`), `fireChar`
+  makes the bullets and the `shot` event; going back over unanswered inputs it only carries
+  the wait, the magazine and the reload forward, so the ammunition counter is ahead of the
+  server too. The bullets are flown by `stepProj` with every outcome switched off.
+- **No doubles.** The server marks a client's own numbered bullets in the snapshot and puts
+  seat and number on the `shot` event; the client passes over those it has already shown.
+  A shot it did not show (fired while it was not moving its own body ahead, as when standing
+  on a vehicle) comes through from the server as before.
+- **Not covered.** Rockets, flame, thrown weapons, the electro gun and anything fired from a
+  vehicle still wait for the server. Hits, damage and sparks are always the server's.
+- Protocol 8.
+
 ## 5. Measured
 
 All over the in-memory link (`npx tsx tools/netsoak.ts <map> <clients> <ms> <loss%>`), on the

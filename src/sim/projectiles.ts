@@ -51,7 +51,7 @@ export function projHit(sim: Sim, p: Proj): boolean {
     }
     if (p.k === PK_BULLET) {
       hurt(sim, c, p.dmg * falloff(p), p.by, 'shot');
-      c.vx += p.vx * 0.03; c.vy += p.vy * 0.03;
+      if (!sim.predicting) { c.vx += p.vx * 0.03; c.vy += p.vy * 0.03; }
       sim.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, kind: 1, by: p.by });
     } else hurt(sim, c, p.dmg, p.by, 'rocket');
     return true;

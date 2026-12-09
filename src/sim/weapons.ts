@@ -1,6 +1,6 @@
 // Weapons: what is held, where the muzzle is, aim assist, and firing on foot and from vehicles.
 import { Shape } from './world';
-import { angDiff, clamp } from './rng';
+import { angDiff, clamp, Rng } from './rng';
 import { DT, Char, Car, Proj, KIND_PLAYER, KIND_COP, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from './defs';
 import { Wp, WP_COUNT, WDEF } from './data/weapons';
 import { CARS, CAR_TANK } from './data/vehicles';
@@ -124,9 +124,18 @@ function hillAim(sim: Sim, c: Char, aim: number): number {
   return clamp(HG.gx * Math.cos(aim) + HG.gy * Math.sin(aim), -1.2, 1.2);
 }
 
+/** The scatter of one numbered shot: the same wherever it is worked out, so a network client's own bullets fly as the server's will. */
+const SHOT_RNG = new Rng(0);
+function shotRng(c: Char): Rng { SHOT_RNG.seed((Math.imul(c.player + 1, 0x9e3779b1) ^ Math.imul(c.shots + 1, 0x85ebca6b)) >>> 0); return SHOT_RNG; }
+
 export function fireChar(sim: Sim, c: Char, srcCar = -1) {
-  if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   const wp = c.wp, d = WDEF[wp];
+  // A numbered shot: a player on foot with a gun that fires bullets.
+  const numbered = c.kind === KIND_PLAYER && srcCar < 0 && (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun);
+  // A network client rerunning its own movement decides nothing; but its own numbered shots
+  // it does work out, to carry the wait and the magazine forward and to show the bullets.
+  const ahead = sim.predicting;
+  if (ahead && !numbered) return;
   const mul = c.ddT > 0 ? 2 : 1;
   const by = c.kind === KIND_COP ? -2 : c.player;
   const [ox, oy, oz] = muzzle(sim, c);
@@ -137,9 +146,11 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
   if (c.kind === KIND_PLAYER) { c.bloom = Math.min(1, c.bloom + d.bloom); if (d.mag > 0) c.mag[wp]--; }
   if (c.kind === KIND_PLAYER && wp !== Wp.Pistol) {
     c.ammo[wp]--;
-    if (c.ammo[wp] <= 0) { c.ammo[wp] = 0; bestWeapon(sim, c); }
+    if (c.ammo[wp] <= 0) { c.ammo[wp] = 0; if (!ahead) bestWeapon(sim, c); }
   }
-  const r = sim.rng;
+  const shot = numbered ? (c.shots = (c.shots + 1) & 0xffff) : undefined;
+  if (ahead && !sim.showShots) return;
+  const r = numbered ? shotRng(c) : sim.rng;
   const aim = assist(sim, c, d.range);
   // A locked target above or below is shot at up or down: the rise per block of distance
   // that carries the shot from the muzzle to the middle of the target.
@@ -150,7 +161,8 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
   if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
     for (let i = 0; i < d.pellets; i++) {
       const sp = d.speed * r.range(0.9, 1.1);
-      addProj(sim, PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * loose * (c.sprinting ? 2 : 1), sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp).max = d.life;
+      const p = addProj(sim, PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * loose * (c.sprinting ? 2 : 1), sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp);
+      p.max = d.life; p.shot = shot;
     }
   } else if (wp === Wp.Rocket) {
     addProj(sim, PK_ROCKET, ox, oy, oz, aim, d.speed, d.life, d.dmg * mul, by, c.id, -1, c.input.tz != null ? slope * d.speed : 0);
@@ -162,8 +174,8 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
     p.vx += c.vx * 0.6; p.vy += c.vy * 0.6;
   }
   if (wp !== Wp.Flame || sim.tick % 6 === 0) {
-    sim.events.push({ t: 'shot', x: ox, y: oy, z: oz, wp, h: c.h });
-    scarePeds(sim, c.x, c.y, d.noise, c.kind === KIND_PLAYER ? c.player : -1);
+    sim.events.push(numbered ? { t: 'shot', x: ox, y: oy, z: oz, wp, h: c.h, seat: c.player, n: shot } : { t: 'shot', x: ox, y: oy, z: oz, wp, h: c.h });
+    if (!ahead) scarePeds(sim, c.x, c.y, d.noise, c.kind === KIND_PLAYER ? c.player : -1);
   }
 }
 

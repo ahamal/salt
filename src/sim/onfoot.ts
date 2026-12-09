@@ -269,7 +269,7 @@ export function updateChar(sim: Sim, c: Char) {
         // riding beside the driver: hands free for a handgun, fired where they aim
         if (car.rider !== c.id) { c.car = -1; c.door = 0; return; } // (the seat is no longer theirs)
         if (nextEdge) cycleWeapon(sim, c, inp.wnext);
-        if (!sim.predicting) reloadStep(sim, c, DT);
+        reloadStep(sim, c, DT);
         if (inp.face != null) c.h = inp.face;
         if (inp.fire && c.cd <= 0 && (c.wp === Wp.Pistol || c.wp === Wp.SMG) && loaded(c) && canAttack(sim, c)) fireChar(sim, c, car.id);
         if (enterEdge) { c.door = 5; c.doorT = EXIT_T; c.doorSide = doorUsable(sim, car, -1) ? -1 : freeDoor(sim, car, c, true); sim.events.push({ t: 'door', x: car.x, y: car.y, z: car.z }); }
@@ -278,7 +278,7 @@ export function updateChar(sim: Sim, c: Char) {
       if (CARS[car.type].bike) {
         // a rider has their hands free enough for a handgun, fired where they aim (or straight ahead)
         if (nextEdge) cycleWeapon(sim, c, inp.wnext);
-        if (!sim.predicting) reloadStep(sim, c, DT);
+        reloadStep(sim, c, DT);
         if (inp.fire && c.cd <= 0 && (c.wp === Wp.Pistol || c.wp === Wp.SMG) && loaded(c) && canAttack(sim, c)) { if (inp.face != null) c.h = inp.face; fireChar(sim, c, car.id); }
       } else {
         if (nextEdge) cycleCarWeapon(sim, car);
@@ -482,7 +482,7 @@ export function updateChar(sim: Sim, c: Char) {
   } else if (c.grounded && c.drownT > 0) c.drownT = 0; // dry land: breath back
 
   if (nextEdge) cycleWeapon(sim, c, inp.wnext);
-  if (c.kind === KIND_PLAYER && !sim.predicting) reloadStep(sim, c, DT);
+  if (c.kind === KIND_PLAYER) reloadStep(sim, c, DT);
   const heavy = c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov;
   if (inp.fire && !swim && c.stunT <= 0 && c.climb === 0 && c.rollT <= 0 && !(c.sprinting && heavy) && canAttack(sim, c)) {
     if (c.wp === Wp.Electro) fireElectro(sim, c);

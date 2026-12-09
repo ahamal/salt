@@ -475,7 +475,10 @@ export class MatchServer {
       w.u8(SEC_PROJS).u16(0);
       for (const p of sim.projs) {
         if (Math.max(Math.abs(p.x - fx), Math.abs(p.y - fy)) >= INTEREST) continue;
-        w.u8(p.k | (p.rest ? 128 : 0)).u16(qPos(p.x)).u16(qPos(p.y)).i16(qZ(p.z)).i16(qVel(p.vx)).i16(qVel(p.vy)).i16(qVel(p.vz)).u8(Math.max(0, Math.min(255, Math.round(p.life * 30))));
+        // (a bullet the client's own player fired on foot carries its shot number: the client has shown that shot already)
+        const mine = p.shot !== undefined && !!own && p.src === own.id;
+        w.u8(p.k | (p.rest ? 128 : 0) | (mine ? 64 : 0)); if (mine) w.u8(p.shot! & 255);
+        w.u16(qPos(p.x)).u16(qPos(p.y)).i16(qZ(p.z)).i16(qVel(p.vx)).i16(qVel(p.vy)).i16(qVel(p.vz)).u8(Math.max(0, Math.min(255, Math.round(p.life * 30))));
         n++;
       }
       if (n) w.patch16(at + 1, n); else w.n = at;

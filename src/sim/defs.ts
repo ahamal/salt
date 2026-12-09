@@ -62,6 +62,8 @@ export interface Char {
    * bloom (0..1) how much sustained fire has loosened the aim: it tightens again in under a second.
    */
   mag: number[]; reloadT: number; reloadWp: number; bloom: number; pReload: boolean;
+  /** How many shots this player has fired on foot with a gun that fires bullets: each one's number, which fixes its scatter and lets a network client know its own. */
+  shots: number;
   /** Seconds until this player can knock somebody down again by sprinting into them. */
   tackleCd: number;
   /** Climbing out of the water: seconds left, and where they will be standing when it is done. (drownT is how long they have been swimming.) */
@@ -167,6 +169,8 @@ export interface Proj {
   by: number; src: number; srcCar: number; dmg: number; hit: number[] | null; rest: boolean;
   /** How long the shot had to live when fired (a bullet hits softer over the second half of its flight). */
   max?: number;
+  /** The number of the shot (see Char.shots) when a player fired it on foot, else undefined. */
+  shot?: number;
 }
 
 export const PK_BULLET = 0, PK_ROCKET = 1, PK_FLAME = 2, PK_GRENADE = 3, PK_MOLOTOV = 4, PK_SHELL = 5, /** a fire engine's jet: knocks down, puts out, does no damage */ PK_WATER = 6;
@@ -254,7 +258,7 @@ export function defaultCfg(): MatchCfg {
 }
 
 export type Ev =
-  | { t: 'shot'; x: number; y: number; z: number; wp: number; h: number }
+  | { t: 'shot'; x: number; y: number; z: number; wp: number; h: number; /** whose shot, and its number, when a player fired it on foot with a gun that fires bullets */ seat?: number; n?: number }
   | { t: 'boom'; x: number; y: number; z: number; r: number }
   | { t: 'kill'; killer: number; victim: number; cause: string }
   | { t: 'msg'; text: string; player: number }

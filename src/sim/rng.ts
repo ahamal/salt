@@ -4,6 +4,8 @@ export class Rng {
   constructor(seed: number) {
     this.s = seed >>> 0;
   }
+  /** Start again from a seed. */
+  seed(seed: number) { this.s = seed >>> 0; }
   /** Where the generator has got to (for fingerprinting a match). */
   state(): number { return this.s | 0; }
   next(): number {

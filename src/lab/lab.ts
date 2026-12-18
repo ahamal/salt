@@ -8,7 +8,7 @@ import { PROPS } from '../sim/data/props';
 import { Build, DEG, clamp, lerp, ease, angDiff } from '../render/art/shapes';
 import { PAL } from '../render/art/palette';
 import { Figure, Look, Weapon, blankState, ringMesh } from '../render/art/people';
-import { CarArt, BikeArt, SPECS, CarDrive } from '../render/art/vehicles';
+import { CarArt, BikeArt, SPECS, CarDrive, VEHICLES } from '../render/art/vehicles';
 import { FX } from '../render/art/fx';
 import { makeProp, makeTree, makeFence, bricks, FENCE_H, PropKind, PropArt, FenceKind } from '../render/art/props';
 
@@ -241,8 +241,8 @@ let holdAct = -1;
 }
 
 // ------------------------------------------------------------------ vehicles
-const PAINT: Record<string, number> = { compact: 0x27ae60, sedan: 0xc0392b, taxi: 0xf1c40f, cop: 0x1b2631, sports: 0xe74c3c, van: 0xecf0f1 };
-const OLD_TYPE: Record<string, number> = { compact: 0, sedan: 1, taxi: 2, sports: 3, van: 6, cop: 9 };
+const PAINT: Record<string, number> = { compact: 0x27ae60, sedan: 0xc0392b, taxi: 0xf1c40f, cop: 0x1b2631, sports: 0xe74c3c, van: 0xecf0f1, muscle: 0x1f618d, pickup: 0xd35400, bus: 0x2e86c1, truck: 0x784212 };
+const OLD_TYPE: Record<string, number> = { compact: 0, sedan: 1, taxi: 2, sports: 3, muscle: 4, pickup: 5, van: 6, bus: 7, truck: 8, cop: 9 };
 const STILL: CarDrive = { speed: 0, steer: 0, accel: 0, lat: 0, brake: false, night: false, siren: false };
 const cars: CarArt[] = [];
 function car(key: string, x: number, z: number, h: number, y = 0): CarArt { const c = new CarArt(SPECS[key], PAINT[key]); place(c.group, x, z, h, y); cars.push(c); count(c.tris); return c; }
@@ -287,12 +287,12 @@ function ringAt(s: number, off: number, out: { x: number; z: number; h: number; 
 }
 {
   const P = { x: 0, z: 0, h: 0, k: 0 }, A = { x: 0, z: 0, h: 0, k: 0 };
-  const list: [string, boolean][] = [['sedan', true], ['sedan', false], ['taxi', true], ['cop', true], ['cop', false], ['van', true], ['sports', true], ['taxi', false], ['compact', true]];
+  const list: [string, boolean][] = [['sedan', true], ['sedan', false], ['taxi', true], ['bus', true], ['cop', true], ['cop', false], ['van', true], ['truck', true], ['sports', true], ['taxi', false], ['pickup', true], ['muscle', true], ['compact', true]];
   list.forEach(([key, isNew], i) => {
     let s = (i / list.length) * ringLen, v = 6;
     const art = isNew ? car(key, 0, 0, 0) : null, g = art ? art.group : oldCar(key, 0, 0, 0);
     if (key === 'cop' && isNew) ui.follow = g;
-    const top = key === 'sports' ? 9.5 : key === 'van' ? 6.5 : 7.5;
+    const top = key === 'sports' || key === 'muscle' ? 9.5 : key === 'van' ? 6.5 : key === 'bus' || key === 'truck' ? 5.5 : 7.5;
     ticks.push(dt => {
       ringAt(s + 5, 0.8, A); ringAt(s + 1.6, 0.8, P);
       const want = A.k || P.k ? 3.4 : top, dv = clamp(want - v, -9 * dt, 4.5 * dt), acc = dv / Math.max(dt, 1e-4);
@@ -303,6 +303,24 @@ function ringAt(s: number, off: number, out: { x: number; z: number; h: number; 
     });
   });
   label('The ring road: new and old cars drive round, braking into corners. Look from driving height.', 0, HZ + 2.2);
+}
+// the car park: every vehicle made so far, in the game's own order, each with today's version behind it
+{
+  const CX = 0, Z0 = 16.2, DEPTH = 11.5, PER = 8, PITCH = 3.7, g = new Build();
+  g.box(PER * PITCH + 3, 0.3, DEPTH, CX, -0.15, Z0 + DEPTH / 2, 0x4a4c52);
+  label('CAR PARK: every vehicle made so far', CX, Z0 + 0.5, 'head');
+  VEHICLES.forEach((v, i) => {
+    const row = Math.floor(i / PER), col = i % PER, x = CX + (col - (PER - 1) / 2) * PITCH, zo = Z0 + 2 + row * 5.2, zn = zo + 2.3;
+    for (const s of [-1, 1]) g.box(0.05, 0.006, 4.6, x + s * PITCH / 2, 0.004, zo + 1.2, PAL.paint);
+    const art = v.make(v.color); place(art.group, x, zn, 0); count(art.tris);
+    const old = models.makeCar({ type: v.type, color: v.color } as any); place(old, x, zo, 0); olds.push(old);
+    const rider = old.getObjectByName('rider'); if (rider) rider.visible = true;
+    label(v.name, x, zn + 0.85); if (col === 0) label("today's", x - 1.6, zo, 'old');
+    ticks.push((dt, t) => art.update(dt, { ...STILL, steer: Math.sin(t * 1.2 + i), brake: Math.sin(t * 0.8 + i) > 0.6, siren: true, night: night() && i % 2 === 0, turret: Math.sin(t * 0.5) * 1.2, rotor: 1 }));
+    const or = old.getObjectByName('rotor'), ot = old.getObjectByName('trotor'), tur = old.getObjectByName('turret');
+    if (or || tur) ticks.push((dt, t) => { if (or) or.rotation.y += dt * 34; if (ot) ot.rotation.z += dt * 50; if (tur) tur.rotation.y = -Math.sin(t * 0.5) * 1.2; });
+  });
+  const m = g.mesh(undefined, false); m.receiveShadow = true; scene.add(m); count(g.tris);
 }
 // one sedan that goes through the four stages of damage
 let damageCar: CarArt;
@@ -552,7 +570,7 @@ function setTime(t: 'day' | 'dusk' | 'night') {
 }
 
 // ------------------------------------------------------------------ the camera
-const STATIONS: [string, number, number][] = [['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['All', 0, 0]];
+const STATIONS: [string, number, number][] = [['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['Car park', -7.4, 20.2], ['All', 0, 0]];
 const cam = { x: -2.5, z: 4.6, yaw: -Math.PI / 2, pitch: 0.95, dist: 4.5, chase: false };
 function placeCamera() {
   if (cam.chase && ui.follow) { cam.x = ease(cam.x, ui.follow.position.x, 0.016, 0.15); cam.z = ease(cam.z, ui.follow.position.z, 0.016, 0.15); }

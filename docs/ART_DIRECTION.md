@@ -1183,6 +1183,25 @@ The owner approved the lab as it stood and asked for these changes, all now made
   plain blink.** The arrow blinks three times a second while its player is within 12 blocks, and is
   steady otherwise. Nothing is written after the name.
 
+### 17.8 The car park (begun 2026-12-18)
+
+The owner asked for every vehicle in the game to be designed in the lab before anything moves
+into the game. The lab has a car park (the "Car park" button) with each vehicle made so far
+standing in front of today's version, in the order of the game's own list. The list of what is
+made is `VEHICLES` in `src/render/art/vehicles.ts`.
+
+- **Made, 15 of 36:** compact, sedan, taxi, sports, muscle, pickup, van, bus, truck, police
+  car, armed response van, tank, motorbike, bicycle, helicopter. The first eleven are one set
+  of parts (`CarArt`) in different proportions, with a few switches: an open bed, a load box on
+  a bare chassis, glass all round with pillars, stripes, a scoop, a spoiler, a light bar, a
+  band. The tank, the two-wheelers and the helicopter each have their own small builder.
+- **Still to make, 21:** the city-life vehicles, numbers 15 to 35 in the game's list (SUV,
+  convertible, lowrider, limousine, scooter, box truck, tanker, garbage truck, school bus,
+  ice-cream van, news van, armoured van, ambulance, fire engine, gun truck, tow truck,
+  forklift, golf cart, police bike, speedboat, dinghy).
+- Several of the new ones also drive the ring road: bus, truck, pickup and muscle car joined
+  the six that were there.
+
 Still to do from 17.5: pictures of the approved lab have not been saved into `docs/art/`.
 Until they are, the lab page itself is the reference.
 

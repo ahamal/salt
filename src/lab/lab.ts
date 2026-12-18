@@ -625,7 +625,7 @@ const tagEls = tagged.map(t => {
 });
 group('shows', [['Names: new', 'new'], ["today's", 'old'], ['none', 'off']], () => tagStyle, v => { tagStyle = v; });
 // how far away an off-screen player is, said without a number: by the arrow's size, by three bars, or (to compare) by the number
-let distStyle: 'size' | 'bars' | 'both' | 'number' = 'both';
+let distStyle: 'size' | 'bars' | 'both' | 'number' = 'bars'; // (the owner chose bars alone, 2026-12-18)
 group('dists', [['Size', 'size'], ['Bars', 'bars'], ['Both', 'both'], ['Number', 'number']], () => distStyle, v => { distStyle = v; });
 const tagV = new THREE.Vector3();
 function placeTags(w: number, h: number) {

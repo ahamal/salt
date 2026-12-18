@@ -176,7 +176,7 @@ export class CarArt {
     }
     // ---- the small things every vehicle has: mirrors, number plates, indicators, the line of a door
     for (const z of [-1, 1]) {
-      if (big) two.box(0.04, 0.14, 0.05, cabFront - 0.03, belt + 0.1, z * (W / 2 + 0.05), DARK).box(0.03, 0.02, 0.07, cabFront - 0.03, belt + 0.05, z * (W / 2 + 0.02), DARK);
+      if (big) two.box(0.04, 0.14, 0.05, cabFront - 0.05, belt + 0.1, z * (W / 2 + 0.05), DARK).box(0.03, 0.025, 0.16, cabFront - 0.05, belt + 0.05, z * (W / 2 - 0.005), DARK); // (the arm reaches in to the glass, which is narrower than the body)
       else two.box(0.05, 0.05, 0.07, cabFront - 0.09, belt + 0.035, z * (W / 2 + 0.02), DARK);
       two.box(0.06, 0.05, 0.045, L / 2 - 0.03, (flat ? belt - 0.07 : bonTop - 0.028 - SLOPE), z * (flat ? W / 2 - 0.01 : W * 0.48), 0xff9f1c);
     }
@@ -357,7 +357,8 @@ export class BikeArt implements VehicleArt {
       body.box(0.3, 0.18, 0.16, -0.02, 0.24, 0, PAL.iron);                                                    // the engine
       body.box(0.3, 0.12, 0.2, 0.06, 0.42, 0, color, { tx: 0.8, tz: 0.8 });                                    // the tank
       body.box(0.36, 0.05, 0.18, -0.24, 0.42, 0, PAL.trim);                                                    // the seat
-      body.box(0.26, 0.04, 0.13, -0.42, 0.34, 0, color);                                                       // the rear mudguard
+      body.box(0.26, 0.04, 0.13, -0.44, 0.375, 0, color);                                                      // the rear mudguard, carried under the back of the seat
+      body.tube(0.1, 0.4, HD[0], HD[1], 0.06, PAL.iron);                                                       // the neck of the frame, from the tank to the head the fork turns in
       for (const z of [-0.07, 0.07]) body.tube(-0.1, 0.2, R[0], R[1], 0.04, PAL.iron, z);                      // the arm the back wheel is on
       body.tube(-0.05, 0.17, -0.5, 0.2, 0.055, CHROME, 0.11);                                                  // the exhaust
       for (const z of [-0.065, 0.065]) fk.tube(0, 0, fx, fy, 0.04, CHROME, z);
@@ -365,7 +366,7 @@ export class BikeArt implements VehicleArt {
       barY = 0.1; barZ = 0.2;
       fk.tube(0, 0, -0.02, barY, 0.04, PAL.trim).box(0.04, 0.04, barZ * 2 + 0.06, -0.02, barY, 0, PAL.trim);
       this.fork.add(new THREE.Mesh(new Build().box(0.02, 0.07, 0.1, 0.1, 0.02, 0, 0xffffff).geometry(), this.headMat));
-      this.lean.add(new THREE.Mesh(new Build().box(0.03, 0.04, 0.1, -0.56, 0.34, 0, 0xffffff).geometry(), this.tailMat));
+      this.lean.add(new THREE.Mesh(new Build().box(0.03, 0.04, 0.1, -0.58, 0.375, 0, 0xffffff).geometry(), this.tailMat));
       seat = [-0.17, 0.445];
     }
     add(this.lean, body); add(this.fork, fk);
@@ -402,7 +403,7 @@ export class TankArt implements VehicleArt {
       b.box(L * 0.86, 0.04, 0.16, 0, 0.33, z * (tz - 0.06), color);                                             // the guard over its inner half
     }
     b.box(L * 0.9, 0.16, W - 0.56, 0, 0.2, 0, dark);                                                            // the lower hull, between the tracks
-    b.box(L * 0.98, 0.2, W - 0.5, 0, 0.38, 0, color, { drop: 0.15, dropBack: 0.04 });                           // the upper hull, its front sloping away
+    b.box(L * 0.74, 0.2, W - 0.5, -L * 0.12, 0.38, 0, color).box(L * 0.24, 0.2, W - 0.5, L * 0.37, 0.38, 0, color, { drop: 0.15 }); // the upper hull, flat on top where the turret sits, and its front sloping away
     b.box(L * 0.32, 0.07, W - 0.56, -L * 0.3, 0.495, 0, dark).box(L * 0.24, 0.015, W - 0.72, -L * 0.3, 0.538, 0, TRACK); // the engine deck and its grille
     add(this.group, b);
     for (const z of [-1, 1]) this.group.add(new THREE.Mesh(new Build().box(0.05, 0.07, 0.12, L * 0.47, 0.33, z * 0.2, 0xffffff).geometry(), this.head));
@@ -443,8 +444,8 @@ export class HeliArt implements VehicleArt {
     b.box(0.26, 0.46, 0.05, -L * 0.52, 0.8, 0, dark, { tx: 0.45, dx: -0.1 }).box(0.2, 0.035, 0.5, -L * 0.46, 0.63, 0, dark); // fin and tailplane
     b.box(0.56, 0.15, 0.36, L * 0.03, 0.83, 0, dark, { tx: 0.7, tz: 0.7 }).prism(6, 0.09, 0.16, L * 0.08, 0.94, 0, 0x2b2b2b); // engine cover and mast
     for (const z of [-1, 1]) {
-      b.box(L * 0.56, 0.04, 0.05, L * 0.12, 0.03, z * W * 0.4, SKID);
-      for (const x of [-1, 1]) b.box(0.04, 0.24, 0.04, L * 0.12 + x * L * 0.15, 0.15, z * W * 0.4, SKID);
+      b.box(L * 0.56, 0.04, 0.05, L * 0.12, 0.03, z * W * 0.3, SKID);
+      for (const x of [-1, 1]) b.box(0.04, 0.24, 0.04, L * 0.12 + x * L * 0.15, 0.15, z * W * 0.3, SKID); // (the struts stand under the belly's edge, so they meet it)
     }
     b.box(0.34, 0.06, 0.06, L * 0.42, 0.22, 0, 0x111111);                                                       // the nose gun
     add(this.group, b);

@@ -10,6 +10,8 @@ import { PAL } from '../render/art/palette';
 import { Figure, Look, Weapon, blankState, ringMesh } from '../render/art/people';
 import { CarArt, BikeArt, SPECS, CarDrive, VEHICLES } from '../render/art/vehicles';
 import { FX } from '../render/art/fx';
+import { Item, sheet, check } from './audit';
+import { CARS } from '../sim/data/vehicles';
 import { makeProp, makeTree, makeFence, bricks, FENCE_H, PropKind, PropArt, FenceKind } from '../render/art/props';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -75,10 +77,11 @@ const POND = { x0: 12, x1: IX, z0: -IZ, z1: -4 };           // a corner of the p
   const ry = ROAD_Y + 0.004;
   for (let x = -HX + RC + 0.5; x < HX - RC; x += 1.3) for (const s of [-1, 1]) g.box(0.6, 0.006, 0.07, x, ry, s * HZ, PAL.paint);
   for (let z = -HZ + RC + 0.5; z < HZ - RC; z += 1.3) for (const s of [-1, 1]) g.box(0.07, 0.006, 0.6, s * HX, ry, z, PAL.paint);
-  const crossing = (x: number, z: number) => { for (let k = -3; k <= 3; k++) g.box(0.9, 0.007, 0.26, x, ry + 0.001, z + k * 0.48, PAL.paint); g.box(0.12, 0.007, RW / 2 - 0.2, x + 0.75, ry + 0.001, z + RW / 4, PAL.paint); };
+  // (the stop line is on the side the traffic comes from, across the lane it comes in: on the north road that is the west side and the inner lane, on the south road the east side)
+  const crossing = (x: number, z: number) => { const north = z < 0; for (let k = -3; k <= 3; k++) g.box(0.9, 0.007, 0.26, x, ry + 0.001, z + k * 0.48, PAL.paint); g.box(0.12, 0.007, RW / 2 - 0.2, x + (north ? -0.75 : 0.75), ry + 0.001, z + (north ? RW / 4 : -RW / 4), PAL.paint); };
   crossing(-9, -HZ); crossing(8, HZ);
   // a turn arrow, covers, drains and patches of newer tarmac
-  g.box(0.5, 0.007, 0.08, -3, ry + 0.001, HZ - 0.85, PAL.paint).box(0.26, 0.007, 0.08, -3.28, ry + 0.001, HZ - 0.78, PAL.paint, { ry: 0.7 }).box(0.26, 0.007, 0.08, -3.28, ry + 0.001, HZ - 0.92, PAL.paint, { ry: -0.7 });
+  g.box(0.5, 0.007, 0.08, -3, ry + 0.001, HZ - 0.85, PAL.paint).box(0.26, 0.007, 0.08, -3.17, ry + 0.001, HZ - 0.78, PAL.paint, { ry: -0.7 }).box(0.26, 0.007, 0.08, -3.17, ry + 0.001, HZ - 0.92, PAL.paint, { ry: 0.7 }); // (an arrow pointing the way the lane runs: its barbs sweep back from the tip)
   for (const [x, z] of [[-14, -HZ + 0.7], [-2, -HZ - 0.8], [9, -HZ + 0.6], [HX - 0.7, -3], [HX + 0.8, 6], [3, HZ + 0.7], [-11, HZ - 0.8], [-HX + 0.6, 2]]) g.prism(8, 0.34, 0.008, x, ry + 0.001, z, PAL.cover).prism(8, 0.24, 0.009, x, ry + 0.002, z, 0x3a3d42);
   for (const [x, z] of [[-6, -IZ - 0.14], [5, IZ + 0.14], [IX + 0.14, -6], [-IX - 0.14, 5]]) g.box(0.3, 0.008, 0.16, x, ry + 0.001, z, PAL.cover);
   for (const [x, z, w, d, c] of [[-16, -HZ - 0.5, 1.8, 1.0, PAL.roadPatchDark], [4, -HZ + 0.4, 1.2, 1.4, PAL.roadPatchLight], [HX + 0.3, 2, 1.1, 2.2, PAL.roadPatchDark], [-4, HZ + 0.4, 2.4, 0.9, PAL.roadPatchLight], [-HX - 0.2, -5, 1.0, 1.6, PAL.roadPatchLight]]) g.box(w, 0.005, d, x, ry, z, c);
@@ -342,6 +345,7 @@ let damageCar: CarArt;
   });
 }
 
+let buildingItem: (() => THREE.Object3D) | null = null;
 // ------------------------------------------------------------------ the street: a building, and props
 {
   label('STREET', -12, -9.6, 'head');
@@ -373,6 +377,7 @@ let damageCar: CarArt;
   b.box(0.9, 0.06, 0.6, bx - 0.2, H + 0.05, bz + 0.9, 0x9fd3e6).box(0.96, 0.04, 0.66, bx - 0.2, H + 0.03, bz + 0.9, rim);
   b.box(0.9, 0.8, 0.9, bx + 1.6, H + 0.42, bz + 0.9, dark).box(0.95, 0.05, 0.95, bx + 1.6, H + 0.84, bz + 0.9, rim).box(0.04, 0.6, 0.4, bx + 1.13, H + 0.32, bz + 0.9, 0x2a190e);
   const bm = b.mesh(); bm.receiveShadow = true; scene.add(bm); count(b.tris);
+  buildingItem = () => { const g = new THREE.Group(), m = bm.clone(); m.position.set(-bx, 0, -bz); g.add(m); return g; };
   const lm = new THREE.Mesh(lit.geometry(), new THREE.MeshBasicMaterial({ color: PAL.windowLit })); scene.add(lm); nightOnly.push(lm);
   label('Building: ground floor, door, awning, windows, roof', bx, front + 0.9);
   // ---- today's: a plain box, a darker top, a pale rim, one window pattern
@@ -684,6 +689,42 @@ function placeTags(w: number, h: number) {
     e.txt.style.display = tagStyle === 'old' && !on ? 'none' : '';
     e.svg.style.display = tagStyle === 'old' && on ? 'none' : '';
   });
+}
+
+// ------------------------------------------------------------------ the check sheet
+// Every item drawn for the lab, each alone and seen flat from the side, the front and above, with what a set of
+// tests found wrong with it (src/lab/audit.ts). Anything new is added to this list and looked at here before it is shown.
+const ITEMS: Item[] = [];
+{
+  const person = (look: Look, frames = 0) => () => { const f = new Figure(look); f.calm = true; f.update(0); for (let i = 0; i < frames; i++) f.update(1 / 60); return f.root; };
+  for (const [k, look] of Object.entries(LOOKS)) ITEMS.push({ group: 'Person', name: k, make: person({ ...look, weapon: 'none' }), sym: !look.item || look.item === 'pack' || look.item === 'camera', expect: { top: 0.78 }, note: look.item === 'case' ? 'a case in one hand' : '' });
+  for (const hat of ['cap', 'hard', 'sun', 'helmet', 'officer', 'band'] as const) ITEMS.push({ group: 'Hat', name: hat, make: person({ ...LOOKS.local, hat, hatCol: 0xf1c40f }), sym: true });
+  for (const w of ['pistol', 'smg', 'shotgun', 'rocket', 'molotov', 'grenade'] as Weapon[]) ITEMS.push({ group: 'Holding', name: w, make: person({ ...LOOKS.player, weapon: w }, 40), note: 'a weapon is held to one side' });
+  for (const v of VEHICLES) {
+    const d = CARS[v.type];
+    ITEMS.push({ group: 'Vehicle', name: v.name, make: () => { const a = v.make(v.color); for (let i = 0; i < 3; i++) a.update(1 / 60, { ...STILL, rotor: 0 }); return a.group; }, sym: v.key !== 'heli',
+      // (a tank's gun reaches past its hull, a helicopter's rotor past everything, and a bike is measured without its rider: those sizes are not tested)
+      expect: v.key === 'tank' ? { W: d.wid, top: 0.14 + d.hgt } : v.key === 'heli' ? { top: 0.14 + d.hgt } : v.key === 'moto' || v.key === 'bicycle' ? { L: d.len } : { L: d.len, W: d.wid, top: 0.14 + d.hgt },
+      note: ({ bus: 'doors on the kerb side', truck: 'exhaust stack on one side', moto: 'exhaust on one side', bicycle: 'chain ring on one side; legs mid-pedal', van: '', heli: 'tail rotor on one side' } as Record<string, string>)[v.key] ?? '' });
+  }
+  for (const k of ['lamp', 'bin', 'bench', 'hydrant', 'bollard', 'fuel', 'cone', 'crate'] as PropKind[]) ITEMS.push({ group: 'Prop', name: k, make: () => makeProp(k).group, sym: k !== 'bench' && k !== 'crate' && k !== 'fuel', note: k === 'bench' ? 'a back on one side' : '' });
+  for (const k of ['picket', 'rail', 'wall', 'mesh'] as FenceKind[]) ITEMS.push({ group: 'Fence', name: k, make: () => makeFence(k, 1.7).group, expect: { L: 1.7, top: FENCE_H } });
+  for (const k of ['round', 'palm'] as const) ITEMS.push({ group: 'Tree', name: k, make: () => makeTree(k).group });
+  if (buildingItem) ITEMS.push({ group: 'Street', name: 'building', make: buildingItem, note: 'door and shop front on one face' });
+  let page = 0, big = false;
+  const over = document.createElement('div'); over.id = 'sheet'; over.style.display = 'none'; document.body.appendChild(over);
+  const show = () => {
+    const r = big ? sheet(ITEMS, page, 3, true) : sheet(ITEMS, page);
+    over.innerHTML = '';
+    const bar = document.createElement('div'); bar.className = 'row';
+    const btn = (t: string, fn: () => void) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; bar.appendChild(b); };
+    btn('Close', () => { over.style.display = 'none'; });
+    for (let i = 0; i < r.pages; i++) { btn('Page ' + (i + 1), () => { page = i; show(); }); if (i === page) (bar.lastChild as HTMLElement).className = 'on'; }
+    const note = document.createElement('span'); note.textContent = '  Each item alone, flat from the side, the front and above. Dark line: the ground. Orange line: its middle.'; bar.appendChild(note);
+    over.append(bar, r.canvas); over.style.display = '';
+  };
+  const b = document.createElement('button'); b.textContent = 'Check every item'; b.onclick = () => { page = 0; big = false; show(); }; $('propb').appendChild(b);
+  (window as any).__audit = { ITEMS, show: (p: number, b = false) => { page = p; big = b; show(); }, all: () => ITEMS.map(it => ({ name: it.group + ': ' + it.name, note: it.note ?? '', problems: check(it, it.make()) })) };
 }
 
 // ------------------------------------------------------------------ the loop

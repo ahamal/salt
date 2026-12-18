@@ -21,6 +21,10 @@
   .ptag span { position: absolute; left: 0; top: 0; white-space: nowrap; font: 700 11px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.04em; color: #f3efe6; background: rgba(11, 19, 32, 0.82); padding: 3px 6px 3px 5px; border-radius: 3px; border-left: 3px solid var(--c); }
   .ptag.old span { background: none; border: 0; padding: 0; color: var(--c); font-size: 12px; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
   .ptag.old svg path { d: path("M9 0 L-9 -8 L-9 8 Z"); stroke-width: 0; }
+  #sheet { position: fixed; inset: 0; z-index: 10; background: #05080e; overflow: auto; padding: 10px; }
+  #sheet .row { margin-bottom: 8px; align-items: center; }
+  #sheet span { color: var(--dim); }
+  #sheet canvas { width: auto; height: auto; }
   #panel { position: fixed; left: 10px; top: 10px; width: 232px; max-height: calc(100% - 20px); overflow-y: auto; background: rgba(11, 19, 32, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 10px; box-sizing: border-box; }
   #panel h1 { margin: 0 0 2px; font-size: 13px; letter-spacing: 0.08em; }
   #panel h1 b { color: var(--hot); }

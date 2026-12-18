@@ -1240,6 +1240,43 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
 - Several of the new ones also drive the ring road: bus, truck, pickup and muscle car joined
   the six that were there.
 
+### 17.9 The check sheet (2026-12-18)
+
+The owner should not have to find misplaced parts one at a time. The lab has a button,
+"Check every item", that draws every item alone, flat from the side, the front and above
+with no perspective, with the ground and its middle line drawn in. Beside each it prints what
+a set of plain tests found (`src/lab/audit.ts`):
+
+- a part that touches no other part;
+- a thing that floats above the ground or sinks into it;
+- a thing that is off its middle, or has a part on one side with no match on the other;
+- a vehicle that is not the length, width or height the simulation gives it.
+
+The list of items is `ITEMS` in `src/lab/lab.ts`: 8 people, 6 hats, 6 weapons in the hand, 15
+vehicles, 8 props, 4 fences, 2 trees and the building. **Anything new is added to that list,
+and is looked at on the sheet, before it is shown to the owner.** The play camera hides these
+faults; the flat views do not.
+
+What the first full pass found, all fixed:
+
+| Item | Fault |
+|---|---|
+| Tank | The turret and the engine deck hovered 0.04 above the hull. The hull's top had been lowered all over to slope its front. |
+| Helicopter | The skids and their struts stood beside the belly, touching nothing. |
+| Motorbike | The fork was not joined to the frame; the rear mudguard hung between the seat and the wheel. |
+| Bus, truck | The door mirrors floated off the cab. |
+| Tourist | The camera hung in the air in front of the chest. It is now against the chest on a strap. |
+| Iron railing | One upright bar stood outside the end post. |
+| Palm | The trunk's three lengths did not meet: it leaned in steps. |
+| Fuel barrel | The black stripes stuck out past the barrel as ticks. |
+| Road arrow | Its head was drawn backwards, so it read as a fork and not an arrow. |
+| Crossings | The stop line was on the far side of the crossing, in the wrong lane. |
+
+The tests see boxes, not meaning. They will not notice a part that is joined but in the wrong
+place (the stop line, the arrow), which is why each item is also looked at by eye on the
+sheet. Parts that are on one side by design are noted beside the item (a bus's doors, a
+truck's exhaust stack, a motorbike's exhaust, a bicycle's chain ring).
+
 Still to do from 17.5: pictures of the approved lab have not been saved into `docs/art/`.
 Until they are, the lab page itself is the reference.
 

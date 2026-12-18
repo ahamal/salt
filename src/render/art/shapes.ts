@@ -36,12 +36,15 @@ export class Build {
   private e = new THREE.Euler();
   private m = new THREE.Matrix4();
   tris = 0;
+  /** Where each piece starts and how many corners it has, so that a check can look at the pieces one by one (src/lab/audit.ts). */
+  private pieces: number[] = [];
 
   private add(geo: THREE.BufferGeometry, sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, o?: PieceOpt) {
     const p = geo.getAttribute('position');
     const tx = o?.tx ?? 1, tz = o?.tz ?? 1, dx = o?.dx ?? 0, dz = o?.dz ?? 0;
     this.m.makeRotationFromEuler(this.e.set(o?.rx ?? 0, o?.ry ?? 0, o?.rz ?? 0));
     this.c.setHex(color).multiplyScalar(o?.tone ?? 1);
+    this.pieces.push(this.pos.length / 3, p.count);
     for (let i = 0; i < p.count; i++) {
       let vx = p.getX(i) * sx, vz = p.getZ(i) * sz;
       let vy = p.getY(i) * sy;
@@ -71,6 +74,7 @@ export class Build {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.computeVertexNormals();
+    g.userData.pieces = this.pieces.slice();
     return g;
   }
   mesh(mat: THREE.Material = SOLID, shadow = true): THREE.Mesh {

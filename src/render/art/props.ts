@@ -38,7 +38,7 @@ export function makeProp(kind: PropKind): PropArt {
     case 'fuel':
       b.prism(8, 0.45, 0.7, 0, 0.35, 0, 0xd4421e).prism(8, 0.475, 0.04, 0, 0.16, 0, 0xa8321a).prism(8, 0.475, 0.04, 0, 0.56, 0, 0xa8321a)
         .prism(8, 0.465, 0.13, 0, 0.36, 0, 0xf1c40f).box(0.16, 0.012, 0.05, 0, 0.706, 0, 0x111111).box(0.05, 0.012, 0.16, 0, 0.707, 0, 0x111111);
-      for (let k = 0; k < 4; k++) b.box(0.05, 0.132, 0.48, 0, 0.36, 0, 0x111111, { ry: (k * Math.PI) / 4 + 0.2 });
+      for (let k = 0; k < 4; k++) b.box(0.05, 0.132, 0.469, 0, 0.36, 0, 0x111111, { ry: (k * Math.PI) / 4 + 0.2 });
       break;
     case 'cone':
       b.box(0.28, 0.03, 0.28, 0, 0.015, 0, 0xff7a1a).prism(6, 0.2, 0.37, 0, 0.215, 0, 0xff7a1a, { tx: 0.25, tz: 0.25 }).prism(6, 0.14, 0.07, 0, 0.25, 0, 0xf2f2f2, { tx: 0.78, tz: 0.78 });
@@ -63,7 +63,8 @@ export function makeTree(kind: 'round' | 'palm'): TreeArt {
     top.position.y = 0.75;
     cb.lump(1.05, 0.8, 0, 0.35, 0, 0x2f6b2a).lump(0.72, 0.62, 0.16, 0.78, -0.1, 0x3f8f3a);
   } else {
-    tb.prism(6, 0.17, 0.75, 0, 0.375, 0, 0x7a6248, { tx: 0.85, tz: 0.85 }).prism(6, 0.145, 0.75, 0.05, 1.1, 0, 0x7a6248, { tx: 0.85, tz: 0.85, dx: 0.06 }).prism(6, 0.12, 0.7, 0.14, 1.8, 0, 0x7a6248, { dx: 0.06 });
+    // (a trunk in three lengths, each starting where the one below ends, so that it leans without a step)
+    tb.prism(6, 0.17, 0.75, 0, 0.375, 0, 0x7a6248, { tx: 0.85, tz: 0.85, dx: 0.05 }).prism(6, 0.145, 0.75, 0.05, 1.125, 0, 0x7a6248, { tx: 0.85, tz: 0.85, dx: 0.07 }).prism(6, 0.123, 0.7, 0.12, 1.85, 0, 0x7a6248, { dx: 0.08 });
     top.position.set(0.2, 2.15, 0);
     for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3 + 0.2; cb.box(0.78, 0.025, 0.2, Math.cos(a) * 0.36, -0.07, -Math.sin(a) * 0.36, k % 2 ? 0x3f8f3a : 0x2f7a33, { ry: a, rz: -0.38, tx: 1, tz: 1 }); }
     cb.lump(0.2, 0.16, 0, 0, 0, 0x5b3a1e);
@@ -109,7 +110,8 @@ export function makeFence(kind: FenceKind, len: number): PropArt {
       const I = 0x24282d, n = Math.max(2, Math.round(len / 0.8) + 1);
       for (let i = 0; i < n; i++) { const x = -len / 2 + 0.04 + (i * (len - 0.08)) / (n - 1); b.prism(6, 0.06, H, x, H / 2, 0, I).lump(0.09, 0.09, x, H + 0.03, 0, I); }
       for (const y of [0.14, 0.42]) b.box(len - 0.06, 0.03, 0.03, 0, y, 0, I);
-      for (let i = 0; i < Math.round(len / 0.16); i++) b.box(0.02, 0.28, 0.02, -len / 2 + 0.1 + i * 0.16, 0.28, 0, I);
+      // (the upright bars are spaced evenly between the end posts, and none stands outside them)
+      { const m = Math.floor((len - 0.24) / 0.16); for (let i = 0; i <= m; i++) b.box(0.02, 0.28, 0.02, -len / 2 + 0.12 + (i * (len - 0.24)) / m, 0.28, 0, I); }
       break;
     }
     case 'wall':

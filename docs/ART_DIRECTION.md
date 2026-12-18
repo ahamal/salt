@@ -1210,11 +1210,16 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
   - Approved by the owner as they stand: truck, taxi, compact, bus.
   - On every car, kept: a bonnet sloping to the front, door mirrors, number plates, amber
     indicators, the line of a door.
-  - Van: a ladder on two roof bars, and the line of its side door. Police van: a ram bar, a
-    light bar, a white band, two slit windows. Pickup: one crate in the bed.
-  - Tank: two tracks with their wheels, a hull with a sloping front, a deck, an engine
-    grille, a turret, a gun with a muzzle brake, one hatch, two headlights. The guards cover
-    only the inner half of each track so the tracks show from above.
+  - Van: a ladder on two roof bars, and the line of its side door. Pickup: an empty bed.
+  - Police van: the police car's finish (white roof, white panels along the sides, light bar),
+    with a ram bar and two slit windows.
+  - Tank. Stripping it to a slab with a turret was a second overcorrection: the owner found
+    it too simple and weaker. **Unambiguous does not mean bare. Strength comes from heavy,
+    plain shapes, not from small extras.** It now has cleated tracks on five big wheels, a
+    darker lower hull, an upper hull with a sloping front, an engine deck with a grille, an
+    angular turret with a wedge front and an overhang behind, a thick gun set in a block with
+    a brake on its muzzle, and a hatch with a machine gun beside it. Every one of those can
+    be named at a glance.
   - Helicopter: belly, nose, cabin, glass bubble, a white band, a tapering boom, fin and
     tailplane, engine cover, skids, nose gun, four blades with yellow tips.
   - Bikes: every tube is laid from one named point to another (hub, saddle, steering head)

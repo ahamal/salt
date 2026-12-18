@@ -44,7 +44,7 @@ export const SPECS: Record<string, CarSpec> = {
   bus: { name: 'Bus', L: 3.2, W: 1.0, H: 0.85, bonnet: 0, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.4, roofK: 0.97, roofShift: 0, tz: 0.92, windows: 7, band: 0xf2f2f2, hatch: true },
   truck: { name: 'Truck', L: 2.6, W: 1.0, H: 0.8, bonnet: 0.1, boot: 0.63, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: true },
   cop: { name: 'Police car', L: 1.8, W: 0.84, H: 0.5, ...SEDAN, bar: true, panda: true },
-  swat: { name: 'Armed response van', L: 2.1, W: 0.95, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, bar: true, band: 0xf2f2f2, armour: true },
+  swat: { name: 'Armed response van', L: 2.1, W: 0.95, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, bar: true, panda: true, armour: true },
 };
 
 /** What a vehicle is doing this frame, as the renderer would work it out from the simulation's car. */
@@ -119,12 +119,11 @@ export class CarArt {
     if (!flat) pb.box(bonL, bonTop - y0, W * 0.96, L / 2 - bonL / 2, (bonTop + y0) / 2, 0, WH, { drop: SLOPE });
     if (plainBoot) pb.box(bootL, bootTop - y0, W * 0.96, xBoot, (bootTop + y0) / 2, 0, WH, { dropBack: 0.02 });
     if (s.bed) {
-      // an open bed: a floor, two low sides and a tailgate, dark inside, and something carried in it
+      // an open bed: a floor, two low sides and a tailgate, dark inside
       pb.box(bootL, 0.1, W * 0.96, xBoot, y0 + 0.05, 0, WH);
       for (const z of [-1, 1]) pb.box(bootL, bootTop - y0, 0.05, xBoot, (bootTop + y0) / 2, z * (W * 0.48 - 0.025), WH);
       pb.box(0.05, bootTop - y0, W * 0.96, -L / 2 + 0.025, (bootTop + y0) / 2, 0, WH);
       two.box(bootL - 0.06, 0.012, W * 0.96 - 0.1, xBoot + 0.02, y0 + 0.106, 0, 0x2b2d31);
-      two.box(0.3, 0.2, 0.3, xBoot + 0.1, y0 + 0.21, -0.12, 0x9b7a4c);
     }
     if (s.load) {
       // a load box on a bare chassis, standing clear of the cab
@@ -166,6 +165,8 @@ export class CarArt {
         two.box(0.05, 0.2, W * 0.74, L / 2 + 0.08, 0.26, 0, DARK).box(0.1, 0.04, 0.04, L / 2 + 0.04, 0.2, W * 0.3, DARK).box(0.1, 0.04, 0.04, L / 2 + 0.04, 0.2, -W * 0.3, DARK);
         for (const k of [-0.22, 0.14]) two.box(0.3, 0.07, W + 0.014, xb + backL * k, belt + (top - belt) * 0.5, 0, PAL.glass);
       }
+      // the police finish on a van: a white roof, as the police car has (its white doors are put on below)
+      if (s.panda) two.box(backL - 0.1, 0.014, W * 0.86, xb, top + 0.007, 0, 0xf2f2f2);
     } else {
       glass.box(midL - 0.02, cabH, cabW, xMid, cabH / 2, 0, PAL.glass, { tx: s.roofK, tz, dx: -s.roofShift });
       roof.box(roofLen + 0.02, 0.03, cabW * tz + 0.02, roofX, cabH + 0.015, 0, roofCol);
@@ -385,30 +386,40 @@ export class BikeArt implements VehicleArt {
   }
 }
 
-/** A tank, in as few plain parts as say "tank": two tracks with their wheels, a hull with a sloping front, a turret, a long gun. */
+/** A tank. Heavy shapes, each plainly what it is: cleated tracks on big wheels, a hull with a sloping front, an angular turret with a thick gun, a hatch with a machine gun on it. */
 export class TankArt implements VehicleArt {
   group = new THREE.Group();
   tris = 0;
   private turret = new THREE.Group(); private rollers: THREE.Mesh[] = []; private head = new THREE.MeshBasicMaterial({ color: PAL.headlightOff });
   constructor(color: number) {
     const L = 2.3, W = 1.2, add = (p: THREE.Object3D, b: Build) => { const m = b.mesh(); p.add(m); this.tris += b.tris; return m; };
-    const dark = new THREE.Color(color).multiplyScalar(0.72).getHex(), TRACK = 0x16181b, along = { rz: -Math.PI / 2 }, tz = W / 2 - 0.13;
+    const tone = (k: number) => new THREE.Color(color).multiplyScalar(k).getHex(), dark = tone(0.7), light = tone(1.12), TRACK = 0x16181b, along = { rz: -Math.PI / 2 }, tz = W / 2 - 0.14;
     const b = new Build();
-    for (const z of [-1, 1]) b.box(L * 0.82, 0.26, 0.26, 0, 0.14, z * tz, TRACK, { tx: 1.2 }).box(L * 0.8, 0.035, 0.17, 0, 0.2875, z * (tz - 0.045), color); // a track, longer at the top than on the ground, and a guard over its inner half, so the track shows from above
-    b.box(L * 0.96, 0.24, W - 0.52, 0, 0.27, 0, color, { drop: 0.13 });                                       // the hull, its front sloping away
-    b.box(L * 0.6, 0.1, W - 0.3, -0.12, 0.435, 0, color, { tx: 0.92, tz: 0.92 });                             // the deck the turret sits on
-    b.box(0.36, 0.015, 0.5, -L * 0.34, 0.4, 0, TRACK);                                                        // the grille over the engine
+    for (const z of [-1, 1]) {
+      b.box(L * 0.84, 0.3, 0.28, 0, 0.16, z * tz, TRACK, { tx: 1.19 });                                         // a track, longer at the top than on the ground
+      for (let k = 0; k < 12; k++) b.box(0.05, 0.022, 0.13, -L * 0.46 + k * (L * 0.92 / 11), 0.32, z * (tz + 0.075), 0x3a3f45); // its cleats, along the outer edge
+      b.box(L * 0.86, 0.04, 0.16, 0, 0.33, z * (tz - 0.06), color);                                             // the guard over its inner half
+    }
+    b.box(L * 0.9, 0.16, W - 0.56, 0, 0.2, 0, dark);                                                            // the lower hull, between the tracks
+    b.box(L * 0.98, 0.2, W - 0.5, 0, 0.38, 0, color, { drop: 0.15, dropBack: 0.04 });                           // the upper hull, its front sloping away
+    b.box(L * 0.32, 0.07, W - 0.56, -L * 0.3, 0.495, 0, dark).box(L * 0.24, 0.015, W - 0.72, -L * 0.3, 0.538, 0, TRACK); // the engine deck and its grille
     add(this.group, b);
-    for (const z of [-1, 1]) this.group.add(new THREE.Mesh(new Build().box(0.05, 0.06, 0.1, L * 0.47, 0.25, z * 0.2, 0xffffff).geometry(), this.head));
-    const wgeo = new Build().prism(8, 0.22, 0.02, 0, 0, 0, 0x3a3f45, { rx: Math.PI / 2 }).prism(6, 0.09, 0.03, 0, 0, 0, dark, { rx: Math.PI / 2 }).geometry();
-    for (const z of [-1, 1]) for (let k = 0; k < 5; k++) { const w = new THREE.Mesh(wgeo, SOLID); w.position.set(-L * 0.34 + k * L * 0.17, 0.115, z * (W / 2 + 0.003)); this.group.add(w); this.rollers.push(w); }
+    for (const z of [-1, 1]) this.group.add(new THREE.Mesh(new Build().box(0.05, 0.07, 0.12, L * 0.47, 0.33, z * 0.2, 0xffffff).geometry(), this.head));
+    const wgeo = new Build().prism(8, 0.27, 0.02, 0, 0, 0, 0x3a3f45, { rx: Math.PI / 2 }).prism(6, 0.11, 0.03, 0, 0, 0, dark, { rx: Math.PI / 2 }).geometry();
+    for (const z of [-1, 1]) for (let k = 0; k < 5; k++) { const w = new THREE.Mesh(wgeo, SOLID); w.position.set(-L * 0.34 + k * L * 0.17, 0.145, z * (W / 2 + 0.003)); this.group.add(w); this.rollers.push(w); }
     this.turret.position.set(-0.08, 0, 0); this.group.add(this.turret);
-    add(this.turret, new Build().prism(8, 0.76, 0.2, 0, 0.585, 0, color, { tx: 0.8, tz: 0.8 })
-      .prism(6, 0.1, 1.14, 0.9, 0.59, 0, dark, along).prism(6, 0.15, 0.14, 1.5, 0.59, 0, TRACK, along)        // the gun, and the brake on its muzzle
-      .prism(6, 0.24, 0.04, -0.1, 0.705, 0.12, dark));                                                         // the hatch
+    const t = new Build();
+    t.box(0.78, 0.25, 0.74, 0, 0.605, 0, light, { tx: 0.78, tz: 0.72, dx: -0.03 });                              // the turret
+    t.box(0.34, 0.23, 0.6, 0.5, 0.595, 0, light, { drop: 0.13, tz: 0.6 });                                       // its wedge of a front
+    t.box(0.28, 0.17, 0.56, -0.5, 0.6, 0, color, { tz: 0.85 });                                                  // and the overhang at its back
+    t.box(0.14, 0.2, 0.32, 0.68, 0.57, 0, dark);                                                                 // the block the gun is set in
+    t.prism(6, 0.13, 0.86, 1.16, 0.57, 0, dark, along).prism(6, 0.2, 0.17, 1.6, 0.57, 0, TRACK, along);          // the gun, and the brake on its muzzle
+    t.prism(8, 0.27, 0.08, -0.1, 0.77, 0.15, color).prism(6, 0.16, 0.02, -0.1, 0.815, 0.15, dark);               // the commander's hatch
+    t.box(0.05, 0.08, 0.05, 0.04, 0.8, 0.15, TRACK).box(0.34, 0.05, 0.05, 0.16, 0.85, 0.15, TRACK);              // a machine gun mounted beside it
+    add(this.turret, t);
   }
   update(dt: number, d: CarDrive) {
-    for (const w of this.rollers) w.rotation.z -= (d.speed / 0.11) * dt;
+    for (const w of this.rollers) w.rotation.z -= (d.speed / 0.135) * dt;
     this.turret.rotation.y = -(d.turret ?? 0);
     this.head.color.setHex(d.night ? PAL.headlight : PAL.headlightOff);
   }

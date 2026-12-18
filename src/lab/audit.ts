@@ -39,6 +39,9 @@ function pieces(root: THREE.Object3D): Piece[] {
   return out;
 }
 
+/** Is this mesh part of a person? (Everything a figure is made of hangs under the group that holds its head.) */
+function isPerson(m: THREE.Object3D): boolean { for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p.userData.person) return true; return false; }
+
 const f = (n: number) => (Math.abs(n) < 0.0005 ? '0' : n.toFixed(2));
 const where = (b: THREE.Box3) => { const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return `a piece ${f(s.x)} long, ${f(s.y)} high, ${f(s.z)} wide at ${f(c.x)} forward, ${f(c.y)} up, ${f(c.z)} across`; };
 
@@ -56,6 +59,12 @@ export function check(item: Item, root: THREE.Object3D): string[] {
   const size = new Map<number, number>(); ps.forEach((_, i) => size.set(find(i), (size.get(find(i)) ?? 0) + 1));
   let main = 0, best = 0; for (const [k, n] of size) if (n > best) { best = n; main = k; }
   ps.forEach((p, i) => { if (find(i) !== main) out.push(`touches nothing: ${where(p.box)}`); });
+  // nobody's head goes through a roof, a canopy or a cage
+  for (const hd of ps.filter(p => p.mesh.userData.head)) {
+    const inner = hd.box.clone().expandByScalar(-0.02);
+    const hit = ps.find(q => !q.mesh.userData.head && q.mesh.parent !== hd.mesh.parent && !isPerson(q.mesh) && q.box.intersectsBox(inner));
+    if (hit) { out.push(`somebody's head passes through ${where(hit.box)}`); break; }
+  }
   // the same on both sides
   if (item.sym) {
     const c = all.getCenter(new THREE.Vector3());

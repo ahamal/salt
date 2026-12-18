@@ -46,25 +46,25 @@ export const SPECS: Record<string, CarSpec> = {
   sports: { name: 'Sports', L: 1.7, W: 0.8, H: 0.42, bonnet: 0.4, boot: 0.22, bonnetDrop: 0.05, bootDrop: 0.03, belt: 0.52, roofK: 0.58, roofShift: 0.07, stripes: 1, spoiler: true },
   muscle: { name: 'Muscle', L: 1.8, W: 0.85, H: 0.46, bonnet: 0.37, boot: 0.2, bonnetDrop: 0.04, bootDrop: 0.03, belt: 0.52, roofK: 0.6, roofShift: 0.06, stripes: 2, scoop: true },
   pickup: { name: 'Pickup', L: 1.85, W: 0.85, H: 0.55, bonnet: 0.27, boot: 0.41, bonnetDrop: 0.06, bootDrop: 0.03, belt: 0.5, roofK: 0.82, roofShift: 0.02, bed: true },
-  van: { name: 'Van', L: 1.95, W: 0.9, H: 0.72, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, rack: true },
+  van: { name: 'Van', L: 1.95, W: 0.9, H: 0.72, bonnet: 0.13, boot: 0, bonnetDrop: 0.07, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, rack: true },
   bus: { name: 'Bus', L: 3.2, W: 1.0, H: 0.85, bonnet: 0, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.4, roofK: 0.97, roofShift: 0, tz: 0.92, windows: 7, bus: true, band: 0xf2f2f2, hatch: true },
-  truck: { name: 'Truck', L: 2.6, W: 1.0, H: 0.8, bonnet: 0.1, boot: 0.63, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: 'canvas' },
+  truck: { name: 'Truck', L: 2.6, W: 1.0, H: 0.8, bonnet: 0.1, boot: 0.63, bonnetDrop: 0.07, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: 'canvas' },
   cop: { name: 'Police car', L: 1.8, W: 0.84, H: 0.5, ...SEDAN, bar: true, panda: true, roofCol: 0xf2f2f2 },
-  swat: { name: 'Armed response van', L: 2.1, W: 0.95, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, bar: true, panda: true, armour: true },
+  swat: { name: 'Armed response van', L: 2.1, W: 0.95, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.07, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, bar: true, panda: true, armour: true },
   // ---- the vehicles of city life (numbers 15 to 35 in the game's list)
   suv: { name: 'SUV', L: 1.9, W: 0.9, H: 0.62, bonnet: 0.27, boot: 0.03, bonnetDrop: 0.07, bootDrop: 0.02, belt: 0.5, roofK: 0.88, roofShift: 0.03, rails: true },
   convertible: { name: 'Convertible', L: 1.75, W: 0.82, H: 0.36, bonnet: 0.32, boot: 0.26, bonnetDrop: 0.03, bootDrop: 0.02, belt: 0.62, roofK: 0.66, roofShift: 0.03, open: true },
   lowrider: { name: 'Lowrider', L: 1.9, W: 0.85, H: 0.4, bonnet: 0.34, boot: 0.27, bonnetDrop: 0.03, bootDrop: 0.03, belt: 0.52, roofK: 0.6, roofShift: 0.04, sill: 0xe8e8e8, roofCol: 0xf5f1e6 },
   limo: { name: 'Limousine', L: 2.9, W: 0.85, H: 0.5, bonnet: 0.2, boot: 0.15, bonnetDrop: 0.05, bootDrop: 0.04, belt: 0.52, roofK: 0.93, roofShift: 0.02, windows: 5, sunroof: true },
-  boxtruck: { name: 'Box truck', L: 2.4, W: 1.0, H: 0.85, bonnet: 0.1, boot: 0.62, bonnetDrop: 0.12, bootDrop: 0, belt: 0.38, roofK: 0.72, roofShift: 0.05, load: 'box' },
-  tanker: { name: 'Tanker', L: 2.9, W: 1.0, H: 0.8, bonnet: 0.09, boot: 0.68, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: 'tank' },
-  garbage: { name: 'Garbage truck', L: 2.5, W: 1.0, H: 0.9, bonnet: 0.1, boot: 0.65, bonnetDrop: 0.12, bootDrop: 0, belt: 0.36, roofK: 0.72, roofShift: 0.05, load: 'hopper' },
-  schoolbus: { name: 'School bus', L: 3.0, W: 1.0, H: 0.85, bonnet: 0.13, boot: 0, bonnetDrop: 0.2, bootDrop: 0, belt: 0.4, roofK: 0.97, roofShift: 0, tz: 0.92, windows: 7, band: 0x111111 },
-  icecream: { name: 'Ice-cream van', L: 1.95, W: 0.9, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, band: 0xf2a7b8, cone: true },
-  news: { name: 'News van', L: 1.95, W: 0.9, H: 0.72, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, band: 0x2e86c1, dish: true },
-  armoured: { name: 'Armoured van', L: 2.1, W: 0.95, H: 0.78, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, band: 0x1e5631, slits: true },
-  ambulance: { name: 'Ambulance', L: 2.2, W: 0.9, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, band: 0xd22b2b, bar: true, cross: true },
-  fire: { name: 'Fire engine', L: 2.9, W: 1.0, H: 0.82, bonnet: 0.09, boot: 0.66, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.74, roofShift: 0.05, load: 'ladder', bar: true },
+  boxtruck: { name: 'Box truck', L: 2.4, W: 1.0, H: 0.85, bonnet: 0.1, boot: 0.62, bonnetDrop: 0.07, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: 'box' },
+  tanker: { name: 'Tanker', L: 2.9, W: 1.0, H: 0.8, bonnet: 0.09, boot: 0.68, bonnetDrop: 0.07, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: 'tank' },
+  garbage: { name: 'Garbage truck', L: 2.5, W: 1.0, H: 0.9, bonnet: 0.1, boot: 0.65, bonnetDrop: 0.07, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: 'hopper' },
+  schoolbus: { name: 'School bus', L: 3.0, W: 1.0, H: 0.85, bonnet: 0.12, boot: 0, bonnetDrop: 0.07, bootDrop: 0, belt: 0.4, roofK: 0.97, roofShift: 0, tz: 0.92, windows: 7, band: 0x111111 },
+  icecream: { name: 'Ice-cream van', L: 1.95, W: 0.9, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.07, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, band: 0xf2a7b8, cone: true },
+  news: { name: 'News van', L: 1.95, W: 0.9, H: 0.72, bonnet: 0.13, boot: 0, bonnetDrop: 0.07, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, band: 0x2e86c1, dish: true },
+  armoured: { name: 'Armoured van', L: 2.1, W: 0.95, H: 0.78, bonnet: 0.13, boot: 0, bonnetDrop: 0.07, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, band: 0x1e5631, slits: true },
+  ambulance: { name: 'Ambulance', L: 2.2, W: 0.9, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.07, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, band: 0xd22b2b, bar: true, cross: true },
+  fire: { name: 'Fire engine', L: 2.9, W: 1.0, H: 0.82, bonnet: 0.09, boot: 0.66, bonnetDrop: 0.07, bootDrop: 0, belt: 0.4, roofK: 0.74, roofShift: 0.05, load: 'ladder', bar: true },
   guntruck: { name: 'Gun truck', L: 1.85, W: 0.85, H: 0.55, bonnet: 0.27, boot: 0.41, bonnetDrop: 0.06, bootDrop: 0.03, belt: 0.5, roofK: 0.82, roofShift: 0.02, bed: true, gun: true },
   tow: { name: 'Tow truck', L: 2.2, W: 0.95, H: 0.6, bonnet: 0.2, boot: 0.46, bonnetDrop: 0.06, bootDrop: 0, belt: 0.48, roofK: 0.8, roofShift: 0.03, load: 'boom', amber: true },
 };
@@ -132,7 +132,7 @@ export class CarArt {
     // a lorry's cab is lower than its load
     const cabTop = s.load && s.load !== 'ladder' && s.load !== 'boom' ? top - 0.14 : top, cabH = cabTop - 0.03 - belt, cabW = W * 0.92;
     // the bonnet slopes down to the front, and the boot a little to the back
-    const SLOPE = s.tall || s.load ? 0.05 : 0.03, big = L > 2.3, DARK = 0x16181b;
+    const SLOPE = 0.03, big = L > 2.3, DARK = 0x16181b;
 
     // ---- everything in the car's own paint: one mesh
     const pb = new Build();
@@ -214,8 +214,9 @@ export class CarArt {
       two.box(0.02, h * 0.5, W * 0.7, -L / 2 - 0.003, belt + h * 0.5, 0, PAL.glass);                                 // the back doors' glass
       roofX = xMid - run / 2; roofLen = midL - run; barX = xf - run - 0.22; cabFront = xf - run * 0.3;
       const xb = roofX, backL = roofLen;
-      two.box(0.012, (top - y0) * 0.8, W + 0.012, xf - run - 0.12 - sw, y0 + (top - y0) * 0.45, 0, DARK);            // the line behind the cab door
-      two.box(0.012, (top - y0) * 0.78, 0.02, -L / 2 - 0.004, y0 + (top - y0) * 0.45, 0, DARK);                      // the join of the back doors
+      // (door lines on a van's big plain sides are a slightly darker tone of its own paint, and thin: a black line was too strong)
+      pb.box(0.01, (top - y0) * 0.8, W + 0.006, xf - run - 0.12 - sw, y0 + (top - y0) * 0.45, 0, WH, { tone: 0.82 }); // the line behind the cab door
+      pb.box(0.01, (top - y0) * 0.78, 0.01, -L / 2 - 0.002, y0 + (top - y0) * 0.45, 0, WH, { tone: 0.82 });          // the join of the back doors
       if (s.rack) {
         // a ladder carried on two bars across the roof
         for (const q of [-0.26, 0.26]) two.box(0.04, 0.04, W * 0.72, xb + backL * q, top + 0.02, 0, 0x2b2f33);
@@ -583,11 +584,11 @@ export class ForkliftArt implements VehicleArt {
     b.box(0.52, 0.2, 0.6, -0.08, 0.22, 0, color);                                                               // the body
     b.box(0.18, 0.3, 0.62, -0.43, 0.27, 0, DARK);                                                               // the weight at the back
     b.box(0.24, 0.12, 0.4, -0.16, 0.38, 0, color, { tone: 0.8 }).box(0.05, 0.2, 0.36, -0.27, 0.54, 0, 0x3a2a1c); // the seat and its back
-    for (const z of [-0.16, 0.16]) b.box(0.05, 0.72, 0.05, 0.2, 0.42, z, DARK);                                  // the mast
-    b.box(0.05, 0.05, 0.37, 0.2, 0.76, 0, DARK).box(0.03, 0.26, 0.42, 0.24, 0.165, 0, DARK); // (the plate the forks are on comes down to them)
+    for (const z of [-0.16, 0.16]) b.box(0.05, 0.96, 0.05, 0.2, 0.54, z, DARK);                                  // the mast
+    b.box(0.05, 0.05, 0.37, 0.2, 1.0, 0, DARK).box(0.03, 0.26, 0.42, 0.24, 0.165, 0, DARK); // (the plate the forks are on comes down to them)
     for (const z of [-0.14, 0.14]) b.box(0.34, 0.03, 0.08, 0.42, 0.06, z, 0x9aa0a6);                             // the forks
-    for (const x of [-0.3, 0.12]) for (const z of [-0.27, 0.27]) b.box(0.04, 0.5, 0.04, x, 0.57, z, DARK);       // the cage
-    b.box(0.5, 0.03, 0.62, -0.09, 0.825, 0, DARK);
+    for (const x of [-0.3, 0.12]) for (const z of [-0.27, 0.27]) b.box(0.04, 0.7, 0.04, x, 0.67, z, DARK);       // the cage, clear of the driver's head
+    b.box(0.5, 0.03, 0.62, -0.09, 1.035, 0, DARK);
     b.tube(0.12, 0.32, 0.05, 0.58, 0.03, DARK).box(0.03, 0.13, 0.13, 0.05, 0.6, 0, DARK);                        // the wheel on its column
     const m = b.mesh(); this.group.add(m); this.tris += b.tris;
     const wgeo = new Build().prism(8, 0.22, 0.1, 0, 0, 0, PAL.tyre, { rx: Math.PI / 2 }).prism(6, 0.1, 0.105, 0, 0, 0, 0xf1c40f, { rx: Math.PI / 2 }).geometry();
@@ -608,8 +609,8 @@ export class CartArt implements VehicleArt {
     b.box(0.24, 0.2, 0.56, 0.38, 0.31, 0, color, { drop: 0.1 });                                                // the front
     b.box(0.3, 0.16, 0.52, -0.16, 0.29, 0, color).box(0.3, 0.04, 0.5, -0.16, 0.39, 0, PALE).box(0.05, 0.2, 0.5, -0.3, 0.5, 0, PALE); // the bench
     b.box(0.22, 0.12, 0.56, -0.39, 0.27, 0, color);                                                             // the deck behind it
-    for (const x of [0.28, -0.42]) for (const z of [-0.26, 0.26]) b.box(0.03, 0.46, 0.03, x, 0.43, z, DARK);    // four posts
-    b.box(0.9, 0.03, 0.6, -0.07, 0.675, 0, PALE);                                                               // and the canopy on them
+    for (const x of [0.28, -0.42]) for (const z of [-0.26, 0.26]) b.box(0.03, 0.8, 0.03, x, 0.6, z, DARK);      // four posts
+    b.box(0.9, 0.03, 0.6, -0.07, 1.015, 0, PALE);                                                               // and the canopy on them, above the driver's head
     b.tube(0.3, 0.38, 0.18, 0.52, 0.03, DARK).box(0.03, 0.12, 0.12, 0.17, 0.53, 0.06, DARK);                    // the wheel
     const m = b.mesh(); this.group.add(m); this.tris += b.tris;
     const wgeo = new Build().prism(8, 0.2, 0.09, 0, 0, 0, PAL.tyre, { rx: Math.PI / 2 }).prism(6, 0.1, 0.095, 0, 0, 0, PAL.hub, { rx: Math.PI / 2 }).geometry();

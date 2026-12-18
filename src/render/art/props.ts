@@ -26,7 +26,8 @@ export function makeProp(kind: PropKind): PropArt {
     case 'bench':
       for (const z of [-0.07, 0.09]) b.box(0.9, 0.04, 0.14, 0, 0.24, z, 0x7a5a36);
       b.box(0.9, 0.1, 0.03, 0, 0.36, -0.17, 0x7a5a36, { rx: -0.15 }).box(0.9, 0.1, 0.03, 0, 0.48, -0.19, 0x6a4c2c, { rx: -0.15 });
-      for (const x of [-0.38, 0.38]) b.box(0.05, 0.22, 0.34, x, 0.11, 0, 0x2b2f33).box(0.05, 0.34, 0.04, x, 0.39, -0.18, 0x2b2f33, { rx: -0.15 });
+      // (two legs at each end with a bar between them under the seat, not a solid slab)
+      for (const x of [-0.38, 0.38]) b.box(0.05, 0.22, 0.05, x, 0.11, 0.13, 0x2b2f33).box(0.05, 0.22, 0.05, x, 0.11, -0.14, 0x2b2f33).box(0.05, 0.04, 0.32, x, 0.2, -0.005, 0x2b2f33).box(0.05, 0.34, 0.04, x, 0.39, -0.18, 0x2b2f33, { rx: -0.15 });
       break;
     case 'hydrant':
       b.prism(8, 0.26, 0.05, 0, 0.025, 0, 0x8f2a20).prism(8, 0.18, 0.34, 0, 0.22, 0, 0xc0392b).prism(8, 0.21, 0.09, 0, 0.435, 0, 0xc0392b, { tx: 0.4, tz: 0.4 })
@@ -101,9 +102,9 @@ export function makeFence(kind: FenceKind, len: number): PropArt {
   switch (kind) {
     case 'picket': {
       const W = 0xf2efe6, n = Math.round(len / 0.14);
-      for (const x of [-len / 2 + 0.04, 0, len / 2 - 0.04]) b.box(0.07, H, 0.07, x, H / 2, -0.03, 0xd9d4c8);
-      for (const y of [0.15, 0.35]) b.box(len, 0.04, 0.03, 0, y, 0, 0xd9d4c8);
-      for (let i = 0; i < n; i++) { const x = -len / 2 + (i + 0.5) * (len / n); b.box(0.085, 0.4, 0.022, x, 0.22, 0.026, W).box(0.085, 0.07, 0.022, x, 0.455, 0.026, W, { tx: 0.15 }); }
+      for (const x of [-len / 2 + 0.04, 0, len / 2 - 0.04]) b.box(0.07, H, 0.07, x, H / 2, -0.02, 0xd9d4c8);
+      for (const y of [0.15, 0.35]) b.box(len, 0.04, 0.03, 0, y, 0.012, 0xd9d4c8);
+      for (let i = 0; i < n; i++) { const x = -len / 2 + (i + 0.5) * (len / n); b.box(0.085, 0.4, 0.022, x, 0.22, 0.036, W).box(0.085, 0.07, 0.022, x, 0.455, 0.036, W, { tx: 0.15 }); }
       break;
     }
     case 'rail': {

@@ -113,6 +113,7 @@ export class Figure {
     const k = look, mat = this.mat = SOLID.clone() as THREE.MeshLambertMaterial;
     const shoes = k.shoes ?? PAL.shoe, sleeve = k.shortSleeves ? k.skin : k.top, shinC = k.shorts ? k.skin : k.legs;
     const put = (parent: THREE.Object3D, b: Build) => { const m = b.mesh(mat); parent.add(m); this.tris += b.tris; return m; };
+    this.root.userData.person = true;
     this.root.add(this.yawG); this.yawG.add(this.pivot); this.pivot.add(this.unyaw); this.unyaw.add(this.inner);
     this.inner.add(this.hips, this.chest);
     this.hips.position.y = HIP; this.chest.position.y = WAIST;
@@ -144,7 +145,7 @@ export class Figure {
       case 'officer': hb.prism(8, 0.25, 0.06, 0, 0.24, 0, hc).box(0.08, 0.02, 0.2, 0.15, 0.21, 0, 0x111111); break;
       case 'band': hb.box(0.205, 0.04, 0.205, 0, 0.15, 0, hc); break;
     }
-    put(this.head, hb); this.chest.add(this.head);
+    put(this.head, hb).userData.head = true; this.chest.add(this.head);
     for (const i of [0, 1]) {
       const up = new THREE.Group(), fo = new THREE.Group();
       up.position.set(0, 0.19, SIDE[i] * 0.215); fo.position.y = -UPPER;

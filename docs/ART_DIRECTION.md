@@ -1287,6 +1287,22 @@ What the first full pass found, all fixed:
 | Road arrow | Its head was drawn backwards, so it read as a fork and not an arrow. |
 | Crossings | The stop line was on the far side of the crossing, in the wrong lane. |
 
+**Second full pass (2026-12-18, after all 36 vehicles).** The owner pointed at the golf cart
+and the forklift: the driver's head went straight through the canopy and through the cage
+roof. The tests had not caught it, because every part was touching something. A test was
+added for it (a head passing through anything that is not part of the person) and proved
+against both faults before they were fixed. Also fixed in this pass:
+
+| Item | Fault |
+|---|---|
+| Golf cart, forklift | Canopy and cage roof at chest height. Both now stand above the driver's head. |
+| School bus, lorries, vans | A short bonnet set low and sloping steeply under a tall cab read as a duck's bill. Bonnets under tall cabs are now higher and slope gently (one slope, 0.03, for every vehicle). |
+| Vans | The door lines were black and too strong. They are a slightly darker tone of the van's own paint, and thin. |
+| Bench | Its ends were solid dark slabs. They are two legs and a bar. |
+| Picket fence | Its posts sat to one side of its line. |
+
+All 71 items were then gone through on the sheet again, three flat views each.
+
 The tests see boxes, not meaning. They will not notice a part that is joined but in the wrong
 place (the stop line, the arrow), which is why each item is also looked at by eye on the
 sheet. Parts that are on one side by design are noted beside the item (a bus's doors, a

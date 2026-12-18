@@ -724,7 +724,7 @@ const ITEMS: Item[] = [];
     over.append(bar, r.canvas); over.style.display = '';
   };
   const b = document.createElement('button'); b.textContent = 'Check every item'; b.onclick = () => { page = 0; big = false; show(); }; $('propb').appendChild(b);
-  (window as any).__audit = { ITEMS, show: (p: number, b = false) => { page = p; big = b; show(); }, all: () => ITEMS.map(it => ({ name: it.group + ': ' + it.name, note: it.note ?? '', problems: check(it, it.make()) })) };
+  (window as any).__audit = { ITEMS, check, show: (p: number, b = false) => { page = p; big = b; show(); }, all: () => ITEMS.map(it => ({ name: it.group + ': ' + it.name, note: it.note ?? '', problems: check(it, it.make()) })) };
 }
 
 // ------------------------------------------------------------------ the loop

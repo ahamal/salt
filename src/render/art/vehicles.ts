@@ -144,30 +144,34 @@ export class CarArt {
     const roofCol = s.panda ? 0xf2f2f2 : WH;
     let roofX = xMid - s.roofShift, roofLen = (midL - 0.02) * s.roofK, barX = roofX, cabFront = xMid + midL / 2;
     if (s.tall) {
-      // a van: a tall box to the back, and a short glass cab whose front slopes
-      const cabL = L * (s.cab ?? 0.22), backL = midL - cabL, xb = -L / 2 + backL / 2, xc = -L / 2 + backL + cabL / 2, tk = 0.62;
-      pb.box(backL, top - belt, W, xb, (top + belt) / 2, 0, WH);
-      glass.box(cabL, cabH, cabW, xc, cabH / 2, 0, PAL.glass, { tx: tk, tz: 0.9, dx: -cabL / 2 * (1 - tk) });
-      roof.box(cabL * tk + 0.01, 0.03, cabW * 0.9 + 0.02, xc - cabL / 2 * (1 - tk), cabH + 0.015, 0, WH);
-      if (s.ribs) for (const k of [0.3, 0.7]) pb.box(0.05, 0.016, W * 0.86, -L / 2 + backL * k, top + 0.008, 0, WH, { tone: 0.8 }); // ribs across the roof
-      two.box(0.02, (top - belt) * 0.5, W * 0.7, -L / 2 - 0.003, belt + (top - belt) * 0.5, 0, PAL.glass);                         // the back doors' glass
-      roofX = xb; roofLen = backL; barX = -L / 2 + backL - 0.2; cabFront = xc + cabL / 2;
-      two.box(0.012, (top - y0) * 0.8, W + 0.012, xb + backL * 0.42, y0 + (top - y0) * 0.45, 0, DARK);
+      // A van is one piece: one body from the back doors to the windscreen under one roof at one height, its front
+      // face sloping back. The windscreen is a pane laid on that slope and the cab's side windows are panes set in
+      // the sides. (It was a glass cab with a box behind it, which gave it two roofs and made it read as a lorry.)
+      const h = top - belt, run = 0.2, k = 1 - run / midL, xf = xMid + midL / 2;
+      pb.box(midL, h, W, xMid, belt + h / 2, 0, WH, { tx: k, dx: -run / 2 });
+      const ang = Math.atan2(h, -run), nx = Math.sin(-ang) * -1, wl = Math.hypot(run, h) * 0.72;
+      void nx;
+      glass.box(wl, 0.02, W * 0.84, xf - run * 0.52 + 0.009 * (h / Math.hypot(run, h)), h * 0.52 + 0.009 * (run / Math.hypot(run, h)), 0, PAL.glass, { rz: ang });
+      const sw = L * (s.cab ?? 0.22) * 0.7;
+      glass.box(sw, h * 0.46, W + 0.012, xf - run - 0.05 - sw / 2, h * 0.6, 0, PAL.glass);                          // the cab's side windows
+      two.box(0.02, h * 0.5, W * 0.7, -L / 2 - 0.003, belt + h * 0.5, 0, PAL.glass);                                 // the back doors' glass
+      roofX = xMid - run / 2; roofLen = midL - run; barX = xf - run - 0.22; cabFront = xf - run * 0.3;
+      const xb = roofX, backL = roofLen;
+      two.box(0.012, (top - y0) * 0.8, W + 0.012, xf - run - 0.12 - sw, y0 + (top - y0) * 0.45, 0, DARK);            // the line behind the cab door
       two.box(0.012, (top - y0) * 0.78, 0.02, -L / 2 - 0.004, y0 + (top - y0) * 0.45, 0, DARK);                      // the join of the back doors
       if (s.rack) {
         // a ladder carried on two bars across the roof
-        for (const k of [-0.28, 0.28]) two.box(0.04, 0.04, W * 0.72, xb + backL * k, top + 0.03, 0, 0x2b2f33);
-        for (const z of [-0.09, 0.09]) two.box(backL * 0.78, 0.025, 0.025, xb, top + 0.065, z, 0xbfc5ca);
-        for (let k = 0; k < 5; k++) two.box(0.025, 0.02, 0.18, xb - backL * 0.32 + k * backL * 0.16, top + 0.065, 0, 0xbfc5ca);
+        for (const q of [-0.26, 0.26]) two.box(0.04, 0.04, W * 0.72, xb + backL * q, top + 0.02, 0, 0x2b2f33);
+        for (const z of [-0.09, 0.09]) two.box(backL * 0.7, 0.025, 0.025, xb, top + 0.052, z, 0xbfc5ca);
+        for (let q = 0; q < 5; q++) two.box(0.025, 0.02, 0.18, xb - backL * 0.28 + q * backL * 0.14, top + 0.052, 0, 0xbfc5ca);
       }
       if (s.armour) {
         // armour: a ram bar across the front, and narrow slits where a van has windows
         two.box(0.05, 0.2, W * 0.74, L / 2 + 0.08, 0.26, 0, DARK).box(0.1, 0.04, 0.04, L / 2 + 0.04, 0.2, W * 0.3, DARK).box(0.1, 0.04, 0.04, L / 2 + 0.04, 0.2, -W * 0.3, DARK);
-        for (const k of [-0.22, 0.14]) two.box(0.3, 0.07, W + 0.014, xb + backL * k, belt + (top - belt) * 0.5, 0, PAL.glass);
+        for (const q of [-0.3, 0.02]) two.box(0.3, 0.07, W + 0.014, xb + backL * q, belt + h * 0.5, 0, PAL.glass);
       }
-      // the police finish on a van: a white roof, as the police car has (its white doors are put on below)
-      // (it covers the roof edge to edge: a smaller white panel set in from the edges read as a second, raised roof)
-      if (s.panda) two.box(backL + 0.004, 0.012, W + 0.004, xb, top + 0.006, 0, 0xf2f2f2);
+      // the police finish on a van: a white roof, edge to edge, as the police car has (its white doors are put on below)
+      if (s.panda) two.box(roofLen + 0.004, 0.012, W + 0.004, roofX, top + 0.006, 0, 0xf2f2f2);
     } else {
       glass.box(midL - 0.02, cabH, cabW, xMid, cabH / 2, 0, PAL.glass, { tx: s.roofK, tz, dx: -s.roofShift });
       roof.box(roofLen + 0.02, 0.03, cabW * tz + 0.02, roofX, cabH + 0.015, 0, roofCol);

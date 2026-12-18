@@ -1210,7 +1210,12 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
   - Approved by the owner as they stand: truck, taxi, compact, bus.
   - On every car, kept: a bonnet sloping to the front, door mirrors, number plates, amber
     indicators, the line of a door.
-  - Van: a ladder on two roof bars, and the line of its side door. Pickup: an empty bed.
+  - Van: **one piece.** One body from the back doors to the windscreen, under one roof at one
+    height, with a sloping front. The windscreen is a pane laid on the slope and the cab's
+    side windows are panes set in the sides. It began as a glass cab with a box behind it,
+    which gave it two roofs at two heights and made it read as a small lorry; the owner asked
+    for one piece. Every van-shaped vehicle (police van, ambulance, ice-cream van, news van,
+    armoured van) is built this way. It carries a ladder on two roof bars. Pickup: an empty bed.
   - Police van: the police car's finish (white roof, white panels along the sides, light bar),
     with a ram bar and two slit windows. The white covers the roof edge to edge: a smaller
     white panel set in from the edges read as a second, raised roof.

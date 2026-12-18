@@ -647,8 +647,8 @@ function placeTags(w: number, h: number) {
         if (distStyle === 'number') dist = ' ' + Math.round(d);
         if (distStyle === 'bars') dist = ' ' + (d < 12 ? '\u25B0\u25B0\u25B0' : d < 26 ? '\u25B0\u25B0\u25B1' : '\u25B0\u25B1\u25B1');
         if (distStyle === 'size') sc = lerp(0.6, 1.4, near);
-        // one plain blink, twice a second, while the player is within 12 blocks; steady otherwise
-        blink = distStyle === 'blink' && d < 12 ? 2 : 0;
+        // one plain blink, three times a second, while the player is within 12 blocks; steady otherwise
+        blink = distStyle === 'blink' && d < 12 ? 3 : 0;
       }
       e.el.style.opacity = tagStyle === 'new' && distStyle === 'size' ? lerp(0.55, 1, near).toFixed(2) : '1';
     } else e.el.style.opacity = '1';

@@ -1219,8 +1219,9 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
     plain shapes, not from small extras.** It now has cleated tracks on five big wheels, a
     darker lower hull, an upper hull with a sloping front, an engine deck with a grille, an
     angular turret with a wedge front and an overhang behind, a thick gun set in a block with
-    a brake on its muzzle, and two round hatches flat on the turret's top (a raised hatch with
-    a machine gun read as a second small turret, and came off). Every one of those can
+    a brake on its muzzle, and one raised round hatch on the turret's top, with nothing mounted on it
+    (the machine gun beside it read as a second small turret and came off; two flat hatches
+    in its place read as manhole covers and were wrong too). Every one of those can
     be named at a glance.
   - Helicopter: belly, nose, cabin, glass bubble, a white band, a tapering boom, fin and
     tailplane, engine cover, skids, nose gun, four blades with yellow tips.

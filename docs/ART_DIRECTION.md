@@ -1178,10 +1178,10 @@ The owner approved the lab as it stood and asked for these changes, all now made
   shows how far an off-screen player is by the arrow's size and strength (big and solid within
   about 12 blocks, small and faint beyond about 26), by three bars after the name (three
   filled when near, one when far), by both, or by the number for comparison. The owner tried
-  bars alone and found they did not work either. **Chosen (2026-12-18): the arrow blinks,
-  faster the closer its player is.** Eight times a second at 3 blocks or less, easing down to
-  once every two seconds at 30 blocks, and steady beyond 30. Nothing is written after the
-  name. The rate changes smoothly as the distance does.
+  bars alone and found they did not work either. A blink whose rate
+  followed the distance was tried too and was too much to read. **Chosen (2026-12-18): one
+  plain blink.** The arrow blinks twice a second while its player is within 12 blocks, and is
+  steady otherwise. Nothing is written after the name.
 
 Still to do from 17.5: pictures of the approved lab have not been saved into `docs/art/`.
 Until they are, the lab page itself is the reference.

@@ -35,10 +35,32 @@ function starGeo(): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return g;
 }
+/** A round patch for light on the ground: bright in the middle, falling away quickly, nothing at the edge. */
 function glowGeo(): THREE.BufferGeometry {
-  const g = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), n = g.getAttribute('position').count, col = new Float32Array(n * 3);
-  col[0] = col[1] = col[2] = 1;
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const N = 20, pos: number[] = [], col: number[] = [], rings: [number, number][] = [[0.3, 0.55], [0.62, 0.16], [1, 0]];
+  const pt = (r: number, a: number, k: number) => { pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); col.push(k, k, k); };
+  for (let i = 0; i < N; i++) {
+    const a0 = (i / N) * 6.2832, a1 = ((i + 1) / N) * 6.2832;
+    pt(0, 0, 1); pt(rings[0][0], a1, rings[0][1]); pt(rings[0][0], a0, rings[0][1]);
+    for (let k = 0; k < 2; k++) { const [r0, k0] = rings[k], [r1, k1] = rings[k + 1]; pt(r0, a0, k0); pt(r0, a1, k0); pt(r1, a1, k1); pt(r0, a0, k0); pt(r1, a1, k1); pt(r1, a0, k1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+/** A mark on the ground: an uneven blot, solid in the middle and fading to nothing at its ragged edge. */
+function blotGeo(color: number): THREE.BufferGeometry {
+  const N = 16, c = new THREE.Color(color), pos: number[] = [], col: number[] = [], rad: number[] = [];
+  for (let i = 0; i < N; i++) rad.push(0.72 + Math.random() * 0.4);
+  for (let i = 0; i < N; i++) rad[i] = (rad[i] + rad[(i + 1) % N] + rad[(i + N - 1) % N]) / 3 + (Math.random() - 0.5) * 0.12;
+  const pt = (r: number, a: number, al: number) => { pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); col.push(c.r, c.g, c.b, al); };
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N, a0 = (i / N) * 6.2832, a1 = ((i + 1) / N) * 6.2832, r0 = rad[i], r1 = rad[j];
+    pt(0, 0, 1); pt(r1 * 0.5, a1, 0.9); pt(r0 * 0.5, a0, 0.9);
+    pt(r0 * 0.5, a0, 0.9); pt(r1 * 0.5, a1, 0.9); pt(r1, a1, 0); pt(r0 * 0.5, a0, 0.9); pt(r1, a1, 0); pt(r0, a0, 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   return g;
 }
 
@@ -50,6 +72,7 @@ export class FX {
   /** Smoke as soft see-through sprites instead of faceted puffs (for comparing the two). */
   softSmoke = false;
   private puffs: Puff[] = []; private softs: Puff[] = []; private streaks: Streak[] = []; private flashes: Flash[] = []; private chunks: Chunk[] = [];
+  private held: Glow[] = []; private time = 0;
   private glows: Glow[] = []; private rings: Ring[] = []; private strips: Strip[] = []; private decals: { mesh: THREE.Mesh; life: number }[] = [];
   private timers: { t: number; fn: () => void }[] = [];
   private mPuff: THREE.InstancedMesh; private mHot: THREE.InstancedMesh; private mSoft: THREE.InstancedMesh; private mStreak: THREE.InstancedMesh; private mFlash: THREE.InstancedMesh;
@@ -67,7 +90,7 @@ export class FX {
       return m;
     };
     const ico = new THREE.IcosahedronGeometry(0.5, 0);
-    this.mPuff = inst(ico, new THREE.MeshLambertMaterial({ flatShading: true }), 400);
+    this.mPuff = inst(ico, new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, opacity: 0.8 }), 400, 5);
     this.mHot = inst(ico, new THREE.MeshBasicMaterial(), 300);
     this.mSoft = inst(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: softTexture(), transparent: true, depthWrite: false }), 300, 9);
     const add = { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true };
@@ -75,13 +98,13 @@ export class FX {
     this.mFlash = inst(starGeo(), new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide }), 60, 12);
     this.mChunk = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), 200);
     this.mChunk.castShadow = true;
-    this.mGlow = inst(glowGeo(), new THREE.MeshBasicMaterial({ ...add, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 60, 8);
+    this.mGlow = inst(glowGeo(), new THREE.MeshBasicMaterial({ ...add, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 90, 8);
     this.mRing = inst(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...add, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 40, 8);
     this.mStrip = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 300, 7);
   }
 
   get alive() { return { puffs: this.puffs.length, soft: this.softs.length, streaks: this.streaks.length + this.flashes.length, chunks: this.chunks.length }; }
-  clear() { this.puffs = []; this.softs = []; this.streaks = []; this.flashes = []; this.chunks = []; this.glows = []; this.rings = []; this.strips = []; this.timers = []; for (const d of this.decals) this.scene.remove(d.mesh); this.decals = []; }
+  clear() { this.puffs = []; this.softs = []; this.streaks = []; this.flashes = []; this.chunks = []; this.glows = []; this.held = []; this.rings = []; this.strips = []; this.timers = []; for (const d of this.decals) this.scene.remove(d.mesh); this.decals = []; }
   later(t: number, fn: () => void) { this.timers.push({ t, fn }); }
 
   // ------------------------------------------------------------------ the kinds
@@ -105,11 +128,14 @@ export class FX {
   ring(x: number, y: number, z: number, r0: number, r1: number, life: number, color = 0xcfd8dc) { if (this.rings.length < 40) this.rings.push({ x, y, z, r0, r1, age: 0, life, color }); }
   /** One piece of a skid mark: a dark strip on the road. */
   strip(x: number, y: number, z: number, ang: number, len: number, wid = 0.1) { if (this.strips.length >= 300) this.strips.shift(); this.strips.push({ x, y, z, ang, len, wid, life: 9 }); }
-  scorch(x: number, y: number, z: number, r: number, color = 0x161616, life = 25) {
-    const m = new THREE.Mesh(this.disc, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    m.scale.set(r, 1, r); m.position.set(x, y + 0.012, z); m.renderOrder = 6;
+  /** A steady light on the ground for this frame only: call it every frame for as long as the light lasts. */
+  light(x: number, y: number, z: number, r: number, color: number, k: number) { if (this.held.length < 30) this.held.push({ x, y, z, r, age: 0, life: 1, color, k: k * this.lightK }); }
+  /** A mark left on the ground: a scorch, a stain, a wet patch. An uneven blot with a soft edge, never a neat disc. */
+  scorch(x: number, y: number, z: number, r: number, color = 0x1a1816, life = 25, strength = 0.62) {
+    const m = new THREE.Mesh(blotGeo(color), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: strength, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.scale.set(r, 1, r); m.position.set(x, y + 0.012, z); m.rotation.y = Math.random() * 6.3; m.renderOrder = 6; m.userData.k = strength;
     this.scene.add(m); this.decals.push({ mesh: m, life });
-    if (this.decals.length > 40) this.scene.remove(this.decals.shift()!.mesh);
+    if (this.decals.length > 40) { const d = this.decals.shift()!; this.scene.remove(d.mesh); d.mesh.geometry.dispose(); }
   }
 
   // ------------------------------------------------------------------ what happens in the game
@@ -166,7 +192,8 @@ export class FX {
     if (R() < 34 * dt) { const a = R() * 6.283, d = R() * r; this.puff(x + Math.cos(a) * d, y + 0.1, z + Math.sin(a) * d, { vx: rr(-0.2, 0.2), vy: rr(1.4, 2.4), vz: rr(-0.2, 0.2), life: rr(0.3, 0.5), size: rr(0.22, 0.36), grow: -0.5, ramp: [0xfff1b8, 0xffc247, 0xff8a1f, 0xff5a1a, 0x8a2a12], hot: true }); }
     if (R() < 5 * dt) this.puff(x + rr(-r, r) * 0.5, y + 0.7, z + rr(-r, r) * 0.5, { vx: rr(-0.2, 0.2), vy: rr(1.2, 1.8), vz: rr(-0.2, 0.2), life: rr(1.2, 1.8), size: 0.3, grow: 1.4, ramp: PAL.smoke, soft: this.softSmoke });
     if (R() < 2.5 * dt) this.streak(x + rr(-r, r) * 0.6, y + 0.3, z + rr(-r, r) * 0.6, rr(-0.6, 0.6), rr(1.5, 3), rr(-0.6, 0.6), { life: 0.7, len: 0.07, wid: 0.03, color: 0xffb24a, drag: 1 });
-    if (R() < 22 * dt) this.glow(x, y, z, r * rr(2.2, 2.8), 0.09, 0xff8a30, 0.32);
+    // its light on the ground: steady, wide and faint, breathing a little, never a hard-edged disc
+    this.light(x, y, z, r * 4.2, 0xff9440, 0.34 + 0.05 * Math.sin(this.time * 11 + x) + 0.03 * Math.sin(this.time * 23.7 + z));
   }
   /** Smoke rising from a spot: call every frame. */
   smoke(x: number, y: number, z: number, dt: number, o: { dark?: boolean; rate?: number; size?: number; soft?: boolean; vx?: number; vz?: number } = {}) {
@@ -175,10 +202,11 @@ export class FX {
   tyreSmoke(x: number, y: number, z: number) { this.puff(x, y + 0.08, z, { vx: rr(-0.3, 0.3), vy: rr(0.3, 0.7), vz: rr(-0.3, 0.3), life: rr(0.5, 0.8), size: 0.2, grow: 1.6, ramp: PAL.smokePale, soft: this.softSmoke }); }
   /** Something falling into water. */
   splash(x: number, y: number, z: number, size = 1) {
-    for (let i = 0; i < 12; i++) { const a = R() * 6.283, s = rr(0.6, 1.8) * size; this.puff(x, y, z, { vx: Math.cos(a) * s, vy: rr(2.5, 4.5) * size, vz: Math.sin(a) * s, life: rr(0.5, 0.8), size: rr(0.12, 0.2) * size, grow: 0.3, ramp: [0xf2fbff, 0xcfeaf7], grav: 9, drag: 0.5 }); }
-    this.ripple(x, y, z, 1.4 * size); this.later(0.18, () => this.ripple(x, y, z, 0.9 * size));
+    for (let i = 0; i < 6; i++) { const a = R() * 6.283, sp = rr(0.4, 1.1) * size; this.puff(x, y, z, { vx: Math.cos(a) * sp, vy: rr(1.6, 2.8) * size, vz: Math.sin(a) * sp, life: rr(0.35, 0.55), size: rr(0.06, 0.11) * size, grow: 0.2, ramp: [0xeaf6fb, 0xbfe0ee], grav: 9, drag: 0.5 }); }
+    for (let i = 0; i < 6; i++) { const a = R() * 6.283, sp = rr(0.8, 1.8) * size; this.streak(x, y + 0.05, z, Math.cos(a) * sp, rr(1.8, 3.2) * size, Math.sin(a) * sp, { life: rr(0.3, 0.5), len: 0.1, wid: 0.02, color: 0x8fc4dc, grav: 9 }); }
+    this.ripple(x, y, z, 0.9 * size); this.later(0.2, () => this.ripple(x, y, z, 0.6 * size));
   }
-  ripple(x: number, y: number, z: number, r = 0.6) { this.ring(x, y + 0.01, z, 0.1, r, 0.7, 0x5f9fbf); }
+  ripple(x: number, y: number, z: number, r = 0.6) { this.ring(x, y + 0.01, z, 0.1, r, 0.8, 0x3f7fa3); }
   /** A burst hydrant: call every frame. */
   jet(x: number, y: number, z: number, dt: number) {
     if (R() < 60 * dt) this.puff(x + rr(-0.03, 0.03), y, z + rr(-0.03, 0.03), { vx: rr(-0.5, 0.5), vy: rr(5.4, 6.6), vz: rr(-0.5, 0.5), life: rr(1, 1.3), size: rr(0.1, 0.17), grow: 0.8, ramp: [0xf2fbff, 0xbfe3f5], grav: 9.5, drag: 0.2 });
@@ -186,7 +214,7 @@ export class FX {
 
   // ------------------------------------------------------------------ each frame
   update(dt: number, cam: THREE.Camera) {
-    this.shake = Math.max(0, this.shake - dt * 1.6);
+    this.shake = Math.max(0, this.shake - dt * 1.6); this.time += dt;
     for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); } }
     const face = cam.quaternion, { m4, q, e, p, s, c, c2 } = this;
     // puffs: lit ones, and hot ones that glow
@@ -264,6 +292,8 @@ export class FX {
       this.mGlow.setMatrixAt(nG, m4); this.mGlow.setColorAt(nG, c.setHex(g.color).multiplyScalar(g.k * (1 - g.age / g.life))); nG++;
       return true;
     });
+    for (const g of this.held) { if (nG >= 90) break; m4.compose(p.set(g.x, g.y + 0.02, g.z), q.identity(), s.set(g.r, 1, g.r)); this.mGlow.setMatrixAt(nG, m4); this.mGlow.setColorAt(nG, c.setHex(g.color).multiplyScalar(g.k)); nG++; }
+    this.held.length = 0;
     let nR = 0;
     this.rings = this.rings.filter(g => {
       g.age += dt; if (g.age >= g.life) return false;
@@ -280,7 +310,7 @@ export class FX {
       this.mStrip.setMatrixAt(nT++, m4);
       return true;
     });
-    for (const d of this.decals) { d.life -= dt; if (d.life < 4) (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / 4) * 0.8; }
+    for (const d of this.decals) { d.life -= dt; if (d.life < 4) (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / 4) * (d.mesh.userData.k as number); }
     while (this.decals.length && this.decals[0].life <= 0) this.scene.remove(this.decals.shift()!.mesh);
     const done = (m: THREE.InstancedMesh, n: number) => { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; };
     done(this.mPuff, nP); done(this.mHot, nH); done(this.mSoft, nS); done(this.mStreak, nK); done(this.mFlash, nF); done(this.mChunk, nC); done(this.mGlow, nG); done(this.mRing, nR); done(this.mStrip, nT);

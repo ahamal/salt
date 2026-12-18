@@ -10,7 +10,7 @@ import { PAL } from '../render/art/palette';
 import { Figure, Look, Weapon, blankState, ringMesh } from '../render/art/people';
 import { CarArt, BikeArt, SPECS, CarDrive } from '../render/art/vehicles';
 import { FX } from '../render/art/fx';
-import { makeProp, makeTree, PropKind, PropArt } from '../render/art/props';
+import { makeProp, makeTree, makeFence, bricks, FENCE_H, PropKind, PropArt, FenceKind } from '../render/art/props';
 
 const $ = (id: string) => document.getElementById(id)!;
 const R = Math.random, rr = (a: number, b: number) => a + R() * (b - a);
@@ -85,22 +85,25 @@ const POND = { x0: 12, x1: IX, z0: -IZ, z1: -4 };           // a corner of the p
   g.box(0.9, 0.006, K, -15.6, ky + 0.002, IZ - K / 2, PAL.kerbYellow);
   const m = g.mesh(undefined, false); m.receiveShadow = true; scene.add(m); count(g.tris);
 }
-// water: two blues, a line of foam along the shore that moves in and out, and pale bands that drift
-const waterBits: { foam: THREE.Mesh; bands: THREE.Mesh[] } = { foam: null!, bands: [] };
+// water: deep, then two paler steps towards the shore, wet sand at the edge, a broken line of foam that
+// washes in and out, and faint paler streaks that drift
 {
-  const w = POND, wy = WATER_Y, b = new Build();
+  const w = POND, wy = WATER_Y, b = new Build(), cx = (w.x0 + w.x1) / 2 - 0.2, len = w.x1 - w.x0 - 0.4;
   b.box(w.x1 - w.x0, 0.02, w.z1 - w.z0, (w.x0 + w.x1) / 2, wy - 0.01, (w.z0 + w.z1) / 2, PAL.water);
-  b.box(w.x1 - w.x0 - 0.4, 0.02, 1.3, (w.x0 + w.x1) / 2 - 0.2, wy - 0.006, w.z1 - 1.25, PAL.waterShallow);
-  b.box(w.x1 - w.x0 - 0.4, 0.3, 0.6, (w.x0 + w.x1) / 2 - 0.2, -0.155, w.z1 - 0.3, PAL.sand, { tz: 0.3, dz: 0.2 });   // a sand bank sloping in
+  b.box(len, 0.004, 1.5, cx, wy - 0.006, w.z1 - 1.5, 0x276c98).box(len, 0.004, 0.75, cx, wy - 0.003, w.z1 - 1.12, 0x337da6);
+  b.box(len, 0.3, 0.45, cx, -0.16, w.z1 - 0.225, PAL.sand);                                           // dry sand
+  b.box(len, 0.004, 0.32, cx, wy, w.z1 - 0.6, 0xa8976c);                                              // wet sand at the waterline
   const m = b.mesh(undefined, false); m.receiveShadow = true; scene.add(m);
-  waterBits.foam = new THREE.Mesh(new Build().box(w.x1 - w.x0 - 0.4, 0.012, 0.14, (w.x0 + w.x1) / 2 - 0.2, 0, 0, PAL.foam).geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
-  waterBits.foam.position.set(0, wy + 0.012, w.z1 - 0.62); scene.add(waterBits.foam);
-  for (let k = 0; k < 4; k++) { const band = new THREE.Mesh(new Build().box(rr(1.5, 3), 0.008, 0.09, 0, 0, 0, 0x2f7aa6).geometry(), new THREE.MeshBasicMaterial({ vertexColors: true })); band.position.set(rr(w.x0 + 1, w.x1 - 2), wy + 0.004 + k * 0.001, w.z0 + 1 + k * 1.2); scene.add(band); waterBits.bands.push(band); }
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xcfe6ef, transparent: true, opacity: 0.5, depthWrite: false });
+  const foam: { m: THREE.Mesh; k: number }[] = [];
+  for (let x = w.x0 + 0.1; x < w.x1 - 0.7;) { const l = rr(0.35, 1.1), f = new THREE.Mesh(new THREE.PlaneGeometry(l, rr(0.04, 0.075)).rotateX(-Math.PI / 2), foamMat); f.position.set(x + l / 2, wy + 0.004, 0); scene.add(f); foam.push({ m: f, k: R() * 6 }); x += l + rr(0.1, 0.5); }
+  const bandMat = new THREE.MeshBasicMaterial({ color: 0x4d92b8, transparent: true, opacity: 0.22, depthWrite: false }), bands: THREE.Mesh[] = [];
+  for (let k = 0; k < 5; k++) { const band = new THREE.Mesh(new THREE.PlaneGeometry(rr(1.2, 2.6), 0.07).rotateX(-Math.PI / 2), bandMat); band.position.set(rr(w.x0 + 1, w.x1 - 2), wy + 0.003, w.z0 + 0.9 + k * 0.95); scene.add(band); bands.push(band); }
   ticks.push((dt, t) => {
-    waterBits.foam.position.z = w.z1 - 0.62 + Math.sin(t * 0.9) * 0.05;
-    for (const band of waterBits.bands) { band.position.x += dt * 0.25; if (band.position.x > w.x1 - 2) band.position.x = w.x0 + 1.5; }
+    for (const f of foam) f.m.position.z = w.z1 - 0.82 + Math.sin(t * 0.8 + f.k * 0.25) * 0.07 + Math.sin(f.k) * 0.03;
+    for (const band of bands) { band.position.x += dt * 0.2; if (band.position.x > w.x1 - 2) band.position.x = w.x0 + 1.5; }
   });
-  label('Water: shore, foam, drifting bands', 15.5, -5.2);
+  label('Water: shallows, wet sand, broken foam', 15.5, -5.2);
 }
 
 // ------------------------------------------------------------------ people, old and new
@@ -115,6 +118,9 @@ const LOOKS: Record<string, Look> = {
   old: { top: 0xdfe6e9, legs: 0x7f6a55, skin: PAL.skin[0], hair: PAL.hair[4] },
 };
 const figures: Figure[] = [];
+/** Players who get a name and an arrow. */
+const tagged: { f: Figure; name: string; color: number }[] = [];
+const tag = (f: Figure, name: string) => { tagged.push({ f, name, color: f.look.top }); return f; };
 function figure(look: Look, x: number, z: number, h = 0, ring = false): Figure {
   const f = new Figure(look);
   place(f.root, x, z, h);
@@ -136,6 +142,7 @@ function oldChar(kind: number, color: number, role: number | null, x: number, z:
   row.forEach(([name, key, kind, col, role], i) => {
     const x = -17 + i * 1.5;
     const f = figure(LOOKS[key], x, 5.9, 0, key === 'player'), o = oldChar(kind, col, role, x, 4.5);
+    if (key === 'player') tag(f, 'Sol');
     label(name, x, 6.5); if (i === 0) label("today's", x - 0.9, 4.4, 'old');
     ticks.push((_dt, t) => { const h = t * 0.5 + i; f.root.rotation.y = -h; o.rotation.y = -h; });
   });
@@ -184,7 +191,7 @@ const ACTS: Act[] = [
   { name: 'Cower', note: 'a frightened pedestrian', dur: 3, weapon: 'none', run: f => { f.s.cower = true; } },
   { name: 'Flee', note: 'arms up, looking back', dur: 3.5, weapon: 'none', run: (f, _t, _dt, c) => { c.speed = 4.2; f.s.sprint = true; f.s.flee = true; } },
 ];
-const strip: Runner = { f: figure(LOOKS.player, -3, 5, 0, true), cx: -5, cz: 5, r: 2, a: 0, y: 0, act: 0, t: 0, fireT: 0, speed: 0 };
+const strip: Runner = { f: tag(figure(LOOKS.player, -3, 5, 0, true), 'Rook'), cx: -5, cz: 5, r: 2, a: 0, y: 0, act: 0, t: 0, fireT: 0, speed: 0 };
 let holdAct = -1;
 {
   label('ANIMATION', -5, 1.9, 'head');
@@ -206,7 +213,7 @@ let holdAct = -1;
 }
 {
   // running a circle while aiming at one spot: the legs go forwards, sideways and backwards under a steady aim
-  const f = figure(LOOKS.blue, 2.4, 5.5, 0, true), T = { x: 1, z: 1.2 };
+  const f = tag(figure(LOOKS.blue, 2.4, 5.5, 0, true), 'Mako'), T = { x: 1, z: 1.2 };
   const post = new Build().box(0.08, 0.9, 0.08, 0, 0.45, 0, PAL.iron).box(0.06, 0.5, 0.5, 0, 0.95, 0, 0xf2f2f2).box(0.07, 0.2, 0.2, 0, 0.95, 0, 0xd22b2b);
   place(post.mesh(), T.x, T.z, Math.PI / 2); count(post.tris);
   label('Legs under an aim: running a circle, aiming at the target', 1, 7.6);
@@ -222,7 +229,7 @@ let holdAct = -1;
 }
 // a swimmer in the pond
 {
-  const f = figure({ ...LOOKS.player, top: 0xff5e5b, weapon: 'none' }, 14, -8);
+  const f = tag(figure({ ...LOOKS.player, top: 0xff5e5b, weapon: 'none' }, 14, -8), 'Vex');
   let dir = 1, strokeT = 0;
   ticks.push(dt => {
     const p = f.root.position; p.x += dir * 1.4 * dt; p.y = WATER_Y;
@@ -323,7 +330,8 @@ let damageCar: CarArt;
   // ---- the new building: a ground floor a tone darker, a door, a shop window under an awning, windows by floor, a rim, and things on the roof
   const bx = -14.5, bz = -6.5, W = 5, D = 4, H = 3, wall = 0xa8553f, b = new Build(), lit = new Build();
   const dark = new THREE.Color(wall).multiplyScalar(0.78).getHex(), rim = new THREE.Color(wall).multiplyScalar(1.18).getHex();
-  b.box(W, H, D, bx, H / 2, bz, wall).box(W + 0.03, 1, D + 0.03, bx, 0.5, bz, dark).box(W + 0.06, 0.05, D + 0.06, bx, 1.02, bz, rim);
+  b.box(W - 0.02, H, D - 0.02, bx, H / 2, bz, wall); for (const sz of [-1, 1]) { bricks(b, W, H - 1, 0.02, wall, bx, 1, bz + sz * (D / 2 - 0.01), false, 0.25, 0.62); bricks(b, D - 0.04, H - 1, 0.02, wall, bx + sz * (W / 2 - 0.01), 1, bz, true, 0.25, 0.62); }
+  b.box(W + 0.03, 1, D + 0.03, bx, 0.5, bz, dark).box(W + 0.06, 0.05, D + 0.06, bx, 1.02, bz, rim);
   b.box(W - 0.3, 0.02, D - 0.3, bx, H + 0.01, bz, 0x7d7a73);                                       // gravel: a roof that can be stood on
   for (const s of [-1, 1]) { b.box(W, 0.2, 0.15, bx, H + 0.1, bz + s * (D / 2 - 0.075), rim); b.box(0.15, 0.2, D - 0.3, bx + s * (W / 2 - 0.075), H + 0.1, bz, rim); }
   const front = bz + D / 2;
@@ -391,7 +399,7 @@ const props: LabProp[] = [];
       case 'bin': for (let i = 0; i < 8; i++) fx.chunk(x + 0.3, 0.3, z, rr(0.5, 3), rr(1, 3), rr(-1.5, 1.5), { size: [rr(0.05, 0.1), 0.03, rr(0.05, 0.1)], color: [0xf5f1e6, 0xd9d4bd, 0x9fd3e6, 0xcfc8b8][i % 4], life: 6 }); break;
       case 'bench': g.visible = false; planks(5, 0x7a5a36, 0.3); fx.puff(x, 0.3, z, { life: 0.5, size: 0.3, ramp: [0xbfb5a2, 0xbfb5a2], vy: 0.6 }); break;
       case 'crate': g.visible = false; planks(7, 0x9b7a4c, 0.35); fx.puff(x, 0.3, z, { life: 0.5, size: 0.35, ramp: [0xbfb5a2, 0xbfb5a2], vy: 0.6 }); break;
-      case 'hydrant': p.art.mesh.visible = false; fx.chunk(x, 0.3, z, 2.5, 3.5, 1, { size: [0.18, 0.34, 0.18], color: 0xc0392b, life: 6 }); fx.scorch(x, 0, z, 1.1, 0x4a4d52, 14); break;
+      case 'hydrant': p.art.mesh.visible = false; fx.chunk(x, 0.3, z, 2.5, 3.5, 1, { size: [0.18, 0.34, 0.18], color: 0xc0392b, life: 6 }); fx.scorch(x, 0, z, 1.2, 0x3a4048, 14, 0.4); break;
       case 'bollard': fx.sparks(x - 0.12, 0.3, z, 9, -1, 0, 3); fx.puff(x - 0.15, 0.2, z, { life: 0.4, size: 0.2, ramp: [0xb5ab98, 0xb5ab98], vx: -0.8, vy: 0.5 }); break;
       case 'fuel': g.visible = false; fx.explosion(x, 0.1, z, 2); fx.later(0.15, () => fx.explosion(x + 0.2, 0.1, z + 0.1, 1.2)); break;
       case 'cone': break;
@@ -412,6 +420,31 @@ const props: LabProp[] = [];
   const pb = $('propb');
   const all = document.createElement('button'); all.textContent = 'Knock every prop over'; all.onclick = () => props.forEach((p, i) => fx.later(i * 0.25, () => knock(p))); pb.appendChild(all);
 }
+// fences, all low enough to jump, and somebody jumping each in turn
+{
+  const kinds: [FenceKind | 'old', string][] = [['picket', 'Picket fence'], ['rail', 'Iron railing'], ['wall', 'Low wall'], ['mesh', 'Wire fence'], ['old', "today's rail"]];
+  const FZ = 1.6, way: [number, number][] = [];
+  kinds.forEach(([k, name], i) => {
+    const x = -17 + i * 2.1;
+    if (k === 'old') { const o = place(new Build().box(1.7, FENCE_H, 0.16, 0, FENCE_H / 2, 0, 0xb8bec4).mesh(), x, FZ); olds.push(o); label(name, x, FZ + 0.35, 'old'); }
+    else { const f = makeFence(k, 1.7); place(f.group, x, FZ); count(f.tris); label(name, x, FZ + 0.35); }
+    // over it one way, along to the next, and over that the other way
+    if (i % 2) way.push([x, FZ + 1.45], [x, FZ - 1.45]); else way.push([x, FZ - 1.45], [x, FZ + 1.45]);
+  });
+  label('Fences half a block high: a jump clears them', -12.8, 0);
+  const f = tag(figure({ ...LOOKS.player, top: 0x7bd389, weapon: 'smg' }, way[0][0], way[0][1], 0, true), 'Pip');
+  let air = -1, wi = 1, head = Math.PI / 2;
+  ticks.push(dt => {
+    const p = f.root.position, sp = 3.2, [tx, tz] = way[wi], dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+    if (d < sp * dt) { p.x = tx; p.z = tz; wi++; if (wi >= way.length) { wi = 1; p.x = way[0][0]; p.z = way[0][1]; } }
+    else { p.x += (dx / d) * sp * dt; p.z += (dz / d) * sp * dt; head += angDiff(Math.atan2(dz, dx), head) * Math.min(1, dt * 14); }
+    // (the game's own jump: up at 4.9, falling at 15, so it peaks 0.8 up and lasts 0.65 seconds)
+    const toFence = Math.abs(p.z - FZ), nearing = Math.abs(dx) < 0.01 && Math.sign(dz) === Math.sign(FZ - p.z);
+    if (air < 0 && nearing && toFence > 0.95 && toFence < 1.12) air = 0;
+    if (air >= 0) { air += dt; p.y = Math.max(0, 4.9 * air - 7.5 * air * air); if (air > 0.3 && p.y <= 0) air = -1; } else p.y = 0;
+    f.s.air = air >= 0; f.s.speed = sp; f.root.rotation.y = -head;
+  });
+}
 // trees
 {
   const sway: { top: THREE.Object3D; k: number }[] = [];
@@ -427,9 +460,9 @@ const props: LabProp[] = [];
 // ------------------------------------------------------------------ effects
 {
   label('EFFECTS', 3, -10.4, 'head');
-  const shooter = figure(LOOKS.player, 0, -5, 0, true);
+  const shooter = tag(figure({ ...LOOKS.player, top: 0xc77dff }, 0, -5, 0, true), 'Juno');
   // a wall, a car and a person to shoot at
-  const wb = new Build().box(0.3, 1.6, 3, 6.5, 0.8, -7.8, 0xb9704f).box(0.34, 0.08, 3.04, 6.5, 1.62, -7.8, 0x9c8f86);
+  const wb = new Build(); bricks(wb, 3, 1.6, 0.3, 0xb9704f, 6.5, 0, -7.8, true); wb.box(0.36, 0.08, 3.06, 6.5, 1.63, -7.8, 0x9c8f86);
   const wm = wb.mesh(); wm.receiveShadow = true; scene.add(wm); count(wb.tris);
   const target = car('sedan', 6, -5, -Math.PI / 2); target.color = 0x2980b9; target.setDamage(0);
   ticks.push(dt => target.update(dt, STILL));
@@ -449,7 +482,7 @@ const props: LabProp[] = [];
       if (victim.s.dead) return;
       const dx = 5 - shooter.root.position.x, dz = -2.6 - shooter.root.position.z, d = Math.hypot(dx, dz), sh = Math.atan2(dz, dx), vh = -victim.root.rotation.y;
       fx.hitPerson(x, y, -2.6, dx / d, dz / d); victim.flinch(angDiff(sh + Math.PI, vh));
-      if (++hits >= 4) { victim.s.dead = true; victim.s.deadPose = Math.floor(R() * 3); victim.s.downA = angDiff(sh, vh); fx.scorch(5, 0, -2.6, 0.3, PAL.blood, 6); fx.later(4.5, () => { victim.s.dead = false; hits = 0; }); }
+      if (++hits >= 4) { victim.s.dead = true; victim.s.deadPose = Math.floor(R() * 3); victim.s.downA = angDiff(sh, vh); fx.scorch(5, 0, -2.6, 0.32, PAL.blood, 6, 0.75); fx.later(4.5, () => { victim.s.dead = false; hits = 0; }); }
     })); }],
     ['Shotgun at a wall', () => { aimAt(6.35, -7.9); burst(3, 0.85, 'shotgun', () => bullet('shotgun', 6.34, 0.7, -7.9, (x, y, z) => fx.hitWall(x, y, z, -1, 0, 0xb9704f), 0.3)); }],
     ['Rocket', () => {
@@ -476,7 +509,7 @@ const props: LabProp[] = [];
   // a fire that can be lit and put out
   let fire = true;
   const fbtn = document.createElement('button'); fbtn.textContent = 'Fire'; fbtn.className = 'on'; fbtn.onclick = () => { fire = !fire; fbtn.classList.toggle('on', fire); }; fb.appendChild(fbtn);
-  fx.scorch(-0.6, 0, -8.6, 0.8, 0x2a1408, 1e9);
+  fx.scorch(-0.6, 0, -8.6, 1.05, 0x1a1816, 1e9, 0.72);
   ticks.push(dt => { if (fire) fx.fire(-0.6, 0, -8.6, 0.55, dt); });
   label('Fire', -0.6, -7.6); label('Wall', 6.5, -9.5); label('Shooter', 0, -4.3);
   // smoke, both ways, side by side
@@ -578,6 +611,43 @@ group('speeds', [['Full', '1'], ['Quarter', '0.25'], ['Stopped', '0']], () => St
 { const b = document.createElement('button'); b.textContent = 'One frame'; b.onclick = () => { ui.step = true; }; $('speeds').appendChild(b); }
 group('smokes', [['Faceted puffs', 'puff'], ['Soft sprites', 'soft']], () => (fx.softSmoke ? 'soft' : 'puff'), v => { fx.softSmoke = v === 'soft'; });
 
+// ------------------------------------------------------------------ names, and arrows to players
+// On screen: a name over the head and a small arrow pointing down at the player. Off screen: an arrow at the
+// edge of the view pointing to where they are, with the name and how far. Two designs to compare: the game's
+// own today (a plain name, a plain triangle at the edge) and a new one.
+let tagStyle: 'new' | 'old' | 'off' = 'new';
+const tagEls = tagged.map(t => {
+  const el = document.createElement('div'); el.className = 'ptag';
+  const hex = '#' + t.color.toString(16).padStart(6, '0');
+  el.innerHTML = `<svg viewBox="-10 -10 20 20"><path d="M9 0 L-6 -7.5 L-2.5 0 L-6 7.5 Z" fill="${hex}" stroke="#0b1320" stroke-width="2" stroke-linejoin="round"/></svg><span style="--c:${hex}"></span>`;
+  $('labels').appendChild(el);
+  return { el, svg: el.firstElementChild as SVGElement, txt: el.lastElementChild as HTMLElement };
+});
+group('shows', [['Names: new', 'new'], ["today's", 'old'], ['none', 'off']], () => tagStyle, v => { tagStyle = v; });
+const tagV = new THREE.Vector3();
+function placeTags(w: number, h: number) {
+  tagged.forEach((t, i) => {
+    const e = tagEls[i], p = t.f.root.position;
+    if (tagStyle === 'off') { e.el.style.display = 'none'; return; }
+    e.el.style.display = ''; e.el.className = 'ptag ' + tagStyle;
+    tagV.set(p.x, p.y + 1.02, p.z).project(camera);
+    let nx = tagV.x, ny = -tagV.y; if (tagV.z > 1) { nx = -nx; ny = -ny; }
+    const mx = 1 - 60 / w, my = 1 - 60 / h, on = Math.abs(nx) < mx && Math.abs(ny) < my && tagV.z < 1;
+    let ang = Math.PI / 2, dist = '';
+    if (!on) { const k = 1 / Math.max(Math.abs(nx) / mx, Math.abs(ny) / my); nx *= k; ny *= k; ang = Math.atan2(ny * h, nx * w); dist = ' ' + Math.round(Math.hypot(p.x - cam.x, p.z - cam.z)); }
+    const x = (nx * 0.5 + 0.5) * w, y = (ny * 0.5 + 0.5) * h - (on ? 6 : 0);
+    e.el.style.left = x.toFixed(1) + 'px'; e.el.style.top = y.toFixed(1) + 'px';
+    e.el.classList.toggle('far', !on);
+    e.svg.style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
+    // the name sits behind the arrow: above it over a head, and inside the screen at an edge
+    const off = on ? 15 : 24;
+    e.txt.style.transform = `translate(calc(-50% + ${(-Math.cos(ang) * off * (on ? 1 : 1.5)).toFixed(1)}px), calc(-50% + ${(-Math.sin(ang) * off).toFixed(1)}px))`;
+    e.txt.textContent = t.name + (tagStyle === 'new' ? dist : '');
+    e.txt.style.display = tagStyle === 'old' && !on ? 'none' : '';
+    e.svg.style.display = tagStyle === 'old' && on ? 'none' : '';
+  });
+}
+
 // ------------------------------------------------------------------ the loop
 setTime('day'); resize();
 let last = performance.now(), time = 0, fpsT = 0, frames = 0, fps = 0;
@@ -605,6 +675,7 @@ function frame(now: number) {
     l.el.style.display = show ? '' : 'none';
     if (show) { l.el.style.left = ((proj.x * 0.5 + 0.5) * w).toFixed(1) + 'px'; l.el.style.top = ((-proj.y * 0.5 + 0.5) * h).toFixed(1) + 'px'; }
   }
+  placeTags(w, h);
   frames++; fpsT += real;
   if (fpsT > 0.5) {
     fps = Math.round(frames / fpsT); frames = 0; fpsT = 0;

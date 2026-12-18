@@ -15,6 +15,12 @@
   .lab { position: absolute; transform: translate(-50%, 0); white-space: nowrap; font-size: 10px; letter-spacing: 0.06em; padding: 1px 5px; border-radius: 3px; background: rgba(11, 19, 32, 0.78); color: var(--ink); }
   .lab.old { color: var(--dim); }
   .lab.head { font-size: 12px; font-weight: 700; color: var(--hot); background: rgba(11, 19, 32, 0.9); }
+  .ptag { position: absolute; width: 0; height: 0; }
+  .ptag svg { position: absolute; left: 0; top: 0; width: 15px; height: 15px; overflow: visible; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.6)); }
+  .ptag.far svg { width: 24px; height: 24px; }
+  .ptag span { position: absolute; left: 0; top: 0; white-space: nowrap; font: 700 11px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.04em; color: #f3efe6; background: rgba(11, 19, 32, 0.82); padding: 3px 6px 3px 5px; border-radius: 3px; border-left: 3px solid var(--c); }
+  .ptag.old span { background: none; border: 0; padding: 0; color: var(--c); font-size: 12px; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
+  .ptag.old svg path { d: path("M9 0 L-9 -8 L-9 8 Z"); stroke-width: 0; }
   #panel { position: fixed; left: 10px; top: 10px; width: 232px; max-height: calc(100% - 20px); overflow-y: auto; background: rgba(11, 19, 32, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 10px; box-sizing: border-box; }
   #panel h1 { margin: 0 0 2px; font-size: 13px; letter-spacing: 0.08em; }
   #panel h1 b { color: var(--hot); }

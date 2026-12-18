@@ -126,7 +126,8 @@ export class Figure {
     this.head.position.set(0.01, 0.23, 0);
     const hb = new Build().box(0.19, 0.19, 0.19, 0, 0.095, 0, k.skin);
     const hc = k.hatCol ?? 0x333333;
-    if (k.hat !== 'helmet') hb.box(0.135, 0.045, 0.2, -0.0325, 0.2025, 0, k.hair).box(0.05, 0.15, 0.2, -0.085, 0.125, 0, k.hair);
+    // (the hair comes right to the front and down over the temples: a strip of bare scalp at the front reads as a huge forehead)
+    if (k.hat !== 'helmet') hb.box(0.2, 0.045, 0.2, -0.002, 0.2025, 0, k.hair).box(0.05, 0.15, 0.2, -0.085, 0.125, 0, k.hair).box(0.12, 0.075, 0.202, -0.02, 0.155, 0, k.hair).box(0.03, 0.04, 0.2, 0.087, 0.185, 0, k.hair);
     switch (k.hat) {
       case 'cap': hb.prism(6, 0.23, 0.07, 0, 0.235, 0, hc).box(0.1, 0.02, 0.18, 0.15, 0.21, 0, hc); break;
       case 'hard': hb.prism(6, 0.24, 0.09, 0, 0.25, 0, hc, { tx: 0.8, tz: 0.8 }).prism(8, 0.3, 0.02, 0, 0.205, 0, hc); break;

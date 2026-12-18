@@ -71,3 +71,60 @@ export function makeTree(kind: 'round' | 'palm'): TreeArt {
   g.add(tb.mesh()); top.add(cb.mesh()); g.add(top);
   return { group: g, top, tris: tb.tris + cb.tris };
 }
+
+export type FenceKind = 'picket' | 'rail' | 'wall' | 'mesh';
+/** Half a block: low enough to be jumped (a jump clears 0.8). */
+export const FENCE_H = 0.5;
+
+/** A wall of bricks laid in courses, each brick a shade of its own: texture from colour, with no image. It runs along x, centred, standing on y = y0. */
+export function bricks(b: Build, len: number, h: number, thick: number, color: number, x = 0, y0 = 0, z = 0, alongZ = false, course = 0.2, brick = 0.5) {
+  let seed = Math.round(len * 977 + h * 131 + x * 71 + z * 37) | 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return ((seed >>> 8) & 0xffff) / 0xffff; };
+  const rows = Math.max(1, Math.round(h / course)), ch = h / rows;
+  b.box(alongZ ? thick - 0.012 : len - 0.004, h, alongZ ? len - 0.004 : thick - 0.012, x, y0 + h / 2, z, color, { tone: 0.62 }); // the mortar
+  for (let r = 0; r < rows; r++) {
+    let at = -len / 2 - (r % 2 ? brick / 2 : 0);
+    while (at < len / 2 - 0.001) {
+      const a = Math.max(at, -len / 2), e = Math.min(at + brick, len / 2), l = e - a, mid = (a + e) / 2;
+      // (each brick stops a little short of its neighbours, so the darker mortar behind shows between them)
+      const g = 0.016, ll = l - g;
+      if (ll > 0.02) b.box(alongZ ? thick : ll, ch - g, alongZ ? ll : thick, alongZ ? x : x + mid, y0 + (r + 0.5) * ch, alongZ ? z + mid : z, color, { tone: 0.84 + rnd() * 0.26 });
+      at += brick;
+    }
+  }
+}
+
+/** A low fence of a given length, running along x and centred. */
+export function makeFence(kind: FenceKind, len: number): PropArt {
+  const b = new Build(), g = new THREE.Group(), H = FENCE_H;
+  switch (kind) {
+    case 'picket': {
+      const W = 0xf2efe6, n = Math.round(len / 0.14);
+      for (const x of [-len / 2 + 0.04, 0, len / 2 - 0.04]) b.box(0.07, H, 0.07, x, H / 2, -0.03, 0xd9d4c8);
+      for (const y of [0.15, 0.35]) b.box(len, 0.04, 0.03, 0, y, 0, 0xd9d4c8);
+      for (let i = 0; i < n; i++) { const x = -len / 2 + (i + 0.5) * (len / n); b.box(0.085, 0.4, 0.022, x, 0.22, 0.026, W).box(0.085, 0.07, 0.022, x, 0.455, 0.026, W, { tx: 0.15 }); }
+      break;
+    }
+    case 'rail': {
+      const I = 0x24282d, n = Math.max(2, Math.round(len / 0.8) + 1);
+      for (let i = 0; i < n; i++) { const x = -len / 2 + 0.04 + (i * (len - 0.08)) / (n - 1); b.prism(6, 0.06, H, x, H / 2, 0, I).lump(0.09, 0.09, x, H + 0.03, 0, I); }
+      for (const y of [0.14, 0.42]) b.box(len - 0.06, 0.03, 0.03, 0, y, 0, I);
+      for (let i = 0; i < Math.round(len / 0.16); i++) b.box(0.02, 0.28, 0.02, -len / 2 + 0.1 + i * 0.16, 0.28, 0, I);
+      break;
+    }
+    case 'wall':
+      bricks(b, len, H - 0.04, 0.18, 0xb9704f, 0, 0, 0, false, 0.115, 0.3);
+      b.box(len + 0.04, 0.04, 0.24, 0, H - 0.02, 0, 0x9e958a);
+      break;
+    case 'mesh': {
+      const P = 0x8d99a6;
+      for (const x of [-len / 2 + 0.03, 0, len / 2 - 0.03]) b.prism(6, 0.05, H + 0.04, x, (H + 0.04) / 2, 0, P);
+      b.box(len, 0.03, 0.03, 0, H, 0, P).box(len, 0.02, 0.02, 0, 0.04, 0, P);
+      const n = Math.round(len / 0.13);
+      for (let i = 2; i <= n - 2; i++) { const x = -len / 2 + i * (len / n); for (const s of [-1, 1]) b.box(0.012, 0.62, 0.012, x, H / 2 + 0.01, 0, 0xaab4bd, { rz: s * 0.78 }); }
+      break;
+    }
+  }
+  const mesh = b.mesh(); g.add(mesh);
+  return { group: g, mesh, tris: b.tris };
+}

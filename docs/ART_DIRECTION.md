@@ -1,9 +1,10 @@
 # Salt City: art direction
 
-Status: **proposed, not yet approved.** Written 2026-12-18. The style lab (section 17) was
-built the same day and is waiting for the owner to look at it; section 17.6 says what it
-holds and where it differs from the text. Nothing has gone into the game. Until the owner
-approves the lab, treat every number here as a starting point and the game's look as frozen.
+Status: **the look in the style lab was approved by the owner on 2026-12-18**, with the changes
+listed in section 17.7, which have been made. The lab (`lab.html`) is now the reference: new
+art is built to match it and is added to it before it is added to the game. Nothing has gone
+into the game yet; section 18 is the order in which it does. Where a number in this document
+differs from the lab, the lab is right (17.6 and 17.7 list the known differences).
 
 This document is written to be worked from by a model or a person who was not in the
 conversation that produced it. It says what the game looks like today, what it should look
@@ -1140,6 +1141,42 @@ Built: everything in 17.2 and 17.3, with these exceptions and differences.
 One thing seen while building it, for the owner to judge: the dark vest of section 6.3 makes
 a player less yellow from above than today's all-yellow box, most noticeably at phone size.
 The ring still marks them. It may be better narrower, or dropped (open decision 3).
+
+### 17.7 Approval, and the changes asked for (2026-12-18)
+
+The owner approved the lab as it stood and asked for these changes, all now made:
+
+- **Marks on the ground are never neat discs.** A scorch, a stain or a wet patch is an uneven
+  blot, solid in the middle and fading to nothing at a ragged edge (`FX.scorch`).
+- **A fire's light on the ground is steady, wide and faint**, falling away quickly from the
+  middle, and only breathes a little (`FX.light`). It no longer flickers as a hard-edged disc
+  over the scorch.
+- **Smoke puffs are slightly see-through** (opacity 0.8).
+- **Hair covers the whole top of the head**, comes down over the temples and has a short
+  fringe. A strip of bare scalp at the front read as a huge forehead. Facing is now shown by
+  the face under the fringe, the feet, and the arms. This replaces the hair row in 6.1.
+- **A splash is light:** six small drops of spray, a few streaks, two thin rings.
+- **The shore is not a white band:** two paler steps of blue towards the land, a strip of wet
+  sand at the waterline, dry sand behind it, and foam as short broken dashes at half
+  strength that wash in and out out of step. This replaces the foam line of 12.3.
+- **Walls have a slight texture:** bricks in courses, each brick its own shade of the wall
+  colour, with a darker gap between them. Made of colour only, no image (`bricks` in
+  `src/render/art/props.ts`).
+- **Fences that can be jumped:** a picket fence, an iron railing, a low brick wall and a wire
+  fence, each half a block high (`makeFence`), with a player in the lab jumping each. Note
+  for whoever moves this into the game: today only the rail kind of edge is half a block
+  high. Fences, iron fences and walls are a full block and cannot be jumped (a jump peaks at
+  0.8). A fence that can be jumped therefore needs a change to the simulation, not only to
+  the drawing, and its own tests.
+- **Names and arrows.** Six players in the lab carry a name. On screen: a small plate with the
+  name and a bar of the player's colour, and a small arrow under it pointing down at them. Off
+  screen: a larger arrow at the edge of the view pointing to where they are, with the name
+  and the distance in blocks. A control switches between this, the game's design today (a
+  plain coloured name, a plain triangle at the edge), and none. This design is for trying
+  out; the owner has not yet chosen between them.
+
+Still to do from 17.5: pictures of the approved lab have not been saved into `docs/art/`.
+Until they are, the lab page itself is the reference.
 
 ---
 

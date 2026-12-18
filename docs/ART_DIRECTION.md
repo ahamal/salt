@@ -1257,34 +1257,60 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
 
 ### 17.10 Buildings (2026-12-18)
 
-The second thing the owner asked for before anything moves into the game. A street of
-buildings stands along the north side of the lab (the "Buildings" button): six kinds, two of
-each from different seeds. They are made by `makeBuilding(kind, seed)` in
-`src/render/art/buildings.ts`.
+The second thing the owner asked for before anything moves into the game. Two streets of
+buildings stand along the north side of the lab (the "Buildings" button): the tall kinds on
+the far side of a road and the low kinds on the near side. They are made by
+`makeBuilding(kind, seed)` in `src/render/art/buildings.ts`.
 
-A building is built from settings, not drawn by hand: its kind fixes its width and depth and
-the range of floors, and the seed picks the number of floors, the wall colour, which side the
-door is on, the colours of awnings and roofs, and what stands on the roof. Two seeds next to
-each other give clearly different buildings. The same rule holds as for vehicles: heavy plain
-shapes, and only parts that anybody would name at a glance.
+**The first attempt was too bland.** Six kinds, one design each, plain walls, and balconies
+that were a slab with a dark band along it. The owner asked for more detail, more
+variation, and proper balconies, and for a New York walk-up with fire escapes. He liked the
+wall colours as they were: quiet, so that a building reads as background. That is the rule
+the rebuild keeps.
 
-| Kind | Size (wide, deep, floors) | What it is made of |
-|---|---|---|
-| Office tower | 5 × 5, 5 to 8 | A band of glass round every floor between corner piers; a glass lobby with doors under a canopy; air units and a stair hut on the roof. |
-| Flats | 5 × 4, 3 to 5 | Brick; a window to each room; a balcony with a rail across the two middle windows of each upper floor; a door under a small canopy; a stair hut and a water tank or air unit. |
-| Shop row | 6 × 3.5, 2 | Three shops, each a window, a door, an awning and a name board, in colours of their own; rooms above; an air unit. |
-| Warehouse | 7 × 5, 2 | Ribbed metal walls; a slatted roller door under a canopy; a small door; a saw-tooth roof with glass in its upright faces. |
-| House | 3.6 × 3, 1 | A door on a step between two windows; a pitched tiled roof on gable ends in the wall's colour; a chimney. |
-| Villa | 5 × 4, 2 | White; an upper floor over one end and a railed terrace over the other; walls of glass; a garage under the terrace; a patio with a pool. |
+**Quiet walls, lively parts.** The walls stay in muted colours. The life comes from parts
+anybody would name at a glance, and there are many more of them:
+
+- **Windows:** glass in a paler frame, with a sill and a bar down the middle; and by style,
+  shutters, a window box of flowers, an air unit hanging out. On the walk-up, tall sash
+  windows under a stone lintel.
+- **Doors:** a leaf in a frame on a step, some with a light over them; a stoop of steps with
+  iron rails where the door is above the street.
+- **Balconies:** one to a room, each a glazed door, a slab, and a rail of thin bars.
+- **Fire escapes:** a railed iron landing at each floor, a stair with treads and a handrail
+  zig-zagging between them, a ladder hanging from the lowest.
+- **Shop fronts:** a window, a door with a pane, an awning plain or striped, and a name board
+  with a row of pale letters.
+- **Ledges:** a plinth, a ledge at each floor, a cornice at the top (on the walk-up a heavy
+  dark one on brackets), rainwater pipes down the corners.
+- **On flat roofs,** a few from a list, placed by the seed: an air unit, a stair hut, a water
+  tank on legs, vents, a skylight, an aerial, a dish, solar panels, a hoarding.
+
+**Nine kinds, 19 styles.** A building's kind fixes its footprint; its seed picks its style
+(the seed's remainder by the number of styles), its floors, its colours, which side the
+door is on, and what is on the roof.
+
+| Kind | Styles |
+|---|---|
+| Office (5 × 5, 5 to 8 floors) | Ribbon glass: a band of glass round each floor. Stone grid: framed windows, a ledge at every floor, columns at the door. Glass tower: all glass in a grid of pale bars, the top floors set back, a mast. |
+| Flats (5 × 4, 3 to 5) | Balconies to the end rooms. Shutters and window boxes. |
+| New York walk-up (4.2 × 4, 4 or 5) | Red brick, sash windows under stone lintels, a bracketed cornice, air units, a fire escape up the middle, a water tank. With a stoop; or over a shop. |
+| Townhouse (2.8 × 4, 3) | A stoop and tall windows. Or a bay window up two floors. They stand wall to wall. |
+| Shops (6 × 3.5) | A parade of three with rooms above. Or single storey, each shop's name board standing above the roof. |
+| Cafe (4 × 3.5, 1) | Glass on two sides, a big sign on the roof, a terrace with tables, stools and parasols. |
+| Warehouse (7 × 5) | Saw-tooth roof and one roller door. Or a loading dock: a raised platform, two roller doors, steps, a canopy on posts, a hoarding. |
+| House (3.6 × 3, 1) | Gable roof. Hipped roof with a porch. Gable with a garage and a dormer. All behind a strip of garden and a picket fence. |
+| Villa (5 × 4, 2) | A railed terrace over the garage, walls of glass, a patio with a pool and a parasol. Or the same with a pergola on the terrace. |
 
 At night some windows are lit, a different set for each seed.
 
-All twelve are on the check sheet. The tests found nothing. Looking found one fault, fixed
-before showing: the villa's garage and terrace were at the wrong end, so the garage door lay
-across the glass wall of the two-storey part.
+Every style is on the check sheet (19 items). The tests found nothing after two faults were
+fixed: a warehouse door frame that went 0.02 below the ground, and, found by eye, a villa
+whose garage lay across its glass wall. A house with a garage on one side is moved over so
+that it still stands at its own middle.
 
-Not done yet: district dressing (which kinds and colours go in which kind of district), and
-bigger or odd-shaped buildings. These six are the standard to build those to.
+Not done yet: district dressing (which kinds, styles and colours go in which kind of
+district), corner and L-shaped buildings, and landmarks.
 
 ### 17.9 The check sheet (2026-12-18)
 
@@ -1299,7 +1325,7 @@ a set of plain tests found (`src/lab/audit.ts`):
 - a vehicle that is not the length, width or height the simulation gives it.
 
 The list of items is `ITEMS` in `src/lab/lab.ts`: 8 people, 6 hats, 6 weapons in the hand, all 36
-vehicles, 8 props, 4 fences, 2 trees, the first sample building and the 12 buildings of 17.10. **Anything new is added to that list,
+vehicles, 8 props, 4 fences, 2 trees, the first sample building and the 19 building styles of 17.10. **Anything new is added to that list,
 and is looked at on the sheet, before it is shown to the owner.** The play camera hides these
 faults; the flat views do not.
 

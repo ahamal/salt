@@ -621,14 +621,16 @@ const tagEls = tagged.map(t => {
   const hex = '#' + t.color.toString(16).padStart(6, '0');
   el.innerHTML = `<svg viewBox="-10 -10 20 20"><path d="M9 0 L-6 -7.5 L-2.5 0 L-6 7.5 Z" fill="${hex}" stroke="#0b1320" stroke-width="2" stroke-linejoin="round"/></svg><span style="--c:${hex}"></span>`;
   $('labels').appendChild(el);
-  return { el, svg: el.firstElementChild as SVGElement, txt: el.lastElementChild as HTMLElement };
+  return { el, svg: el.firstElementChild as SVGElement, txt: el.lastElementChild as HTMLElement, ph: 0 };
 });
 group('shows', [['Names: new', 'new'], ["today's", 'old'], ['none', 'off']], () => tagStyle, v => { tagStyle = v; });
 // how far away an off-screen player is, said without a number: by the arrow's size, by three bars, or (to compare) by the number
 let distStyle: 'blink' | 'size' | 'bars' | 'number' = 'blink'; // (bars and numbers did not work for the owner: an arrow blinks when its player is close)
 group('dists', [['Blink when close', 'blink'], ['Size', 'size'], ['Bars', 'bars'], ['Number', 'number']], () => distStyle, v => { distStyle = v; });
 const tagV = new THREE.Vector3();
+let tagLast = performance.now(), tagDt = 0;
 function placeTags(w: number, h: number) {
+  const now = performance.now(); tagDt = Math.min(0.1, (now - tagLast) / 1000); tagLast = now;
   tagged.forEach((t, i) => {
     const e = tagEls[i], p = t.f.root.position;
     if (tagStyle === 'off') { e.el.style.display = 'none'; return; }
@@ -645,14 +647,18 @@ function placeTags(w: number, h: number) {
         if (distStyle === 'number') dist = ' ' + Math.round(d);
         if (distStyle === 'bars') dist = ' ' + (d < 12 ? '\u25B0\u25B0\u25B0' : d < 26 ? '\u25B0\u25B0\u25B1' : '\u25B0\u25B1\u25B1');
         if (distStyle === 'size') sc = lerp(0.6, 1.4, near);
-        // close is within 12 blocks: the arrow blinks, and faster within 6
-        blink = distStyle === 'blink' && d < 12 ? (d < 6 ? 2 : 1) : 0;
+        // the arrow blinks faster the closer its player is: eight times a second at 3 blocks or less, easing down to
+        // once every two seconds at 30, and steady beyond that
+        blink = distStyle === 'blink' && d < 30 ? lerp(8, 0.5, Math.sqrt(clamp((d - 3) / 27, 0, 1))) : 0;
       }
       e.el.style.opacity = tagStyle === 'new' && distStyle === 'size' ? lerp(0.55, 1, near).toFixed(2) : '1';
     } else e.el.style.opacity = '1';
     const x = (nx * 0.5 + 0.5) * w, y = (ny * 0.5 + 0.5) * h - (on ? 6 : 0);
     e.el.style.left = x.toFixed(1) + 'px'; e.el.style.top = y.toFixed(1) + 'px';
-    e.el.classList.toggle('far', !on); e.el.classList.toggle('close', blink === 1); e.el.classList.toggle('closer', blink === 2);
+    e.el.classList.toggle('far', !on);
+    // (the blink is counted here, not left to a style sheet, so its rate can change smoothly without starting over)
+    e.ph = blink > 0 ? (e.ph + blink * tagDt) % 1 : 0;
+    e.svg.style.opacity = blink > 0 && e.ph > 0.55 ? '0.12' : '1';
     e.svg.style.transform = `translate(-50%, -50%) rotate(${ang}rad) scale(${sc.toFixed(2)})`;
     // the name sits behind the arrow: above it over a head, and inside the screen at an edge
     const off = on ? 15 : 24;

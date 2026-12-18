@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salt City: style lab</title>
+<style>
+  :root { --ink: #f3efe6; --dim: #8a95a8; --hot: #ff6a2b; --deep: #0b1320; --lift: #141e30; --line: #24324a; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05080e; color: var(--ink); font: 12px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; user-select: none; -webkit-user-select: none; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #view { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  #view.phone { width: 844px; height: 390px; outline: 2px solid var(--line); border-radius: 6px; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  .lab { position: absolute; transform: translate(-50%, 0); white-space: nowrap; font-size: 10px; letter-spacing: 0.06em; padding: 1px 5px; border-radius: 3px; background: rgba(11, 19, 32, 0.78); color: var(--ink); }
+  .lab.old { color: var(--dim); }
+  .lab.head { font-size: 12px; font-weight: 700; color: var(--hot); background: rgba(11, 19, 32, 0.9); }
+  #panel { position: fixed; left: 10px; top: 10px; width: 232px; max-height: calc(100% - 20px); overflow-y: auto; background: rgba(11, 19, 32, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 10px; box-sizing: border-box; }
+  #panel h1 { margin: 0 0 2px; font-size: 13px; letter-spacing: 0.08em; }
+  #panel h1 b { color: var(--hot); }
+  #panel p { margin: 0 0 8px; color: var(--dim); font-size: 10.5px; }
+  #panel h2 { margin: 10px 0 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  button, select { font: inherit; color: var(--ink); background: var(--lift); border: 1px solid var(--line); border-radius: 4px; padding: 4px 7px; cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  button.on { background: var(--hot); border-color: var(--hot); color: #14100c; font-weight: 700; }
+  select { width: 100%; }
+  #stats { position: fixed; right: 10px; top: 10px; background: rgba(11, 19, 32, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; text-align: right; font-variant-numeric: tabular-nums; }
+  #stats b { color: var(--hot); }
+  #now { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(11, 19, 32, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 6px 14px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  #now small { display: block; font-size: 10px; font-weight: 400; color: var(--dim); letter-spacing: 0.04em; text-transform: none; text-align: center; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="view"><canvas id="c"></canvas><div id="labels"></div></div></div>
+<div id="panel">
+  <h1>SALT CITY <b>STYLE LAB</b></h1>
+  <p>Sample artwork for approval. Not part of the game. New beside today's.</p>
+  <h2>Go to</h2><div class="row" id="stations"></div>
+  <h2>Camera</h2><div class="row" id="cams"></div>
+  <p style="margin-top:5px">Drag to turn. Arrow keys or WASD to move. Wheel to zoom in close-up.</p>
+  <h2>Screen</h2><div class="row" id="sizes"></div>
+  <h2>Time of day</h2><div class="row" id="times"></div>
+  <h2>Show</h2><div class="row" id="shows"></div>
+  <h2>Speed</h2><div class="row" id="speeds"></div>
+  <h2>Animation</h2><select id="anim"></select>
+  <h2>Effects</h2><div class="row" id="fxb"></div>
+  <h2>Smoke</h2><div class="row" id="smokes"></div>
+  <h2>Props and car</h2><div class="row" id="propb"></div>
+</div>
+<div id="stats"></div>
+<div id="now"></div>
+<script type="module" src="/src/lab/lab.ts"></script>
+</body>
+</html>

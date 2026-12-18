@@ -1,9 +1,9 @@
 # Salt City: art direction
 
-Status: **proposed, not yet approved.** Written 2026-12-18. Nothing in this document has been
-built. The owner wants to see sample artwork on a separate page (the style lab, section 17)
-and approve it before any of this goes into the game. Until then, treat every number here as
-the starting point for the lab, and the game's look as frozen.
+Status: **proposed, not yet approved.** Written 2026-12-18. The style lab (section 17) was
+built the same day and is waiting for the owner to look at it; section 17.6 says what it
+holds and where it differs from the text. Nothing has gone into the game. Until the owner
+approves the lab, treat every number here as a starting point and the game's look as frozen.
 
 This document is written to be worked from by a model or a person who was not in the
 conversation that produced it. It says what the game looks like today, what it should look
@@ -1097,6 +1097,49 @@ The lab is finished when it can answer these. Each gets a yes, a no, or "change 
 2. The status line at the top of this document changes to "approved" with the date, and the
    numbers here are corrected to what was approved.
 3. Section 18's first stage begins.
+
+### 17.6 The lab as built (2026-12-18)
+
+Open it with the development server running (`npx vite --port 5183 --strictPort`) at
+`http://localhost:5183/lab.html`. It is not in the built game: `npm run build` leaves it out.
+
+| File | Holds |
+|---|---|
+| `lab.html`, `src/lab/lab.ts` | The page, the stage, the exhibits and the controls. |
+| `src/render/art/palette.ts` | The colours. |
+| `src/render/art/shapes.ts` | Box, tapered box, prism and lump, gathered into one mesh. |
+| `src/render/art/people.ts` | The 15-piece body, hats, items, weapons, and every pose. |
+| `src/render/art/vehicles.ts` | The car parts, six cars, a motorbike, lights and damage. |
+| `src/render/art/fx.ts` | Puffs, streaks, flashes, chunks, light on the ground, and the named effects. |
+| `src/render/art/props.ts` | Eight props and two trees. |
+
+Built: everything in 17.2 and 17.3, with these exceptions and differences.
+
+- **Animations built:** idle, walk, run, sprint, legs under an aim (with back-pedal), jump and
+  land, roll, the aim pose and kick for pistol, SMG, shotgun and rocket launcher, reload,
+  ready to throw and throw, hit, knocked down and up, three deaths, cower, flee, swim, and an
+  old person's stoop. **Not built:** winded, ladder, climbing out of water, change of weapon,
+  tackle, arrest, on fire, everything to do with car doors, sitting, gawk, report, help.
+- **Vehicles built:** compact, sedan, taxi, police car, sports car, van, and a motorbike with
+  a fixed rider. Rolling and steering wheels, lean, dip, bounce, brake lights, headlights and
+  their fan of light, the siren and its light on the ground, four stages of damage. **Not
+  built:** doors that open, the other 29 vehicles, far versions.
+- **Smoke puffs have 20 faces**, not 8 as section 10.1 says: an 8-faced lump reads as a gem.
+- **Night is brighter than the table in 13.2:** sky light `#5a6ea8` over `#1e2740` at strength
+  1.0, moon `#9fb4e0` at 0.75. At the table's values people were too dark to pick out.
+- **Light on the ground is scaled by time of day:** 0.35 by day, 0.7 at dusk, 1 at night.
+- **The number of draws in the lab is not the game's.** Each person is 15 separate meshes and
+  each car about 14, for simplicity. Drawing each kind of piece once for everybody (15.3) is
+  work for when this moves into the game.
+- **Today's building in the lab is an approximation** (a plain box with the same rim and
+  window layout). Today's people, vehicles and props are the real thing, made by the game's
+  own code and numbers.
+- **Not in the lab:** pickups as objects, district dressing, the three kinds of prop not
+  listed (sign, planter, plain barrel, dumpster), the conifer.
+
+One thing seen while building it, for the owner to judge: the dark vest of section 6.3 makes
+a player less yellow from above than today's all-yellow box, most noticeably at phone size.
+The ring still marks them. It may be better narrower, or dropped (open decision 3).
 
 ---
 

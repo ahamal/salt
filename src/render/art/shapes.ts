@@ -1,0 +1,83 @@
+// The pieces everything in the new art is made of (docs/ART_DIRECTION.md section 4): a box, a
+// tapered box, and a short prism of 6 or 8 sides. A Build gathers many coloured pieces into one
+// mesh with a colour at each corner, so a whole car body or a whole prop is drawn in one go.
+import * as THREE from 'three';
+
+const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+const LUMP = new THREE.IcosahedronGeometry(0.5, 0);
+const prisms = new Map<number, THREE.BufferGeometry>();
+function prismGeo(n: number): THREE.BufferGeometry {
+  let g = prisms.get(n);
+  if (!g) { g = new THREE.CylinderGeometry(0.5, 0.5, 1, n).toNonIndexed(); prisms.set(n, g); }
+  return g;
+}
+
+export interface PieceOpt {
+  /** The top's size against the base's, along x and z (1: straight sides). */
+  tx?: number; tz?: number;
+  /** How far the top is shifted along x and z. */
+  dx?: number; dz?: number;
+  /** Turn the piece, in radians, about x, then y, then z. */
+  rx?: number; ry?: number; rz?: number;
+  /** Multiplies the colour: under 1 for a darker tone of the same paint. */
+  tone?: number;
+}
+
+/** One lit material for everything that carries its colours at its corners. */
+export const SOLID = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+export class Build {
+  private pos: number[] = [];
+  private col: number[] = [];
+  private v = new THREE.Vector3();
+  private c = new THREE.Color();
+  private e = new THREE.Euler();
+  private m = new THREE.Matrix4();
+  tris = 0;
+
+  private add(geo: THREE.BufferGeometry, sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, o?: PieceOpt) {
+    const p = geo.getAttribute('position');
+    const tx = o?.tx ?? 1, tz = o?.tz ?? 1, dx = o?.dx ?? 0, dz = o?.dz ?? 0;
+    this.m.makeRotationFromEuler(this.e.set(o?.rx ?? 0, o?.ry ?? 0, o?.rz ?? 0));
+    this.c.setHex(color).multiplyScalar(o?.tone ?? 1);
+    for (let i = 0; i < p.count; i++) {
+      let vx = p.getX(i) * sx, vz = p.getZ(i) * sz;
+      const vy = p.getY(i) * sy;
+      if (vy > 0) { vx = vx * tx + dx; vz = vz * tz + dz; }
+      this.v.set(vx, vy, vz).applyMatrix4(this.m);
+      this.pos.push(this.v.x + x, this.v.y + y, this.v.z + z);
+      this.col.push(this.c.r, this.c.g, this.c.b);
+    }
+    this.tris += p.count / 3;
+    return this;
+  }
+  /** A box, its middle at x, y, z; sx is its length (forward), sy its height, sz its width. */
+  box(sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(BOX, sx, sy, sz, x, y, z, color, o); }
+  /** A prism of n sides standing on its end: d across, h high. Turn it with rx or rz to lay it down. */
+  prism(n: number, d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(prismGeo(n), d, h, d, x, y, z, color, o); }
+
+  /** A faceted lump, d across and h high: tree tops and shrubs. */
+  lump(d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(LUMP, d, h, d, x, y, z, color, o); }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.computeVertexNormals();
+    return g;
+  }
+  mesh(mat: THREE.Material = SOLID, shadow = true): THREE.Mesh {
+    const m = new THREE.Mesh(this.geometry(), mat);
+    m.castShadow = shadow; m.receiveShadow = false;
+    m.userData.tris = this.tris;
+    return m;
+  }
+}
+
+export const DEG = Math.PI / 180;
+export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** Ease a value towards a target: tc is roughly the time it takes to get two thirds of the way. */
+export const ease = (cur: number, want: number, dt: number, tc: number) => cur + (want - cur) * (1 - Math.exp(-dt / tc));
+export function angDiff(a: number, b: number) { return Math.atan2(Math.sin(a - b), Math.cos(a - b)); }

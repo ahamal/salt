@@ -1,0 +1,331 @@
+// A person at the new level of detail, and every pose they take (docs/ART_DIRECTION.md
+// sections 6 and 7). Fifteen pieces hung on joints. Nothing is read from a file: a pose is a
+// handful of joint angles worked out each frame from what the person is doing, and the legs
+// follow the way they are moving while the chest and arms follow the way they are aiming.
+//
+// Forward is +x, up is +y, and the person's right is +z, as in src/render/models.ts.
+import * as THREE from 'three';
+import { Build, SOLID, DEG, clamp, lerp, smooth, ease, angDiff } from './shapes';
+import { PAL } from './palette';
+
+export type Weapon = 'none' | 'pistol' | 'smg' | 'shotgun' | 'rocket' | 'molotov' | 'grenade';
+export type Hat = '' | 'cap' | 'hard' | 'sun' | 'helmet' | 'officer' | 'band';
+
+export interface Look {
+  top: number; legs: number; skin: number; hair: number; shoes?: number;
+  /** Bare forearms and bare shins. */
+  shortSleeves?: boolean; shorts?: boolean;
+  /** The dark panel front and back that marks a player. */
+  vest?: boolean;
+  hat?: Hat; hatCol?: number;
+  item?: '' | 'case' | 'pack' | 'camera';
+  weapon?: Weapon;
+}
+
+/** What a person is doing, as the simulation would say it. The figure reads this every frame. */
+export interface FigState {
+  /** Ground speed in blocks a second, and the way they are moving against the way they face (radians, positive to their right). */
+  speed: number; moveA: number;
+  sprint: boolean; air: boolean;
+  /** Seconds left in a roll (it lasts 0.35), and its direction against the way they face. */
+  rollT: number; rollA: number;
+  /** Knocked down: 0 on their feet to 1 flat, and the way they were thrown. */
+  down: number; downA: number;
+  dead: boolean; deadPose: number;
+  swim: boolean;
+  /** How far through a reload, 0 to 1, or -1 when not reloading. */
+  reload: number;
+  throwReady: boolean; cower: boolean; flee: boolean;
+  /** A short stride and a stoop, for the old. */
+  stoop: number;
+}
+
+const P = 0.3;                 // the height the body turns about when it falls or rolls
+const HIP = 0.32, WAIST = 0.34;
+const THIGH = 0.14, SHIN = 0.18; // (the shin's length includes the foot under it)
+const UPPER = 0.15, FORE = 0.15;
+const SIDE = [-1, 1];          // left, right
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+interface Pose { th: number[]; kn: number[]; ap: number[]; ai: number[]; ao: number[]; el: number[]; chP: number; chY: number; hdP: number; hdY: number }
+type Part = { th?: number[]; kn?: number[]; ap?: number[]; ai?: number[]; ao?: number[]; el?: number[]; chP?: number; chY?: number; hdP?: number; hdY?: number };
+/** Move a pose towards another by a weight. Angles in the target are in degrees. */
+function over(p: Pose, t: Part, w: number) {
+  if (w <= 0.001) return;
+  for (const k of ['th', 'kn', 'ap', 'ai', 'ao', 'el'] as const) { const a = t[k]; if (a) { p[k][0] = lerp(p[k][0], a[0] * DEG, w); p[k][1] = lerp(p[k][1], a[1] * DEG, w); } }
+  for (const k of ['chP', 'chY', 'hdP', 'hdY'] as const) { const a = t[k]; if (a !== undefined) p[k] = lerp(p[k], a * DEG, w); }
+}
+
+/** Where each weapon is held (from the waist, in the chest's own frame), where each hand goes on it, and how hard it kicks. */
+const HOLD: Record<string, { at: [number, number, number]; r: [number, number, number]; l: [number, number, number] | null; kick: number; rock: number; back: number }> = {
+  pistol: { at: [0.3, 0.17, 0.1], r: [-0.01, -0.03, 0], l: null, kick: 0.035, rock: 2, back: 0.09 },
+  smg: { at: [0.22, 0.12, 0.09], r: [-0.03, -0.03, 0], l: [0.1, -0.02, 0], kick: 0.02, rock: 1, back: 0.07 },
+  shotgun: { at: [0.2, 0.12, 0.09], r: [-0.04, -0.03, 0], l: [0.16, -0.02, 0], kick: 0.07, rock: 6, back: 0.18 },
+  rocket: { at: [0.06, 0.25, 0.17], r: [0.1, -0.07, 0], l: [0.17, -0.07, -0.06], kick: 0.08, rock: 5, back: 0.18 },
+};
+
+function weaponMesh(w: Weapon, mat: THREE.Material): THREE.Mesh | null {
+  const b = new Build(), G = PAL.gun, L = PAL.gunLight;
+  switch (w) {
+    case 'pistol': b.box(0.16, 0.05, 0.045, 0.05, 0.02, 0, G).box(0.045, 0.08, 0.04, 0, -0.02, 0, G).box(0.1, 0.015, 0.03, 0.06, 0.052, 0, L); break;
+    case 'smg': b.box(0.24, 0.07, 0.055, 0.06, 0.02, 0, G).box(0.045, 0.1, 0.04, 0.07, -0.06, 0, L).box(0.08, 0.03, 0.03, 0.21, 0.03, 0, L).box(0.08, 0.05, 0.04, -0.09, 0.02, 0, G); break;
+    case 'shotgun': b.box(0.4, 0.045, 0.045, 0.12, 0.03, 0, G).box(0.14, 0.08, 0.05, -0.12, 0.005, 0, 0x5a3b24).box(0.1, 0.055, 0.06, 0.18, 0.015, 0, L); break;
+    case 'rocket': b.prism(6, 0.11, 0.46, 0, 0, 0, 0x4b5320, { rz: -Math.PI / 2 }).prism(6, 0.15, 0.06, -0.25, 0, 0, 0x2b2f17, { rz: -Math.PI / 2 }).prism(6, 0.125, 0.05, 0.22, 0, 0, G, { rz: -Math.PI / 2 }).box(0.05, 0.05, 0.03, 0.06, 0.07, 0, L); break;
+    case 'molotov': b.prism(6, 0.06, 0.1, 0, 0, 0, 0x6e5a3a).box(0.03, 0.045, 0.03, 0, 0.07, 0, 0xf5f1e6); break;
+    case 'grenade': b.prism(6, 0.08, 0.08, 0, 0, 0, 0x35502a).box(0.035, 0.03, 0.035, 0, 0.05, 0, L); break;
+    default: return null;
+  }
+  return b.mesh(mat, false);
+}
+
+export function blankState(): FigState {
+  return { speed: 0, moveA: 0, sprint: false, air: false, rollT: 0, rollA: 0, down: 0, downA: 0, dead: false, deadPose: 0, swim: false, reload: -1, throwReady: false, cower: false, flee: false, stoop: 0 };
+}
+
+export class Figure {
+  root = new THREE.Group();
+  s: FigState = blankState();
+  weapon: Weapon = 'none';
+  tris = 0;
+  private yawG = new THREE.Group(); private pivot = new THREE.Group(); private unyaw = new THREE.Group(); private inner = new THREE.Group();
+  private hips = new THREE.Group(); private chest = new THREE.Group(); private head = new THREE.Group();
+  private thigh: THREE.Group[] = []; private shin: THREE.Group[] = []; private upper: THREE.Group[] = []; private fore: THREE.Group[] = [];
+  private gunG = new THREE.Group(); private handG = new THREE.Group();
+  private mat: THREE.MeshLambertMaterial;
+  private guns = new Map<Weapon, THREE.Mesh>();
+  // what the body is part-way through, each eased so that no change of state snaps
+  private w = { move: 0, run: 0, sprint: 0, air: 0, swim: 0, cower: 0, flee: 0, aim: 0, reload: 0, ready: 0, tuck: 0, dead: 0, stoop: 0 };
+  private phase = 0; private hipYaw = 0; private back = false; private dirA = 0;
+  private kick = 0; private flinchT = 0; private flinchA = 0; private flashT = 0; private landT = 0; private throwT = -1; private wasAir = false; private t = 0;
+  private seed = Math.random() * 100;
+  private q1 = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private q3 = new THREE.Quaternion(); private e = new THREE.Euler();
+  private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
+
+  constructor(public look: Look) {
+    const k = look, mat = this.mat = SOLID.clone() as THREE.MeshLambertMaterial;
+    const shoes = k.shoes ?? PAL.shoe, sleeve = k.shortSleeves ? k.skin : k.top, shinC = k.shorts ? k.skin : k.legs;
+    const put = (parent: THREE.Object3D, b: Build) => { const m = b.mesh(mat); parent.add(m); this.tris += b.tris; return m; };
+    this.root.add(this.yawG); this.yawG.add(this.pivot); this.pivot.add(this.unyaw); this.unyaw.add(this.inner);
+    this.inner.add(this.hips, this.chest);
+    this.hips.position.y = HIP; this.chest.position.y = WAIST;
+    put(this.hips, new Build().box(0.16, 0.1, 0.28, 0, -0.01, 0, k.legs));
+    for (const i of [0, 1]) {
+      const th = new THREE.Group(), sh = new THREE.Group();
+      th.position.set(0, 0, SIDE[i] * 0.075); sh.position.y = -THIGH;
+      put(th, new Build().box(0.11, THIGH, 0.11, 0, -THIGH / 2, 0, k.legs));
+      put(sh, new Build().box(0.1, 0.13, 0.1, 0, -0.065, 0, shinC).box(0.16, 0.05, 0.1, 0.03, -0.155, 0, shoes));
+      th.add(sh); this.hips.add(th); this.thigh.push(th); this.shin.push(sh);
+    }
+    // the chest: widest at the shoulders, which is what is seen from above
+    const cb = new Build().box(0.18, 0.22, 0.3, 0, 0.11, 0, k.top, { tx: 0.2 / 0.18, tz: 0.34 / 0.3 });
+    if (k.vest) cb.box(0.02, 0.17, 0.2, 0.098, 0.11, 0, PAL.vest).box(0.02, 0.17, 0.2, -0.098, 0.11, 0, PAL.vest).box(0.215, 0.015, 0.17, 0, 0.224, 0, PAL.vest);
+    if (k.item === 'pack') cb.box(0.1, 0.22, 0.24, -0.15, 0.11, 0, 0x2f3640);
+    if (k.item === 'camera') cb.box(0.07, 0.07, 0.1, 0.135, 0.13, 0, 0x151515);
+    put(this.chest, cb);
+    // the head: hair over the top and down the back, the front left bare, so it shows which way they face
+    this.head.position.set(0.01, 0.23, 0);
+    const hb = new Build().box(0.19, 0.19, 0.19, 0, 0.095, 0, k.skin);
+    const hc = k.hatCol ?? 0x333333;
+    if (k.hat !== 'helmet') hb.box(0.135, 0.045, 0.2, -0.0325, 0.2025, 0, k.hair).box(0.05, 0.15, 0.2, -0.085, 0.125, 0, k.hair);
+    switch (k.hat) {
+      case 'cap': hb.prism(6, 0.23, 0.07, 0, 0.235, 0, hc).box(0.1, 0.02, 0.18, 0.15, 0.21, 0, hc); break;
+      case 'hard': hb.prism(6, 0.24, 0.09, 0, 0.25, 0, hc, { tx: 0.8, tz: 0.8 }).prism(8, 0.3, 0.02, 0, 0.205, 0, hc); break;
+      case 'sun': hb.prism(8, 0.38, 0.02, 0, 0.21, 0, hc).prism(6, 0.2, 0.06, 0, 0.25, 0, hc, { tone: 0.92 }); break;
+      case 'helmet': hb.prism(6, 0.24, 0.13, -0.005, 0.2, 0, hc, { tx: 0.85, tz: 0.85 }); break;
+      case 'officer': hb.prism(8, 0.25, 0.06, 0, 0.24, 0, hc).box(0.08, 0.02, 0.2, 0.15, 0.21, 0, 0x111111); break;
+      case 'band': hb.box(0.205, 0.04, 0.205, 0, 0.15, 0, hc); break;
+    }
+    put(this.head, hb); this.chest.add(this.head);
+    for (const i of [0, 1]) {
+      const up = new THREE.Group(), fo = new THREE.Group();
+      up.position.set(0, 0.19, SIDE[i] * 0.215); fo.position.y = -UPPER;
+      put(up, new Build().box(0.08, UPPER, 0.08, 0, -UPPER / 2, 0, k.top));
+      const fb = new Build().box(0.07, 0.1, 0.07, 0, -0.05, 0, sleeve).box(0.075, 0.05, 0.075, 0, -0.125, 0, k.skin);
+      if (i === 1 && k.item === 'case') fb.box(0.18, 0.13, 0.05, 0.02, -0.22, 0, 0x4a3524);
+      put(fo, fb);
+      up.add(fo); this.chest.add(up); this.upper.push(up); this.fore.push(fo);
+    }
+    this.chest.add(this.gunG);
+    this.handG.position.set(0.03, -0.17, 0); this.fore[1].add(this.handG);
+    this.setWeapon(k.weapon ?? 'none');
+  }
+
+  setWeapon(w: Weapon) {
+    for (const m of this.guns.values()) m.visible = false;
+    this.weapon = w;
+    if (w === 'none') return;
+    let m = this.guns.get(w);
+    if (!m) { m = weaponMesh(w, this.mat)!; this.guns.set(w, m); (w === 'molotov' || w === 'grenade' ? this.handG : this.gunG).add(m); }
+    m.visible = true;
+  }
+  /** A shot has just left the gun. */
+  fire() { this.kick = 1; }
+  /** Let go of what is in the throwing hand. */
+  throwNow() { this.throwT = 0; }
+  /** Hit by something coming from this direction (against the way they face). */
+  flinch(fromA: number) { this.flinchT = 0.1; this.flinchA = fromA; this.flashT = 0.06; }
+
+  update(dt: number) {
+    const s = this.s, w = this.w, t = this.t += dt;
+    const gun = this.weapon === 'pistol' || this.weapon === 'smg' || this.weapon === 'shotgun' || this.weapon === 'rocket';
+    const thrown = this.weapon === 'molotov' || this.weapon === 'grenade';
+    const rolling = s.rollT > 0, fallen = s.dead || s.down > 0.02;
+    w.move = ease(w.move, clamp(s.speed / 0.5, 0, 1), dt, 0.08);
+    w.run = ease(w.run, smooth(1.8, 3, s.speed), dt, 0.1);
+    w.sprint = ease(w.sprint, s.sprint ? 1 : 0, dt, 0.1);
+    w.air = ease(w.air, s.air ? 1 : 0, dt, 0.06);
+    w.swim = ease(w.swim, s.swim ? 1 : 0, dt, 0.12);
+    w.cower = ease(w.cower, s.cower ? 1 : 0, dt, 0.1);
+    w.flee = ease(w.flee, s.flee ? 1 : 0, dt, 0.1);
+    w.aim = ease(w.aim, gun && !fallen && !rolling && !s.swim ? 1 : 0, dt, 0.07);
+    w.reload = ease(w.reload, s.reload >= 0 && s.reload < 0.9 ? 1 : 0, dt, 0.05);
+    w.ready = ease(w.ready, s.throwReady && thrown ? 1 : 0, dt, 0.07);
+    w.tuck = rolling ? 1 : ease(w.tuck, 0, dt, 0.05);
+    w.dead = s.dead ? Math.min(1, w.dead + dt / 0.3) : 0;
+    w.stoop = ease(w.stoop, s.stoop, dt, 0.2);
+    const fall = Math.max(w.dead, s.dead ? 0 : s.down);
+
+    // the legs turn to the way they are going; past a right angle from the aim they back-pedal instead
+    if (s.speed > 0.3 && !fallen) {
+      const a = Math.abs(s.moveA);
+      if (!this.back && a > 1.92) this.back = true; else if (this.back && a < 1.4) this.back = false;
+      const want = this.back ? angDiff(s.moveA + Math.PI, 0) : s.moveA;
+      this.hipYaw += angDiff(want, this.hipYaw) * (1 - Math.exp(-dt / 0.1));
+    } else { this.hipYaw = ease(this.hipYaw, 0, dt, 0.15); if (s.speed < 0.3) this.back = false; }
+    const stride = lerp(lerp(0.7, 0.9, w.run), 1.05, w.sprint) * (this.back ? 0.7 : 1) * (1 - 0.3 * w.stoop);
+    this.phase += (this.back ? -1 : 1) * Math.PI * 2 * s.speed * dt / stride;
+    const ph = this.phase;
+
+    // ---- the walk, run and sprint: one cycle whose size grows with speed
+    const A = (28 + 17 * w.run + 8 * w.sprint) * DEG * w.move, K = (35 + 35 * w.run) * DEG * w.move;
+    const armA = (18 + 22 * w.run + 15 * w.sprint) * DEG * w.move;
+    const p: Pose = { th: [0, 0], kn: [0, 0], ap: [0, 0], ai: [0, 0], ao: [4 * DEG, 4 * DEG], el: [0, 0], chP: 0, chY: 0, hdP: 0, hdY: 0 };
+    for (const i of [0, 1]) {
+      const f = ph + i * Math.PI;
+      p.th[i] = A * Math.sin(f);
+      p.kn[i] = -K * Math.max(0, Math.cos(f)) - 5 * DEG * w.run * w.move;
+      p.ap[i] = -armA * Math.sin(f);
+      p.el[i] = (8 + (10 + 62 * w.run) * w.move) * DEG;
+    }
+    p.chY = 4 * DEG * Math.sin(ph) * w.move;
+    p.hdP = 5 * DEG * w.sprint;
+    // ---- standing still: breathing, a shift of weight now and then, a look round
+    const idle = 1 - w.move, sh = Math.sin(t * 0.8 + this.seed), lean = smooth(0.3, 0.9, Math.abs(sh)) * Math.sign(sh) * idle;
+    p.kn[lean > 0 ? 0 : 1] -= Math.abs(lean) * 8 * DEG; p.th[lean > 0 ? 0 : 1] += Math.abs(lean) * 5 * DEG;
+    p.ap[0] += Math.sin(t * 1.1 + this.seed) * 2 * DEG * idle; p.ap[1] -= Math.sin(t * 1.3 + this.seed) * 2 * DEG * idle;
+    p.hdY += Math.sin(t * 0.37 + this.seed * 2) * 14 * DEG * idle * (1 - w.aim);
+    over(p, { chP: 12, hdP: 10 }, w.stoop);
+    // ---- running for their life: arms up, looking back
+    over(p, { ap: [140 + 15 * Math.sin(ph), 140 - 15 * Math.sin(ph)], el: [60, 60], ao: [22, 22], hdY: Math.sin(t * 2.2) > 0.5 ? 70 : 0 }, w.flee);
+    // ---- off the ground
+    over(p, { th: [34, 22], kn: [-48, -30], ap: [20, 20], ao: [32, 32], el: [20, 20] }, w.air);
+    if (this.wasAir && !s.air) this.landT = 0.14;
+    this.wasAir = s.air;
+    if (this.landT > 0) { this.landT -= dt; const b = Math.sin(Math.PI * clamp(this.landT / 0.14, 0, 1)); for (const i of [0, 1]) { p.th[i] += 28 * DEG * b; p.kn[i] -= 50 * DEG * b; } p.chP += 10 * DEG * b; }
+    // ---- a weapon in the hands: the off hand of a pistol, and the wind-up and release of a throw
+    if (this.weapon === 'pistol') over(p, { ap: [22, p.ap[1] / DEG], el: [72, 10] }, w.aim * (1 - w.reload));
+    if (thrown) over(p, { ap: [p.ap[0] / DEG, 12], el: [p.el[0] / DEG, 35] }, 0.7);
+    over(p, { ap: [78, 160], el: [8, 82], ao: [0, 12], chY: 22 }, w.ready);
+    if (this.throwT >= 0) {
+      this.throwT += dt;
+      const u = clamp(this.throwT / 0.08, 0, 1), v = clamp((this.throwT - 0.08) / 0.2, 0, 1);
+      over(p, { ap: [40, lerp(lerp(160, 35, u), 5, v)], el: [20, lerp(82, 8, u)], ai: [0, 25 * v], chY: lerp(22, -18, u), chP: 14 * u * (1 - v) }, 1 - smooth(0.2, 0.34, this.throwT));
+      const m = this.guns.get(this.weapon); if (m && thrown) m.visible = this.throwT > 0.75;
+      if (this.throwT > 0.8) this.throwT = -1;
+    }
+    over(p, { hdP: 16, chP: 6 }, w.reload * w.aim);
+    // ---- crouched in fright
+    over(p, { th: [98, 92], kn: [-128, -122], chP: 38, ap: [150, 150], ai: [30, 30], el: [105, 105], hdP: 25, hdY: 0 }, w.cower);
+    // ---- tucked for a roll
+    over(p, { th: [118, 112], kn: [-128, -122], chP: 48, hdP: 32, ap: [72, 72], el: [100, 100], ai: [10, 10], chY: 0, hdY: 0 }, w.tuck);
+    // ---- swimming: in to the shoulders, arms sweeping forward and round
+    if (w.swim > 0.01) {
+      const mv = clamp(s.speed / 1, 0, 1), q = t * 1.2 * Math.PI * 2;
+      over(p, { th: [14 * Math.sin(q * 2), -14 * Math.sin(q * 2)], kn: [-12, -12], chP: 55 * mv, hdP: -40 * mv, hdY: 0, chY: 0,
+        ap: [lerp(40, 105 + 45 * Math.sin(q), mv), lerp(40, 105 + 45 * Math.sin(q), mv)], ao: [lerp(50 + 12 * Math.sin(t * 4), 38 + 36 * Math.cos(q), mv), lerp(50 - 12 * Math.sin(t * 4), 38 + 36 * Math.cos(q), mv)], el: [18, 18], ai: [0, 0] }, w.swim);
+    }
+    // ---- on the ground: knocked down, or dead in one of three ways; and the crouch on the way back up
+    if (fall > 0.001) {
+      const lying: Part[] = [
+        { th: [16, -8], kn: [-18, -42], ap: [10, 160], ao: [78, 70], el: [25, 40], ai: [0, 0], chP: 0, chY: 0, hdP: -10, hdY: 30 },
+        { th: [-6, 22], kn: [-10, -60], ap: [35, 150], ao: [10, 55], el: [95, 30], ai: [40, 0], chP: 0, chY: 0, hdP: 0, hdY: -45 },
+        { th: [72, 58], kn: [-98, -80], ap: [55, 70], ao: [8, 8], el: [95, 80], ai: [20, 20], chP: 22, chY: 0, hdP: 22, hdY: 0 },
+      ];
+      over(p, lying[s.dead ? s.deadPose % 3 : 0], smooth(0, 0.7, fall));
+      if (!s.dead) { const c = 4 * fall * (1 - fall); for (const i of [0, 1]) { p.th[i] += 55 * DEG * c; p.kn[i] -= 85 * DEG * c; } p.chP += 28 * DEG * c; }
+    }
+    // ---- shot: the chest snaps away from where it came from, and the body flashes white
+    if (this.flinchT > 0) { this.flinchT -= dt; const b = Math.sin(Math.PI * clamp(this.flinchT / 0.1, 0, 1)); p.chP -= Math.cos(this.flinchA) * 12 * DEG * b; p.chY += Math.sin(this.flinchA) * 14 * DEG * b; p.hdP -= 8 * DEG * b; }
+    this.flashT -= dt;
+    this.mat.emissive.setScalar(this.flashT > 0 ? 0.85 : 0);
+    // the kick of a shot: the gun jumps back at once and comes forward again
+    const hold = HOLD[this.weapon];
+    if (hold) this.kick = Math.max(0, this.kick - dt / hold.back); else this.kick = 0;
+    if (hold) p.chP -= hold.rock * DEG * this.kick * w.aim;
+
+    // ---- place the joints
+    for (const i of [0, 1]) { this.thigh[i].rotation.z = p.th[i]; this.shin[i].rotation.z = p.kn[i]; }
+    // keep the lower foot on the ground: how far the bent legs reach decides how low the hips sit
+    const reach = Math.max(THIGH * Math.cos(p.th[0]) + SHIN * Math.cos(p.th[0] + p.kn[0]), THIGH * Math.cos(p.th[1]) + SHIN * Math.cos(p.th[1] + p.kn[1]));
+    const grounded = (1 - w.air) * (1 - w.swim) * (1 - w.tuck) * (1 - fall);
+    const drop = (HIP - reach) * grounded;
+    const breathe = 1 + Math.sin(t * 1.6 + this.seed) * 0.015 * idle;
+    this.hips.rotation.y = -this.hipYaw;
+    this.chest.rotation.set(0, -p.chY, -p.chP); this.chest.scale.y = breathe;
+    this.head.rotation.set(0, -p.hdY, -p.hdP);
+    // the whole body leans into a run, towards the way it is going
+    const go = this.back ? this.hipYaw + Math.PI : this.hipYaw, leanF = (8 * w.run + 8 * w.sprint) * DEG * w.move * grounded;
+    const shake = w.cower * Math.sin(t * 38) * 0.012;
+    this.inner.rotation.set(leanF * Math.sin(go) + shake, 0, -leanF * Math.cos(go));
+    this.inner.position.y = -P - drop - w.swim * (0.42 + Math.sin(t * 5 + this.seed) * 0.03);
+    // falling over and rolling both turn the body about its middle, towards a direction of their own
+    if (rolling) this.dirA = s.rollA; else if (fall > 0.001) this.dirA = s.downA;
+    this.yawG.rotation.y = -this.dirA; this.unyaw.rotation.y = this.dirA;
+    const settle = s.dead ? Math.max(0, Math.sin((w.dead - 0.75) * 12)) * 0.03 * (1 - w.dead) * 4 : 0;
+    if (rolling || w.tuck > 0.02) { this.pivot.rotation.z = rolling ? -(1 - s.rollT / 0.35) * Math.PI * 2 : 0; this.pivot.position.y = lerp(P, 0.2, w.tuck); }
+    else { this.pivot.rotation.z = -fall * Math.PI / 2; this.pivot.position.y = lerp(P, 0.115, fall) + settle; }
+
+    // ---- arms: swung from the shoulder when free, and reaching for the gun when there is one
+    let lw = 0; const tilt = w.reload * w.aim;
+    if (hold) {
+      // out of the aim (rolling, down, in the water) the gun is carried at the hip, pointing down
+      const stow = 1 - w.aim;
+      this.gunG.position.set(lerp(hold.at[0] - hold.kick * this.kick, 0.03, stow), lerp(hold.at[1] - 0.05 * tilt, 0.0, stow), lerp(hold.at[2], 0.2, stow));
+      this.gunG.rotation.z = lerp(-35 * DEG * tilt + (this.weapon === 'shotgun' || this.weapon === 'rocket' ? 0.12 * this.kick : 0), -75 * DEG, stow);
+      // the off hand goes to the gun, down to the hip for a magazine, and back, through a reload
+      const r = s.reload, toHip = r < 0 ? 0 : r < 0.2 ? 0 : r < 0.4 ? (r - 0.2) / 0.2 : r < 0.5 ? 1 : r < 0.65 ? 1 - (r - 0.5) / 0.15 : 0;
+      lw = hold.l ? 1 : w.reload;
+      const g = this.gunG.position;
+      this.v1.set(g.x + hold.r[0], g.y + hold.r[1], g.z + hold.r[2]);
+      const lo = hold.l ?? [0.08, -0.03, -0.01];
+      this.v2.set(lerp(g.x + lo[0], 0.03, toHip), lerp(g.y + lo[1], -0.03, toHip), lerp(g.z + lo[2], -0.17, toHip));
+    }
+    for (const i of [0, 1]) {
+      const sgn = SIDE[i];
+      this.q1.setFromEuler(this.e.set(-sgn * p.ao[i], sgn * p.ai[i], p.ap[i]));
+      this.q2.setFromEuler(this.e.set(0, 0, p.el[i]));
+      const ik = hold ? w.aim * (i === 1 ? 1 : lw) : 0;
+      if (ik > 0.001) {
+        // two bones to a point: the elbow goes down and out
+        const S = this.v3.copy(this.upper[i].position), T = i === 1 ? this.v1 : this.v2;
+        const to = this.v4.copy(T).sub(S), d = clamp(to.length(), 0.05, UPPER + FORE - 0.002);
+        to.normalize();
+        const along = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d), off = Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
+        const pole = new THREE.Vector3(0, -1, sgn * 0.7); pole.addScaledVector(to, -pole.dot(to)).normalize();
+        const elbow = new THREE.Vector3().copy(to).multiplyScalar(along).addScaledVector(pole, off);
+        const hand = new THREE.Vector3().copy(to).multiplyScalar(d).sub(elbow).normalize();
+        const qu = this.q3.setFromUnitVectors(DOWN, elbow.normalize());
+        const qf = new THREE.Quaternion().setFromUnitVectors(DOWN, hand).premultiply(qu.clone().invert());
+        this.q1.slerp(qu, ik); this.q2.slerp(qf, ik);
+      }
+      this.upper[i].quaternion.copy(this.q1); this.fore[i].quaternion.copy(this.q2);
+    }
+  }
+}
+
+/** The coloured ring on the ground under a player, as the game draws it. */
+export function ringMesh(color: number): THREE.Mesh {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  ring.position.y = 0.03;
+  return ring;
+}

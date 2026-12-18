@@ -17,6 +17,8 @@ export interface PieceOpt {
   tx?: number; tz?: number;
   /** How far the top is shifted along x and z. */
   dx?: number; dz?: number;
+  /** How far the top is lowered at its front (+x) edge and at its back edge: a sloping bonnet, a wedge. */
+  drop?: number; dropBack?: number;
   /** Turn the piece, in radians, about x, then y, then z. */
   rx?: number; ry?: number; rz?: number;
   /** Multiplies the colour: under 1 for a darker tone of the same paint. */
@@ -42,8 +44,8 @@ export class Build {
     this.c.setHex(color).multiplyScalar(o?.tone ?? 1);
     for (let i = 0; i < p.count; i++) {
       let vx = p.getX(i) * sx, vz = p.getZ(i) * sz;
-      const vy = p.getY(i) * sy;
-      if (vy > 0) { vx = vx * tx + dx; vz = vz * tz + dz; }
+      let vy = p.getY(i) * sy;
+      if (vy > 0) { if (o?.drop && vx > 0) vy -= o.drop; if (o?.dropBack && vx < 0) vy -= o.dropBack; vx = vx * tx + dx; vz = vz * tz + dz; }
       this.v.set(vx, vy, vz).applyMatrix4(this.m);
       this.pos.push(this.v.x + x, this.v.y + y, this.v.z + z);
       this.col.push(this.c.r, this.c.g, this.c.b);

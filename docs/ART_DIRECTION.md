@@ -1195,6 +1195,24 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
   of parts (`CarArt`) in different proportions, with a few switches: an open bed, a load box on
   a bare chassis, glass all round with pillars, stripes, a scoop, a spoiler, a light bar, a
   band. The tank, the two-wheelers and the helicopter each have their own small builder.
+- **The first attempt at this batch was judged weak by the owner** (plain slabs for the van and
+  bus, a blocky helicopter, lumps for riders), and it was reworked the same day. What the
+  rework added is now the standard for every vehicle:
+  - Every car has a bonnet that slopes to the front, door mirrors, number plates, amber
+    indicators and the line of a door. These are small, but a vehicle without them looks
+    unfinished beside one that has them.
+  - A plain shape is never left plain: each vehicle gets the two or three things its real
+    counterpart is known by. The van has a roof rack with a ladder and a sliding-door rail.
+    The bus has two doors, a cooling unit on the roof and a lit destination board. The truck
+    has a roped canvas top, an exhaust stack, fuel tanks and a wind deflector. The police van
+    has a ram bar, side steps, slit windows and white bars on its roof.
+  - Riders are whole people from `people.ts`, seated, with their hands on the bars and their
+    feet on the pegs or pedals (`FigState.seat` and `grip`), not separate lumps.
+  - The tank has treads showing at the ends of its tracks, side plates, a sloping front,
+    hatches, kit on the turret, smoke launchers and blots of camouflage. The helicopter has a
+    glass bubble, a tapering boom, a fin and tailplane, and four blades with yellow tips.
+  - A new piece option, `drop`, lowers the front or back edge of a box's top, which is what
+    makes sloping bonnets, wedges and front plates possible (`shapes.ts`).
 - **Still to make, 21:** the city-life vehicles, numbers 15 to 35 in the game's list (SUV,
   convertible, lowrider, limousine, scooter, box truck, tanker, garbage truck, school bus,
   ice-cream van, news van, armoured van, ambulance, fire engine, gun truck, tow truck,

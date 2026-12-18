@@ -38,6 +38,10 @@ export interface FigState {
   throwReady: boolean; cower: boolean; flee: boolean;
   /** A short stride and a stoop, for the old. */
   stoop: number;
+  /** Riding: 0 not, 1 astride a motorbike and leaning to the bars, 2 sitting up on a bicycle with the feet going round. */
+  seat: number;
+  /** Where the right hand holds on while riding, measured from the rider's own feet (the left hand mirrors it). */
+  grip: [number, number, number] | null;
 }
 
 const P = 0.3;                 // the height the body turns about when it falls or rolls
@@ -79,7 +83,7 @@ function weaponMesh(w: Weapon, mat: THREE.Material): THREE.Mesh | null {
 }
 
 export function blankState(): FigState {
-  return { speed: 0, moveA: 0, sprint: false, air: false, rollT: 0, rollA: 0, down: 0, downA: 0, dead: false, deadPose: 0, swim: false, reload: -1, throwReady: false, cower: false, flee: false, stoop: 0 };
+  return { speed: 0, moveA: 0, sprint: false, air: false, rollT: 0, rollA: 0, down: 0, downA: 0, dead: false, deadPose: 0, swim: false, reload: -1, throwReady: false, cower: false, flee: false, stoop: 0, seat: 0, grip: null };
 }
 
 export class Figure {
@@ -94,7 +98,7 @@ export class Figure {
   private mat: THREE.MeshLambertMaterial;
   private guns = new Map<Weapon, THREE.Mesh>();
   // what the body is part-way through, each eased so that no change of state snaps
-  private w = { move: 0, run: 0, sprint: 0, air: 0, swim: 0, cower: 0, flee: 0, aim: 0, reload: 0, ready: 0, tuck: 0, dead: 0, stoop: 0 };
+  private w = { move: 0, run: 0, sprint: 0, air: 0, swim: 0, cower: 0, flee: 0, aim: 0, reload: 0, ready: 0, tuck: 0, dead: 0, stoop: 0, seat: 0 };
   private phase = 0; private hipYaw = 0; private back = false; private dirA = 0;
   private kick = 0; private flinchT = 0; private flinchA = 0; private flashT = 0; private landT = 0; private throwT = -1; private wasAir = false; private t = 0;
   private seed = Math.random() * 100;
@@ -184,6 +188,7 @@ export class Figure {
     w.tuck = rolling ? 1 : ease(w.tuck, 0, dt, 0.05);
     w.dead = s.dead ? Math.min(1, w.dead + dt / 0.3) : 0;
     w.stoop = ease(w.stoop, s.stoop, dt, 0.2);
+    w.seat = ease(w.seat, s.seat ? 1 : 0, dt, 0.1);
     const fall = Math.max(w.dead, s.dead ? 0 : s.down);
 
     // the legs turn to the way they are going; past a right angle from the aim they back-pedal instead
@@ -235,6 +240,11 @@ export class Figure {
       if (this.throwT > 0.8) this.throwT = -1;
     }
     over(p, { hdP: 16, chP: 6 }, w.reload * w.aim);
+    // ---- riding: thighs forward to the pegs or the pedals, the body leaning to the bars
+    if (w.seat > 0.01) {
+      const pd = s.seat === 2 ? Math.sin(ph) : 0;
+      over(p, s.seat === 2 ? { th: [58 + 24 * pd, 58 - 24 * pd], kn: [-78 - 22 * pd, -78 + 22 * pd], chP: 24, hdP: -14, chY: 0, hdY: 0 } : { th: [52, 52], kn: [-62, -62], chP: 40, hdP: -30, chY: 0, hdY: 0 }, w.seat);
+    }
     // ---- crouched in fright
     over(p, { th: [98, 92], kn: [-128, -122], chP: 38, ap: [150, 150], ai: [30, 30], el: [105, 105], hdP: 25, hdY: 0 }, w.cower);
     // ---- tucked for a roll
@@ -268,7 +278,8 @@ export class Figure {
     for (const i of [0, 1]) { this.thigh[i].rotation.z = p.th[i]; this.shin[i].rotation.z = p.kn[i]; }
     // keep the lower foot on the ground: how far the bent legs reach decides how low the hips sit
     const reach = Math.max(THIGH * Math.cos(p.th[0]) + SHIN * Math.cos(p.th[0] + p.kn[0]), THIGH * Math.cos(p.th[1]) + SHIN * Math.cos(p.th[1] + p.kn[1]));
-    const grounded = (1 - w.air) * (1 - w.swim) * (1 - w.tuck) * (1 - fall);
+    const grounded = (1 - w.air) * (1 - w.swim) * (1 - w.tuck) * (1 - fall) * (1 - w.seat);
+    for (const i of [0, 1]) this.thigh[i].position.z = SIDE[i] * (0.075 + 0.05 * w.seat); // (knees apart, astride)
     const drop = (HIP - reach) * grounded;
     const breathe = 1 + Math.sin(t * 1.6 + this.seed) * 0.015 * idle;
     this.hips.rotation.y = -this.hipYaw;
@@ -301,11 +312,17 @@ export class Figure {
       const lo = hold.l ?? [0.08, -0.03, -0.01];
       this.v2.set(lerp(g.x + lo[0], 0.03, toHip), lerp(g.y + lo[1], -0.03, toHip), lerp(g.z + lo[2], -0.17, toHip));
     }
+    // riding: both hands go to the bars, wherever the lean of the chest has put the shoulders
+    const riding = w.seat > 0.01 && !!s.grip;
+    if (riding) {
+      const g = s.grip!, cp = Math.cos(p.chP), sp = Math.sin(p.chP), gx = g[0], gy = g[1] - WAIST;
+      this.v1.set(gx * cp - gy * sp, gx * sp + gy * cp, g[2]); this.v2.set(this.v1.x, this.v1.y, -g[2]);
+    }
     for (const i of [0, 1]) {
       const sgn = SIDE[i];
       this.q1.setFromEuler(this.e.set(-sgn * p.ao[i], sgn * p.ai[i], p.ap[i]));
       this.q2.setFromEuler(this.e.set(0, 0, p.el[i]));
-      const ik = hold ? w.aim * (i === 1 ? 1 : lw) : 0;
+      const ik = riding ? w.seat : hold ? w.aim * (i === 1 ? 1 : lw) : 0;
       if (ik > 0.001) {
         // two bones to a point: the elbow goes down and out
         const S = this.v3.copy(this.upper[i].position), T = i === 1 ? this.v1 : this.v2;

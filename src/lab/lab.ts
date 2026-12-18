@@ -262,7 +262,7 @@ function oldCar(key: string, x: number, z: number, h: number, y = 0): THREE.Grou
   });
   label("today's", 4.2, 3.9, 'old');
   // the bike
-  const bike = new BikeArt(0xc0392b, 0x9aa5b1); place(bike.group, 17.6, 7.9, 0); count(bike.tris);
+  const bike = new BikeArt(0xc0392b, { top: 0x2c3e50, legs: 0x22252b, skin: PAL.skin[1], hair: PAL.hair[0], hat: 'helmet', hatCol: 0x1c1c1c }); place(bike.group, 17.6, 7.9, 0); count(bike.tris);
   const ob = models.makeCar({ type: 12, color: 0xc0392b } as any); place(ob, 15.6, 7.9, 0); olds.push(ob);
   const rider = ob.getObjectByName('rider'); if (rider) rider.visible = true;
   ticks.push((dt, t) => bike.update(dt, { ...STILL, steer: Math.sin(t * 1.2), night: night() }));

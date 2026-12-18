@@ -1174,6 +1174,11 @@ The owner approved the lab as it stood and asked for these changes, all now made
   and the distance in blocks. A control switches between this, the game's design today (a
   plain coloured name, a plain triangle at the edge), and none. This design is for trying
   out; the owner has not yet chosen between them.
+- **Distance without a number.** The owner would rather not read a number. A second control
+  shows how far an off-screen player is by the arrow's size and strength (big and solid within
+  about 12 blocks, small and faint beyond about 26), by three bars after the name (three
+  filled when near, one when far), by both, or by the number for comparison. Both is the
+  default.
 
 Still to do from 17.5: pictures of the approved lab have not been saved into `docs/art/`.
 Until they are, the lab page itself is the reference.

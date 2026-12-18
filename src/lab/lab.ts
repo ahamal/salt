@@ -624,6 +624,9 @@ const tagEls = tagged.map(t => {
   return { el, svg: el.firstElementChild as SVGElement, txt: el.lastElementChild as HTMLElement };
 });
 group('shows', [['Names: new', 'new'], ["today's", 'old'], ['none', 'off']], () => tagStyle, v => { tagStyle = v; });
+// how far away an off-screen player is, said without a number: by the arrow's size, by three bars, or (to compare) by the number
+let distStyle: 'size' | 'bars' | 'both' | 'number' = 'both';
+group('dists', [['Size', 'size'], ['Bars', 'bars'], ['Both', 'both'], ['Number', 'number']], () => distStyle, v => { distStyle = v; });
 const tagV = new THREE.Vector3();
 function placeTags(w: number, h: number) {
   tagged.forEach((t, i) => {
@@ -633,16 +636,26 @@ function placeTags(w: number, h: number) {
     tagV.set(p.x, p.y + 1.02, p.z).project(camera);
     let nx = tagV.x, ny = -tagV.y; if (tagV.z > 1) { nx = -nx; ny = -ny; }
     const mx = 1 - 60 / w, my = 1 - 60 / h, on = Math.abs(nx) < mx && Math.abs(ny) < my && tagV.z < 1;
-    let ang = Math.PI / 2, dist = '';
-    if (!on) { const k = 1 / Math.max(Math.abs(nx) / mx, Math.abs(ny) / my); nx *= k; ny *= k; ang = Math.atan2(ny * h, nx * w); dist = ' ' + Math.round(Math.hypot(p.x - cam.x, p.z - cam.z)); }
+    let ang = Math.PI / 2, dist = '', sc = 1;
+    if (!on) {
+      const k = 1 / Math.max(Math.abs(nx) / mx, Math.abs(ny) / my); nx *= k; ny *= k; ang = Math.atan2(ny * h, nx * w);
+      // near is within 12 blocks, far is beyond 26: a near player's arrow is big and solid, a far one's small and faint
+      const d = Math.hypot(p.x - cam.x, p.z - cam.z), near = 1 - clamp((d - 8) / 26, 0, 1);
+      if (tagStyle === 'new') {
+        if (distStyle === 'number') dist = ' ' + Math.round(d);
+        if (distStyle === 'bars' || distStyle === 'both') dist = ' ' + (d < 12 ? '\u25B0\u25B0\u25B0' : d < 26 ? '\u25B0\u25B0\u25B1' : '\u25B0\u25B1\u25B1');
+        if (distStyle === 'size' || distStyle === 'both') sc = lerp(0.6, 1.4, near);
+      }
+      e.el.style.opacity = tagStyle === 'new' && distStyle !== 'number' ? lerp(0.55, 1, near).toFixed(2) : '1';
+    } else e.el.style.opacity = '1';
     const x = (nx * 0.5 + 0.5) * w, y = (ny * 0.5 + 0.5) * h - (on ? 6 : 0);
     e.el.style.left = x.toFixed(1) + 'px'; e.el.style.top = y.toFixed(1) + 'px';
     e.el.classList.toggle('far', !on);
-    e.svg.style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
+    e.svg.style.transform = `translate(-50%, -50%) rotate(${ang}rad) scale(${sc.toFixed(2)})`;
     // the name sits behind the arrow: above it over a head, and inside the screen at an edge
     const off = on ? 15 : 24;
     e.txt.style.transform = `translate(calc(-50% + ${(-Math.cos(ang) * off * (on ? 1 : 1.5)).toFixed(1)}px), calc(-50% + ${(-Math.sin(ang) * off).toFixed(1)}px))`;
-    e.txt.textContent = t.name + (tagStyle === 'new' ? dist : '');
+    e.txt.textContent = t.name + dist;
     e.txt.style.display = tagStyle === 'old' && !on ? 'none' : '';
     e.svg.style.display = tagStyle === 'old' && on ? 'none' : '';
   });

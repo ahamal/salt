@@ -1255,6 +1255,37 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
     the plate that carries them; the dinghy's driver's feet went through its hull; the gun
     truck's barrel ran into the back of its cab; the scooter's rider could not reach the bars.
 
+### 17.10 Buildings (2026-12-18)
+
+The second thing the owner asked for before anything moves into the game. A street of
+buildings stands along the north side of the lab (the "Buildings" button): six kinds, two of
+each from different seeds. They are made by `makeBuilding(kind, seed)` in
+`src/render/art/buildings.ts`.
+
+A building is built from settings, not drawn by hand: its kind fixes its width and depth and
+the range of floors, and the seed picks the number of floors, the wall colour, which side the
+door is on, the colours of awnings and roofs, and what stands on the roof. Two seeds next to
+each other give clearly different buildings. The same rule holds as for vehicles: heavy plain
+shapes, and only parts that anybody would name at a glance.
+
+| Kind | Size (wide, deep, floors) | What it is made of |
+|---|---|---|
+| Office tower | 5 × 5, 5 to 8 | A band of glass round every floor between corner piers; a glass lobby with doors under a canopy; air units and a stair hut on the roof. |
+| Flats | 5 × 4, 3 to 5 | Brick; a window to each room; a balcony with a rail across the two middle windows of each upper floor; a door under a small canopy; a stair hut and a water tank or air unit. |
+| Shop row | 6 × 3.5, 2 | Three shops, each a window, a door, an awning and a name board, in colours of their own; rooms above; an air unit. |
+| Warehouse | 7 × 5, 2 | Ribbed metal walls; a slatted roller door under a canopy; a small door; a saw-tooth roof with glass in its upright faces. |
+| House | 3.6 × 3, 1 | A door on a step between two windows; a pitched tiled roof on gable ends in the wall's colour; a chimney. |
+| Villa | 5 × 4, 2 | White; an upper floor over one end and a railed terrace over the other; walls of glass; a garage under the terrace; a patio with a pool. |
+
+At night some windows are lit, a different set for each seed.
+
+All twelve are on the check sheet. The tests found nothing. Looking found one fault, fixed
+before showing: the villa's garage and terrace were at the wrong end, so the garage door lay
+across the glass wall of the two-storey part.
+
+Not done yet: district dressing (which kinds and colours go in which kind of district), and
+bigger or odd-shaped buildings. These six are the standard to build those to.
+
 ### 17.9 The check sheet (2026-12-18)
 
 The owner should not have to find misplaced parts one at a time. The lab has a button,
@@ -1268,7 +1299,7 @@ a set of plain tests found (`src/lab/audit.ts`):
 - a vehicle that is not the length, width or height the simulation gives it.
 
 The list of items is `ITEMS` in `src/lab/lab.ts`: 8 people, 6 hats, 6 weapons in the hand, all 36
-vehicles, 8 props, 4 fences, 2 trees and the building. **Anything new is added to that list,
+vehicles, 8 props, 4 fences, 2 trees, the first sample building and the 12 buildings of 17.10. **Anything new is added to that list,
 and is looked at on the sheet, before it is shown to the owner.** The play camera hides these
 faults; the flat views do not.
 

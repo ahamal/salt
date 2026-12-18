@@ -12,6 +12,7 @@ import { CarArt, BikeArt, SPECS, CarDrive, VEHICLES } from '../render/art/vehicl
 import { FX } from '../render/art/fx';
 import { Item, sheet, check } from './audit';
 import { CARS } from '../sim/data/vehicles';
+import { makeBuilding, BuildingKind } from '../render/art/buildings';
 import { makeProp, makeTree, makeFence, bricks, FENCE_H, PropKind, PropArt, FenceKind } from '../render/art/props';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -325,6 +326,24 @@ function ringAt(s: number, off: number, out: { x: number; z: number; h: number; 
   });
   const m = g.mesh(undefined, false); m.receiveShadow = true; scene.add(m); count(g.tris);
 }
+// the street of buildings: two of each kind, made from different seeds, along the north side
+const BUILDING_KINDS: BuildingKind[] = ['office', 'flats', 'shops', 'warehouse', 'house', 'villa'];
+{
+  const Z0 = -(HZ + RW / 2 + 1.5), names: Record<BuildingKind, string> = { office: 'Office tower', flats: 'Flats', shops: 'Shop row', warehouse: 'Warehouse', house: 'House', villa: 'Villa' };
+  const list = BUILDING_KINDS.flatMap(k => [1, 2].map(seed => makeBuilding(k, seed + BUILDING_KINDS.indexOf(k) * 7)).map(art => ({ k, art })));
+  const total = list.reduce((n, e) => n + e.art.w + 0.8, 0), g = new Build();
+  g.box(total + 3, 0.3, 11, 0, -0.15, Z0 - 5.5, PAL.pavement);
+  for (let x = Math.ceil(-total / 2 - 1); x < total / 2 + 1; x++) g.box(0.025, 0.004, 10.6, x, 0.002, Z0 - 5.5, PAL.pavementLine);
+  const gm = g.mesh(undefined, false); gm.receiveShadow = true; scene.add(gm);
+  let x = -total / 2;
+  for (const { k, art } of list) {
+    x += art.w / 2 + 0.4;
+    place(art.group, x, Z0 - 2.6 - art.d / 2); count(art.tris); nightOnly.push(art.lit);
+    label(names[k], x, Z0 - 2.1);
+    x += art.w / 2 + 0.4;
+  }
+  label('BUILDINGS: six kinds, two of each from different seeds', 0, Z0 - 0.6, 'head');
+}
 // one sedan that goes through the four stages of damage
 let damageCar: CarArt;
 {
@@ -575,7 +594,7 @@ function setTime(t: 'day' | 'dusk' | 'night') {
 }
 
 // ------------------------------------------------------------------ the camera
-const STATIONS: [string, number, number][] = [['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['Car park', -7.4, 20.2], ['All', 0, 0]];
+const STATIONS: [string, number, number][] = [['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -21.5], ['All', 0, 0]];
 const cam = { x: -2.5, z: 4.6, yaw: -Math.PI / 2, pitch: 0.95, dist: 4.5, chase: false };
 function placeCamera() {
   if (cam.chase && ui.follow) { cam.x = ease(cam.x, ui.follow.position.x, 0.016, 0.15); cam.z = ease(cam.z, ui.follow.position.z, 0.016, 0.15); }
@@ -710,6 +729,7 @@ const ITEMS: Item[] = [];
   for (const k of ['lamp', 'bin', 'bench', 'hydrant', 'bollard', 'fuel', 'cone', 'crate'] as PropKind[]) ITEMS.push({ group: 'Prop', name: k, make: () => makeProp(k).group, sym: k !== 'bench' && k !== 'crate' && k !== 'fuel', note: k === 'bench' ? 'a back on one side' : '' });
   for (const k of ['picket', 'rail', 'wall', 'mesh'] as FenceKind[]) ITEMS.push({ group: 'Fence', name: k, make: () => makeFence(k, 1.7).group, expect: { L: 1.7, top: FENCE_H } });
   for (const k of ['round', 'palm'] as const) ITEMS.push({ group: 'Tree', name: k, make: () => makeTree(k).group });
+  for (const k of BUILDING_KINDS) for (const seed of [1, 2]) ITEMS.push({ group: 'Building', name: k + ' ' + seed, make: () => makeBuilding(k, seed + BUILDING_KINDS.indexOf(k) * 7).group, note: 'a front and a back' });
   if (buildingItem) ITEMS.push({ group: 'Street', name: 'building', make: buildingItem, note: 'door and shop front on one face' });
   let page = 0, big = false;
   const over = document.createElement('div'); over.id = 'sheet'; over.style.display = 'none'; document.body.appendChild(over);

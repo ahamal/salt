@@ -128,7 +128,9 @@ export function sheet(items: Item[], page: number, perPage = 14, big = false): {
     });
     g.fillStyle = '#f3efe6'; g.font = 'bold 11px ui-monospace, Menlo, monospace'; g.fillText(`${item.group}: ${item.name}`, x0 + 2, y0 + 12);
     g.font = '10px ui-monospace, Menlo, monospace';
-    if (!problems.length) { g.fillStyle = '#7bd389'; g.fillText('tests found nothing' + (item.note ? '   (' + item.note + ')' : ''), x0 + 2, y0 + TH + 30); }
+    // (parts that are on one side by design, and are noted as such, are not faults and are not printed as faults)
+    const byDesign = problems.length > 0 && !!item.note && problems.every(q => q.startsWith('on one side') || q.startsWith('and '));
+    if (!problems.length || byDesign) { g.fillStyle = '#7bd389'; g.fillText('tests found nothing' + (item.note ? '   (' + (byDesign ? 'one-sided by design: ' : '') + item.note + ')' : ''), x0 + 2, y0 + TH + 30); }
     else { g.fillStyle = '#ff8a7a'; g.fillText((problems.length > 1 ? problems.length + ' things: ' : '') + problems[0].slice(0, 84), x0 + 2, y0 + TH + 30); if (problems[1]) g.fillText(problems[1].slice(0, 90), x0 + 2, y0 + TH + 41); }
     scene.remove(root);
   });

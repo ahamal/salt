@@ -1195,24 +1195,36 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
   of parts (`CarArt`) in different proportions, with a few switches: an open bed, a load box on
   a bare chassis, glass all round with pillars, stripes, a scoop, a spoiler, a light bar, a
   band. The tank, the two-wheelers and the helicopter each have their own small builder.
-- **The first attempt at this batch was judged weak by the owner** (plain slabs for the van and
-  bus, a blocky helicopter, lumps for riders), and it was reworked the same day. What the
-  rework added is now the standard for every vehicle:
-  - Every car has a bonnet that slopes to the front, door mirrors, number plates, amber
-    indicators and the line of a door. These are small, but a vehicle without them looks
-    unfinished beside one that has them.
-  - A plain shape is never left plain: each vehicle gets the two or three things its real
-    counterpart is known by. The van has a roof rack with a ladder and a sliding-door rail.
-    The bus has two doors, a cooling unit on the roof and a lit destination board. The truck
-    has a roped canvas top, an exhaust stack, fuel tanks and a wind deflector. The police van
-    has a ram bar, side steps, slit windows and white bars on its roof.
-  - Riders are whole people from `people.ts`, seated, with their hands on the bars and their
-    feet on the pegs or pedals (`FigState.seat` and `grip`), not separate lumps.
-  - The tank has treads showing at the ends of its tracks, side plates, a sloping front,
-    hatches, kit on the turret, smoke launchers and blots of camouflage. The helicopter has a
-    glass bubble, a tapering boom, a fin and tailplane, and four blades with yellow tips.
-  - A new piece option, `drop`, lowers the front or back edge of a box's top, which is what
-    makes sloping bonnets, wedges and front plates possible (`shapes.ts`).
+- **Two rounds of correction from the owner on this batch (2026-12-18), which set the rule for
+  every vehicle:**
+  1. The first attempt was too plain: slabs for the van and bus, a blocky helicopter, lumps
+     for riders.
+  2. The rework overshot. It piled small parts on the tank and the police van (camouflage
+     blots, smoke launchers, kit boxes, side plates, roof bars, a spotlight), and the owner
+     could not tell what they were or whether they were misplaced. More parts made it worse.
+     The bicycle's fork leaned the wrong way and missed its wheel.
+  **The rule: only unambiguous parts.** A part goes on a vehicle only if anyone would name it
+  at a glance from the play camera: a wheel, a door, a ladder, a light bar, a gun barrel. If
+  it needs explaining, it comes off. Fewer parts, each one certain. Do not add polygons to
+  add interest.
+  - Approved by the owner as they stand: truck, taxi, compact, bus.
+  - On every car, kept: a bonnet sloping to the front, door mirrors, number plates, amber
+    indicators, the line of a door.
+  - Van: a ladder on two roof bars, and the line of its side door. Police van: a ram bar, a
+    light bar, a white band, two slit windows. Pickup: one crate in the bed.
+  - Tank: two tracks with their wheels, a hull with a sloping front, a deck, an engine
+    grille, a turret, a gun with a muzzle brake, one hatch, two headlights. The guards cover
+    only the inner half of each track so the tracks show from above.
+  - Helicopter: belly, nose, cabin, glass bubble, a white band, a tapering boom, fin and
+    tailplane, engine cover, skids, nose gun, four blades with yellow tips.
+  - Bikes: every tube is laid from one named point to another (hub, saddle, steering head)
+    with `Build.tube`, so the frame cannot miss its wheels. Riders are whole seated people.
+  **Checking for misplaced parts.** After the bicycle mistake, every vehicle was looked at one
+  at a time from dead side-on and from straight above with today's versions hidden. That
+  found one more fault of the same kind: the police van's white band ran on round its bonnet,
+  which is narrower and lower than the body, and hung in the air. A part that runs the length
+  of a vehicle must stop where the body changes width or height. Do this check for every new
+  vehicle before showing it.
 - **Still to make, 21:** the city-life vehicles, numbers 15 to 35 in the game's list (SUV,
   convertible, lowrider, limousine, scooter, box truck, tanker, garbage truck, school bus,
   ice-cream van, news van, armoured van, ambulance, fire engine, gun truck, tow truck,

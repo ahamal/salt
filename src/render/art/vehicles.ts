@@ -40,11 +40,11 @@ export const SPECS: Record<string, CarSpec> = {
   sports: { name: 'Sports', L: 1.7, W: 0.8, H: 0.42, bonnet: 0.4, boot: 0.22, bonnetDrop: 0.05, bootDrop: 0.03, belt: 0.52, roofK: 0.58, roofShift: 0.07, stripes: 1, spoiler: true },
   muscle: { name: 'Muscle', L: 1.8, W: 0.85, H: 0.46, bonnet: 0.37, boot: 0.2, bonnetDrop: 0.04, bootDrop: 0.03, belt: 0.52, roofK: 0.6, roofShift: 0.06, stripes: 2, scoop: true },
   pickup: { name: 'Pickup', L: 1.85, W: 0.85, H: 0.55, bonnet: 0.27, boot: 0.41, bonnetDrop: 0.06, bootDrop: 0.03, belt: 0.5, roofK: 0.82, roofShift: 0.02, bed: true },
-  van: { name: 'Van', L: 1.95, W: 0.9, H: 0.72, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, ribs: true, rack: true },
+  van: { name: 'Van', L: 1.95, W: 0.9, H: 0.72, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, rack: true },
   bus: { name: 'Bus', L: 3.2, W: 1.0, H: 0.85, bonnet: 0, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.4, roofK: 0.97, roofShift: 0, tz: 0.92, windows: 7, band: 0xf2f2f2, hatch: true },
   truck: { name: 'Truck', L: 2.6, W: 1.0, H: 0.8, bonnet: 0.1, boot: 0.63, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: true },
   cop: { name: 'Police car', L: 1.8, W: 0.84, H: 0.5, ...SEDAN, bar: true, panda: true },
-  swat: { name: 'Armed response van', L: 2.1, W: 0.95, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, bar: true, band: 0xf2f2f2, hatch: true, armour: true },
+  swat: { name: 'Armed response van', L: 2.1, W: 0.95, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, bar: true, band: 0xf2f2f2, armour: true },
 };
 
 /** What a vehicle is doing this frame, as the renderer would work it out from the simulation's car. */
@@ -124,7 +124,7 @@ export class CarArt {
       for (const z of [-1, 1]) pb.box(bootL, bootTop - y0, 0.05, xBoot, (bootTop + y0) / 2, z * (W * 0.48 - 0.025), WH);
       pb.box(0.05, bootTop - y0, W * 0.96, -L / 2 + 0.025, (bootTop + y0) / 2, 0, WH);
       two.box(bootL - 0.06, 0.012, W * 0.96 - 0.1, xBoot + 0.02, y0 + 0.106, 0, 0x2b2d31);
-      two.box(0.3, 0.2, 0.3, xBoot + 0.1, y0 + 0.21, -0.12, 0x9b7a4c).box(0.2, 0.14, 0.2, xBoot - 0.16, y0 + 0.18, 0.16, 0x55606a);
+      two.box(0.3, 0.2, 0.3, xBoot + 0.1, y0 + 0.21, -0.12, 0x9b7a4c);
     }
     if (s.load) {
       // a load box on a bare chassis, standing clear of the cab
@@ -153,23 +153,18 @@ export class CarArt {
       if (s.ribs) for (const k of [0.3, 0.7]) pb.box(0.05, 0.016, W * 0.86, -L / 2 + backL * k, top + 0.008, 0, WH, { tone: 0.8 }); // ribs across the roof
       two.box(0.02, (top - belt) * 0.5, W * 0.7, -L / 2 - 0.003, belt + (top - belt) * 0.5, 0, PAL.glass);                         // the back doors' glass
       roofX = xb; roofLen = backL; barX = -L / 2 + backL - 0.2; cabFront = xc + cabL / 2;
-      two.box(backL * 0.55, 0.012, W + 0.012, xb + backL * 0.18, belt + (top - belt) * 0.82, 0, DARK);               // the rail the side door slides on
       two.box(0.012, (top - y0) * 0.8, W + 0.012, xb + backL * 0.42, y0 + (top - y0) * 0.45, 0, DARK);
       two.box(0.012, (top - y0) * 0.78, 0.02, -L / 2 - 0.004, y0 + (top - y0) * 0.45, 0, DARK);                      // the join of the back doors
       if (s.rack) {
-        // a roof rack with a ladder on it
-        for (const z of [-1, 1]) two.box(backL * 0.86, 0.02, 0.03, xb, top + 0.06, z * W * 0.33, 0x2b2f33);
-        for (const k of [-0.36, 0, 0.36]) two.box(0.03, 0.05, W * 0.7, xb + backL * k, top + 0.035, 0, 0x2b2f33);
-        for (const z of [-0.16, 0.02]) two.box(backL * 0.74, 0.02, 0.02, xb, top + 0.08, z, 0xbfc5ca);
-        for (let k = 0; k < 6; k++) two.box(0.02, 0.018, 0.18, xb - backL * 0.33 + k * backL * 0.132, top + 0.08, -0.07, 0xbfc5ca);
+        // a ladder carried on two bars across the roof
+        for (const k of [-0.28, 0.28]) two.box(0.04, 0.04, W * 0.72, xb + backL * k, top + 0.03, 0, 0x2b2f33);
+        for (const z of [-0.09, 0.09]) two.box(backL * 0.78, 0.025, 0.025, xb, top + 0.065, z, 0xbfc5ca);
+        for (let k = 0; k < 5; k++) two.box(0.025, 0.02, 0.18, xb - backL * 0.32 + k * backL * 0.16, top + 0.065, 0, 0xbfc5ca);
       }
       if (s.armour) {
-        // armour: a ram bar, steps along the sides, slits for windows, a spotlight, and white bars on the roof to be known from the air
+        // armour: a ram bar across the front, and narrow slits where a van has windows
         two.box(0.05, 0.2, W * 0.74, L / 2 + 0.08, 0.26, 0, DARK).box(0.1, 0.04, 0.04, L / 2 + 0.04, 0.2, W * 0.3, DARK).box(0.1, 0.04, 0.04, L / 2 + 0.04, 0.2, -W * 0.3, DARK);
-        two.box(L * 0.5, 0.03, W + 0.16, -L * 0.06, 0.125, 0, DARK);
         for (const k of [-0.22, 0.14]) two.box(0.3, 0.07, W + 0.014, xb + backL * k, belt + (top - belt) * 0.5, 0, PAL.glass);
-        for (const z of [-1, 1]) two.box(backL * 0.5, 0.012, 0.09, xb - backL * 0.12, top + 0.006, z * 0.2, 0xf2f2f2);
-        two.box(0.08, 0.06, 0.08, -L / 2 + backL - 0.05, top + 0.03, W * 0.3, 0xdfe6e9);
       }
     } else {
       glass.box(midL - 0.02, cabH, cabW, xMid, cabH / 2, 0, PAL.glass, { tx: s.roofK, tz, dx: -s.roofShift });
@@ -208,7 +203,8 @@ export class CarArt {
       this.lights.add(this.sign);
     }
     if (s.panda) two.box(midL * 0.8, (belt - y0) * 0.66, W + 0.026, xMid, y0 + (belt - y0) * 0.52, 0, 0xf2f2f2);                    // white doors
-    if (s.band !== undefined) two.box(L * 0.9, 0.07, W + 0.026, -L * 0.02, y0 + (belt - y0) * 0.7, 0, s.band);
+    // (a band along the sides runs the length of the body proper and stops where the bonnet starts: the nose is narrower and lower, and a band carried on round it would hang in the air)
+    if (s.band !== undefined) { const b0 = -L / 2 + 0.06, b1 = (flat ? L / 2 : L / 2 - bonL) - 0.06; two.box(b1 - b0, 0.07, W + 0.026, (b0 + b1) / 2, y0 + (belt - y0) * 0.7, 0, s.band); }
     if (s.hatch) two.box(0.34, 0.02, 0.4, roofX + L * (s.windows ? 0.24 : -0.16), top + 0.01, 0, 0x8d99a6);
     if (s.bar) {
       two.box(0.1, 0.03, W * 0.62, barX, top + 0.015, 0, PAL.trim);
@@ -245,7 +241,7 @@ export class CarArt {
 
     // ---- lights: they wrap a little on to the top so they are seen from above
     this.body.add(this.lights);
-    const tailY = s.load ? y0 + 0.13 : s.tall ? belt + 0.08 : s.bed ? bootTop - 0.05 : plainBoot ? bootTop - 0.028 : belt - 0.03;
+    const tailY = s.load ? y0 + 0.13 : s.tall ? belt + 0.08 : s.bed ? bootTop - 0.05 : plainBoot ? bootTop - 0.055 : belt - 0.045;
     for (const z of [-1, 1]) {
       const hm = new THREE.MeshBasicMaterial({ color: PAL.headlightOff }); this.head.push(hm);
       this.lights.add(new THREE.Mesh(new Build().box(0.07, 0.075, 0.17, L / 2 - 0.02, flat ? belt - 0.07 : bonTop - 0.028 - SLOPE, z * (W * 0.48 - 0.11), 0xffffff).geometry(), hm));
@@ -307,7 +303,7 @@ export class CarArt {
     this.head[0].color.setHex(lit ? PAL.headlight : PAL.headlightOff);
     this.head[1].color.setHex(lit && this.damage < 1 ? PAL.headlight : this.damage >= 1 ? 0x3a3a36 : PAL.headlightOff);
     this.tailMat.color.setHex(d.brake ? PAL.brake : lit ? PAL.tail : PAL.tailOff);
-    for (const t of this.tails) t.scale.set(1, d.brake ? 1.35 : 1, d.brake ? 1.25 : 1);
+    for (const t of this.tails) t.scale.set(1, d.brake ? 1.15 : 1, d.brake ? 1.2 : 1);
     if (this.fan) this.fan.visible = lit;
     if (this.sign) (this.sign.material as THREE.MeshBasicMaterial).color.setHex(lit ? 0xffffff : 0xdedede);
     if (this.sirenR && this.sirenB) {
@@ -323,7 +319,7 @@ export class CarArt {
 
 const BURNT = new THREE.MeshLambertMaterial({ color: PAL.burnt });
 
-/** A motorbike or a bicycle, and its rider: a whole person, sitting, with their hands on the bars. */
+/** A motorbike or a bicycle, and its rider: a whole person, sitting, with their hands on the bars. Every tube is laid from one named point to another, so the frame meets itself and its wheels. */
 export class BikeArt implements VehicleArt {
   group = new THREE.Group();
   tris = 0;
@@ -331,41 +327,51 @@ export class BikeArt implements VehicleArt {
   private headMat = new THREE.MeshBasicMaterial({ color: PAL.headlightOff }); private tailMat = new THREE.MeshBasicMaterial({ color: PAL.tailOff });
   private fan: THREE.Mesh; private roll = 0; private wr: number;
   constructor(color: number, look: Look, private cycle = false) {
-    const L = cycle ? 0.95 : 1.15, wr = this.wr = cycle ? 0.14 : 0.15, add = (p: THREE.Object3D, b: Build, m: THREE.Material = SOLID) => { const x = b.mesh(m); p.add(x); this.tris += b.tris; return x; };
-    const CHROME = 0xbfc5ca, across = { rx: Math.PI / 2 }, along = { rz: -Math.PI / 2 };
+    const add = (p: THREE.Object3D, b: Build, m: THREE.Material = SOLID) => { const x = b.mesh(m); p.add(x); this.tris += b.tris; return x; };
+    const CHROME = 0xbfc5ca, across = { rx: Math.PI / 2 };
+    const wr = this.wr = cycle ? 0.14 : 0.15, hubX = cycle ? 0.335 : 0.425;
+    // the points the bike is hung on: both hubs, and the head the fork turns in
+    const R: [number, number] = [-hubX, wr], F: [number, number] = [hubX, wr], HD: [number, number] = cycle ? [0.215, 0.45] : [0.27, 0.5];
     this.group.add(this.lean);
-    const wgeo = (cycle ? new Build().prism(8, wr * 2, 0.04, 0, 0, 0, PAL.tyre, across).prism(8, 0.21, 0.045, 0, 0, 0, CHROME, across).prism(6, 0.05, 0.07, 0, 0, 0, PAL.iron, across)
-      : new Build().prism(8, wr * 2, 0.11, 0, 0, 0, PAL.tyre, across).prism(6, 0.15, 0.115, 0, 0, 0, PAL.hub, across).prism(6, 0.06, 0.13, 0, 0, 0, PAL.iron, across)).geometry();
-    const rear = new THREE.Mesh(wgeo, SOLID); rear.position.set(-L / 2 + wr, wr, 0); rear.castShadow = true; this.lean.add(rear);
-    this.fork.position.set(L / 2 - 0.2, 0.34, 0); this.lean.add(this.fork);
-    const front = new THREE.Mesh(wgeo, SOLID); front.position.set(0.2 - wr, wr - 0.34, 0); front.castShadow = true; this.fork.add(front);
+    const wgeo = (cycle ? new Build().prism(8, wr * 2, 0.04, 0, 0, 0, PAL.tyre, across).prism(8, 0.21, 0.045, 0, 0, 0, CHROME, across)
+      : new Build().prism(8, wr * 2, 0.11, 0, 0, 0, PAL.tyre, across).prism(6, 0.15, 0.115, 0, 0, 0, PAL.hub, across)).geometry();
+    const rear = new THREE.Mesh(wgeo, SOLID); rear.position.set(R[0], R[1], 0); rear.castShadow = true; this.lean.add(rear);
+    this.fork.position.set(HD[0], HD[1], 0); this.lean.add(this.fork);
+    const fx = F[0] - HD[0], fy = F[1] - HD[1];
+    const front = new THREE.Mesh(wgeo, SOLID); front.position.set(fx, fy, 0); front.castShadow = true; this.fork.add(front);
     this.wheels = [rear, front];
-    let seat: [number, number], grip: [number, number, number];
+    const body = new Build(), fk = new Build();
+    let seat: [number, number], barY: number, barZ: number;
     if (cycle) {
-      // a frame of thin tubes in the bike's colour, a saddle, a chain ring, dropped bars
-      add(this.fork, new Build().box(0.03, 0.4, 0.03, 0.01, 0.02, 0.04, color, { rz: -0.3 }).box(0.03, 0.4, 0.03, 0.01, 0.02, -0.04, color, { rz: -0.3 }).box(0.03, 0.03, 0.38, -0.06, 0.24, 0, PAL.trim)
-        .box(0.08, 0.03, 0.03, -0.03, 0.24, 0.18, PAL.trim).box(0.08, 0.03, 0.03, -0.03, 0.24, -0.18, PAL.trim));
-      add(this.lean, new Build().box(0.5, 0.035, 0.035, 0, 0.42, 0, color, { rz: 0.04 }).box(0.52, 0.035, 0.035, 0.0, 0.29, 0, color, { rz: 0.55 }).box(0.035, 0.36, 0.035, -0.17, 0.33, 0, color, { rz: 0.22 })
-        .box(0.3, 0.025, 0.025, -0.28, 0.22, 0.03, color, { rz: -0.28 }).box(0.3, 0.025, 0.025, -0.28, 0.22, -0.03, color, { rz: -0.28 }).box(0.3, 0.025, 0.025, -0.27, 0.15, 0.03, color)
-        .box(0.2, 0.04, 0.1, -0.2, 0.52, 0, 0x3a2a1c, { tx: 0.6 }).prism(8, 0.13, 0.02, -0.12, 0.16, 0.05, CHROME, across).box(0.16, 0.02, 0.03, -0.12, 0.16, 0.07, PAL.iron));
-      seat = [-0.16, 0.54]; grip = [0.3, 0.33, 0.17];
+      const BB: [number, number] = [-0.03, 0.15], S: [number, number] = [-0.12, 0.5], t = 0.03;
+      body.tube(BB[0], BB[1], S[0], S[1], t, color).tube(S[0] + 0.01, S[1] - 0.04, HD[0] - 0.01, HD[1] + 0.02, t, color).tube(BB[0], BB[1], HD[0] + 0.012, HD[1] - 0.05, t, color);
+      for (const z of [-0.035, 0.035]) body.tube(BB[0], BB[1], R[0], R[1], t * 0.8, color, z).tube(S[0] + 0.01, S[1] - 0.05, R[0], R[1], t * 0.8, color, z);
+      body.box(0.18, 0.035, 0.09, S[0], S[1] + 0.015, 0, 0x3a2a1c).prism(8, 0.11, 0.015, BB[0], BB[1], 0.05, CHROME, across);
+      for (const z of [-0.035, 0.035]) fk.tube(0.012, -0.05, fx, fy, t * 0.8, color, z);
+      fk.tube(0.012, -0.05, -0.02, 0.17, t, color);
+      seat = [S[0], S[1] + 0.0325]; barY = 0.17; barZ = 0.17;
+      fk.box(0.03, 0.03, barZ * 2 + 0.04, -0.02, barY, 0, PAL.trim);
     } else {
-      add(this.fork, new Build().box(0.045, 0.4, 0.045, 0.0, 0.0, 0.07, CHROME, { rz: -0.3 }).box(0.045, 0.4, 0.045, 0.0, 0.0, -0.07, CHROME, { rz: -0.3 })
-        .box(0.04, 0.04, 0.5, -0.09, 0.26, 0, PAL.trim).box(0.26, 0.03, 0.12, 0.05, -0.02, 0, color, { drop: 0.03, dropBack: 0.03 })
-        .box(0.1, 0.14, 0.2, 0.0, 0.14, 0, color, { tx: 0.6, tz: 0.8 }).box(0.04, 0.05, 0.05, -0.1, 0.33, 0.2, PAL.trim).box(0.04, 0.05, 0.05, -0.1, 0.33, -0.2, PAL.trim));
-      this.fork.add(new THREE.Mesh(new Build().box(0.04, 0.09, 0.12, 0.05, 0.13, 0, 0xffffff).geometry(), this.headMat));
-      add(this.lean, new Build().box(0.34, 0.17, 0.16, 0, 0.22, 0, PAL.iron).box(0.16, 0.1, 0.22, 0.03, 0.3, 0, 0x2b2f33).prism(6, 0.06, 0.52, -0.26, 0.17, 0.1, CHROME, along).prism(6, 0.085, 0.14, -0.46, 0.18, 0.1, CHROME, along)
-        .box(0.3, 0.13, 0.2, 0.08, 0.41, 0, color, { tx: 0.8, tz: 0.75, drop: 0.03 }).box(0.38, 0.05, 0.19, -0.2, 0.44, 0, PAL.trim, { tz: 0.85 })
-        .box(0.24, 0.05, 0.14, -0.4, 0.38, 0, color, { dropBack: 0.04, tz: 0.8 }).box(0.03, 0.06, 0.16, -0.53, 0.3, 0, 0xf2f2f2)
-        .box(0.1, 0.03, 0.3, -0.02, 0.17, 0, PAL.iron));
-      this.lean.add(new THREE.Mesh(new Build().box(0.04, 0.05, 0.1, -L / 2 + 0.05, 0.4, 0, 0xffffff).geometry(), this.tailMat));
-      seat = [-0.14, 0.465]; grip = [0.39, 0.4, 0.2];
+      body.box(0.3, 0.18, 0.16, -0.02, 0.24, 0, PAL.iron);                                                    // the engine
+      body.box(0.3, 0.12, 0.2, 0.06, 0.42, 0, color, { tx: 0.8, tz: 0.8 });                                    // the tank
+      body.box(0.36, 0.05, 0.18, -0.24, 0.42, 0, PAL.trim);                                                    // the seat
+      body.box(0.26, 0.04, 0.13, -0.42, 0.34, 0, color);                                                       // the rear mudguard
+      for (const z of [-0.07, 0.07]) body.tube(-0.1, 0.2, R[0], R[1], 0.04, PAL.iron, z);                      // the arm the back wheel is on
+      body.tube(-0.05, 0.17, -0.5, 0.2, 0.055, CHROME, 0.11);                                                  // the exhaust
+      for (const z of [-0.065, 0.065]) fk.tube(0, 0, fx, fy, 0.04, CHROME, z);
+      fk.box(0.24, 0.03, 0.12, fx, fy + 0.17, 0, color).box(0.08, 0.1, 0.14, 0.05, 0.02, 0, PAL.trim);         // the front mudguard, and the lamp's housing
+      barY = 0.1; barZ = 0.2;
+      fk.tube(0, 0, -0.02, barY, 0.04, PAL.trim).box(0.04, 0.04, barZ * 2 + 0.06, -0.02, barY, 0, PAL.trim);
+      this.fork.add(new THREE.Mesh(new Build().box(0.02, 0.07, 0.1, 0.1, 0.02, 0, 0xffffff).geometry(), this.headMat));
+      this.lean.add(new THREE.Mesh(new Build().box(0.03, 0.04, 0.1, -0.56, 0.34, 0, 0xffffff).geometry(), this.tailMat));
+      seat = [-0.17, 0.445];
     }
-    // the rider is one of the city's people, sat on the saddle: hips on the seat, hands to the bars, feet to the pegs or pedals
-    const f = this.rider = new Figure(look);
-    f.root.position.set(seat[0], seat[1] - 0.26, 0); f.s.seat = cycle ? 2 : 1; f.s.grip = grip;
+    add(this.lean, body); add(this.fork, fk);
+    // the rider is one of the city's people, sat on the saddle: hips on the seat, hands on the bars
+    const f = this.rider = new Figure(look), rx = seat[0], ry = seat[1] - 0.26;
+    f.root.position.set(rx, ry, 0); f.s.seat = cycle ? 2 : 1; f.s.grip = [HD[0] - 0.02 - rx, HD[1] + barY - ry, barZ];
     this.lean.add(f.root); this.tris += f.tris;
-    this.fan = new THREE.Mesh(FAN, ADD); this.fan.position.set(L / 2, 0.02, 0); this.fan.scale.set(0.8, 1, 0.6); this.group.add(this.fan);
+    this.fan = new THREE.Mesh(FAN, ADD); this.fan.position.set(hubX + wr, 0.02, 0); this.fan.scale.set(0.8, 1, 0.6); this.group.add(this.fan);
   }
   update(dt: number, d: CarDrive) {
     for (const w of this.wheels) w.rotation.z -= (d.speed / this.wr) * dt;
@@ -379,46 +385,30 @@ export class BikeArt implements VehicleArt {
   }
 }
 
-/** A tank: a wide hull on tracks with a sloping front, and a turret with a long gun that turns apart from it. */
+/** A tank, in as few plain parts as say "tank": two tracks with their wheels, a hull with a sloping front, a turret, a long gun. */
 export class TankArt implements VehicleArt {
   group = new THREE.Group();
   tris = 0;
   private turret = new THREE.Group(); private rollers: THREE.Mesh[] = []; private head = new THREE.MeshBasicMaterial({ color: PAL.headlightOff });
   constructor(color: number) {
     const L = 2.3, W = 1.2, add = (p: THREE.Object3D, b: Build) => { const m = b.mesh(); p.add(m); this.tris += b.tris; return m; };
-    const tone = (k: number) => new THREE.Color(color).multiplyScalar(k).getHex(), dark = tone(0.72), CAMO = 0x33371a, SAND = 0x6e6a3a, TRACK = 0x16181b, along = { rz: -Math.PI / 2 };
-    const b = new Build(), tz = W / 2 - 0.13;
-    for (const z of [-1, 1]) {
-      // each track: a dark band with its ends sloping up, treads showing where the guard stops, and plates hung along its side
-      b.box(L * 0.9, 0.26, 0.26, 0, 0.14, z * tz, TRACK).box(0.2, 0.26, 0.26, L * 0.49, 0.18, z * tz, TRACK, { rz: -0.55 }).box(0.2, 0.26, 0.26, -L * 0.49, 0.18, z * tz, TRACK, { rz: 0.55 });
-      for (let k = 0; k < 4; k++) for (const e of [-1, 1]) b.box(0.035, 0.02, 0.27, e * (L * 0.36 + k * 0.085), 0.275 + (k > 1 ? -0.02 * (k - 1) : 0), z * tz, 0x3a3f45);
-      b.box(L * 0.64, 0.035, 0.3, -0.02, 0.3, z * tz, color, { tz: 0.9 });
-      for (let k = 0; k < 4; k++) b.box(0.36, 0.13, 0.025, -L * 0.24 + k * 0.37, 0.235, z * (W / 2 + 0.005), k % 2 ? dark : color);
-    }
-    b.box(L * 0.9, 0.24, W - 0.52, -0.02, 0.26, 0, color).box(0.56, 0.24, W - 0.52, L * 0.34, 0.26, 0, dark, { drop: 0.19 });   // the hull, and its sloping front plate
-    b.box(L * 0.62, 0.13, W - 0.4, -0.12, 0.445, 0, color, { tx: 0.92, tz: 0.9 });                                             // the deck the turret sits on
-    // on the back deck: two grilles over the engine, two exhausts, two fuel drums, a box of tools
-    for (const z of [-1, 1]) b.box(0.34, 0.015, 0.26, -L * 0.3, 0.515, z * 0.19, TRACK).prism(6, 0.07, 0.16, -L * 0.45, 0.46, z * 0.36, TRACK, along).prism(8, 0.2, 0.34, -L * 0.47, 0.37, z * 0.22, dark, { rx: Math.PI / 2 });
-    b.box(0.3, 0.09, 0.14, L * 0.12, 0.38, -(W / 2 - 0.16), SAND);
-    // camouflage: a few blots of darker green and sand on the flat tops
-    b.box(0.5, 0.012, 0.36, -L * 0.1, 0.516, 0.2, CAMO, { ry: 0.5 }).box(0.36, 0.012, 0.3, L * 0.3, 0.4, -0.12, SAND, { ry: -0.3, rz: -0.33 }).box(0.6, 0.012, 0.22, L * 0.05, 0.322, tz, CAMO).box(0.5, 0.012, 0.22, -L * 0.16, 0.322, -tz, SAND);
+    const dark = new THREE.Color(color).multiplyScalar(0.72).getHex(), TRACK = 0x16181b, along = { rz: -Math.PI / 2 }, tz = W / 2 - 0.13;
+    const b = new Build();
+    for (const z of [-1, 1]) b.box(L * 0.82, 0.26, 0.26, 0, 0.14, z * tz, TRACK, { tx: 1.2 }).box(L * 0.8, 0.035, 0.17, 0, 0.2875, z * (tz - 0.045), color); // a track, longer at the top than on the ground, and a guard over its inner half, so the track shows from above
+    b.box(L * 0.96, 0.24, W - 0.52, 0, 0.27, 0, color, { drop: 0.13 });                                       // the hull, its front sloping away
+    b.box(L * 0.6, 0.1, W - 0.3, -0.12, 0.435, 0, color, { tx: 0.92, tz: 0.92 });                             // the deck the turret sits on
+    b.box(0.36, 0.015, 0.5, -L * 0.34, 0.4, 0, TRACK);                                                        // the grille over the engine
     add(this.group, b);
-    for (const z of [-1, 1]) this.group.add(new THREE.Mesh(new Build().box(0.05, 0.06, 0.1, L * 0.43, 0.34, z * 0.2, 0xffffff).geometry(), this.head));
-    const wgeo = new Build().prism(8, 0.21, 0.02, 0, 0, 0, 0x3a3f45, { rx: Math.PI / 2 }).prism(6, 0.09, 0.03, 0, 0, 0, dark, { rx: Math.PI / 2 }).geometry();
-    for (const z of [-1, 1]) for (let k = 0; k < 6; k++) { const w = new THREE.Mesh(wgeo, SOLID); w.position.set(-L * 0.4 + k * L * 0.16, 0.115, z * (W / 2 + 0.003)); this.group.add(w); this.rollers.push(w); }
+    for (const z of [-1, 1]) this.group.add(new THREE.Mesh(new Build().box(0.05, 0.06, 0.1, L * 0.47, 0.25, z * 0.2, 0xffffff).geometry(), this.head));
+    const wgeo = new Build().prism(8, 0.22, 0.02, 0, 0, 0, 0x3a3f45, { rx: Math.PI / 2 }).prism(6, 0.09, 0.03, 0, 0, 0, dark, { rx: Math.PI / 2 }).geometry();
+    for (const z of [-1, 1]) for (let k = 0; k < 5; k++) { const w = new THREE.Mesh(wgeo, SOLID); w.position.set(-L * 0.34 + k * L * 0.17, 0.115, z * (W / 2 + 0.003)); this.group.add(w); this.rollers.push(w); }
     this.turret.position.set(-0.08, 0, 0); this.group.add(this.turret);
-    const t = new Build();
-    t.prism(8, 0.78, 0.2, 0, 0.615, 0, color, { tx: 0.8, tz: 0.8 }).box(0.3, 0.16, 0.34, 0.33, 0.61, 0, dark, { drop: 0.04 });               // the turret and the gun's mantlet
-    t.prism(6, 0.1, 1.1, 0.95, 0.62, 0, dark, along).prism(6, 0.15, 0.2, 0.86, 0.62, 0, color, along).prism(6, 0.15, 0.14, 1.5, 0.62, 0, TRACK, along); // the barrel, its sleeve and its muzzle
-    t.prism(6, 0.24, 0.07, -0.1, 0.75, 0.14, dark).box(0.22, 0.02, 0.22, -0.2, 0.83, 0.14, color, { rz: 0.9 }).box(0.22, 0.04, 0.04, 0.02, 0.8, 0.14, TRACK); // the commander's hatch, open, and a gun on it
-    t.prism(6, 0.2, 0.03, -0.02, 0.73, -0.16, dark);                                                                                              // the loader's hatch, shut
-    t.box(0.2, 0.14, 0.5, -0.44, 0.6, 0, SAND).box(0.02, 0.16, 0.54, -0.55, 0.6, 0, TRACK);                                                       // kit strapped on the back
-    for (const z of [-1, 1]) for (let k = 0; k < 3; k++) t.prism(6, 0.05, 0.1, 0.24 + k * 0.03, 0.66, z * (0.3 + k * 0.035), TRACK, { rz: -1.1 }); // smoke launchers
-    t.box(0.015, 0.5, 0.015, -0.3, 0.95, -0.24, TRACK).box(0.4, 0.012, 0.3, -0.05, 0.722, -0.02, CAMO, { ry: 0.7 });                              // aerial, and a blot of camouflage
-    add(this.turret, t);
+    add(this.turret, new Build().prism(8, 0.76, 0.2, 0, 0.585, 0, color, { tx: 0.8, tz: 0.8 })
+      .prism(6, 0.1, 1.14, 0.9, 0.59, 0, dark, along).prism(6, 0.15, 0.14, 1.5, 0.59, 0, TRACK, along)        // the gun, and the brake on its muzzle
+      .prism(6, 0.24, 0.04, -0.1, 0.705, 0.12, dark));                                                         // the hatch
   }
   update(dt: number, d: CarDrive) {
-    for (const w of this.rollers) w.rotation.z -= (d.speed / 0.105) * dt;
+    for (const w of this.rollers) w.rotation.z -= (d.speed / 0.11) * dt;
     this.turret.rotation.y = -(d.turret ?? 0);
     this.head.color.setHex(d.night ? PAL.headlight : PAL.headlightOff);
   }
@@ -429,31 +419,25 @@ export class HeliArt implements VehicleArt {
   group = new THREE.Group();
   tris = 0;
   private rotor = new THREE.Group(); private tail = new THREE.Group(); private disc: THREE.Mesh; private bladeMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true });
-  private red = new THREE.MeshBasicMaterial({ color: 0x5a1616 }); private navR = new THREE.MeshBasicMaterial({ color: 0x7a1f1f }); private navG = new THREE.MeshBasicMaterial({ color: 0x1f5a2a }); private t = 0;
+  private red = new THREE.MeshBasicMaterial({ color: 0x5a1616 }); private t = 0;
   constructor(color: number) {
     const L = 2.3, W = 0.9, add = (p: THREE.Object3D, b: Build, m: THREE.Material = SOLID) => { const x = b.mesh(m); p.add(x); this.tris += b.tris; return x; };
-    const dark = new THREE.Color(color).multiplyScalar(0.7).getHex(), SKID = 0x16181b, WHITE = 0xf2efe6, b = new Build(), along = { rz: -Math.PI / 2 };
-    b.box(L * 0.5, 0.2, W * 0.7, L * 0.14, 0.35, 0, color, { tz: 0.92 });                                              // the belly
-    b.box(L * 0.16, 0.2, W * 0.56, L * 0.44, 0.35, 0, color, { drop: 0.13, tz: 0.7 });                                 // the nose, sloping away under the glass
-    b.box(L * 0.27, 0.32, W * 0.7, L * 0.03, 0.61, 0, color, { tx: 0.86, tz: 0.78, dx: -0.02 });                       // the cabin
-    b.box(L * 0.3, 0.3, W * 0.66, L * 0.31, 0.6, 0, PAL.glass, { tx: 0.34, tz: 0.66, dx: -0.13 });                     // the bubble
-    b.box(L * 0.3, 0.012, 0.06, L * 0.27, 0.72, 0, color, { rz: -0.42 });                                               // the frame down the middle of the glass
-    for (const z of [-1, 1]) b.box(L * 0.14, 0.16, 0.02, L * 0.04, 0.63, z * W * 0.33, PAL.glass, { rx: z * 0.17 }).box(L * 0.52, 0.05, 0.02, L * 0.13, 0.4, z * (W * 0.345), WHITE); // door windows, a white band
-    b.prism(6, 0.24, L * 0.52, -L * 0.32, 0.6, 0, color, { rz: Math.PI / 2, tx: 0.4, tz: 0.4 });                        // the tail boom, tapering
-    b.box(0.06, 0.02, 0.2, -L * 0.36, 0.6, 0, WHITE).box(0.06, 0.02, 0.17, -L * 0.42, 0.6, 0, WHITE);
-    b.box(0.26, 0.46, 0.05, -L * 0.52, 0.8, 0, dark, { tx: 0.45, dx: -0.1 }).box(0.2, 0.035, 0.5, -L * 0.46, 0.63, 0, dark, { tx: 0.7 }); // fin and tailplane
-    for (const z of [-1, 1]) b.box(0.16, 0.12, 0.03, -L * 0.46, 0.64, z * 0.25, dark);
-    b.box(0.03, 0.14, 0.03, -L * 0.55, 0.5, 0, SKID, { rz: -0.5 });                                                     // the tail skid
+    const dark = new THREE.Color(color).multiplyScalar(0.7).getHex(), SKID = 0x16181b, b = new Build();
+    b.box(L * 0.5, 0.2, W * 0.7, L * 0.14, 0.35, 0, color, { tz: 0.92 });                                      // the belly
+    b.box(L * 0.16, 0.2, W * 0.56, L * 0.44, 0.35, 0, color, { drop: 0.13, tz: 0.7 });                         // the nose, sloping away under the glass
+    b.box(L * 0.27, 0.32, W * 0.7, L * 0.03, 0.61, 0, color, { tx: 0.86, tz: 0.78, dx: -0.02 });               // the cabin
+    b.box(L * 0.3, 0.3, W * 0.66, L * 0.31, 0.6, 0, PAL.glass, { tx: 0.34, tz: 0.66, dx: -0.13 });             // the bubble
+    for (const z of [-1, 1]) b.box(L * 0.52, 0.05, 0.02, L * 0.13, 0.4, z * (W * 0.345), 0xf2efe6);            // a white band along each side
+    b.prism(6, 0.24, L * 0.52, -L * 0.32, 0.6, 0, color, { rz: Math.PI / 2, tx: 0.4, tz: 0.4 });               // the tail boom, tapering
+    b.box(0.26, 0.46, 0.05, -L * 0.52, 0.8, 0, dark, { tx: 0.45, dx: -0.1 }).box(0.2, 0.035, 0.5, -L * 0.46, 0.63, 0, dark); // fin and tailplane
     b.box(0.56, 0.15, 0.36, L * 0.03, 0.83, 0, dark, { tx: 0.7, tz: 0.7 }).prism(6, 0.09, 0.16, L * 0.08, 0.94, 0, 0x2b2b2b); // engine cover and mast
     for (const z of [-1, 1]) {
-      b.prism(6, 0.08, 0.18, -L * 0.1, 0.8, z * 0.17, 0x2b2b2b, along);                                                 // exhausts
-      b.box(L * 0.56, 0.04, 0.05, L * 0.12, 0.03, z * W * 0.46, SKID).box(0.16, 0.04, 0.05, L * 0.12 + L * 0.31, 0.065, z * W * 0.46, SKID, { rz: 0.5 });
-      for (const x of [-1, 1]) b.box(0.04, 0.3, 0.04, L * 0.12 + x * L * 0.15, 0.15, z * W * 0.4, SKID, { rx: z * -0.25 });
+      b.box(L * 0.56, 0.04, 0.05, L * 0.12, 0.03, z * W * 0.4, SKID);
+      for (const x of [-1, 1]) b.box(0.04, 0.24, 0.04, L * 0.12 + x * L * 0.15, 0.15, z * W * 0.4, SKID);
     }
-    b.box(0.34, 0.06, 0.06, L * 0.42, 0.22, 0, 0x111111).prism(6, 0.1, 0.06, L * 0.3, 0.22, 0, 0x2b2b2b);              // nose gun and searchlight
+    b.box(0.34, 0.06, 0.06, L * 0.42, 0.22, 0, 0x111111);                                                       // the nose gun
     add(this.group, b);
     this.group.add(new THREE.Mesh(new Build().box(0.05, 0.05, 0.05, -L * 0.54, 1.05, 0, 0xffffff).geometry(), this.red));
-    this.group.add(new THREE.Mesh(new Build().box(0.05, 0.04, 0.03, L * 0.1, 0.48, -W * 0.36, 0xffffff).geometry(), this.navR), new THREE.Mesh(new Build().box(0.05, 0.04, 0.03, L * 0.1, 0.48, W * 0.36, 0xffffff).geometry(), this.navG));
     this.rotor.position.set(L * 0.08, 1.03, 0); this.group.add(this.rotor);
     const rb = new Build().prism(6, 0.2, 0.06, 0, 0, 0, 0x2b2b2b);
     for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2 + 0.3, c = Math.cos(a), s = -Math.sin(a); rb.box(1.22, 0.022, 0.13, c * 0.7, 0, s * 0.7, 0x15181c, { ry: a }).box(0.14, 0.024, 0.13, c * 1.36, 0, s * 1.36, 0xf1c40f, { ry: a }); }
@@ -461,7 +445,7 @@ export class HeliArt implements VehicleArt {
     this.disc = new THREE.Mesh(new THREE.RingGeometry(0.15, 1.43, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x15181c, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
     this.rotor.add(this.disc);
     this.tail.position.set(-L * 0.53, 0.84, 0.07); this.group.add(this.tail);
-    add(this.tail, new Build().box(0.46, 0.06, 0.02, 0, 0, 0, 0x15181c).box(0.06, 0.46, 0.02, 0, 0, 0.001, 0x15181c).prism(6, 0.08, 0.04, 0, 0, 0, 0x2b2b2b, { rx: Math.PI / 2 }), this.bladeMat);
+    add(this.tail, new Build().box(0.46, 0.06, 0.02, 0, 0, 0, 0x15181c).box(0.06, 0.46, 0.02, 0, 0, 0.001, 0x15181c), this.bladeMat);
   }
   update(dt: number, d: CarDrive) {
     const r = d.rotor ?? 0; this.t += dt;
@@ -469,7 +453,6 @@ export class HeliArt implements VehicleArt {
     // at speed the blades are half there over a faint disc, so they read as turning and do not strobe
     this.disc.visible = r > 0.5; this.bladeMat.opacity = r > 0.5 ? 0.55 : 1;
     this.red.color.setHex(Math.floor(this.t * 1.5) % 2 === 0 ? 0xff2222 : 0x5a1616);
-    this.navR.color.setHex(d.night ? 0xff3b30 : 0x7a1f1f); this.navG.color.setHex(d.night ? 0x3bff6a : 0x1f5a2a);
   }
 }
 

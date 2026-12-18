@@ -58,6 +58,11 @@ export class Build {
   /** A prism of n sides standing on its end: d across, h high. Turn it with rx or rz to lay it down. */
   prism(n: number, d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(prismGeo(n), d, h, d, x, y, z, color, o); }
 
+  /** A bar from one point to another in the upright plane that runs front to back (x forward, y up), at a given z: frames, forks, struts. Laid from point to point, it cannot miss what it joins. */
+  tube(x0: number, y0: number, x1: number, y1: number, thick: number, color: number, z = 0) {
+    return this.add(BOX, Math.hypot(x1 - x0, y1 - y0) + thick * 0.5, thick, thick, (x0 + x1) / 2, (y0 + y1) / 2, z, color, { rz: Math.atan2(y1 - y0, x1 - x0) });
+  }
+
   /** A faceted lump, d across and h high: tree tops and shrubs. */
   lump(d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(LUMP, d, h, d, x, y, z, color, o); }
 

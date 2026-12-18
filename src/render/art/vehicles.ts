@@ -166,7 +166,8 @@ export class CarArt {
         for (const k of [-0.22, 0.14]) two.box(0.3, 0.07, W + 0.014, xb + backL * k, belt + (top - belt) * 0.5, 0, PAL.glass);
       }
       // the police finish on a van: a white roof, as the police car has (its white doors are put on below)
-      if (s.panda) two.box(backL - 0.1, 0.014, W * 0.86, xb, top + 0.007, 0, 0xf2f2f2);
+      // (it covers the roof edge to edge: a smaller white panel set in from the edges read as a second, raised roof)
+      if (s.panda) two.box(backL + 0.004, 0.012, W + 0.004, xb, top + 0.006, 0, 0xf2f2f2);
     } else {
       glass.box(midL - 0.02, cabH, cabW, xMid, cabH / 2, 0, PAL.glass, { tx: s.roofK, tz, dx: -s.roofShift });
       roof.box(roofLen + 0.02, 0.03, cabW * tz + 0.02, roofX, cabH + 0.015, 0, roofCol);
@@ -386,7 +387,7 @@ export class BikeArt implements VehicleArt {
   }
 }
 
-/** A tank. Heavy shapes, each plainly what it is: cleated tracks on big wheels, a hull with a sloping front, an angular turret with a thick gun, a hatch with a machine gun on it. */
+/** A tank. Heavy shapes, each plainly what it is: cleated tracks on big wheels, a hull with a sloping front, an angular turret with a thick gun, two round hatches flat on its top. */
 export class TankArt implements VehicleArt {
   group = new THREE.Group();
   tris = 0;
@@ -414,8 +415,7 @@ export class TankArt implements VehicleArt {
     t.box(0.28, 0.17, 0.56, -0.5, 0.6, 0, color, { tz: 0.85 });                                                  // and the overhang at its back
     t.box(0.14, 0.2, 0.32, 0.68, 0.57, 0, dark);                                                                 // the block the gun is set in
     t.prism(6, 0.13, 0.86, 1.16, 0.57, 0, dark, along).prism(6, 0.2, 0.17, 1.6, 0.57, 0, TRACK, along);          // the gun, and the brake on its muzzle
-    t.prism(8, 0.27, 0.08, -0.1, 0.77, 0.15, color).prism(6, 0.16, 0.02, -0.1, 0.815, 0.15, dark);               // the commander's hatch
-    t.box(0.05, 0.08, 0.05, 0.04, 0.8, 0.15, TRACK).box(0.34, 0.05, 0.05, 0.16, 0.85, 0.15, TRACK);              // a machine gun mounted beside it
+    t.prism(8, 0.26, 0.03, -0.08, 0.745, 0.15, dark).prism(8, 0.2, 0.03, -0.02, 0.745, -0.17, dark);              // two round hatches, flat on its top
     add(this.turret, t);
   }
   update(dt: number, d: CarDrive) {

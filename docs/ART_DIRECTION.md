@@ -1212,13 +1212,15 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
     indicators, the line of a door.
   - Van: a ladder on two roof bars, and the line of its side door. Pickup: an empty bed.
   - Police van: the police car's finish (white roof, white panels along the sides, light bar),
-    with a ram bar and two slit windows.
+    with a ram bar and two slit windows. The white covers the roof edge to edge: a smaller
+    white panel set in from the edges read as a second, raised roof.
   - Tank. Stripping it to a slab with a turret was a second overcorrection: the owner found
     it too simple and weaker. **Unambiguous does not mean bare. Strength comes from heavy,
     plain shapes, not from small extras.** It now has cleated tracks on five big wheels, a
     darker lower hull, an upper hull with a sloping front, an engine deck with a grille, an
     angular turret with a wedge front and an overhang behind, a thick gun set in a block with
-    a brake on its muzzle, and a hatch with a machine gun beside it. Every one of those can
+    a brake on its muzzle, and two round hatches flat on the turret's top (a raised hatch with
+    a machine gun read as a second small turret, and came off). Every one of those can
     be named at a glance.
   - Helicopter: belly, nose, cabin, glass bubble, a white band, a tapering boom, fin and
     tailplane, engine cover, skids, nose gun, four blades with yellow tips.

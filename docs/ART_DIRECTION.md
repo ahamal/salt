@@ -1190,7 +1190,7 @@ into the game. The lab has a car park (the "Car park" button) with each vehicle 
 standing in front of today's version, in the order of the game's own list. The list of what is
 made is `VEHICLES` in `src/render/art/vehicles.ts`.
 
-- **Made, 15 of 36:** compact, sedan, taxi, sports, muscle, pickup, van, bus, truck, police
+- **The first 15:** compact, sedan, taxi, sports, muscle, pickup, van, bus, truck, police
   car, armed response van, tank, motorbike, bicycle, helicopter. The first eleven are one set
   of parts (`CarArt`) in different proportions, with a few switches: an open bed, a load box on
   a bare chassis, glass all round with pillars, stripes, a scoop, a spoiler, a light bar, a
@@ -1238,12 +1238,22 @@ made is `VEHICLES` in `src/render/art/vehicles.ts`.
   which is narrower and lower than the body, and hung in the air. A part that runs the length
   of a vehicle must stop where the body changes width or height. Do this check for every new
   vehicle before showing it.
-- **Still to make, 21:** the city-life vehicles, numbers 15 to 35 in the game's list (SUV,
-  convertible, lowrider, limousine, scooter, box truck, tanker, garbage truck, school bus,
-  ice-cream van, news van, armoured van, ambulance, fire engine, gun truck, tow truck,
-  forklift, golf cart, police bike, speedboat, dinghy).
-- Several of the new ones also drive the ring road: bus, truck, pickup and muscle car joined
-  the six that were there.
+- **All 36 are now made** (2026-12-18), the last 21 in one pass at the standard above and each
+  put through the check sheet before being shown:
+  - Fifteen more are the same car parts (`CarArt`) with switches: SUV (roof rails),
+    convertible (no roof: a windscreen, two seats, a folded hood), lowrider (a white roof and a
+    bright sill), limousine (five windows a side, a sunroof), box truck, tanker (a round tank
+    with three hatches), garbage truck (a body and a dark hopper), school bus (a bonnet and a
+    black band), ice-cream van (a cone and a serving hatch), news van (a dish on a mast),
+    armoured van (slit windows), ambulance (a red cross and a light bar), fire engine (a
+    ladder on a lower body), gun truck (a gun on a post in the bed), tow truck (a flat back, a
+    post and a boom).
+  - The scooter and the police bike are the bike builder with two more kinds. The forklift, the
+    golf cart and the two boats have a small builder each, and each carries a seated driver
+    from `people.ts` (`sitter`, riding kind 3).
+  - What the check found in this pass, fixed before showing: the forklift's forks hung below
+    the plate that carries them; the dinghy's driver's feet went through its hull; the gun
+    truck's barrel ran into the back of its cab; the scooter's rider could not reach the bars.
 
 ### 17.9 The check sheet (2026-12-18)
 
@@ -1257,7 +1267,7 @@ a set of plain tests found (`src/lab/audit.ts`):
 - a thing that is off its middle, or has a part on one side with no match on the other;
 - a vehicle that is not the length, width or height the simulation gives it.
 
-The list of items is `ITEMS` in `src/lab/lab.ts`: 8 people, 6 hats, 6 weapons in the hand, 15
+The list of items is `ITEMS` in `src/lab/lab.ts`: 8 people, 6 hats, 6 weapons in the hand, all 36
 vehicles, 8 props, 4 fences, 2 trees and the building. **Anything new is added to that list,
 and is looked at on the sheet, before it is shown to the owner.** The play camera hides these
 faults; the flat views do not.

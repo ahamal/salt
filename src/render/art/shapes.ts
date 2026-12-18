@@ -19,6 +19,8 @@ export interface PieceOpt {
   dx?: number; dz?: number;
   /** How far the top is lowered at its front (+x) edge and at its back edge: a sloping bonnet, a wedge. */
   drop?: number; dropBack?: number;
+  /** The width of the front (+x) end against the back: under 1 for a nose that narrows, as a boat's bow does. */
+  nose?: number;
   /** Turn the piece, in radians, about x, then y, then z. */
   rx?: number; ry?: number; rz?: number;
   /** Multiplies the colour: under 1 for a darker tone of the same paint. */
@@ -48,6 +50,7 @@ export class Build {
     for (let i = 0; i < p.count; i++) {
       let vx = p.getX(i) * sx, vz = p.getZ(i) * sz;
       let vy = p.getY(i) * sy;
+      if (o?.nose !== undefined && vx > 0) vz *= o.nose;
       if (vy > 0) { if (o?.drop && vx > 0) vy -= o.drop; if (o?.dropBack && vx < 0) vy -= o.dropBack; vx = vx * tx + dx; vz = vz * tz + dz; }
       this.v.set(vx, vy, vz).applyMatrix4(this.m);
       this.pos.push(this.v.x + x, this.v.y + y, this.v.z + z);

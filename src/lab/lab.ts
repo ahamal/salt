@@ -309,15 +309,15 @@ function ringAt(s: number, off: number, out: { x: number; z: number; h: number; 
 }
 // the car park: every vehicle made so far, in the game's own order, each with today's version behind it
 {
-  const CX = 0, Z0 = 16.2, DEPTH = 11.5, PER = 8, PITCH = 3.7, g = new Build();
+  const CX = 0, Z0 = 16.2, PER = 8, PITCH = 3.7, DEPTH = Math.ceil(VEHICLES.length / PER) * 5.2 + 1.4, g = new Build();
   g.box(PER * PITCH + 3, 0.3, DEPTH, CX, -0.15, Z0 + DEPTH / 2, 0x4a4c52);
-  label('CAR PARK: every vehicle made so far', CX, Z0 + 0.5, 'head');
+  label('CAR PARK: every vehicle in the game', CX, Z0 + 0.5, 'head');
   VEHICLES.forEach((v, i) => {
     const row = Math.floor(i / PER), col = i % PER, x = CX + (col - (PER - 1) / 2) * PITCH, zo = Z0 + 2 + row * 5.2, zn = zo + 2.3;
     for (const s of [-1, 1]) g.box(0.05, 0.006, 4.6, x + s * PITCH / 2, 0.004, zo + 1.2, PAL.paint);
     const art = v.make(v.color); place(art.group, x, zn, 0); count(art.tris);
     const old = models.makeCar({ type: v.type, color: v.color } as any); place(old, x, zo, 0); olds.push(old);
-    const rider = old.getObjectByName('rider'); if (rider) rider.visible = true;
+    const rider = old.getObjectByName('rider') ?? old.getObjectByName('driver'); if (rider) rider.visible = true;
     label(v.name, x, zn + 0.85); if (col === 0) label("today's", x - 1.6, zo, 'old');
     ticks.push((dt, t) => art.update(dt, { ...STILL, steer: Math.sin(t * 1.2 + i), brake: Math.sin(t * 0.8 + i) > 0.6, siren: true, night: night() && i % 2 === 0, turret: Math.sin(t * 0.5) * 1.2, rotor: 1 }));
     const or = old.getObjectByName('rotor'), ot = old.getObjectByName('trotor'), tur = old.getObjectByName('turret');
@@ -704,8 +704,8 @@ const ITEMS: Item[] = [];
     const d = CARS[v.type];
     ITEMS.push({ group: 'Vehicle', name: v.name, make: () => { const a = v.make(v.color); for (let i = 0; i < 3; i++) a.update(1 / 60, { ...STILL, rotor: 0 }); return a.group; }, sym: v.key !== 'heli',
       // (a tank's gun reaches past its hull, a helicopter's rotor past everything, and a bike is measured without its rider: those sizes are not tested)
-      expect: v.key === 'tank' ? { W: d.wid, top: 0.14 + d.hgt } : v.key === 'heli' ? { top: 0.14 + d.hgt } : v.key === 'moto' || v.key === 'bicycle' ? { L: d.len } : { L: d.len, W: d.wid, top: 0.14 + d.hgt },
-      note: ({ bus: 'doors on the kerb side', truck: 'exhaust stack on one side', moto: 'exhaust on one side', bicycle: 'chain ring on one side; legs mid-pedal', van: '', heli: 'tail rotor on one side' } as Record<string, string>)[v.key] ?? '' });
+      expect: v.key === 'tank' ? { W: d.wid, top: 0.14 + d.hgt } : v.key === 'heli' ? { top: 0.14 + d.hgt } : ['moto', 'bicycle', 'scooter', 'policebike', 'speedboat', 'dinghy'].includes(v.key) ? { L: d.len } : ['icecream', 'news', 'forklift', 'golfcart'].includes(v.key) ? { L: d.len, W: d.wid } /* (a cone, a dish or a driver's head stands above the roof line) */ : { L: d.len, W: d.wid, top: 0.14 + d.hgt },
+      note: ({ bus: 'doors on the kerb side', truck: 'exhaust stack on one side', moto: 'exhaust on one side', bicycle: 'chain ring on one side; legs mid-pedal', van: '', heli: 'tail rotor on one side', scooter: '', policebike: 'exhaust on one side', icecream: 'serving hatch on one side', golfcart: 'driver and wheel on one side', speedboat: 'driver and wheel on one side', forklift: '' } as Record<string, string>)[v.key] ?? '' });
   }
   for (const k of ['lamp', 'bin', 'bench', 'hydrant', 'bollard', 'fuel', 'cone', 'crate'] as PropKind[]) ITEMS.push({ group: 'Prop', name: k, make: () => makeProp(k).group, sym: k !== 'bench' && k !== 'crate' && k !== 'fuel', note: k === 'bench' ? 'a back on one side' : '' });
   for (const k of ['picket', 'rail', 'wall', 'mesh'] as FenceKind[]) ITEMS.push({ group: 'Fence', name: k, make: () => makeFence(k, 1.7).group, expect: { L: 1.7, top: FENCE_H } });

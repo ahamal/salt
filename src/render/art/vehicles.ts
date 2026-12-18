@@ -20,9 +20,11 @@ export interface CarSpec {
   /** A van: behind the cab the body goes straight up to the roof. `cab` is the cab's share of the length. */
   tall?: boolean; cab?: number;
   /** A pickup: the boot is an open bed. A lorry: the boot is a load box, taller than the cab, on a bare chassis. */
-  bed?: boolean; load?: boolean;
-  /** A bus: glass all the way round, with this many pillars down each side. */
-  windows?: number;
+  bed?: boolean;
+  /** What is carried behind the cab on a bare chassis: a roped canvas load, a plain box, a round tank, a rubbish hopper, a fire engine's body and ladder, a tow truck's flat back and boom. */
+  load?: 'canvas' | 'box' | 'tank' | 'hopper' | 'ladder' | 'boom';
+  /** Glass all the way round, with this many pillars down each side (a bus, a limousine); and a bus's own doors, cooling unit and destination board. */
+  windows?: number; bus?: boolean;
   /** Stripes over bonnet, roof and boot: one down the middle, or two. */
   stripes?: 1 | 2;
   spoiler?: boolean; scoop?: boolean; ribs?: boolean;
@@ -30,6 +32,10 @@ export interface CarSpec {
   sign?: boolean; bar?: boolean; panda?: boolean; band?: number; hatch?: boolean;
   /** A work van's roof rack and ladder; an armoured police van's ram bar, steps, slit windows and roof marks. */
   rack?: boolean; armour?: boolean;
+  /** No roof: a windscreen, seats and a folded hood. Rails along the roof. A sill and a roof in colours of their own. A dark sunroof. */
+  open?: boolean; rails?: boolean; sill?: number; roofCol?: number; sunroof?: boolean;
+  /** On the roof: an ice-cream cone, a dish on a mast, a red cross, an amber light. A serving hatch in one side. Slits for windows. A gun on a post in the bed. */
+  cone?: boolean; dish?: boolean; cross?: boolean; amber?: boolean; slits?: boolean; gun?: boolean;
 }
 
 const SEDAN = { bonnet: 0.3, boot: 0.26, bonnetDrop: 0.05, bootDrop: 0.04, belt: 0.52, roofK: 0.66, roofShift: 0.03 };
@@ -41,10 +47,26 @@ export const SPECS: Record<string, CarSpec> = {
   muscle: { name: 'Muscle', L: 1.8, W: 0.85, H: 0.46, bonnet: 0.37, boot: 0.2, bonnetDrop: 0.04, bootDrop: 0.03, belt: 0.52, roofK: 0.6, roofShift: 0.06, stripes: 2, scoop: true },
   pickup: { name: 'Pickup', L: 1.85, W: 0.85, H: 0.55, bonnet: 0.27, boot: 0.41, bonnetDrop: 0.06, bootDrop: 0.03, belt: 0.5, roofK: 0.82, roofShift: 0.02, bed: true },
   van: { name: 'Van', L: 1.95, W: 0.9, H: 0.72, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, rack: true },
-  bus: { name: 'Bus', L: 3.2, W: 1.0, H: 0.85, bonnet: 0, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.4, roofK: 0.97, roofShift: 0, tz: 0.92, windows: 7, band: 0xf2f2f2, hatch: true },
-  truck: { name: 'Truck', L: 2.6, W: 1.0, H: 0.8, bonnet: 0.1, boot: 0.63, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: true },
-  cop: { name: 'Police car', L: 1.8, W: 0.84, H: 0.5, ...SEDAN, bar: true, panda: true },
+  bus: { name: 'Bus', L: 3.2, W: 1.0, H: 0.85, bonnet: 0, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.4, roofK: 0.97, roofShift: 0, tz: 0.92, windows: 7, bus: true, band: 0xf2f2f2, hatch: true },
+  truck: { name: 'Truck', L: 2.6, W: 1.0, H: 0.8, bonnet: 0.1, boot: 0.63, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: 'canvas' },
+  cop: { name: 'Police car', L: 1.8, W: 0.84, H: 0.5, ...SEDAN, bar: true, panda: true, roofCol: 0xf2f2f2 },
   swat: { name: 'Armed response van', L: 2.1, W: 0.95, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, bar: true, panda: true, armour: true },
+  // ---- the vehicles of city life (numbers 15 to 35 in the game's list)
+  suv: { name: 'SUV', L: 1.9, W: 0.9, H: 0.62, bonnet: 0.27, boot: 0.03, bonnetDrop: 0.07, bootDrop: 0.02, belt: 0.5, roofK: 0.88, roofShift: 0.03, rails: true },
+  convertible: { name: 'Convertible', L: 1.75, W: 0.82, H: 0.36, bonnet: 0.32, boot: 0.26, bonnetDrop: 0.03, bootDrop: 0.02, belt: 0.62, roofK: 0.66, roofShift: 0.03, open: true },
+  lowrider: { name: 'Lowrider', L: 1.9, W: 0.85, H: 0.4, bonnet: 0.34, boot: 0.27, bonnetDrop: 0.03, bootDrop: 0.03, belt: 0.52, roofK: 0.6, roofShift: 0.04, sill: 0xe8e8e8, roofCol: 0xf5f1e6 },
+  limo: { name: 'Limousine', L: 2.9, W: 0.85, H: 0.5, bonnet: 0.2, boot: 0.15, bonnetDrop: 0.05, bootDrop: 0.04, belt: 0.52, roofK: 0.93, roofShift: 0.02, windows: 5, sunroof: true },
+  boxtruck: { name: 'Box truck', L: 2.4, W: 1.0, H: 0.85, bonnet: 0.1, boot: 0.62, bonnetDrop: 0.12, bootDrop: 0, belt: 0.38, roofK: 0.72, roofShift: 0.05, load: 'box' },
+  tanker: { name: 'Tanker', L: 2.9, W: 1.0, H: 0.8, bonnet: 0.09, boot: 0.68, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.72, roofShift: 0.05, load: 'tank' },
+  garbage: { name: 'Garbage truck', L: 2.5, W: 1.0, H: 0.9, bonnet: 0.1, boot: 0.65, bonnetDrop: 0.12, bootDrop: 0, belt: 0.36, roofK: 0.72, roofShift: 0.05, load: 'hopper' },
+  schoolbus: { name: 'School bus', L: 3.0, W: 1.0, H: 0.85, bonnet: 0.13, boot: 0, bonnetDrop: 0.2, bootDrop: 0, belt: 0.4, roofK: 0.97, roofShift: 0, tz: 0.92, windows: 7, band: 0x111111 },
+  icecream: { name: 'Ice-cream van', L: 1.95, W: 0.9, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, band: 0xf2a7b8, cone: true },
+  news: { name: 'News van', L: 1.95, W: 0.9, H: 0.72, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.22, band: 0x2e86c1, dish: true },
+  armoured: { name: 'Armoured van', L: 2.1, W: 0.95, H: 0.78, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.44, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, band: 0x1e5631, slits: true },
+  ambulance: { name: 'Ambulance', L: 2.2, W: 0.9, H: 0.75, bonnet: 0.13, boot: 0, bonnetDrop: 0.1, bootDrop: 0, belt: 0.42, roofK: 0.6, roofShift: 0, tall: true, cab: 0.2, band: 0xd22b2b, bar: true, cross: true },
+  fire: { name: 'Fire engine', L: 2.9, W: 1.0, H: 0.82, bonnet: 0.09, boot: 0.66, bonnetDrop: 0.12, bootDrop: 0, belt: 0.4, roofK: 0.74, roofShift: 0.05, load: 'ladder', bar: true },
+  guntruck: { name: 'Gun truck', L: 1.85, W: 0.85, H: 0.55, bonnet: 0.27, boot: 0.41, bonnetDrop: 0.06, bootDrop: 0.03, belt: 0.5, roofK: 0.82, roofShift: 0.02, bed: true, gun: true },
+  tow: { name: 'Tow truck', L: 2.2, W: 0.95, H: 0.6, bonnet: 0.2, boot: 0.46, bonnetDrop: 0.06, bootDrop: 0, belt: 0.48, roofK: 0.8, roofShift: 0.03, load: 'boom', amber: true },
 };
 
 /** What a vehicle is doing this frame, as the renderer would work it out from the simulation's car. */
@@ -105,16 +127,17 @@ export class CarArt {
     const plainBoot = bootL > 0.1 && !s.bed && !s.load;
     // where the axles are: a lorry has three, and long vehicles carry theirs further in from the ends
     const wx = L / 2 - (L < 1.6 ? 0.27 : 0.3);
-    const axles = s.load ? [L / 2 - 0.36, -L / 2 + 0.34, -L / 2 + 0.78] : L > 2.3 ? [L / 2 - 0.55, -L / 2 + 0.62] : [wx, -wx];
+    const heavy = s.load === 'canvas' || s.load === 'box' || s.load === 'tank' || s.load === 'hopper' || s.load === 'ladder';
+    const axles = heavy ? [L / 2 - 0.36, -L / 2 + 0.34, -L / 2 + 0.78] : L > 2.3 ? [L / 2 - 0.55, -L / 2 + 0.62] : s.load ? [L / 2 - 0.34, -L / 2 + 0.38] : [wx, -wx];
     // a lorry's cab is lower than its load
-    const cabTop = s.load ? top - 0.14 : top, cabH = cabTop - 0.03 - belt, cabW = W * 0.92;
+    const cabTop = s.load && s.load !== 'ladder' && s.load !== 'boom' ? top - 0.14 : top, cabH = cabTop - 0.03 - belt, cabW = W * 0.92;
     // the bonnet slopes down to the front, and the boot a little to the back
     const SLOPE = s.tall || s.load ? 0.05 : 0.03, big = L > 2.3, DARK = 0x16181b;
 
     // ---- everything in the car's own paint: one mesh
     const pb = new Build();
     const two = new Build(); // second colours, bumpers' neighbours, arches, marks: one mesh in fixed colours
-    pb.box((s.load ? L - bootL : L) * 0.98, 0.07, W + 0.02, s.load ? bootL / 2 : 0, 0.135, 0, WH, { tone: 0.7 });   // the sill, a tone darker
+    if (s.sill !== undefined) two.box(L * 0.98, 0.07, W + 0.02, 0, 0.135, 0, s.sill); else pb.box((s.load ? L - bootL : L) * 0.98, 0.07, W + 0.02, s.load ? bootL / 2 : 0, 0.135, 0, WH, { tone: 0.7 });   // the sill, a tone darker (bright metal on a lowrider)
     pb.box(midL, belt - y0, W, xMid, (belt + y0) / 2, 0, WH);
     if (!flat) pb.box(bonL, bonTop - y0, W * 0.96, L / 2 - bonL / 2, (bonTop + y0) / 2, 0, WH, { drop: SLOPE });
     if (plainBoot) pb.box(bootL, bootTop - y0, W * 0.96, xBoot, (bootTop + y0) / 2, 0, WH, { dropBack: 0.02 });
@@ -125,23 +148,57 @@ export class CarArt {
       pb.box(0.05, bootTop - y0, W * 0.96, -L / 2 + 0.025, (bootTop + y0) / 2, 0, WH);
       two.box(bootL - 0.06, 0.012, W * 0.96 - 0.1, xBoot + 0.02, y0 + 0.106, 0, 0x2b2d31);
     }
+    // a gun on a post in the bed (its barrel is short enough to stop before the back of the cab)
+    if (s.gun) two.box(0.08, 0.28, 0.08, xBoot - 0.12, y0 + 0.24, 0, DARK).box(0.16, 0.1, 0.14, xBoot - 0.12, y0 + 0.42, 0, 0x2b2f17).prism(6, 0.07, 0.36, xBoot + 0.1, y0 + 0.42, 0, 0x111111, { rz: -Math.PI / 2 });
     if (s.load) {
-      // a load box on a bare chassis, standing clear of the cab
-      const ll = bootL - 0.08, lx = -L / 2 + ll / 2, lb = y0 + 0.1;
+      // what is carried stands on a bare chassis, clear of the cab
+      const ll = bootL - 0.08, lx = -L / 2 + ll / 2, lb = y0 + 0.1, lh = top - lb;
       two.box(bootL + 0.1, 0.1, W * 0.7, xBoot + 0.05, y0 + 0.05, 0, PAL.trim);
-      pb.box(ll, top - lb, W, lx, (top + lb) / 2, 0, WH, { tone: 0.9 });
-      two.box(ll + 0.03, 0.045, W + 0.03, lx, top - 0.02, 0, 0xcfc8b8);                                               // a canvas top, roped down
-      for (const k of [0.2, 0.5, 0.8]) two.box(0.03, 0.05, W + 0.045, -L / 2 + ll * k, top - 0.02, 0, 0x7a6a4c);
-      two.prism(6, 0.07, 0.6, -L / 2 + bootL - 0.01, lb + 0.3, W * 0.33, 0xbfc5ca).prism(6, 0.085, 0.06, -L / 2 + bootL - 0.01, lb + 0.62, W * 0.33, DARK); // the exhaust stack behind the cab
-      for (const z of [-1, 1]) two.prism(8, 0.17, 0.34, -L * 0.03, 0.2, z * (W / 2 - 0.06), 0xbfc5ca, { rz: -Math.PI / 2 });                           // fuel tanks
-      two.box(0.012, (top - lb) * 0.85, 0.02, -L / 2 - 0.004, (top + lb) / 2, 0, DARK);                              // the join of the back doors
-      for (const k of [0.25, 0.5, 0.75]) pb.box(0.04, top - lb - 0.06, W + 0.022, -L / 2 + ll * k, (top + lb) / 2, 0, WH, { tone: 0.78 });
+      if (heavy) for (const z of [-1, 1]) two.prism(8, 0.17, 0.34, -L * 0.03, 0.2, z * (W / 2 - 0.06), 0xbfc5ca, { rz: -Math.PI / 2 }); // fuel tanks
+      switch (s.load) {
+        case 'canvas':
+          pb.box(ll, lh, W, lx, lb + lh / 2, 0, WH, { tone: 0.9 });
+          two.box(ll + 0.03, 0.045, W + 0.03, lx, top - 0.02, 0, 0xcfc8b8);                                           // a canvas top, roped down
+          for (const k of [0.2, 0.5, 0.8]) two.box(0.03, 0.05, W + 0.045, -L / 2 + ll * k, top - 0.02, 0, 0x7a6a4c);
+          two.prism(6, 0.07, 0.6, -L / 2 + bootL - 0.01, lb + 0.3, W * 0.33, 0xbfc5ca).prism(6, 0.085, 0.06, -L / 2 + bootL - 0.01, lb + 0.62, W * 0.33, DARK); // the exhaust stack behind the cab
+          for (const k of [0.25, 0.5, 0.75]) pb.box(0.04, lh - 0.06, W + 0.022, -L / 2 + ll * k, lb + lh / 2, 0, WH, { tone: 0.78 });
+          two.box(0.012, lh * 0.85, 0.02, -L / 2 - 0.004, lb + lh / 2, 0, DARK);                                      // the join of the back doors
+          break;
+        case 'box':
+          two.box(ll, lh, W, lx, lb + lh / 2, 0, 0xe6e9ec).box(ll - 0.1, lh * 0.26, W + 0.02, lx, lb + lh * 0.5, 0, color);   // a white box with a band in the lorry's colour
+          two.box(0.012, lh * 0.85, 0.02, -L / 2 - 0.004, lb + lh / 2, 0, DARK);
+          break;
+        case 'tank': {
+          const d = Math.min(lh, W * 0.94);
+          pb.prism(8, d, ll, lx, lb + d / 2, 0, WH, { rz: Math.PI / 2 });                                             // a round tank lying along the chassis
+          for (const k of [-0.3, 0, 0.3]) two.prism(8, 0.18, 0.04, lx + ll * k, lb + d + 0.012, 0, DARK);              // three hatches along its top
+          break;
+        }
+        case 'hopper':
+          pb.box(ll * 0.7, lh, W, -L / 2 + ll * 0.3 + ll * 0.35, lb + lh / 2, 0, WH);                                  // the body the rubbish is pressed into
+          two.box(ll * 0.3, lh * 0.66, W * 0.96, -L / 2 + ll * 0.15, lb + lh * 0.33, 0, 0x2b2f33, { dropBack: lh * 0.3 }); // and the hopper at the back, open and dark
+          break;
+        case 'ladder': {
+          const bh = lh - 0.16;
+          pb.box(ll, bh, W, lx, lb + bh / 2, 0, WH);                                                                  // the body, lower than the cab
+          two.box(ll - 0.1, 0.07, W + 0.02, lx, lb + bh * 0.4, 0, 0xf0c419);                                          // a yellow stripe
+          for (const k of [-0.36, 0.36]) two.box(0.05, 0.06, W * 0.5, lx + ll * k, lb + bh + 0.03, 0, DARK);          // two rests,
+          for (const z of [-0.13, 0.13]) two.box(ll * 0.94, 0.035, 0.035, lx, lb + bh + 0.078, z, 0xbfc5ca);          // and the ladder lying on them
+          for (let k = 0; k < 9; k++) two.box(0.03, 0.025, 0.26, lx - ll * 0.44 + k * ll * 0.11, lb + bh + 0.078, 0, 0xbfc5ca);
+          break;
+        }
+        case 'boom':
+          pb.box(ll, 0.1, W, lx, lb + 0.05, 0, WH);                                                                   // a flat back
+          two.box(0.1, 0.34, 0.1, lx + ll * 0.32, lb + 0.27, 0, DARK).tube(lx + ll * 0.32, lb + 0.4, -L / 2 + 0.06, lb + 0.56, 0.08, DARK); // a post, and the boom reaching back from it
+          two.box(0.025, 0.24, 0.025, -L / 2 + 0.06, lb + 0.44, 0, 0x8d99a6).box(0.07, 0.05, 0.05, -L / 2 + 0.06, lb + 0.3, 0, 0x8d99a6);   // the cable and its hook
+          break;
+      }
     }
     two.box(0.06, 0.08, W * 0.98, -L / 2 - 0.012, 0.19, 0, PAL.trim);                           // rear bumper
     two.box(0.02, 0.06, W * 0.5, L / 2 + 0.004, flat ? y0 + 0.14 : bonTop - 0.07, 0, PAL.trim); // grille
     for (const ax of axles) two.box(0.36, 0.13, W + 0.03, ax, 0.2, 0, PAL.trim);                // dark over each wheel
     const glass = new Build(), roof = new Build();
-    const roofCol = s.panda ? 0xf2f2f2 : WH;
+    const roofCol = s.roofCol ?? WH;
     let roofX = xMid - s.roofShift, roofLen = (midL - 0.02) * s.roofK, barX = roofX, cabFront = xMid + midL / 2;
     if (s.tall) {
       // A van is one piece: one body from the back doors to the windscreen under one roof at one height, its front
@@ -173,9 +230,17 @@ export class CarArt {
       // the police finish on a van: a white roof, edge to edge, as the police car has (its white doors are put on below)
       if (s.panda) two.box(roofLen + 0.004, 0.012, W + 0.004, roofX, top + 0.006, 0, 0xf2f2f2);
     } else {
+      if (s.open) {
+        // no roof: a windscreen leaning back, a dark well with two seats in it, and the hood folded down behind them
+        glass.box(0.04, cabH * 0.85, cabW * 0.94, xMid + midL / 2 - 0.07, cabH * 0.4, 0, PAL.glass, { rz: 0.35 });
+        two.box(midL - 0.2, 0.012, cabW - 0.1, xMid - 0.02, belt + 0.006, 0, 0x2b2d31);
+        for (const z of [-1, 1]) two.box(0.2, 0.05, 0.24, xMid + 0.02, belt + 0.035, z * 0.17, 0x6b4a2b).box(0.05, 0.16, 0.24, xMid - 0.1, belt + 0.09, z * 0.17, 0x6b4a2b);
+        two.box(0.14, 0.07, cabW * 0.96, xMid - midL / 2 + 0.09, belt + 0.035, 0, DARK);
+      } else {
       glass.box(midL - 0.02, cabH, cabW, xMid, cabH / 2, 0, PAL.glass, { tx: s.roofK, tz, dx: -s.roofShift });
       roof.box(roofLen + 0.02, 0.03, cabW * tz + 0.02, roofX, cabH + 0.015, 0, roofCol);
-      if (s.windows) { for (let k = 1; k < s.windows; k++) roof.box(0.07, cabH, cabW + 0.014, xMid - midL / 2 + (k * midL) / s.windows, cabH / 2, 0, roofCol, { tz }); }
+      }
+      if (s.open) { /* nothing over the seats */ } else if (s.windows) { for (let k = 1; k < s.windows; k++) roof.box(0.07, cabH, cabW + 0.014, xMid - midL / 2 + (k * midL) / s.windows, cabH / 2, 0, roofCol, { tz }); }
       else roof.box(0.05, cabH, cabW + 0.014, xMid - s.roofShift * 0.5, cabH / 2, 0, roofCol, { tz, dx: -s.roofShift * 0.5 }); // the pillar between the doors
     }
     // ---- the small things every vehicle has: mirrors, number plates, indicators, the line of a door
@@ -186,12 +251,12 @@ export class CarArt {
     }
     two.box(0.012, 0.05, 0.2, -L / 2 - 0.046, 0.19, 0, 0xf2f2f2);
     if (!s.tall && !s.windows) two.box(0.012, (belt - y0) * 0.78, W + 0.012, xMid - s.roofShift * 0.3, y0 + (belt - y0) * 0.5, 0, DARK);
-    if (s.load) {
+    if (s.load === 'canvas' || s.load === 'box') {
       // a wind deflector on the cab roof, and three amber lights along its front edge
       roof.box(roofLen * 0.7, 0.09, cabW * tz * 0.9, roofX - 0.04, cabH + 0.07, 0, WH, { drop: 0.08, tz: 0.85 });
       for (const z of [-0.2, 0, 0.2]) two.box(0.03, 0.025, 0.05, roofX + roofLen * 0.42, cabTop + 0.012, z, 0xff9f1c);
     }
-    if (s.windows) {
+    if (s.bus) {
       // a bus: two doors on the kerb side, a cooling unit on the roof, the engine's grille at the back, and a lit board saying where it goes
       const dh = belt - y0 + cabH * 0.8;
       for (const k of [0.37, -0.04]) two.box(0.27, dh, 0.02, L * k, y0 + dh / 2 + 0.02, W / 2 + 0.006, DARK).box(0.012, dh, 0.022, L * k, y0 + dh / 2 + 0.02, W / 2 + 0.008, 0x8d99a6);
@@ -212,6 +277,14 @@ export class CarArt {
     // (a band along the sides runs the length of the body proper and stops where the bonnet starts: the nose is narrower and lower, and a band carried on round it would hang in the air)
     if (s.band !== undefined) { const b0 = -L / 2 + 0.06, b1 = (flat ? L / 2 : L / 2 - bonL) - 0.06; two.box(b1 - b0, 0.07, W + 0.026, (b0 + b1) / 2, y0 + (belt - y0) * 0.7, 0, s.band); }
     if (s.hatch) two.box(0.34, 0.02, 0.4, roofX + L * (s.windows ? 0.24 : -0.16), top + 0.01, 0, 0x8d99a6);
+    if (s.rails) for (const z of [-1, 1]) two.box(roofLen * 0.86, 0.03, 0.03, roofX, top + 0.015, z * cabW * tz * 0.42, DARK);                  // rails along the roof
+    if (s.sunroof) two.box(0.5, 0.012, cabW * tz * 0.6, roofX + roofLen * 0.2, top + 0.006, 0, PAL.glass);
+    if (s.cone) two.prism(6, 0.08, 0.22, roofX, top + 0.11, 0, 0xd9b382, { tx: 2.6, tz: 2.6 }).lump(0.26, 0.22, roofX, top + 0.3, 0, 0xf2a7b8);     // a cone with a scoop on it
+    if (s.cone) two.box(0.5, (top - belt) * 0.5, 0.02, roofX, belt + (top - belt) * 0.52, W / 2 + 0.006, PAL.glass);                              // the hatch ice-cream is served from
+    if (s.dish) two.box(0.05, 0.24, 0.05, roofX, top + 0.12, 0, 0x555555).prism(8, 0.4, 0.035, roofX + 0.03, top + 0.27, 0, 0xe8e8e8, { rz: -0.6 }); // a dish on a mast
+    if (s.cross) two.box(0.36, 0.012, 0.12, roofX - 0.12, top + 0.006, 0, 0xd22b2b).box(0.12, 0.013, 0.36, roofX - 0.12, top + 0.0065, 0, 0xd22b2b); // a red cross on the roof
+    if (s.slits) for (const q of [-0.3, 0.02]) two.box(0.3, 0.07, W + 0.014, roofX + roofLen * q, belt + (top - belt) * 0.5, 0, PAL.glass);
+    if (s.amber) { two.box(0.08, 0.03, 0.3, roofX, top + 0.015, 0, PAL.trim); this.lights.add(new THREE.Mesh(new Build().box(0.1, 0.06, 0.26, roofX, top + 0.06, 0, 0xffffff).geometry(), new THREE.MeshBasicMaterial({ color: 0xffb020 }))); }
     if (s.bar) {
       two.box(0.1, 0.03, W * 0.62, barX, top + 0.015, 0, PAL.trim);
       const bar = (c: number, z: number) => { const m = new THREE.Mesh(new Build().box(0.13, 0.07, 0.22, barX, top + 0.06, z, 0xffffff).geometry(), new THREE.MeshBasicMaterial({ color: c })); this.lights.add(m); return m; };
@@ -228,7 +301,7 @@ export class CarArt {
     add(this.body, pb, paint);
     this.trim = add(this.body, two);
     this.topG.position.y = belt; this.body.add(this.topG);
-    add(this.topG, glass, this.glassMat); add(this.topG, roof, s.panda ? SOLID : paint);
+    add(this.topG, glass, this.glassMat); add(this.topG, roof, s.roofCol !== undefined ? SOLID : paint);
     // the bonnet's lid is its own piece, hinged at the back, so that a damaged car can stand it open
     this.lidG.position.set(L / 2 - bonL + 0.01, bonTop, 0); this.body.add(this.lidG);
     this.lidBase = flat ? 0 : -Math.atan(SLOPE / bonL); this.lidG.rotation.z = this.lidBase;
@@ -332,23 +405,36 @@ export class BikeArt implements VehicleArt {
   private lean = new THREE.Group(); private fork = new THREE.Group(); private wheels: THREE.Mesh[] = []; private rider: Figure;
   private headMat = new THREE.MeshBasicMaterial({ color: PAL.headlightOff }); private tailMat = new THREE.MeshBasicMaterial({ color: PAL.tailOff });
   private fan: THREE.Mesh; private roll = 0; private wr: number;
-  constructor(color: number, look: Look, private cycle = false) {
+  private cycle: boolean;
+  constructor(color: number, look: Look, kind: 'moto' | 'cycle' | 'scooter' | 'police' = 'moto') {
+    const cycle = this.cycle = kind === 'cycle', scoot = kind === 'scooter';
     const add = (p: THREE.Object3D, b: Build, m: THREE.Material = SOLID) => { const x = b.mesh(m); p.add(x); this.tris += b.tris; return x; };
     const CHROME = 0xbfc5ca, across = { rx: Math.PI / 2 };
-    const wr = this.wr = cycle ? 0.14 : 0.15, hubX = cycle ? 0.335 : 0.425;
+    const wr = this.wr = cycle ? 0.14 : scoot ? 0.11 : 0.15, hubX = cycle ? 0.335 : scoot ? 0.39 : 0.425;
     // the points the bike is hung on: both hubs, and the head the fork turns in
-    const R: [number, number] = [-hubX, wr], F: [number, number] = [hubX, wr], HD: [number, number] = cycle ? [0.215, 0.45] : [0.27, 0.5];
+    const R: [number, number] = [-hubX, wr], F: [number, number] = [hubX, wr], HD: [number, number] = cycle ? [0.215, 0.45] : scoot ? [0.27, 0.46] : [0.27, 0.5];
     this.group.add(this.lean);
     const wgeo = (cycle ? new Build().prism(8, wr * 2, 0.04, 0, 0, 0, PAL.tyre, across).prism(8, 0.21, 0.045, 0, 0, 0, CHROME, across)
-      : new Build().prism(8, wr * 2, 0.11, 0, 0, 0, PAL.tyre, across).prism(6, 0.15, 0.115, 0, 0, 0, PAL.hub, across)).geometry();
+      : new Build().prism(8, wr * 2, scoot ? 0.09 : 0.11, 0, 0, 0, PAL.tyre, across).prism(6, wr, scoot ? 0.095 : 0.115, 0, 0, 0, PAL.hub, across)).geometry();
     const rear = new THREE.Mesh(wgeo, SOLID); rear.position.set(R[0], R[1], 0); rear.castShadow = true; this.lean.add(rear);
     this.fork.position.set(HD[0], HD[1], 0); this.lean.add(this.fork);
     const fx = F[0] - HD[0], fy = F[1] - HD[1];
     const front = new THREE.Mesh(wgeo, SOLID); front.position.set(fx, fy, 0); front.castShadow = true; this.fork.add(front);
     this.wheels = [rear, front];
     const body = new Build(), fk = new Build();
-    let seat: [number, number], barY: number, barZ: number;
-    if (cycle) {
+    let seat: [number, number], barY: number, barZ: number, legs: [number, number] | null = null, barBack = 0.02;
+    if (scoot) {
+      // a scooter: a flat board for the feet, a body under the seat, and a shield in front of the knees
+      body.box(0.36, 0.05, 0.22, -0.02, 0.15, 0, color).box(0.34, 0.24, 0.22, -0.27, 0.27, 0, color).box(0.32, 0.05, 0.2, -0.27, 0.415, 0, PAL.trim);
+      body.box(0.05, 0.36, 0.24, 0.2, 0.3, 0, color, { rz: 0.12 }).tube(0.2, 0.42, HD[0], HD[1], 0.05, color);
+      for (const z of [-0.055, 0.055]) fk.tube(0, 0, fx, fy, 0.035, CHROME, z);
+      barY = 0.14; barZ = 0.17;
+      barBack = 0.12; // (the bars are raked well back, to where somebody sitting upright can hold them)
+      fk.tube(0, 0, -barBack, barY, 0.035, PAL.trim).box(0.035, 0.035, barZ * 2 + 0.05, -barBack, barY, 0, PAL.trim).box(0.2, 0.03, 0.1, fx, fy + 0.13, 0, color);
+      this.fork.add(new THREE.Mesh(new Build().box(0.02, 0.06, 0.09, 0.04, 0.06, 0, 0xffffff).geometry(), this.headMat));
+      this.lean.add(new THREE.Mesh(new Build().box(0.03, 0.04, 0.1, -0.45, 0.36, 0, 0xffffff).geometry(), this.tailMat));
+      seat = [-0.16, 0.44]; legs = [25, -20];
+    } else if (cycle) {
       const BB: [number, number] = [-0.03, 0.15], S: [number, number] = [-0.12, 0.5], t = 0.03;
       body.tube(BB[0], BB[1], S[0], S[1], t, color).tube(S[0] + 0.01, S[1] - 0.04, HD[0] - 0.01, HD[1] + 0.02, t, color).tube(BB[0], BB[1], HD[0] + 0.012, HD[1] - 0.05, t, color);
       for (const z of [-0.035, 0.035]) body.tube(BB[0], BB[1], R[0], R[1], t * 0.8, color, z).tube(S[0] + 0.01, S[1] - 0.05, R[0], R[1], t * 0.8, color, z);
@@ -372,11 +458,17 @@ export class BikeArt implements VehicleArt {
       this.fork.add(new THREE.Mesh(new Build().box(0.02, 0.07, 0.1, 0.1, 0.02, 0, 0xffffff).geometry(), this.headMat));
       this.lean.add(new THREE.Mesh(new Build().box(0.03, 0.04, 0.1, -0.58, 0.375, 0, 0xffffff).geometry(), this.tailMat));
       seat = [-0.17, 0.445];
+      if (kind === 'police') {
+        // a police bike: white panels on its sides, and a blue light on a stalk behind the rider
+        body.box(0.32, 0.1, 0.17, -0.02, 0.26, 0, 0xf2f2f2).tube(-0.5, 0.39, -0.5, 0.62, 0.03, PAL.trim);
+        this.lean.add(new THREE.Mesh(new Build().box(0.06, 0.06, 0.06, -0.5, 0.66, 0, 0xffffff).geometry(), new THREE.MeshBasicMaterial({ color: PAL.sirenB })));
+      }
     }
     add(this.lean, body); add(this.fork, fk);
     // the rider is one of the city's people, sat on the saddle: hips on the seat, hands on the bars
     const f = this.rider = new Figure(look), rx = seat[0], ry = seat[1] - 0.26;
-    f.root.position.set(rx, ry, 0); f.s.seat = cycle ? 2 : 1; f.s.grip = [HD[0] - 0.02 - rx, HD[1] + barY - ry, barZ];
+    f.calm = true;
+    f.root.position.set(rx, ry, 0); f.s.seat = cycle ? 2 : scoot ? 3 : 1; f.s.legs = legs; f.s.grip = [HD[0] - barBack - rx, HD[1] + barY - ry, barZ];
     this.lean.add(f.root); this.tris += f.tris;
     this.fan = new THREE.Mesh(FAN, ADD); this.fan.position.set(hubX + wr, 0.02, 0); this.fan.scale.set(0.8, 1, 0.6); this.group.add(this.fan);
   }
@@ -472,12 +564,120 @@ export class HeliArt implements VehicleArt {
   }
 }
 
+/** Somebody sitting in a seat: their hips on it, their feet on the floor in front, their hands on a wheel if there is one. Points are measured in the vehicle. */
+function sitter(look: Look, x: number, seatTop: number, legs: [number, number], wheel?: [number, number, number]): Figure {
+  const f = new Figure(look), y = seatTop - 0.26;
+  f.root.position.set(x, y, 0); f.s.seat = 3; f.s.legs = legs; f.calm = true;
+  if (wheel) f.s.grip = [wheel[0] - x, wheel[1] - y, wheel[2]];
+  return f;
+}
+const DRIVER: Look = { top: 0x9aa5b1, legs: 0x2a2f38, skin: PAL.skin[2], hair: PAL.hair[1] };
+
+/** A forklift: a small body with a weight at the back, a mast and two forks in front, and a cage over the driver. */
+export class ForkliftArt implements VehicleArt {
+  group = new THREE.Group();
+  tris = 0;
+  private wheels: THREE.Mesh[] = []; private driver: Figure;
+  constructor(color: number) {
+    const DARK = 0x2b2b2b, b = new Build();
+    b.box(0.52, 0.2, 0.6, -0.08, 0.22, 0, color);                                                               // the body
+    b.box(0.18, 0.3, 0.62, -0.43, 0.27, 0, DARK);                                                               // the weight at the back
+    b.box(0.24, 0.12, 0.4, -0.16, 0.38, 0, color, { tone: 0.8 }).box(0.05, 0.2, 0.36, -0.27, 0.54, 0, 0x3a2a1c); // the seat and its back
+    for (const z of [-0.16, 0.16]) b.box(0.05, 0.72, 0.05, 0.2, 0.42, z, DARK);                                  // the mast
+    b.box(0.05, 0.05, 0.37, 0.2, 0.76, 0, DARK).box(0.03, 0.26, 0.42, 0.24, 0.165, 0, DARK); // (the plate the forks are on comes down to them)
+    for (const z of [-0.14, 0.14]) b.box(0.34, 0.03, 0.08, 0.42, 0.06, z, 0x9aa0a6);                             // the forks
+    for (const x of [-0.3, 0.12]) for (const z of [-0.27, 0.27]) b.box(0.04, 0.5, 0.04, x, 0.57, z, DARK);       // the cage
+    b.box(0.5, 0.03, 0.62, -0.09, 0.825, 0, DARK);
+    b.tube(0.12, 0.32, 0.05, 0.58, 0.03, DARK).box(0.03, 0.13, 0.13, 0.05, 0.6, 0, DARK);                        // the wheel on its column
+    const m = b.mesh(); this.group.add(m); this.tris += b.tris;
+    const wgeo = new Build().prism(8, 0.22, 0.1, 0, 0, 0, PAL.tyre, { rx: Math.PI / 2 }).prism(6, 0.1, 0.105, 0, 0, 0, 0xf1c40f, { rx: Math.PI / 2 }).geometry();
+    for (const x of [0.08, -0.3]) for (const z of [-0.3, 0.3]) { const w = new THREE.Mesh(wgeo, SOLID); w.position.set(x, 0.11, z); w.castShadow = true; this.group.add(w); this.wheels.push(w); }
+    const f = this.driver = sitter(DRIVER, -0.14, 0.44, [80, -75], [0.05, 0.6, 0.07]); this.group.add(f.root); this.tris += f.tris;
+  }
+  update(dt: number, d: CarDrive) { for (const w of this.wheels) w.rotation.z -= (d.speed / 0.11) * dt; this.driver.update(dt); }
+}
+
+/** A golf cart: two seats on a low floor, under a canopy on four posts. */
+export class CartArt implements VehicleArt {
+  group = new THREE.Group();
+  tris = 0;
+  private wheels: THREE.Mesh[] = []; private driver: Figure;
+  constructor(color: number) {
+    const PALE = 0xf5f1e6, DARK = 0x2b2b2b, b = new Build();
+    b.box(1.08, 0.08, 0.56, 0, 0.17, 0, color);                                                                 // the floor
+    b.box(0.24, 0.2, 0.56, 0.38, 0.31, 0, color, { drop: 0.1 });                                                // the front
+    b.box(0.3, 0.16, 0.52, -0.16, 0.29, 0, color).box(0.3, 0.04, 0.5, -0.16, 0.39, 0, PALE).box(0.05, 0.2, 0.5, -0.3, 0.5, 0, PALE); // the bench
+    b.box(0.22, 0.12, 0.56, -0.39, 0.27, 0, color);                                                             // the deck behind it
+    for (const x of [0.28, -0.42]) for (const z of [-0.26, 0.26]) b.box(0.03, 0.46, 0.03, x, 0.43, z, DARK);    // four posts
+    b.box(0.9, 0.03, 0.6, -0.07, 0.675, 0, PALE);                                                               // and the canopy on them
+    b.tube(0.3, 0.38, 0.18, 0.52, 0.03, DARK).box(0.03, 0.12, 0.12, 0.17, 0.53, 0.06, DARK);                    // the wheel
+    const m = b.mesh(); this.group.add(m); this.tris += b.tris;
+    const wgeo = new Build().prism(8, 0.2, 0.09, 0, 0, 0, PAL.tyre, { rx: Math.PI / 2 }).prism(6, 0.1, 0.095, 0, 0, 0, PAL.hub, { rx: Math.PI / 2 }).geometry();
+    for (const x of [0.36, -0.36]) for (const z of [-0.27, 0.27]) { const w = new THREE.Mesh(wgeo, SOLID); w.position.set(x, 0.1, z); w.castShadow = true; this.group.add(w); this.wheels.push(w); }
+    const f = this.driver = sitter({ ...DRIVER, top: 0x9fe0c8, hat: 'cap', hatCol: 0xf5f1e6 }, -0.14, 0.41, [55, -50], [0.17, 0.53, 0.06]); f.root.position.z = 0.06; this.group.add(f.root); this.tris += f.tris;
+  }
+  update(dt: number, d: CarDrive) { for (const w of this.wheels) w.rotation.z -= (d.speed / 0.1) * dt; this.driver.update(dt); }
+}
+
+/** A boat: a hull that comes to a point at the bow, a motor hung on the back, and somebody in it. The speedboat has a deck and a windscreen; the dinghy is open with a rim round it. */
+export class BoatArt implements VehicleArt {
+  group = new THREE.Group();
+  tris = 0;
+  private driver: Figure;
+  constructor(color: number, private dinghy = false) {
+    const DARK = 0x2b2b2b, PALE = 0xe8e2d0, b = new Build();
+    if (dinghy) {
+      const L = 1.3, W = 0.6, rim = new THREE.Color(color).multiplyScalar(0.72).getHex();
+      b.box(L * 0.66, 0.16, W, -L * 0.17, 0.08, 0, color).box(L * 0.34, 0.16, W, L * 0.33, 0.08, 0, color, { nose: 0.45 });   // the hull, blunt at the bow
+      b.box(L * 0.62, 0.012, W * 0.62, -L * 0.15, 0.166, 0, 0x2b2d31);                                                         // its open floor
+      for (const z of [-1, 1]) b.box(L * 0.66, 0.05, 0.07, -L * 0.17, 0.185, z * (W / 2 - 0.035), rim);                        // the rim
+      b.box(0.07, 0.05, W, -L / 2 + 0.035, 0.185, 0, rim).box(0.1, 0.06, W * 0.86, -0.2, 0.23, 0, 0x8a6b45);                   // the stern, and a bench across the rim
+      b.box(0.1, 0.24, 0.12, -L / 2 + 0.03, 0.26, 0, DARK);                                                                    // the motor
+      this.driver = sitter({ ...DRIVER, top: 0xe67e22 }, -0.2, 0.26, [88, -40]);
+    } else {
+      const L = 2.2, W = 0.8;
+      b.box(L * 0.62, 0.24, W, -L * 0.19, 0.12, 0, color).box(L * 0.38, 0.24, W, L * 0.31, 0.12, 0, color, { nose: 0.12 });    // the hull, coming to a point
+      b.box(L * 0.6, 0.02, W * 0.86, -L * 0.19, 0.25, 0, PALE).box(L * 0.36, 0.02, W * 0.86, L * 0.3, 0.25, 0, PALE, { nose: 0.1 }); // the deck
+      b.box(0.62, 0.012, W * 0.62, -0.42, 0.266, 0, 0x2b2d31);                                                                 // the well the driver sits in
+      b.box(0.04, 0.16, W * 0.7, -0.06, 0.33, 0, PAL.glass, { rz: 0.4 });                                                      // the windscreen
+      b.box(0.22, 0.1, 0.5, -0.5, 0.31, 0, 0x6b4a2b).box(0.03, 0.12, 0.12, -0.2, 0.42, 0.07, DARK).tube(-0.14, 0.27, -0.2, 0.4, 0.03, DARK); // a seat, and the wheel
+      b.box(0.14, 0.3, 0.18, -L / 2 + 0.05, 0.25, 0, DARK);                                                                    // the motor
+      this.driver = sitter({ ...DRIVER, top: 0x2e86c1, shortSleeves: true }, -0.5, 0.36, [82, -75], [-0.2, 0.42, 0.07]);
+      this.driver.root.position.z = 0.07;
+    }
+    const m = b.mesh(); this.group.add(m); this.tris += b.tris;
+    this.group.add(this.driver.root); this.tris += this.driver.tris;
+  }
+  update(dt: number) { this.driver.update(dt); }
+}
+
 /** The vehicles made so far, in the order of the game's own list, with the number each has there and a colour to show it in. */
 export const VEHICLES: { key: string; name: string; type: number; color: number; make: (color: number) => VehicleArt }[] = [
   ...(['compact', 'sedan', 'taxi', 'sports', 'muscle', 'pickup', 'van', 'bus', 'truck', 'cop', 'swat'] as const).map((key, type) => ({
     key, name: SPECS[key].name, type, color: [0x27ae60, 0xc0392b, 0xf1c40f, 0xe74c3c, 0x1f618d, 0xd35400, 0xecf0f1, 0x2e86c1, 0x784212, 0x1b2631, 0x17202a][type], make: (c: number) => new CarArt(SPECS[key], c) as VehicleArt })),
   { key: 'tank', name: 'Tank', type: 11, color: 0x4b5320, make: c => new TankArt(c) },
   { key: 'moto', name: 'Motorbike', type: 12, color: 0xc0392b, make: c => new BikeArt(c, { top: 0x2c3e50, legs: 0x22252b, skin: PAL.skin[1], hair: PAL.hair[0], hat: 'helmet', hatCol: 0x1c1c1c }) },
-  { key: 'bicycle', name: 'Bicycle', type: 13, color: 0x2ecc71, make: c => new BikeArt(c, { top: 0x3498db, legs: 0x2d3436, skin: PAL.skin[3], hair: PAL.hair[0], shortSleeves: true, shorts: true, hat: 'cap', hatCol: 0xf5f1e6 }, true) },
+  { key: 'bicycle', name: 'Bicycle', type: 13, color: 0x2ecc71, make: c => new BikeArt(c, { top: 0x3498db, legs: 0x2d3436, skin: PAL.skin[3], hair: PAL.hair[0], shortSleeves: true, shorts: true, hat: 'cap', hatCol: 0xf5f1e6 }, 'cycle') },
   { key: 'heli', name: 'Helicopter', type: 14, color: 0xb03a2e, make: c => new HeliArt(c) },
+  { key: 'suv', name: SPECS.suv.name, type: 15, color: 0x5d6d7e, make: c => new CarArt(SPECS.suv, c) },
+  { key: 'convertible', name: SPECS.convertible.name, type: 16, color: 0xe74c3c, make: c => new CarArt(SPECS.convertible, c) },
+  { key: 'lowrider', name: SPECS.lowrider.name, type: 17, color: 0x7d3c98, make: c => new CarArt(SPECS.lowrider, c) },
+  { key: 'limo', name: SPECS.limo.name, type: 18, color: 0x111111, make: c => new CarArt(SPECS.limo, c) },
+  { key: 'scooter', name: 'Scooter', type: 19, color: 0xa5d4f0, make: c => new BikeArt(c, { top: 0xf2a7b8, legs: 0x2d3e50, skin: PAL.skin[0], hair: PAL.hair[3], hat: 'helmet', hatCol: 0xf5f1e6 }, 'scooter') },
+  { key: 'boxtruck', name: SPECS.boxtruck.name, type: 20, color: 0xd68910, make: c => new CarArt(SPECS.boxtruck, c) },
+  { key: 'tanker', name: SPECS.tanker.name, type: 21, color: 0xbdc3c7, make: c => new CarArt(SPECS.tanker, c) },
+  { key: 'garbage', name: SPECS.garbage.name, type: 22, color: 0x1e8449, make: c => new CarArt(SPECS.garbage, c) },
+  { key: 'schoolbus', name: SPECS.schoolbus.name, type: 23, color: 0xf1c40f, make: c => new CarArt(SPECS.schoolbus, c) },
+  { key: 'icecream', name: SPECS.icecream.name, type: 24, color: 0xf5f1e6, make: c => new CarArt(SPECS.icecream, c) },
+  { key: 'news', name: SPECS.news.name, type: 25, color: 0xecf0f1, make: c => new CarArt(SPECS.news, c) },
+  { key: 'armoured', name: SPECS.armoured.name, type: 26, color: 0x7f8c8d, make: c => new CarArt(SPECS.armoured, c) },
+  { key: 'ambulance', name: SPECS.ambulance.name, type: 27, color: 0xf5f1e6, make: c => new CarArt(SPECS.ambulance, c) },
+  { key: 'fire', name: SPECS.fire.name, type: 28, color: 0xc0392b, make: c => new CarArt(SPECS.fire, c) },
+  { key: 'guntruck', name: SPECS.guntruck.name, type: 29, color: 0x4b5320, make: c => new CarArt(SPECS.guntruck, c) },
+  { key: 'tow', name: SPECS.tow.name, type: 30, color: 0xd68910, make: c => new CarArt(SPECS.tow, c) },
+  { key: 'forklift', name: 'Forklift', type: 31, color: 0xf39c12, make: c => new ForkliftArt(c) },
+  { key: 'golfcart', name: 'Golf cart', type: 32, color: 0x9fe0c8, make: c => new CartArt(c) },
+  { key: 'policebike', name: 'Police bike', type: 33, color: 0x1b2631, make: c => new BikeArt(c, { top: 0x1f4fd8, legs: 0x141a24, skin: PAL.skin[2], hair: PAL.hair[0], hat: 'helmet', hatCol: 0xf2f2f2 }, 'police') },
+  { key: 'speedboat', name: 'Speedboat', type: 34, color: 0xe74c3c, make: c => new BoatArt(c) },
+  { key: 'dinghy', name: 'Dinghy', type: 35, color: 0xf39c12, make: c => new BoatArt(c, true) },
 ];

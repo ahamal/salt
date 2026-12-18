@@ -38,10 +38,12 @@ export interface FigState {
   throwReady: boolean; cower: boolean; flee: boolean;
   /** A short stride and a stoop, for the old. */
   stoop: number;
-  /** Riding: 0 not, 1 astride a motorbike and leaning to the bars, 2 sitting up on a bicycle with the feet going round. */
+  /** Riding: 0 not, 1 astride a motorbike and leaning to the bars, 2 sitting up on a bicycle with the feet going round, 3 sitting upright in a seat with the feet out in front. */
   seat: number;
   /** Where the right hand holds on while riding, measured from the rider's own feet (the left hand mirrors it). */
   grip: [number, number, number] | null;
+  /** How the legs are bent when sitting in a seat (riding 3): thigh forward and knee, in degrees. */
+  legs: [number, number] | null;
 }
 
 const P = 0.3;                 // the height the body turns about when it falls or rolls
@@ -83,7 +85,7 @@ function weaponMesh(w: Weapon, mat: THREE.Material): THREE.Mesh | null {
 }
 
 export function blankState(): FigState {
-  return { speed: 0, moveA: 0, sprint: false, air: false, rollT: 0, rollA: 0, down: 0, downA: 0, dead: false, deadPose: 0, swim: false, reload: -1, throwReady: false, cower: false, flee: false, stoop: 0, seat: 0, grip: null };
+  return { speed: 0, moveA: 0, sprint: false, air: false, rollT: 0, rollA: 0, down: 0, downA: 0, dead: false, deadPose: 0, swim: false, reload: -1, throwReady: false, cower: false, flee: false, stoop: 0, seat: 0, grip: null, legs: null };
 }
 
 export class Figure {
@@ -245,7 +247,7 @@ export class Figure {
     // ---- riding: thighs forward to the pegs or the pedals, the body leaning to the bars
     if (w.seat > 0.01) {
       const pd = s.seat === 2 ? Math.sin(ph) : 0;
-      over(p, s.seat === 2 ? { th: [58 + 24 * pd, 58 - 24 * pd], kn: [-78 - 22 * pd, -78 + 22 * pd], chP: 24, hdP: -14, chY: 0, hdY: 0 } : { th: [52, 52], kn: [-62, -62], chP: 40, hdP: -30, chY: 0, hdY: 0 }, w.seat);
+      over(p, s.seat === 2 ? { th: [58 + 24 * pd, 58 - 24 * pd], kn: [-78 - 22 * pd, -78 + 22 * pd], chP: 24, hdP: -14, chY: 0, hdY: 0 } : s.seat === 3 ? { th: [s.legs?.[0] ?? 84, s.legs?.[0] ?? 84], kn: [s.legs?.[1] ?? -70, s.legs?.[1] ?? -70], chP: 4, hdP: 0, chY: 0 } : { th: [52, 52], kn: [-62, -62], chP: 40, hdP: -30, chY: 0, hdY: 0 }, w.seat);
     }
     // ---- crouched in fright
     over(p, { th: [98, 92], kn: [-128, -122], chP: 38, ap: [150, 150], ai: [30, 30], el: [105, 105], hdP: 25, hdY: 0 }, w.cower);

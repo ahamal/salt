@@ -415,7 +415,7 @@ export class TankArt implements VehicleArt {
     t.box(0.28, 0.17, 0.56, -0.5, 0.6, 0, color, { tz: 0.85 });                                                  // and the overhang at its back
     t.box(0.14, 0.2, 0.32, 0.68, 0.57, 0, dark);                                                                 // the block the gun is set in
     t.prism(6, 0.13, 0.86, 1.16, 0.57, 0, dark, along).prism(6, 0.2, 0.17, 1.6, 0.57, 0, TRACK, along);          // the gun, and the brake on its muzzle
-    t.prism(8, 0.27, 0.08, -0.1, 0.77, 0.15, color).prism(6, 0.16, 0.02, -0.1, 0.815, 0.15, dark);               // one raised round hatch, as it had before, with nothing mounted on it
+    t.prism(8, 0.27, 0.08, -0.03, 0.77, 0, color).prism(6, 0.16, 0.02, -0.03, 0.815, 0, dark);                     // one raised round hatch, in the middle of the turret's top, with nothing mounted on it
     add(this.turret, t);
   }
   update(dt: number, d: CarDrive) {

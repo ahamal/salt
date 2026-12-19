@@ -1334,6 +1334,50 @@ keeps its shop and its door at street level.
 Not done yet: district dressing (which kinds, styles and colours go in which kind of
 district), corner and L-shaped buildings, and landmarks.
 
+### 17.11 Stage 1 in the game: people and their animation (2026-12-18)
+
+The figures approved in the lab now draw everybody on foot in the game: players, police and
+all 23 kinds of people. `src/render/chars.ts` dresses each one (`lookFor`) and poses them each
+frame (`poseChar`) from the character's state in the simulation. The simulation is not
+touched.
+
+**One rule: a pose is worked out only from what a network client is also told about other
+people.** So somebody else's player moves the same as your own. That decides where each
+thing comes from:
+
+| Pose | Read from |
+|---|---|
+| Walk, run, sprint, back-pedal, strafe | velocity against facing; the sprint flag |
+| Jump and fall | not on the ground (and not climbing, swimming or riding a roof) |
+| Roll | roll time; its direction is the way they are moving |
+| Knocked down, getting up | stun time |
+| Face down under arrest | the arrest flag |
+| Dead | the dead flag; thrown away from whoever did it |
+| Swim | the swim flag |
+| Weapon in hand | the weapon number (players); police always; people of the city only while they fight |
+| Recoil, and letting go of a throw | the `shot` event: a player by their number, anybody else by standing where it came from |
+| Flinch and white flash | health lower than last frame, away from whoever did it |
+| Cower, sit | the flags for those; sitting is on the ground with the legs out, on their towel |
+| Flee, arms up | the mode where it is known; on a client, an ordinary walker moving at a run |
+| Stoop | the old-timer |
+| Getting into a car | ducks down into the seat over the last step |
+
+Dress: a player wears their colour and the dark vest; an officer the cap, a tactical officer
+the helmet and vest; each kind of person their hat, what they carry (case, pack, camera,
+tools, bag, board, clipboard), short sleeves or shorts where it suits, and the mark of their
+trade (the pale band of the emergency crews, the priest's collar, the guard's badge).
+
+**Measured** in a practice match with 32 people in view: the whole of a frame's drawing work
+on the processor is 1.6 ms with them and 1.4 ms with them hidden. People further than 14
+blocks from the camera are posed every other frame. A figure gives back its shapes when the
+person leaves the view.
+
+**Not done yet in this stage:** reloading is shown only for your own player (a client is not
+told when somebody else reloads); ladders and climbing out of water have no pose of their
+own; the driver seen through a car's windows is still the old box figure (that is stage 3);
+two browser tabs against a real match server have not been looked at, because the match
+server cannot be reached from the development machine.
+
 ### 17.9 The check sheet (2026-12-18)
 
 The owner should not have to find misplaced parts one at a time. The lab has a button,
@@ -1399,7 +1443,7 @@ each with before and after measurements.
 
 **Stage 0. The lab.** Section 17. Done when the owner has answered the eight questions.
 
-**Stage 1. People and their animation.** The new body for players, police and all 23 kinds;
+**Stage 1. People and their animation.** (In the game: see 17.11.) The new body for players, police and all 23 kinds;
 every P1 animation; then P2. Done when: every state in section 7 marked P1 has its own pose
 in the game; a remote player online animates the same as a local one (checked in two
 browser tabs); the busiest street is within budget; `zcheck` is clean; all tests pass.

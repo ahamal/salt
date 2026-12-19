@@ -11,6 +11,7 @@ import { PEOPLE } from '../sim/data/people';
 import { buildWorld, WorldMeshes } from './worldmesh';
 import { zcheck, zcheckWorld } from './zcheck';
 import { Models } from './models';
+import { makeCharArt, dropCharArt, poseChar, shotBy } from './chars';
 import { Particles } from './particles';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -202,11 +203,7 @@ export class Renderer {
     const run = (label: string, g: THREE.Object3D) => { g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); const h = zcheck(g); this.scene.remove(g); for (const x of h) out.push(`${label}: ${x}`); };
     const tmpl = this.sim.cars[0], ctmpl = this.sim.chars[0];
     if (tmpl) for (let t = 0; t < CARS.length; t++) run(CARS[t].name, this.models.makeCar({ ...tmpl, type: t, id: -1 - t, color: 0x3366aa }));
-    if (ctmpl) {
-      run('player', this.models.makeChar({ ...ctmpl, kind: KIND_PLAYER, color: 0x3366aa }));
-      run('officer', this.models.makeChar({ ...ctmpl, kind: KIND_COP, color: 0x1f4fd8, ai: { skin: 0xe8b796 } }));
-      for (let r = 0; r < PEOPLE.length; r++) run(PEOPLE[r].name, this.models.makeChar({ ...ctmpl, kind: KIND_PED, color: PEOPLE[r].shirts[0], ai: { role: r, skin: 0xe8b796, towel: 1 } }));
-    }
+    // (people are no longer built here: the figures of src/render/art/people.ts are jointed, and are checked piece by piece on the lab's check sheet instead)
     for (let t = 0; t < PROPS.length; t++) {
       const g = new THREE.Group(), d = PROPS[t], top = Renderer.PROP_TOP[t];
       this.models.part(g, d.box[0], t === 5 ? 0.34 : d.box[1], d.box[2], 0, (t === 5 ? 0.34 : d.box[1]) / 2, 0, d.color);
@@ -222,7 +219,7 @@ export class Renderer {
   reset(sim: Sim) {
     this.sim = sim;
     for (const g of this.carMeshes.values()) this.scene.remove(g);
-    for (const g of this.charMeshes.values()) this.scene.remove(g);
+    for (const g of this.charMeshes.values()) dropCharArt(g, this.scene);
     for (const m of this.pickupMeshes.values()) this.scene.remove(m);
     for (const d of this.decals) this.scene.remove(d.mesh);
     this.carMeshes.clear(); this.charMeshes.clear(); this.pickupMeshes.clear();
@@ -290,6 +287,11 @@ export class Renderer {
       switch (e.t) {
         case 'shot':
           if (Math.hypot(e.x - this.cam.x, e.y - this.cam.y) < 1.2) this.cam.shake = Math.max(this.cam.shake, e.wp === Wp.Rocket ? 0.22 : e.wp === Wp.Shotgun ? 0.16 : e.wp === Wp.SMG ? 0.05 : e.wp === Wp.Pistol ? 0.06 : 0);
+          { // whoever fired it kicks back (a player by their number, anybody else by standing where the shot came from)
+            let who: number | undefined, best = 0.9;
+            for (const c of this.sim.chars) { if (c.car >= 0 || c.dead) continue; if (e.seat !== undefined) { if (c.player === e.seat) { who = c.id; break; } continue; } const d = Math.hypot(c.x - e.x, c.y - e.y) + Math.abs(c.z - e.z + 0.5); if (d < best) { best = d; who = c.id; } }
+            const g = who !== undefined ? this.charMeshes.get(who) : undefined; if (g) shotBy(g);
+          }
           if (e.wp === Wp.Flame || e.wp === Wp.Electro) break;
           for (let i = 0; i < 3; i++) this.fx.add({ x: e.x + Math.cos(e.h) * 0.15, y: e.y + Math.sin(e.h) * 0.15, z: e.z, vx: Math.cos(e.h) * 2 + (r() - 0.5), vy: Math.sin(e.h) * 2 + (r() - 0.5), vz: 0, life: 0.07, max: 0.07, size: 0.35, color: 0xffe08a, grow: 0, grav: 0 });
           break;
@@ -634,50 +636,16 @@ export class Renderer {
       if (invisible) continue;
       seenChars.add(c.id);
       let g = this.charMeshes.get(c.id);
-      if (!g) { g = this.models.makeChar(c); this.charMeshes.set(c.id, g); }
+      if (g && g.userData.key !== c.color + c.kind * 16777216) { dropCharArt(g, this.scene); g = undefined; } // (a change of colour or of kind: dressed again)
+      if (!g) { g = makeCharArt(c, this.models, this.scene); g.userData.key = c.color + c.kind * 16777216; this.charMeshes.set(c.id, g); }
       const x = lerp(c.px, c.x, alpha), y = lerp(c.py, c.y, alpha), z = lerp(c.pz, c.z, alpha);
       g.position.set(x, z, y);
       g.rotation.y = -c.h;
-      // somebody swimming is in the water to the shoulders, bobbing; climbing out, they rise with the climb
-      if (c.kind === KIND_PLAYER && !c.dead && (c.drownT > 0 || c.mantleT > 0)) g.position.y -= c.mantleT > 0 ? 0 : 0.42 + Math.sin(time * 5 + c.id) * 0.03;
-      const ud = g.userData;
-      const inner = ud.inner as THREE.Group;
-      if (c.dead) {
-        inner.rotation.z = Math.PI / 2; inner.position.y = 0.12;
-        const ring = g.getObjectByName('ring'); if (ring) ring.visible = false;
-        const sl = g.getObjectByName('sil'); if (sl) sl.visible = false;
-      } else {
-        const sw = Math.sin(c.walk * 9) * 0.5 * Math.min(1, Math.hypot(c.vx, c.vy));
-        // people of the city: sitting where they have settled, crouched in fright or beside somebody hurt
-        const pa = c.kind === KIND_PED ? c.ai : null;
-        const sit = !!pa && pa.mode === 'post' && pa.sit && !pa.back;
-        const low = !!pa && (pa.mode === 'cower' || pa.kneel);
-        const l1 = ud.l1 as THREE.Mesh, l2 = ud.l2 as THREE.Mesh;
-        l1.position.x = sit ? 0.17 : sw * 0.16;
-        l2.position.x = sit ? 0.17 : -sw * 0.16;
-        l1.position.y = l2.position.y = sit ? 0.2 : 0.13;
-        l1.rotation.z = l2.rotation.z = sit ? Math.PI / 2 : 0;
-        if (pa) {
-          const gun = inner.getObjectByName('gun'); if (gun) gun.visible = pa.mode === 'fight';
-          const tw = g.getObjectByName('towel'); if (tw) tw.visible = sit;
-        }
-        // a roll tumbles the body forwards; otherwise it stands upright
-        // knocked down while dazed, getting back up as it wears off
-        const down = Math.min(1, Math.max(0, c.stunT) * 2.5);
-        inner.rotation.z = c.rollT > 0 ? -(1 - c.rollT / 0.35) * Math.PI * 2 : down * 1.35;
-        inner.position.y = c.rollT > 0 ? 0.18 : sit ? -0.15 : down * 0.1;
-        // climbing into a car: duck down into the seat
-        const duck = c.door === 4 ? 1 - Math.max(0, c.doorT) / 0.12 : 0;
-        inner.scale.setScalar(1 - duck * 0.55);
-        if (low) inner.scale.y = 0.6;
-        const sl = g.getObjectByName('sil'); if (sl) sl.visible = c.player === humanIdx && this.hideT > 0.25;
-        inner.visible = !(c.invulnT > 0 && Math.floor(time * 12) % 2 === 0);
-        if (c.invisT > 0) inner.visible = Math.floor(time * 8) % 2 === 0;
-      }
+      poseChar(c, g, dt, time, c.player === humanIdx, this.hideT > 0.25, Math.hypot(x - this.cam.x, y - this.cam.y) > 14, id => (id >= 0 ? sim.players[id] && sim.chars.find(o => o.player === id) : undefined));
       if (c.burnT > 0 && !c.dead && Math.random() < 0.6) this.fx.add({ x, y, z: z + 0.5, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, vz: 1.6, life: 0.3, max: 0.3, size: 0.4, color: 0xff9a2a, grow: 0.2, grav: 0 });
       if (c.ddT > 0 && !c.dead && Math.random() < 0.3) this.fx.add({ x, y, z: z + 0.9, vx: 0, vy: 0, vz: 0.5, life: 0.25, max: 0.25, size: 0.2, color: 0xff4fa0, grow: 0, grav: 0 });
     }
-    for (const [id, g] of this.charMeshes) if (!seenChars.has(id)) { this.drop(g); this.charMeshes.delete(id); }
+    for (const [id, g] of this.charMeshes) if (!seenChars.has(id)) { dropCharArt(g, this.scene); this.charMeshes.delete(id); }
 
     // props that are sliding about
     for (const p of sim.props) if (p.moved) { p.moved = false; this.placeProp(p); }

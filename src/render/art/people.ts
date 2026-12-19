@@ -18,7 +18,9 @@ export interface Look {
   /** The dark panel front and back that marks a player. */
   vest?: boolean;
   hat?: Hat; hatCol?: number;
-  item?: '' | 'case' | 'pack' | 'camera';
+  item?: '' | 'case' | 'pack' | 'camera' | 'tools' | 'board' | 'bag' | 'clip'; itemCol?: number;
+  /** A pale band round the chest (emergency crews), a white collar, a badge on the chest. */
+  stripe?: number; collar?: boolean; badge?: boolean;
   weapon?: Weapon;
 }
 
@@ -130,6 +132,10 @@ export class Figure {
     if (k.vest) cb.box(0.02, 0.17, 0.2, 0.098, 0.11, 0, PAL.vest).box(0.02, 0.17, 0.2, -0.098, 0.11, 0, PAL.vest).box(0.215, 0.015, 0.17, 0, 0.224, 0, PAL.vest);
     if (k.item === 'pack') cb.box(0.1, 0.22, 0.24, -0.15, 0.11, 0, 0x2f3640);
     if (k.item === 'camera') cb.box(0.07, 0.07, 0.1, 0.122, 0.13, 0, 0x151515).box(0.012, 0.1, 0.012, 0.1, 0.18, 0.045, 0x151515, { rx: 0.4 }).box(0.012, 0.1, 0.012, 0.1, 0.18, -0.045, 0x151515, { rx: -0.4 }); // a camera against the chest, on a strap
+    if (k.item === 'clip') cb.box(0.02, 0.15, 0.11, 0.115, 0.12, 0.05, 0xf5f1e6);                    // a clipboard held to the chest
+    if (k.stripe !== undefined) cb.box(0.205, 0.04, 0.33, 0, 0.07, 0, k.stripe);
+    if (k.collar) cb.box(0.2, 0.03, 0.14, 0.012, 0.21, 0, 0xf5f1e6);
+    if (k.badge) cb.box(0.02, 0.06, 0.06, 0.102, 0.15, 0.09, 0xf1c40f);
     put(this.chest, cb);
     // the head: hair over the top and down the back, the front left bare, so it shows which way they face
     this.head.position.set(0.01, 0.23, 0);
@@ -152,6 +158,9 @@ export class Figure {
       put(up, new Build().box(0.08, UPPER, 0.08, 0, -UPPER / 2, 0, k.top));
       const fb = new Build().box(0.07, 0.1, 0.07, 0, -0.05, 0, sleeve).box(0.075, 0.05, 0.075, 0, -0.125, 0, k.skin);
       if (i === 1 && k.item === 'case') fb.box(0.18, 0.13, 0.05, 0.02, -0.22, 0, 0x4a3524);
+      if (i === 1 && k.item === 'tools') fb.box(0.2, 0.1, 0.09, 0.02, -0.21, 0, k.itemCol ?? 0xc0392b).box(0.1, 0.02, 0.02, 0.02, -0.155, 0, 0x222222);
+      if (i === 1 && k.item === 'bag') fb.box(0.13, 0.16, 0.07, 0.02, -0.235, 0, k.itemCol ?? 0xf5f1e6);
+      if (i === 1 && k.item === 'board') fb.box(0.5, 0.2, 0.04, 0.04, -0.12, 0.06, k.itemCol ?? 0xffd166);   // a board carried under the arm
       put(fo, fb);
       up.add(fo); this.chest.add(up); this.upper.push(up); this.fore.push(fo);
     }
@@ -168,6 +177,8 @@ export class Figure {
     if (!m) { m = weaponMesh(w, this.mat)!; this.guns.set(w, m); (w === 'molotov' || w === 'grenade' ? this.handG : this.gunG).add(m); }
     m.visible = true;
   }
+  /** Give back what the figure holds on the graphics card, when the person is no longer drawn. */
+  dispose() { this.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); this.mat.dispose(); }
   /** A shot has just left the gun. */
   fire() { this.kick = 1; }
   /** Let go of what is in the throwing hand. */

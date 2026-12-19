@@ -158,8 +158,10 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
       const car = v.make(v.color), x = X0 + 5 + i * 4.4, z = y.z0 + 6.6, gun = makeCarGun();
       L.place(car.group, x, z); L.count(car.tris); car.group.updateMatrixWorld(true);
       // (stood on the highest thing under it, a third of the way back from the nose: the bonnet, or the roof of a van)
-      const top = new THREE.Box3().setFromObject(car.group), ray = new THREE.Raycaster(new THREE.Vector3(x + (top.max.x - x) * 0.45, 5, z), new THREE.Vector3(0, -1, 0)), hit = ray.intersectObject(car.group, true)[0];
-      L.place(gun, x + (top.max.x - x) * 0.45, z, 0, hit ? hit.point.y : top.max.y); L.label(v.name + ' with the car gun', x, z + 1.3);
+      // (measured from the car's own length: its box takes in the light its headlamps throw ahead, which put the gun on the road in front)
+      const half = ((car as any).spec?.L ?? 1.8) / 2, gx = x + half * 0.45;
+      const hit = new THREE.Raycaster(new THREE.Vector3(gx, 5, z), new THREE.Vector3(0, -1, 0)).intersectObject((car as any).body ?? car.group, true).find(h => h.object.visible && h.point.y > 0.2);
+      L.place(gun, gx, z, 0, hit ? hit.point.y : 0.6); L.label(v.name + ' with the car gun', x, z + 1.3);
     });
     items.push({ group: 'Shot', name: 'car gun', make: () => makeCarGun(), note: 'ammunition box on one side' });
   }

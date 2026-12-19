@@ -38,7 +38,7 @@ export function lookFor(c: Char): Look {
   return k;
 }
 
-const HELD: Weapon[] = ['pistol', 'smg', 'shotgun', 'rocket', 'smg', 'molotov', 'grenade', 'pistol'];
+const HELD: Weapon[] = ['pistol', 'smg', 'shotgun', 'rocket', 'flamer', 'molotov', 'grenade', 'electro'];
 
 /** Somebody new to draw: their figure, and for a player the ring under them and the outline that shows through walls. */
 export function makeCharArt(c: Char, models: Models, scene: THREE.Scene): THREE.Group {

@@ -11,6 +11,7 @@ import { Figure, Look, Weapon, blankState, ringMesh } from '../render/art/people
 import { CarArt, BikeArt, SPECS, CarDrive, VEHICLES } from '../render/art/vehicles';
 import { FX } from '../render/art/fx';
 import { Item, sheet, check } from './audit';
+import { addExtras } from './extra';
 import { CARS } from '../sim/data/vehicles';
 import { makeBuilding, BuildingKind, BUILDING_KINDS, BUILDING_NAMES, STYLES } from '../render/art/buildings';
 import { makeProp, makeTree, makeFence, bricks, FENCE_H, PropKind, PropArt, FenceKind } from '../render/art/props';
@@ -601,8 +602,11 @@ function setTime(t: 'day' | 'dusk' | 'night') {
   for (const h of lampHeads) (h.material as THREE.MeshBasicMaterial).color.setHex(t !== 'day' ? PAL.lampGlow : 0xd9d4bd);
 }
 
+// ------------------------------------------------------------------ the rest of the artwork, in yards to the east
+const EXTRA = addExtras({ scene, fx, place, label, count, ticks, figure, nightOnly, button: (row, text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; $(row).appendChild(b); return b; } });
+
 // ------------------------------------------------------------------ the camera
-const STATIONS: [string, number, number][] = [['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -24], ['All', 0, 0]];
+const STATIONS: [string, number, number][] = [...EXTRA.stations, ['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -24], ['All', 0, 0]];
 const cam = { x: -2.5, z: 4.6, yaw: -Math.PI / 2, pitch: 0.95, dist: 4.5, chase: false };
 function placeCamera() {
   if (cam.chase && ui.follow) { cam.x = ease(cam.x, ui.follow.position.x, 0.016, 0.15); cam.z = ease(cam.z, ui.follow.position.z, 0.016, 0.15); }
@@ -738,6 +742,7 @@ const ITEMS: Item[] = [];
   for (const k of ['picket', 'rail', 'wall', 'mesh'] as FenceKind[]) ITEMS.push({ group: 'Fence', name: k, make: () => makeFence(k, 1.7).group, expect: { L: 1.7, top: FENCE_H } });
   for (const k of ['round', 'palm'] as const) ITEMS.push({ group: 'Tree', name: k, make: () => makeTree(k).group });
   for (const k of BUILDING_KINDS) for (const seed of buildingSeeds(k, STYLES[k].length)) ITEMS.push({ group: 'Building', name: BUILDING_NAMES[k] + ', ' + STYLES[k][seed % STYLES[k].length], make: () => makeBuilding(k, seed).group, note: 'a front and a back' });
+  ITEMS.push(...EXTRA.items);
   if (buildingItem) ITEMS.push({ group: 'Street', name: 'building', make: buildingItem, note: 'door and shop front on one face' });
   let page = 0, big = false;
   const over = document.createElement('div'); over.id = 'sheet'; over.style.display = 'none'; document.body.appendChild(over);

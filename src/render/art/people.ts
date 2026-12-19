@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { Build, SOLID, DEG, clamp, lerp, smooth, ease, angDiff } from './shapes';
 import { PAL } from './palette';
 
-export type Weapon = 'none' | 'pistol' | 'smg' | 'shotgun' | 'rocket' | 'molotov' | 'grenade';
+export type Weapon = 'none' | 'pistol' | 'smg' | 'shotgun' | 'rocket' | 'molotov' | 'grenade' | 'flamer' | 'electro';
 export type Hat = '' | 'cap' | 'hard' | 'sun' | 'helmet' | 'officer' | 'band';
 
 export interface Look {
@@ -46,6 +46,15 @@ export interface FigState {
   grip: [number, number, number] | null;
   /** How the legs are bent when sitting in a seat (riding 3): thigh forward and knee, in degrees. */
   legs: [number, number] | null;
+  /**
+   * Something particular they are doing, on top of how they are moving (docs/ART_REMAINING.md 4.2):
+   * winded after a sprint; on a ladder; climbing out of water; on fire; a camera raised at trouble (gawk); a hand at the ear
+   * (report); kneeling over somebody hurt (help); bending to their work; a guard's hand at the hip; pushing a skateboard;
+   * reaching for a car door; hauling a driver out; ducking into a car; balancing on a moving car's roof; diving at somebody.
+   */
+  act: '' | 'winded' | 'ladder' | 'mantle' | 'burn' | 'gawk' | 'report' | 'help' | 'work' | 'guard' | 'skate' | 'door' | 'drag' | 'getin' | 'roof' | 'tackle';
+  /** How fast they are falling, blocks a second (0 when not). */
+  fallV: number;
 }
 
 const P = 0.3;                 // the height the body turns about when it falls or rolls
@@ -64,11 +73,16 @@ function over(p: Pose, t: Part, w: number) {
   for (const k of ['chP', 'chY', 'hdP', 'hdY'] as const) { const a = t[k]; if (a !== undefined) p[k] = lerp(p[k], a * DEG, w); }
 }
 
+const ACTS = ['winded', 'ladder', 'mantle', 'burn', 'gawk', 'report', 'help', 'work', 'guard', 'skate', 'door', 'drag', 'getin', 'roof', 'tackle'];
+
 /** Where each weapon is held (from the waist, in the chest's own frame), where each hand goes on it, and how hard it kicks. */
 const HOLD: Record<string, { at: [number, number, number]; r: [number, number, number]; l: [number, number, number] | null; kick: number; rock: number; back: number }> = {
   pistol: { at: [0.3, 0.17, 0.1], r: [-0.01, -0.03, 0], l: null, kick: 0.035, rock: 2, back: 0.09 },
   smg: { at: [0.22, 0.12, 0.09], r: [-0.03, -0.03, 0], l: [0.1, -0.02, 0], kick: 0.02, rock: 1, back: 0.07 },
   shotgun: { at: [0.2, 0.12, 0.09], r: [-0.04, -0.03, 0], l: [0.16, -0.02, 0], kick: 0.07, rock: 6, back: 0.18 },
+  // (neither kicks: a flamer and an electro gun are held low in two hands and leaned into)
+  flamer: { at: [0.2, 0.07, 0.1], r: [-0.05, -0.03, 0], l: [0.12, -0.03, 0], kick: 0, rock: 0, back: 0.1 },
+  electro: { at: [0.22, 0.12, 0.09], r: [-0.04, -0.035, 0], l: [0.09, -0.03, 0], kick: 0, rock: 0, back: 0.1 },
   rocket: { at: [0.06, 0.25, 0.17], r: [0.1, -0.07, 0], l: [0.17, -0.07, -0.06], kick: 0.08, rock: 5, back: 0.18 },
 };
 
@@ -79,6 +93,10 @@ function weaponMesh(w: Weapon, mat: THREE.Material): THREE.Mesh | null {
     case 'smg': b.box(0.24, 0.07, 0.055, 0.06, 0.02, 0, G).box(0.045, 0.1, 0.04, 0.07, -0.06, 0, L).box(0.08, 0.03, 0.03, 0.21, 0.03, 0, L).box(0.08, 0.05, 0.04, -0.09, 0.02, 0, G); break;
     case 'shotgun': b.box(0.4, 0.045, 0.045, 0.12, 0.03, 0, G).box(0.14, 0.08, 0.05, -0.12, 0.005, 0, 0x5a3b24).box(0.1, 0.055, 0.06, 0.18, 0.015, 0, L); break;
     case 'rocket': b.prism(6, 0.11, 0.46, 0, 0, 0, 0x4b5320, { rz: -Math.PI / 2 }).prism(6, 0.15, 0.06, -0.25, 0, 0, 0x2b2f17, { rz: -Math.PI / 2 }).prism(6, 0.125, 0.05, 0.22, 0, 0, G, { rz: -Math.PI / 2 }).box(0.05, 0.05, 0.03, 0.06, 0.07, 0, L); break;
+    // a fat tube with a nozzle and a small red tank slung under it
+    case 'flamer': b.prism(6, 0.075, 0.3, 0.04, 0.01, 0, G, { rz: -Math.PI / 2 }).prism(6, 0.05, 0.1, 0.23, 0.01, 0, L, { rz: -Math.PI / 2 }).prism(6, 0.085, 0.16, -0.02, -0.075, 0, 0xc0392b, { rz: -Math.PI / 2 }).box(0.04, 0.07, 0.04, -0.06, -0.03, 0, L); break;
+    // a stubby blue body, a brass coil round it, two prongs at the front
+    case 'electro': b.box(0.2, 0.085, 0.07, 0.03, 0.01, 0, 0x2f5f8a).box(0.035, 0.1, 0.085, 0.02, 0.01, 0, PAL.brass).box(0.035, 0.1, 0.085, 0.08, 0.01, 0, PAL.brass).box(0.11, 0.022, 0.022, 0.18, 0.04, 0, L).box(0.11, 0.022, 0.022, 0.18, -0.02, 0, L).box(0.045, 0.09, 0.04, -0.03, -0.065, 0, G); break;
     case 'molotov': b.prism(6, 0.06, 0.1, 0, 0, 0, 0x6e5a3a).box(0.03, 0.045, 0.03, 0, 0.07, 0, 0xf5f1e6); break;
     case 'grenade': b.prism(6, 0.08, 0.08, 0, 0, 0, 0x35502a).box(0.035, 0.03, 0.035, 0, 0.05, 0, L); break;
     default: return null;
@@ -87,7 +105,7 @@ function weaponMesh(w: Weapon, mat: THREE.Material): THREE.Mesh | null {
 }
 
 export function blankState(): FigState {
-  return { speed: 0, moveA: 0, sprint: false, air: false, rollT: 0, rollA: 0, down: 0, downA: 0, dead: false, deadPose: 0, swim: false, reload: -1, throwReady: false, cower: false, flee: false, stoop: 0, seat: 0, grip: null, legs: null };
+  return { speed: 0, moveA: 0, sprint: false, air: false, rollT: 0, rollA: 0, down: 0, downA: 0, dead: false, deadPose: 0, swim: false, reload: -1, throwReady: false, cower: false, flee: false, stoop: 0, seat: 0, grip: null, legs: null, act: '', fallV: 0 };
 }
 
 export class Figure {
@@ -108,6 +126,7 @@ export class Figure {
   private phase = 0; private hipYaw = 0; private back = false; private dirA = 0;
   private kick = 0; private flinchT = 0; private flinchA = 0; private flashT = 0; private landT = 0; private throwT = -1; private wasAir = false; private t = 0;
   private seed = Math.random() * 100;
+  private aw: Record<string, number> = {};
   private q1 = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private q3 = new THREE.Quaternion(); private e = new THREE.Euler();
   private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
 
@@ -179,6 +198,8 @@ export class Figure {
   }
   /** Give back what the figure holds on the graphics card, when the person is no longer drawn. */
   dispose() { this.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); this.mat.dispose(); }
+  /** How solid the figure is drawn: 1 as usual, less as a body fades away before it is removed. */
+  fade(a: number) { this.mat.transparent = a < 1; this.mat.opacity = a; }
   /** A shot has just left the gun. */
   fire() { this.kick = 1; }
   /** Let go of what is in the throwing hand. */
@@ -188,7 +209,7 @@ export class Figure {
 
   update(dt: number) {
     const s = this.s, w = this.w, t = this.t += dt;
-    const gun = this.weapon === 'pistol' || this.weapon === 'smg' || this.weapon === 'shotgun' || this.weapon === 'rocket';
+    const gun = this.weapon === 'pistol' || this.weapon === 'smg' || this.weapon === 'shotgun' || this.weapon === 'rocket' || this.weapon === 'flamer' || this.weapon === 'electro';
     const thrown = this.weapon === 'molotov' || this.weapon === 'grenade';
     const rolling = s.rollT > 0, fallen = s.dead || s.down > 0.02;
     w.move = ease(w.move, clamp(s.speed / 0.5, 0, 1), dt, 0.08);
@@ -241,6 +262,26 @@ export class Figure {
     over(p, { ap: [140 + 15 * Math.sin(ph), 140 - 15 * Math.sin(ph)], el: [60, 60], ao: [22, 22], hdY: Math.sin(t * 2.2) > 0.5 ? 70 : 0 }, w.flee);
     // ---- off the ground
     over(p, { th: [34, 22], kn: [-48, -30], ap: [20, 20], ao: [32, 32], el: [20, 20] }, w.air);
+    // a long fall: arms thrown up, legs trailing
+    over(p, { th: [-15, -8], kn: [-20, -35], ap: [150, 150], ao: [40, 40], el: [15, 15], chP: 10 }, w.air * smooth(3, 6, s.fallV));
+    // ---- the particular things (each eased in and out by its own weight)
+    for (const k of ACTS) this.aw[k] = ease(this.aw[k] ?? 0, s.act === k ? 1 : 0, dt, k === 'tackle' ? 0.04 : 0.1);
+    const aw = this.aw, sn = Math.sin(t * 9.4), wk = Math.sin(t * 5);
+    over(p, { chP: 14 + 2 * Math.sin(t * 12.6), hdP: 12, el: [25, 25], ao: [8, 8] }, aw.winded);
+    over(p, { th: [45 * Math.max(0, sn), 45 * Math.max(0, -sn)], kn: [-70 * Math.max(0, sn), -70 * Math.max(0, -sn)], ap: [150 - 35 * sn, 150 + 35 * sn], el: [35 + 30 * sn, 35 - 30 * sn], ao: [6, 6], chP: 4, hdP: -15 }, aw.ladder);
+    over(p, { th: [70, 5], kn: [-95, -20], ap: [55, 55], el: [70, 70], ao: [14, 14], chP: 28, hdP: -10 }, aw.mantle);
+    over(p, { ap: [165 + 25 * Math.sin(t * 15), 165 - 25 * Math.sin(t * 13)], ao: [28 + 14 * Math.sin(t * 11), 28 - 14 * Math.sin(t * 11)], el: [25, 25], hdY: 30 * Math.sin(t * 7) }, aw.burn);
+    over(p, { ap: [78, 78], el: [112, 112], ao: [-8, -8], hdP: 4, hdY: 0 }, aw.gawk);
+    over(p, { ap: [0, 62], el: [10, 142], ao: [4, 20], hdY: 0, chP: -3 }, aw.report);
+    over(p, { th: [78, 2], kn: [-88, -92], ap: [48 + 10 * wk, 48 - 10 * wk], el: [55, 55], chP: 30, hdP: 18, hdY: 0 }, aw.help);
+    over(p, { chP: 38 + 6 * wk, hdP: 12, ap: [42 + 12 * wk, 42 - 12 * wk], el: [40, 40], th: [18, 18], kn: [-30, -30], hdY: 0 }, aw.work * smooth(-0.2, 0.4, Math.sin(t * 0.7 + this.seed)));
+    over(p, { ap: [0, -12], el: [8, 78], ao: [4, 34] }, aw.guard);
+    over(p, { th: [8, -30 * Math.max(0, Math.sin(t * 6))], kn: [-18, -25 * Math.max(0, Math.sin(t * 6 + 1))], ap: [-12, 14], ao: [18, 18], chP: 8 }, aw.skate);
+    over(p, { ap: [0, 62], el: [4, 30], ao: [4, 30], chY: -14 }, aw.door);
+    over(p, { th: [30, -25], kn: [-35, -10], ap: [58, 58], el: [45 + 25 * sn, 45 + 25 * sn], chP: -14, hdP: -6 }, aw.drag);
+    over(p, { th: [62, 10], kn: [-70, -30], chP: 34, hdP: 22, ap: [30, 30], el: [50, 50] }, aw.getin);
+    over(p, { th: [14, 14], kn: [-36, -36], ap: [10, 10], ao: [48, 48], el: [20, 20], chP: 6 }, aw.roof);
+    over(p, { chP: 46, hdP: -20, ap: [70, 96], el: [30, 20], ao: [10, 26], th: [30, -40], kn: [-20, -30] }, aw.tackle);
     if (this.wasAir && !s.air) this.landT = 0.14;
     this.wasAir = s.air;
     if (this.landT > 0) { this.landT -= dt; const b = Math.sin(Math.PI * clamp(this.landT / 0.14, 0, 1)); for (const i of [0, 1]) { p.th[i] += 28 * DEG * b; p.kn[i] -= 50 * DEG * b; } p.chP += 10 * DEG * b; }

@@ -296,7 +296,12 @@ export class Figure {
     const reach = Math.max(THIGH * Math.cos(p.th[0]) + SHIN * Math.cos(p.th[0] + p.kn[0]), THIGH * Math.cos(p.th[1]) + SHIN * Math.cos(p.th[1] + p.kn[1]));
     const grounded = (1 - w.air) * (1 - w.swim) * (1 - w.tuck) * (1 - fall) * (1 - w.seat);
     for (const i of [0, 1]) this.thigh[i].position.z = SIDE[i] * (0.075 + 0.05 * w.seat); // (knees apart, astride)
-    const drop = (HIP - reach) * grounded;
+    // While walking or running the hips dip once a step, smoothly, lowest as the feet are furthest apart. (Taken straight from
+    // the two legs' reach, the height jumped from one leg to the other in the middle of each stride: a second, smaller bob,
+    // and at a sprint a drop of a third of the leg.) A run dips less than a walk: at full stretch the runner is off the ground.
+    const stepDip = (THIGH + SHIN) * (1 - Math.cos(A * Math.sin(ph))) * (1 - 0.65 * w.run);
+    const loco = w.move * (1 - w.cower);
+    const drop = lerp(HIP - reach, stepDip, loco) * grounded;
     const breathe = 1 + Math.sin(t * 1.6 + this.seed) * 0.015 * idle;
     this.hips.rotation.y = -this.hipYaw;
     this.chest.rotation.set(0, -p.chY, -p.chP); this.chest.scale.y = breathe;

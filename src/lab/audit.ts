@@ -14,6 +14,8 @@ export interface Item {
   sym?: boolean;
   /** Parts that are known to be on one side only, said in words, so that the test's report can be read against them. */
   note?: string;
+  /** Made of pieces that lie apart on purpose (something broken): the test that every piece touches another is left out. */
+  loose?: boolean;
 }
 
 interface Piece { box: THREE.Box3; mesh: THREE.Mesh; /** a plain box standing square to the object */ square: boolean; col: number[] }
@@ -62,7 +64,7 @@ export function check(item: Item, root: THREE.Object3D): string[] {
   for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if (grown[i].intersectsBox(ps[j].box)) parent[find(i)] = find(j);
   const size = new Map<number, number>(); ps.forEach((_, i) => size.set(find(i), (size.get(find(i)) ?? 0) + 1));
   let main = 0, best = 0; for (const [k, n] of size) if (n > best) { best = n; main = k; }
-  ps.forEach((p, i) => { if (find(i) !== main) out.push(`touches nothing: ${where(p.box)}`); });
+  if (!item.loose) ps.forEach((p, i) => { if (find(i) !== main) out.push(`touches nothing: ${where(p.box)}`); });
   // nobody's head goes through a roof, a canopy or a cage
   for (const hd of ps.filter(p => p.mesh.userData.head)) {
     const inner = hd.box.clone().expandByScalar(-0.02);

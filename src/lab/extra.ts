@@ -11,6 +11,9 @@ import { VEHICLES } from '../render/art/vehicles';
 import { lookFor } from '../render/chars';
 import { PEOPLE } from '../sim/data/people';
 import { KIND_PLAYER, KIND_PED, KIND_COP } from '../sim/defs';
+import { STREET, Thing, makeTrafficLight, makeBroken } from '../render/art/street';
+import { SURFACES, makeSwatch, makeJunction, makeStairs, makeRamp, makeMound, makeBend, makeBridge, makeConifer, makeShrub, makeFlowerBed, makeBeach, makePier, makePool, makeCanal } from '../render/art/ground';
+import { makeTree } from '../render/art/props';
 import type { Item } from './audit';
 
 export interface LabApi {
@@ -40,6 +43,20 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   };
   const person = (look: Look, set?: (s: FigState) => void, frames = 40) => () => { const f = new Figure(look); f.calm = true; if (set) set(f.s); f.update(0); for (let i = 0; i < frames; i++) f.update(1 / 60); return f.root; };
   const fake = (kind: number, role: number | null, color: number, id: number, swat = false) => lookFor({ id, kind, color, player: 0, swat, ai: role === null ? null : { role, skin: PAL.skin[id % PAL.skin.length] } } as any);
+
+  /** Lay things out in rows across a yard, each with its name under it and an entry on the check sheet. */
+  const rows = (things: Thing[], z0: number, rowDepth = 3.2, facing = Math.PI / 2) => {
+    let x = X0 + 2, z = z0;
+    for (const t of things) {
+      const wd = (t.wide ?? 1) + 1.5;
+      if (x + wd > X0 + W - 1) { x = X0 + 2; z += rowDepth; }
+      const o = t.make(); L.place(o, x + wd / 2, z, facing); L.label(t.name, x + wd / 2, z + 1.1);
+      items.push({ group: t.group, name: t.name, make: t.make, sym: t.sym, expect: t.expect, note: t.note, loose: t.loose });
+      x += wd;
+    }
+    return z + rowDepth;
+  };
+  const groupOf = (list: Thing[], g: string) => list.filter(t => t.group === g);
 
   // ---------------------------------------------------------------- 3. pictures, pickups, the two new weapons
   {
@@ -131,12 +148,76 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     ['sedan', 'van', 'pickup', 'sports'].forEach((key, i) => {
       const v = VEHICLES.find(q => q.key === key); if (!v) return;
       const car = v.make(v.color), x = X0 + 5 + i * 4.4, z = y.z0 + 6.6, gun = makeCarGun();
-      L.place(car.group, x, z); L.count(car.tris);
+      L.place(car.group, x, z); L.count(car.tris); car.group.updateMatrixWorld(true);
       // (stood on the highest thing under it, a third of the way back from the nose: the bonnet, or the roof of a van)
       const top = new THREE.Box3().setFromObject(car.group), ray = new THREE.Raycaster(new THREE.Vector3(x + (top.max.x - x) * 0.45, 5, z), new THREE.Vector3(0, -1, 0)), hit = ray.intersectObject(car.group, true)[0];
       L.place(gun, x + (top.max.x - x) * 0.45, z, 0, hit ? hit.point.y : top.max.y); L.label(v.name + ' with the car gun', x, z + 1.3);
     });
     items.push({ group: 'Shot', name: 'car gun', make: () => makeCarGun(), note: 'ammunition box on one side' });
+  }
+
+  // ---------------------------------------------------------------- 6. the street: more props, the edges, and things broken
+  {
+    const y = yard('Street 2', 'STREET FURNITURE, EDGES, AND THINGS BROKEN', 22);
+    let z = rows(groupOf(STREET, 'Prop'), y.z0 + 3.2, 4.4);
+    z = rows(groupOf(STREET, 'Edge'), z, 3.2, 0);
+    rows(groupOf(STREET, 'Broken'), z, 3.2, 0);
+    { const x = X0 + W - 9, zz = y.z0 + 16; L.place(makeBroken('hydrant'), x, zz); L.label('A broken hydrant throws water', x, zz + 1.1); L.ticks.push(dt => L.fx.jet(x, 0.1, zz, dt)); }
+    // a traffic light that changes
+    { const t = makeTrafficLight(), x = X0 + W - 4, zz = y.z0 + 16; L.place(t.group, x, zz, Math.PI / 2); L.label('It changes: green, amber, red', x, zz + 1.1);
+      L.ticks.push((_, tm) => { const u = tm % 9, on = u < 4 ? 2 : u < 5 ? 1 : 0; t.lamps.forEach((m, i) => (m.material as THREE.MeshBasicMaterial).color.setHex(i === on ? m.userData.on : 0x1c1e22)); }); }
+  }
+
+  // ---------------------------------------------------------------- 7. the ground
+  {
+    const y = yard('Ground', 'EVERY SURFACE: each with somebody standing on it', 17, 0x2b2d31);
+    SURFACES.forEach((sf, i) => {
+      const x = X0 + 3 + (i % 9) * 4.9, z = y.z0 + 4 + Math.floor(i / 9) * 4.6, g = makeSwatch(sf);
+      L.place(g, x, z, 0, 0.02); L.label(sf.name, x, z + 1.9);
+      if (sf.pattern !== 'ribs' && sf.pattern !== 'water' && sf.pattern !== 'pool') { const f = L.figure(fake(i % 3 ? KIND_PED : KIND_PLAYER, i % 3 ? i % 23 : null, [0xffd23f, 0xe74c3c, 0x3498db][i % 3], 40 + i), x + 0.5, z + 0.3, 0.6, i % 3 === 0); f.root.position.y = 0.02; }
+      items.push({ group: 'Ground', name: sf.name, make: () => { const q = makeSwatch(sf); q.position.y = sf.pattern === 'ribs' ? 0 : sf.pattern === 'grate' ? 0.8 : 0.3; const w = new THREE.Group(); w.add(q); return w; }, sym: false, note: 'a sample square' });
+    });
+  }
+  {
+    const y = yard('Junction', 'A JUNCTION: kerbs, crossings, stop lines, arrows, bays, kerb paint, covers, lights', 24, PAL.pavement);
+    const jx = CX, jz = y.mid + 0.6, J = makeJunction(4, 9); L.place(J, jx, jz, 0, 0.01);
+    // (each stands on a corner with its arm reaching over the road that arrives beside it)
+    for (const [sx, sz, h] of [[1, 1, Math.PI], [-1, 1, -Math.PI / 2], [-1, -1, 0], [1, -1, Math.PI / 2]] as [number, number, number][]) {
+      const t = makeTrafficLight(); L.place(t.group, jx + sx * 2.5, jz + sz * 2.5, h, 0.01);
+      L.ticks.push((_, tm) => { const u = (tm + (sx * sz > 0 ? 0 : 6)) % 12, on = u < 5 ? 2 : u < 6 ? 1 : 0; t.lamps.forEach((m, i) => (m.material as THREE.MeshBasicMaterial).color.setHex(i === on ? m.userData.on : 0x1c1e22)); });
+    }
+    const wait = (key: string, x: number, z: number, h: number) => { const v = VEHICLES.find(q => q.key === key); if (!v) return; const c = v.make(v.color); L.place(c.group, jx + x, jz + z, h, 0.01); L.count(c.tris); };
+    wait('taxi', -4.6, 1, 0); wait('sedan', -7.2, 1, 0); wait('bus', 5.6, -1, Math.PI); wait('compact', 1, -6.5, Math.PI / 2); wait('van', -1, 6.5, -Math.PI / 2);
+    STREET.filter(t => t.name === 'Manhole cover' || t.name === 'Drain').forEach((t, i) => L.place(t.make(), jx + (i ? 2.3 : -0.9), jz + (i ? 5.5 : 0.8), 0, 0.012));
+    STREET.filter(t => t.name === 'Sign: stop' || t.name === 'Parking meter' || t.name === 'Post box' || t.name === 'Bus stop').forEach((t, i) => L.place(t.make(), jx + [2.6, 6.3, -3.4, -7][i], jz + [-3.2, -2.5, 2.6, -2.9][i], [Math.PI, -Math.PI / 2, Math.PI / 2, -Math.PI / 2][i], 0.01));
+  }
+  {
+    const y = yard('Shapes', 'THE SHAPES THE WORLD IS BUILT FROM: stairs, a ramp, smooth ground, a hip roof, a bend, a bridge', 14, PAL.pavement);
+    const put = (o: THREE.Object3D, x: number, name: string, z = y.mid) => { L.place(o, X0 + x, z); L.label(name, X0 + x, y.z1 - 0.9); };
+    put(makeStairs(), 4, 'Stairs'); put(makeRamp(), 11, 'Ramp');
+    { const v = VEHICLES.find(q => q.key === 'compact'); if (v) { const c = v.make(v.color); L.place(c.group, X0 + 11, y.mid, 0, 0.56); c.group.rotation.z = Math.atan2(1, 3); } }
+    put(makeMound(), 19.5, 'Smooth ground (slope cells)'); put(makeMound(true), 26, 'Hip roof'); put(makeBend(), 30, 'A bend', y.z0 + 3); put(makeBridge(), 40.5, 'A bridge over a road');
+    L.figure(fake(KIND_PLAYER, null, 0xffd23f, 1), X0 + 4.3, y.mid, 0, true).root.position.y = 0.66;
+    L.figure(fake(KIND_PED, 0, 0xe74c3c, 5), X0 + 19.5, y.mid, 0.5).root.position.y = 1.1;
+  }
+
+  // ---------------------------------------------------------------- 8. plants, water, the beach
+  {
+    const y = yard('Plants', 'PLANTS AND WATER: trees, shrubs, a flower bed; a beach, a pier, a pool, a canal', 30, PAL.grass);
+    const things: Thing[] = [
+      { name: 'Conifer', group: 'Plant', make: makeConifer, sym: true }, { name: 'Round tree', group: 'Plant', make: () => makeTree('round').group, wide: 1.6 }, { name: 'Palm', group: 'Plant', make: () => makeTree('palm').group, wide: 1.6 },
+      { name: 'Shrub, small', group: 'Plant', make: () => makeShrub(0) }, { name: 'Shrub', group: 'Plant', make: () => makeShrub(1) }, { name: 'Shrub, large', group: 'Plant', make: () => makeShrub(2) },
+      { name: 'Flower bed', group: 'Plant', make: makeFlowerBed, wide: 2.2 }, { name: 'Hedge', group: 'Plant', make: () => STREET.find(t => t.name === 'Hedge')!.make(), wide: 2.2 },
+    ];
+    for (const t of things) if (t.name === 'Round tree' || t.name === 'Palm' || t.name === 'Hedge') t.group = '';
+    let x = X0 + 2; for (const t of things) { const wd = (t.wide ?? 1) + 2; L.place(t.make(), x + wd / 2, y.z0 + 4, 0); L.label(t.name, x + wd / 2, y.z0 + 5.4); if (t.group) items.push({ group: t.group, name: t.name, make: t.make, sym: t.sym }); x += wd; }
+    L.place(makePool(), X0 + 8, y.z0 + 10.5, 0, 0.01); L.label('Pool', X0 + 8, y.z0 + 12.8);
+    L.place(makeCanal(), X0 + 30, y.z0 + 10.5, 0, 0.01); L.label('Canal bank', X0 + 30, y.z0 + 12.8);
+    const bz = y.z0 + 20; L.place(makeBeach(W), CX, bz, 0, 0.02); L.label('Beach: sand, the wet band, broken foam, deeper water further out', CX, bz - 5.2);
+    L.place(makePier(), X0 + 34, bz - 0.5, 0, 0.02); L.label('Pier', X0 + 36, bz + 1.5);
+    for (const key of ['speedboat', 'dinghy']) { const v = VEHICLES.find(q => q.key === key); if (!v) continue; const c = v.make(v.color), bx = X0 + (key === 'dinghy' ? 32.4 : 22), z = bz + (key === 'dinghy' ? 5 : 5.5); L.place(c.group, bx, z, key === 'dinghy' ? Math.PI / 2 : 0.3, -0.12); L.ticks.push((_, t) => { c.group.position.y = -0.12 + Math.sin(t * 1.3 + bx) * 0.03; c.group.rotation.z = Math.sin(t * 1.1 + bx) * 0.03; }); }
+    for (const px of [5, 9.5, 14]) { const p = makeTree('palm'); L.place(p.group, X0 + px, bz - 4.4); }
+    L.figure({ ...fake(KIND_PED, 3, 0xff7675, 61), weapon: 'none' }, X0 + 16, bz + 2.6, 1).s.swim = true;
   }
 
   const gm = ground.mesh(undefined, false); gm.receiveShadow = true; L.scene.add(gm);

@@ -276,7 +276,13 @@ export class CarArt {
       } else {
         const hx = cabFront - 0.05, back = s.windows ? hx - clamp(midL * 0.42, 0.3, 0.52) : xMid - s.roofShift * 0.3;
         const dl = clamp(hx - back, 0.26, 0.62), dh = belt - by;
-        two.box(dl - 0.05, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.003), IN);
+        // The way in runs unbroken from the sill to the roof. The body's shoulder under the glass is covered here too,
+        // and the door carries that shoulder away with it: left in place it read as a rail across the doorway, as if
+        // only a skin had opened and the car behind it were whole.
+        const lw = W * 0.04 + 0.017;
+        two.box(dl - 0.05, dh - 0.02, 0.008, hx - dl / 2, by + 0.02 + (dh - 0.02) / 2, -(W / 2 + 0.003), IN);
+        two.box(dl - 0.05, 0.008, lw, hx - dl / 2, belt + 0.001, -(W / 2 + 0.007 - lw / 2), IN);
+        db.box(dl, 0.008, W * 0.04 + 0.023, -dl / 2, dh + 0.01, (W * 0.04 + 0.003) / 2, WH);
         two.box(dl * 0.5, dh * 0.62, 0.006, hx - dl * 0.56, by + dh * 0.42, -(W / 2 + 0.009), SEAT);                   // the seat's cushion, from the side
         db.box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH);
         dg.box(0.05, 0.02, 0.012, -dl + 0.08, dh * 0.72, -0.014, DARK);

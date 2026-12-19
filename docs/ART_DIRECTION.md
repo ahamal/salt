@@ -1295,7 +1295,7 @@ door is on, and what is on the roof.
 | Office (5 × 5, 5 to 8 floors) | Ribbon glass: a band of glass round each floor. Stone grid: framed windows, a ledge at every floor, columns at the door. Glass tower: all glass in a grid of pale bars, the top floors set back, a mast. |
 | Flats (5 × 4, 3 to 5) | Balconies to the end rooms. Shutters and window boxes. |
 | New York walk-up (4.2 × 4, 4 or 5) | Red brick, sash windows under stone lintels, a bracketed cornice, air units, a fire escape up the middle, a water tank. With a stoop; or over a shop. |
-| Townhouse (2.8 × 4, 3) | A stoop and tall windows. Or a bay window up two floors. They stand wall to wall. |
+| Townhouse (2.8 × 4, 3 over a base) | A brownstone: a stoop to a raised main floor, tall windows. Or with a bay up two floors beside the door. They stand wall to wall. |
 | Shops (6 × 3.5) | A parade of three with rooms above. Or single storey, each shop's name board standing above the roof. |
 | Cafe (4 × 3.5, 1) | Glass on two sides, a big sign on the roof, a terrace with tables, stools and parasols. |
 | Warehouse (7 × 5) | Saw-tooth roof and one roller door. Or a loading dock: a raised platform, two roller doors, steps, a canopy on posts, a hoarding. |
@@ -1317,6 +1317,16 @@ tower it found window boxes level with their sills, door frames level with the p
 single-storey shops' name boards level with the parapet, the old street building's shop
 glass, and the armed van's light bar. All fixed. The rule: where two colours meet on a face,
 one stands at least 0.004 proud of the other.
+
+**A raised door means a raised floor (2026-12-18).** The first townhouses and stooped
+walk-ups had steps up to a door that stood 0.3 above the street while the windows and floor
+lines beside it stayed at street level, which the owner saw as strange at once. Now the
+whole floor is raised: the building is drawn with its ground floor at 0 and lifted (`raise`),
+and its base and steps are drawn below 0. The townhouse follows the New York brownstone: a
+darker base 0.5 high with small barred windows, a long stoop with iron rails, a stone hood
+over the door, three windows across (tall on the main floor), an iron fence closing the
+strip beside the steps, and a dark cornice on brackets. The walk-up with a stoop stands on
+a base 0.3 high.
 
 **Terraces touch.** New York walk-ups and townhouses stand wall to wall with no gap.
 

@@ -57,7 +57,8 @@ function arrow(b: Build, x: number, z: number, h: number, turn = 0) {
   const c = Math.cos(h), s = Math.sin(h), put = (lx: number, lz: number, ox: number, oz: number, o: object = {}) => b.box(lx, LINE, lz, x + ox * c - oz * s, LINE / 2 + 0.001, z + ox * s + oz * c, PAL.paint, { ry: -h, ...o });
   put(0.7, 0.1, -0.2, 0);
   if (!turn) b.prism(3, 0.34, LINE, x + 0.3 * c, LINE / 2 + 0.001, z + 0.3 * s, PAL.paint, { ry: -h - Math.PI / 6 });
-  else { put(0.1, 0.36, 0.2, turn * 0.13); b.prism(3, 0.34, LINE, x + 0.2 * c - turn * 0.42 * s, LINE / 2 + 0.001, z + 0.2 * s + turn * 0.42 * c, PAL.paint, { ry: -h - turn * Math.PI / 2 - Math.PI / 6 }); }
+  // (a turn arrow is kept inside its lane: its head reached over the kerb)
+  else { put(0.1, 0.22, 0.2, turn * 0.06); b.prism(3, 0.28, LINE, x + 0.2 * c - turn * 0.24 * s, LINE / 2 + 0.001, z + 0.2 * s + turn * 0.24 * c, PAL.paint, { ry: -h - turn * Math.PI / 2 - Math.PI / 6 }); }
 }
 
 /** A four-way junction with everything painted on it. Roads `rw` wide, arms `arm` long. Its middle is at 0. */
@@ -82,7 +83,7 @@ export function makeJunction(rw = 4, arm = 9): THREE.Group {
     for (const o of [-0.05, 0.05]) P(arm - 1.9, 0.035, R + 1.9 + (arm - 1.9) / 2, o, PAL.paintYellow);
     for (let x = R + 2.2; x < E - 0.5; x += 1.3) for (const o of [-R / 2, R / 2]) P(0.6, 0.05, x, o, PAL.paint);
     arrow(b, (R + 3.1) * c + (R * 0.26) * s, (R + 3.1) * s - (R * 0.26) * c, h + Math.PI, 0);
-    arrow(b, (R + 3.1) * c + (R * 0.76) * s, (R + 3.1) * s - (R * 0.76) * c, h + Math.PI, 1);
+    arrow(b, (R + 3.1) * c + (R * 0.7) * s, (R + 3.1) * s - (R * 0.7) * c, h + Math.PI, 1);
   }
   // parking bays along one arm, a yellow no-parking kerb on another, red at the hydrant
   for (let i = 0; i < 5; i++) b.box(0.05, LINE, 0.55, R + 4.2 + i * 1.0, y + LINE / 2, -R + 0.28, PAL.paint);

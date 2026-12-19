@@ -18,7 +18,7 @@ export interface Item {
   loose?: boolean;
 }
 
-interface Piece { box: THREE.Box3; mesh: THREE.Mesh; /** a plain box standing square to the object */ square: boolean; col: number[] }
+interface Piece { box: THREE.Box3; mesh: THREE.Mesh; /** a plain box standing square to the object */ square: boolean; col: number[]; /** part of a driver's door, which is on one side by design */ door: boolean }
 
 /** Every piece of an object, as a box in the object's own space. */
 function pieces(root: THREE.Object3D): Piece[] {
@@ -29,6 +29,7 @@ function pieces(root: THREE.Object3D): Piece[] {
     if (!mesh.isMesh) return;
     for (let p: THREE.Object3D | null = mesh; p; p = p.parent) if (!p.visible) return;
     const mat = mesh.material as THREE.Material;
+    let door = false; for (let p: THREE.Object3D | null = mesh; p; p = p.parent) if (p.name === 'door') door = true;
     if (mat.blending === THREE.AdditiveBlending || mat.transparent && (mat as THREE.MeshBasicMaterial).opacity < 0.5) return; // light on the ground, rings, discs
     const pos = mesh.geometry.getAttribute('position'), list = (mesh.geometry.userData.pieces as number[] | undefined) ?? [0, pos.count];
     m.multiplyMatrices(inv, mesh.matrixWorld);
@@ -39,7 +40,7 @@ function pieces(root: THREE.Object3D): Piece[] {
       let square = list[i + 1] === 24 || list[i + 1] === 36;
       for (let k = list[i]; square && k < list[i] + list[i + 1]; k++) { v.fromBufferAttribute(pos, k).applyMatrix4(m); for (const a of ['x', 'y', 'z'] as const) if (Math.abs(v[a] - box.min[a]) > 1e-4 && Math.abs(v[a] - box.max[a]) > 1e-4) square = false; }
       const ca = mesh.geometry.getAttribute('color'), col = ca ? [ca.getX(list[i]), ca.getY(list[i]), ca.getZ(list[i])] : (mat as THREE.MeshBasicMaterial).color?.toArray() ?? [0, 0, 0];
-      out.push({ box, mesh, square, col });
+      out.push({ box, mesh, square, col, door });
     }
   });
   return out;
@@ -100,7 +101,9 @@ export function check(item: Item, root: THREE.Object3D): string[] {
   if (item.sym) {
     const c = all.getCenter(new THREE.Vector3());
     if (Math.abs(c.z) > 0.008) out.push(`off its middle by ${f(c.z)} across`);
-    const lone = ps.filter(p => !ps.some(q => Math.abs(q.box.min.x - p.box.min.x) < EPS && Math.abs(q.box.max.x - p.box.max.x) < EPS && Math.abs(q.box.min.y - p.box.min.y) < EPS && Math.abs(q.box.max.y - p.box.max.y) < EPS
+    // (a driver's door is on one side by design, and so is the dark way in that it covers when shut)
+    const doors = ps.filter(p => p.door).map(p => p.box.clone().expandByScalar(0.012));
+    const lone = ps.filter(p => !p.door && !doors.some(d => d.containsBox(p.box)) && !ps.some(q => Math.abs(q.box.min.x - p.box.min.x) < EPS && Math.abs(q.box.max.x - p.box.max.x) < EPS && Math.abs(q.box.min.y - p.box.min.y) < EPS && Math.abs(q.box.max.y - p.box.max.y) < EPS
       && Math.abs(q.box.min.z + p.box.max.z) < EPS && Math.abs(q.box.max.z + p.box.min.z) < EPS));
     for (const p of lone.slice(0, 4)) out.push(`on one side only: ${where(p.box)}`);
     if (lone.length > 4) out.push(`and ${lone.length - 4} more on one side only`);

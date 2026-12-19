@@ -257,10 +257,35 @@ export class CarArt {
     }
     // ---- the driver's door: its own piece on the left side, hinged at its front edge. Behind it, dark, the way in.
     if (!s.bus && !s.open && !s.armour) {
-      const dl = clamp(midL * 0.42, 0.3, 0.52), hx = cabFront - 0.05, dh = belt - y0 - 0.05, zs = -(W / 2 + 0.013);
-      two.box(dl - 0.05, dh - 0.04, 0.008, hx - dl / 2, y0 + 0.05 + dh / 2, -(W / 2 + 0.003), 0x16181b);
-      const db = new Build().box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH).box(0.05, 0.02, 0.012, -dl + 0.08, dh * 0.72, -0.014, 0x16181b);
-      this.doorG.position.set(hx, y0 + 0.05, zs); add(this.doorG, db, paint); this.body.add(this.doorG);
+      // The door is the whole door: its panel and its window together, so that the window swings out with it.
+      // (It was only the panel below the glass, which opened like a flap.)
+      const db = new Build(), dg = new Build(), by = y0 + 0.05;
+      if (s.tall) {
+        // a van's door is as tall as its side, from the line behind the cab to the foot of the windscreen
+        const h = top - belt, run = 0.2, xf = xMid + midL / 2, sw = L * (s.cab ?? 0.22) * 0.7;
+        const hx = xf - run - 0.01, dl = sw + 0.11, dh = top - 0.05 - by;
+        two.box(dl - 0.04, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.007), DARK);                       // the way in, over the body's own window
+        db.box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH);
+        dg.box(sw, h * 0.46, 0.008, -0.04 - sw / 2, belt + h * 0.6 - by, -0.012, PAL.glass);                          // its window
+        dg.box(0.05, 0.02, 0.012, -dl + 0.07, belt - by - 0.04, -0.014, DARK);                                        // its handle
+        this.doorG.position.set(hx, by, -(W / 2 + 0.022));
+      } else {
+        const hx = cabFront - 0.05, back = s.windows ? hx - clamp(midL * 0.42, 0.3, 0.52) : xMid - s.roofShift * 0.3;
+        const dl = clamp(hx - back, 0.26, 0.62), dh = belt - by;
+        two.box(dl - 0.05, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.003), DARK);
+        db.box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH);
+        dg.box(0.05, 0.02, 0.012, -dl + 0.08, dh * 0.72, -0.014, DARK);
+        // its window: a pane standing on the panel and leaning in as the cab's glass does, kept behind the slope of the windscreen
+        const topFront = xMid - s.roofShift + (midL - 0.02) * s.roofK / 2 - 0.03, x1 = Math.min(topFront, hx) - hx, x0 = -dl + 0.02;
+        if (x1 - x0 > 0.08) {
+          const zb = W * 0.04 + 0.005, zt = zb + cabW * 0.5 * (1 - tz), wh = cabH - 0.01;
+          // (its front edge slopes back with the windscreen: full length at the foot, shorter at the top, the back edge upright)
+          const xb = -0.03, lb = xb - x0, lt = x1 - x0;
+          dg.box(lb, Math.hypot(wh, zt - zb), 0.012, (x0 + xb) / 2, dh + wh / 2, (zb + zt) / 2, PAL.glass, { rx: Math.atan2(zt - zb, wh), tx: lt / lb, dx: -(lb - lt) / 2 });
+        }
+        this.doorG.position.set(hx, by, -(W / 2 + 0.013));
+      }
+      add(this.doorG, db, paint); add(this.doorG, dg); this.doorG.name = "door"; this.body.add(this.doorG);
     }
     // ---- the small things every vehicle has: mirrors, number plates, indicators, the line of a door
     for (const z of [-1, 1]) {

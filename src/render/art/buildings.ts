@@ -296,7 +296,14 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
         // a bay: the two windows beside the door stand out from the front, from the street up two floors, glazed on three sides
         const bx = wx / 2, bw = 1.5;
         b.box(bw, 2 + raise, 0.3, bx, 1 - raise / 2, F + 0.15, wall).box(bw + 0.06, raise + 0.05, 0.33, bx, -raise / 2 + 0.025, F + 0.165, low).box(bw + 0.1, 0.06, 0.36, bx, 2.03, F + 0.18, rim).box(bw + 0.1, 0.05, 0.36, bx, 1.02, F + 0.18, rim);
-        for (const k of [0, 1]) { for (const x of [bx - 0.36, bx + 0.36]) { b.box(0.44, 0.66, 0.02, x, 0.52 + k, F + 0.31, GLASS); if (lights()) lit.box(0.44, 0.66, 0.02, x, 0.52 + k, F + 0.325, PAL.windowLit); } for (const sd of [-1, 1]) b.box(0.02, 0.66, 0.18, bx + sd * (bw / 2 + 0.01), 0.52 + k, F + 0.16, GLASS); }
+        for (const k of [0, 1]) {
+          // (each of the bay's windows in a paler frame with a sill and a bar down the middle, like the windows on the wall)
+          for (const x of [bx - 0.36, bx + 0.36]) {
+            b.box(0.54, 0.76, 0.02, x, 0.52 + k, F + 0.305, rim).box(0.44, 0.66, 0.02, x, 0.52 + k, F + 0.318, GLASS).box(0.03, 0.66, 0.02, x, 0.52 + k, F + 0.326, rim).box(0.6, 0.05, 0.06, x, 0.13 + k, F + 0.33, rim);
+            if (lights()) lit.box(0.44, 0.66, 0.02, x, 0.52 + k, F + 0.33, PAL.windowLit);
+          }
+          for (const sd of [-1, 1]) b.box(0.02, 0.76, 0.26, bx + sd * (bw / 2 + 0.004), 0.52 + k, F + 0.16, rim).box(0.02, 0.66, 0.18, bx + sd * (bw / 2 + 0.012), 0.52 + k, F + 0.16, GLASS);
+        }
         win('f', dx, 1.5, 0.42, 0.6, { on: lights(), bars: true }); for (const x of [dx, ...bays]) win('f', x, 2.46, 0.42, 0.54, { on: lights(), bars: true });
       } else {
         // tall windows on the main floor, shorter ones on each floor above

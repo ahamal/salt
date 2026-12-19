@@ -65,7 +65,7 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
     if (o.bars) panel(face, a, y, 0.03, ht, rim, 0.045);
     if (o.sill !== false) panel(face, a, y - ht / 2 - 0.05, wd + 0.16, 0.05, rim, 0.07);
     if (o.shutters !== undefined) for (const s of [-1, 1]) panel(face, a + s * (wd / 2 + 0.11), y, 0.16, ht + 0.06, o.shutters, 0.04);
-    if (o.flowers) { panel(face, a, y - ht / 2 - 0.13, wd + 0.1, 0.09, 0x6b4a2b, 0.13); panel(face, a, y - ht / 2 - 0.06, wd, 0.07, 0x3f8f3a, 0.12); }
+    if (o.flowers) { panel(face, a, y - ht / 2 - 0.13, wd + 0.1, 0.09, 0x6b4a2b, 0.13); panel(face, a, y - ht / 2 - 0.05, wd, 0.07, 0x3f8f3a, 0.12); } // (the plants stand a little above the sill, not level with it)
     if (o.ac) panel(face, a, y - ht / 2 + 0.1, 0.34, 0.2, METAL, 0.17);
     if (o.on) panel(face, a, y, wd, ht, PAL.windowLit, 0.05, lit);
   };
@@ -80,7 +80,7 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
   /** A door on the front: a leaf in a frame, on a step, with a light over it if it has one. */
   const door = (x: number, o: { wd?: number; ht?: number; c?: number; fan?: boolean; step?: boolean } = {}) => {
     const wd = o.wd ?? 0.5, ht = o.ht ?? 0.82;
-    panel('f', x, (ht + 0.06) / 2, wd + 0.12, ht + 0.06, rim, 0.02); panel('f', x, ht / 2, wd, ht, o.c ?? DOOR, 0.04);
+    panel('f', x, (ht + 0.06) / 2, wd + 0.12, ht + 0.06, rim, 0.026); panel('f', x, ht / 2, wd, ht, o.c ?? DOOR, 0.04); // (the frame stands a little proud of the plinth it crosses)
     if (o.fan) { panel('f', x, ht + 0.14, wd + 0.12, 0.2, rim, 0.02); panel('f', x, ht + 0.14, wd, 0.13, GLASS_PALE, 0.035); }
     if (o.step !== false) b.box(wd + 0.3, 0.06, 0.26, x, 0.03, F + 0.13, STEP);
   };
@@ -203,7 +203,7 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
         // all glass, in a grid of pale bars, on a stone base, the top floors set back, a mast on the roof
         const top = Math.min(2, H - 3), hb = H - top, GT = 0x3d5a78;
         b.box(w, hb, d, 0, hb / 2, 0, GT).box(w - 1, top, d - 1, 0, hb + top / 2, 0, GT);
-        band(0.3, 0.03, 0.6, wall); band(hb - 0.03, 0.05, 0.06, wall);
+        band(0.3, 0.03, 0.6, wall); band(hb - 0.02, 0.05, 0.06, wall); // (its top is the ledge, a hair above the glass block so the two do not lie on one surface)
         for (let k = 1; k < hb; k++) band(k, 0.012, 0.03, WHITE);
         for (let x = -2; x <= 2; x++) for (const f of ['f', 'b', 'l', 'r'] as Face[]) panel(f, x, hb / 2 + 0.3, 0.03, hb - 0.6, WHITE, 0.012);
         for (let k = 1; k < hb; k++) for (const f of ['f', 'r', 'l', 'b'] as Face[]) if (rnd() < 0.6) panel(f, int(-2, 1) + 0.5, k + 0.5, 0.94, 0.94, PAL.windowLit, 0.008, lit);
@@ -312,7 +312,7 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
         } else {
           // single storey: each shop's name board stands up above the roof line
           awning(x, 1.7, c, true);
-          b.box(1.9, 0.5, 0.1, x, H + 0.1, F - 0.05, tone(c, 0.6)); for (let i = 0, n = int(4, 6); i < n; i++) b.box(0.11, 0.15, 0.02, x + (i - (n - 1) / 2) * 0.19, H + 0.12, F + 0.006, WHITE);
+          b.box(1.9, 0.5, 0.1, x, H + 0.1, F - 0.03, tone(c, 0.6)); for (let i = 0, n = int(4, 6); i < n; i++) b.box(0.11, 0.15, 0.02, x + (i - (n - 1) / 2) * 0.19, H + 0.12, F + 0.026, WHITE);
         }
         if (q < 2) panel('f', x + 1, H / 2, 0.1, H, low, 0.03);
       }

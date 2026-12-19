@@ -342,7 +342,7 @@ const buildingSeeds = (k: BuildingKind, n: number) => { const st = STYLES[k].len
     let x = -total / 2;
     for (const { k, art } of list) {
       // (terraced kinds stand wall to wall)
-      const gap = k === 'tenement' || k === 'townhouse' ? 0.02 : 0.35;
+      const gap = k === 'tenement' || k === 'townhouse' ? 0 : 0.35;
       x += art.w / 2 + gap;
       place(art.group, x, frontZ[ri] - art.d / 2); count(art.tris); nightOnly.push(art.lit);
       label(BUILDING_NAMES[k] + ': ' + art.style, x, frontZ[ri] + (ri ? 0.5 : 2.3));
@@ -385,7 +385,7 @@ let buildingItem: (() => THREE.Object3D) | null = null;
   for (const s of [-1, 1]) { b.box(W, 0.2, 0.15, bx, H + 0.1, bz + s * (D / 2 - 0.075), rim); b.box(0.15, 0.2, D - 0.3, bx + s * (W / 2 - 0.075), H + 0.1, bz, rim); }
   const front = bz + D / 2;
   b.box(0.55, 0.85, 0.05, bx - 1.7, 0.425, front + 0.02, 0x2a190e).box(0.65, 0.06, 0.07, bx - 1.7, 0.88, front + 0.03, rim);          // door
-  b.box(2.2, 0.62, 0.05, bx + 0.6, 0.5, front + 0.02, 0x2c3f55).box(2.2, 0.2, 0.052, bx + 0.6, 0.71, front + 0.021, 0x5d7c9c).box(2.3, 0.07, 0.08, bx + 0.6, 0.16, front + 0.03, rim);
+  b.box(2.2, 0.62, 0.05, bx + 0.6, 0.5, front + 0.02, 0x2c3f55).box(2.2, 0.2, 0.05, bx + 0.6, 0.71, front + 0.024, 0x5d7c9c).box(2.3, 0.07, 0.08, bx + 0.6, 0.16, front + 0.03, rim);
   b.box(2.5, 0.04, 0.6, bx + 0.6, 0.98, front + 0.28, PAL.awning[0], { rx: 0.32 });
   for (let k = 0; k < 5; k++) b.box(0.25, 0.045, 0.61, bx + 0.6 - 1 + k * 0.5, 0.981, front + 0.28, PAL.awning[4], { rx: 0.32 });
   const win = (x: number, y: number, z: number, side: boolean, on: boolean) => {

@@ -16,7 +16,7 @@ export interface Item {
   note?: string;
 }
 
-interface Piece { box: THREE.Box3; mesh: THREE.Mesh }
+interface Piece { box: THREE.Box3; mesh: THREE.Mesh; /** a plain box standing square to the object */ square: boolean; col: number[] }
 
 /** Every piece of an object, as a box in the object's own space. */
 function pieces(root: THREE.Object3D): Piece[] {
@@ -33,7 +33,11 @@ function pieces(root: THREE.Object3D): Piece[] {
     for (let i = 0; i < list.length; i += 2) {
       const box = new THREE.Box3();
       for (let k = list[i]; k < list[i] + list[i + 1]; k++) box.expandByPoint(v.fromBufferAttribute(pos, k).applyMatrix4(m));
-      out.push({ box, mesh });
+      // (square: every corner of the piece is a corner of its box, so its faces are the box's faces)
+      let square = list[i + 1] === 24 || list[i + 1] === 36;
+      for (let k = list[i]; square && k < list[i] + list[i + 1]; k++) { v.fromBufferAttribute(pos, k).applyMatrix4(m); for (const a of ['x', 'y', 'z'] as const) if (Math.abs(v[a] - box.min[a]) > 1e-4 && Math.abs(v[a] - box.max[a]) > 1e-4) square = false; }
+      const ca = mesh.geometry.getAttribute('color'), col = ca ? [ca.getX(list[i]), ca.getY(list[i]), ca.getZ(list[i])] : (mat as THREE.MeshBasicMaterial).color?.toArray() ?? [0, 0, 0];
+      out.push({ box, mesh, square, col });
     }
   });
   return out;
@@ -64,6 +68,31 @@ export function check(item: Item, root: THREE.Object3D): string[] {
     const inner = hd.box.clone().expandByScalar(-0.02);
     const hit = ps.find(q => !q.mesh.userData.head && q.mesh.parent !== hd.mesh.parent && !isPerson(q.mesh) && q.box.intersectsBox(inner));
     if (hit) { out.push(`somebody's head passes through ${where(hit.box)}`); break; }
+  }
+  // no two faces of different colours on one surface (the screen cannot tell which is in front, and they flicker)
+  {
+    const ax = ['x', 'y', 'z'] as const, sq = ps.filter(p => p.square); let n = 0; const found: string[] = [];
+    const lap = (p: Piece, q: Piece, a: 'x' | 'y' | 'z') => Math.min(p.box.max[a], q.box.max[a]) - Math.max(p.box.min[a], q.box.min[a]);
+    for (let i = 0; i < sq.length; i++) for (let j = i + 1; j < sq.length; j++) {
+      const p = sq[i], q = sq[j];
+      if (p.mesh !== q.mesh || Math.abs(p.col[0] - q.col[0]) + Math.abs(p.col[1] - q.col[1]) + Math.abs(p.col[2] - q.col[2]) < 0.02) continue;
+      for (let a = 0; a < 3; a++) for (const side of ['min', 'max'] as const) {
+        if (Math.abs(p.box[side][ax[a]] - q.box[side][ax[a]]) > 2e-4) continue;
+        if (a === 1 && side === 'min' && Math.abs(p.box.min.y) < 0.012) continue; // both standing on the ground: nobody sees underneath
+        const u = ax[(a + 1) % 3], w = ax[(a + 2) % 3];
+        if (lap(p, q, u) < 0.05 || lap(p, q, w) < 0.05) continue; // (a sliver on the edge of a thin bar is too small to see)
+        // (not where other pieces cover the place: it is tried at a grid of points just outside the surface)
+        const at = p.box[side][ax[a]] + (side === 'max' ? 2e-3 : -2e-3), pt = new THREE.Vector3(); let seen = false;
+        for (let i2 = 0; i2 < 5 && !seen; i2++) for (let j2 = 0; j2 < 5 && !seen; j2++) {
+          pt[ax[a]] = at;
+          pt[u] = Math.max(p.box.min[u], q.box.min[u]) + lap(p, q, u) * (0.03 + i2 * 0.235); pt[w] = Math.max(p.box.min[w], q.box.min[w]) + lap(p, q, w) * (0.03 + j2 * 0.235);
+          if (!sq.some(r => r.box.containsPoint(pt))) seen = true;
+        }
+        if (!seen) continue;
+        if (n++ < 3) found.push(`${where(p.box)} AND ${where(q.box)}`);
+      }
+    }
+    if (n) out.push(`two colours on one surface, which flickers, in ${n} place${n > 1 ? 's' : ''}: ${found.join('; ')}`);
   }
   // the same on both sides
   if (item.sym) {

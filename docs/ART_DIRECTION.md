@@ -1309,6 +1309,17 @@ fixed: a warehouse door frame that went 0.02 below the ground, and, found by eye
 whose garage lay across its glass wall. A house with a garage on one side is moved over so
 that it still stands at its own middle.
 
+**Flicker (2026-12-18).** The owner saw the glass tower's ledge flicker: the ledge band and
+the top of the glass block lay on one surface, and the screen cannot tell which of two such
+faces is in front. The check sheet now tests for it: two box faces of different colours on
+one plane, overlapping by more than a sliver, where no other piece covers them. Besides the
+tower it found window boxes level with their sills, door frames level with the plinth, the
+single-storey shops' name boards level with the parapet, the old street building's shop
+glass, and the armed van's light bar. All fixed. The rule: where two colours meet on a face,
+one stands at least 0.004 proud of the other.
+
+**Terraces touch.** New York walk-ups and townhouses stand wall to wall with no gap.
+
 Not done yet: district dressing (which kinds, styles and colours go in which kind of
 district), corner and L-shaped buildings, and landmarks.
 

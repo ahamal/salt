@@ -165,9 +165,10 @@ export function makeFlowerBed(): THREE.Group {
 /** A strip of beach running into the sea: sand, a wet band, broken foam, deeper water further out. `w` wide, the sea to +z. */
 export function makeBeach(w = 20): THREE.Group {
   const b = new Build(), r = rng(11);
-  b.box(w, 0.3, 6, 0, -0.15, -3, PAL.sand).box(w, 0.3, 1.2, 0, -0.17, 0.6, 0xb5a374).box(w, 0.3, 3, 0, -0.2, 2.7, PAL.waterShallow).box(w, 0.3, 6, 0, -0.22, 7.2, PAL.water);
-  for (let x = -w / 2 + 0.4; x < w / 2 - 0.6; x += 0.5 + r() * 0.9) b.box(0.3 + r() * 0.7, LINE, 0.07, x, -0.02 + LINE / 2, 1.05 + r() * 0.25, PAL.foam);
-  for (let i = 0; i < 12; i++) b.box(0.5 + r() * 0.8, LINE, 0.04, (r() - 0.5) * (w - 2), -0.05 + LINE / 2, 2 + r() * 2, 0x5a9cc0);
+  // (the water lies only a hair under the sand: seen from above, the step would not show, and it must stay above the ground round it)
+  b.box(w, 0.3, 6, 0, -0.15, -3, PAL.sand).box(w, 0.3, 1.2, 0, -0.154, 0.6, 0xb5a374).box(w, 0.3, 3, 0, -0.158, 2.7, PAL.waterShallow).box(w, 0.3, 6, 0, -0.162, 7.2, PAL.water);
+  for (let x = -w / 2 + 0.4; x < w / 2 - 0.6; x += 0.5 + r() * 0.9) b.box(0.3 + r() * 0.7, LINE, 0.07, x, -0.004 + LINE / 2, 1.05 + r() * 0.14, PAL.foam);
+  for (let i = 0; i < 12; i++) b.box(0.5 + r() * 0.8, LINE, 0.04, (r() - 0.5) * (w - 2), -0.008 + LINE / 2, 2 + r() * 2, 0x5a9cc0);
   return G(b.mesh(undefined, false));
 }
 /** A wooden pier on posts out over the water, with a rail and a lamp at its end. It runs along +z, its deck at 0.3. */

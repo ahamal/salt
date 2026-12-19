@@ -7,7 +7,7 @@ import { Figure, Look, Weapon, FigState } from '../render/art/people';
 import { FX } from '../render/art/fx';
 import { icon, ICON_NAMES, PICKUP_PIC, PICKUP_NAME } from '../render/art/icons';
 import { makePickup, makeShot, makeMine, makeOil, makeCarGun, ShotKind } from '../render/art/items';
-import { VEHICLES } from '../render/art/vehicles';
+import { VEHICLES, CarDrive, VehicleArt } from '../render/art/vehicles';
 import { lookFor } from '../render/chars';
 import { PEOPLE } from '../sim/data/people';
 import { KIND_PLAYER, KIND_PED, KIND_COP } from '../sim/defs';
@@ -24,6 +24,7 @@ export interface LabApi {
   ticks: ((dt: number, t: number) => void)[];
   figure(look: Look, x: number, z: number, h?: number, ring?: boolean): Figure;
   nightOnly: THREE.Object3D[];
+  isNight(): boolean;
   /** Add a button to one of the panel's rows. */
   button(row: string, text: string, fn: () => void): HTMLButtonElement;
 }
@@ -175,7 +176,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
       const x = X0 + 3 + (i % 9) * 4.9, z = y.z0 + 4 + Math.floor(i / 9) * 4.6, g = makeSwatch(sf);
       L.place(g, x, z, 0, 0.02); L.label(sf.name, x, z + 1.9);
       if (sf.pattern !== 'ribs' && sf.pattern !== 'water' && sf.pattern !== 'pool') { const f = L.figure(fake(i % 3 ? KIND_PED : KIND_PLAYER, i % 3 ? i % 23 : null, [0xffd23f, 0xe74c3c, 0x3498db][i % 3], 40 + i), x + 0.5, z + 0.3, 0.6, i % 3 === 0); f.root.position.y = 0.02; }
-      items.push({ group: 'Ground', name: sf.name, make: () => { const q = makeSwatch(sf); q.position.y = sf.pattern === 'ribs' ? 0 : sf.pattern === 'grate' ? 0.8 : 0.3; const w = new THREE.Group(); w.add(q); return w; }, sym: false, note: 'a sample square' });
+      items.push({ group: 'Ground', name: sf.name, make: () => { const q = makeSwatch(sf); q.position.y = sf.pattern === 'ribs' ? 0 : sf.pattern === 'grate' ? 0.54 : 0.3; const w = new THREE.Group(); w.add(q); return w; }, sym: false, note: 'a sample square' });
     });
   }
   {
@@ -215,9 +216,68 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     L.place(makeCanal(), X0 + 30, y.z0 + 10.5, 0, 0.01); L.label('Canal bank', X0 + 30, y.z0 + 12.8);
     const bz = y.z0 + 20; L.place(makeBeach(W), CX, bz, 0, 0.02); L.label('Beach: sand, the wet band, broken foam, deeper water further out', CX, bz - 5.2);
     L.place(makePier(), X0 + 34, bz - 0.5, 0, 0.02); L.label('Pier', X0 + 36, bz + 1.5);
-    for (const key of ['speedboat', 'dinghy']) { const v = VEHICLES.find(q => q.key === key); if (!v) continue; const c = v.make(v.color), bx = X0 + (key === 'dinghy' ? 32.4 : 22), z = bz + (key === 'dinghy' ? 5 : 5.5); L.place(c.group, bx, z, key === 'dinghy' ? Math.PI / 2 : 0.3, -0.12); L.ticks.push((_, t) => { c.group.position.y = -0.12 + Math.sin(t * 1.3 + bx) * 0.03; c.group.rotation.z = Math.sin(t * 1.1 + bx) * 0.03; }); }
+    for (const key of ['speedboat', 'dinghy']) { const v = VEHICLES.find(q => q.key === key); if (!v) continue; const c = v.make(v.color), bx = X0 + (key === 'dinghy' ? 32.4 : 22), z = bz + (key === 'dinghy' ? 5 : 5.5); L.place(c.group, bx, z, key === 'dinghy' ? Math.PI / 2 : 0.3, 0.01); L.ticks.push((_, t) => { c.group.position.y = 0.01 + Math.sin(t * 1.3 + bx) * 0.02; c.group.rotation.z = Math.sin(t * 1.1 + bx) * 0.03; }); }
     for (const px of [5, 9.5, 14]) { const p = makeTree('palm'); L.place(p.group, X0 + px, bz - 4.4); }
     L.figure({ ...fake(KIND_PED, 3, 0xff7675, 61), weapon: 'none' }, X0 + 16, bz + 2.6, 1).s.swim = true;
+  }
+
+  // ---------------------------------------------------------------- 9. the effects that were missing, each running by itself
+  const STILL: CarDrive = { speed: 0, steer: 0, accel: 0, lat: 0, brake: false, night: false, siren: false };
+  const veh = (key: string, x: number, z: number, h = 0, y = 0): VehicleArt | null => { const v = VEHICLES.find(q => q.key === key); if (!v) return null; const c = v.make(v.color); L.place(c.group, x, z, h, y); L.count(c.tris); return c; };
+  {
+    const y = yard('Effects 2', 'MORE EFFECTS, each running by itself', 22, PAL.road);
+    const z1 = y.z0 + 4, z2 = y.z0 + 9.5, z3 = y.z0 + 15, z4 = y.z0 + 20;
+    // the flamer, and somebody it has set alight
+    { const x = X0 + 3, f = L.figure({ ...fake(KIND_PLAYER, null, 0xffd23f, 1), weapon: 'flamer' }, x, z1, 0, true), v = L.figure(fake(KIND_PED, 0, 0x3498db, 9), x + 3.4, z1, Math.PI);
+      L.ticks.push((dt, t) => { const on = t % 4 < 2.6; if (on) L.fx.flameJet(x + 0.35, 0.42, z1 + 0.1, 0, dt); v.s.act = 'burn'; L.fx.burning(x + 3.4, 0.2, z1, dt); void f; });
+      L.label('Flamer; somebody on fire', x + 1.6, z1 + 1.2); }
+    // the electro gun's arc
+    { const x = X0 + 11, f = L.figure({ ...fake(KIND_PLAYER, null, 0x3ec1d3, 3), weapon: 'electro' }, x, z1, 0, true); L.figure(fake(KIND_PED, 15, 0x7b241c, 12), x + 3, z1, Math.PI);
+      L.ticks.push((_, t) => { if (t % 3 < 1.8) L.fx.arc(x + 0.42, 0.46, z1 + 0.09, x + 3, 0.5, z1); void f; }); L.label('Electro arc', x + 1.5, z1 + 1.2); }
+    // a rocket and its trail
+    { const m = makeShot('rocket'), x0 = X0 + 18, x1 = X0 + 27; L.scene.add(m); L.label('Rocket trail', (x0 + x1) / 2, z1 + 1.2);
+      L.ticks.push((dt, t) => { const u = (t % 2.2) / 2.2, x = x0 + (x1 - x0) * Math.min(1, u * 1.6); m.visible = u < 0.625; m.position.set(x, 0.5, z1); if (m.visible) L.fx.rocketTrail(x, 0.5, z1, 0, dt); else if (u < 0.64) L.fx.explosion(x1, 0.1, z1, 1.2); }); }
+    // glass, blood, and the sparkles
+    { const x = X0 + 32, pane = new Build().box(0.06, 1.0, 1.6, 0, 0.5, 0, 0x9fd3e6).mesh(); L.place(pane, x, z1); let was = 0;
+      L.ticks.push((_, t) => { const k = Math.floor(t / 3.5); pane.visible = t % 3.5 > 1.2; if (k !== was) { was = k; L.fx.glass(x, 0.6, z1, 1, 0); } }); L.label('Glass breaking', x, z1 + 1.2); }
+    { const x = X0 + 36.5; let was = 0; L.ticks.push((_, t) => { const k = Math.floor(t / 6); if (k !== was) { was = k; L.fx.bloodMark(x + (k % 3) * 0.7 - 0.7, 0.02, z1); } }); L.label('Blood mark', x, z1 + 1.2); }
+    { const x = X0 + 41, f = L.figure(fake(KIND_PLAYER, null, 0xc77dff, 5), x, z1, 0, true); L.ticks.push((dt, t) => { if (Math.random() < 18 * dt) L.fx.sparkle(x, 0.3, z1, 0xff4fa0); if (t % 3 < 0.03) L.fx.sparkle(x + 2, 0.1, z1, 0x55efc4, 10, 0.3); if ((t + 1.5) % 3 < 0.03) L.fx.sparkle(x + 3.4, 0.1, z1, 0xffe08a, 10, 0.3); void f; }); L.label('Double damage; revive; pickup taken', x + 1.6, z1 + 1.2); }
+    // a skid, dust, exhaust
+    { const c = veh('sports', X0 + 4, z2); if (c) { let lastX = 0; L.ticks.push((dt, t) => { const u = t % 5, x = X0 + 4 + Math.min(u, 2.2) * 6.5 - Math.max(0, u - 0.9) ** 2 * 1.4 * (u < 2.2 ? 1 : 0), brake = u > 0.9 && u < 2.2; const px = u < 2.2 ? x : X0 + 4 + 2.2 * 6.5 - 1.3 ** 2 * 1.4; c.group.position.x = px; c.update(dt, { ...STILL, speed: u < 2.2 ? 6 : 0, brake, accel: brake ? -8 : 0 }); if (brake && Math.abs(px - lastX) > 0.28) { lastX = px; L.fx.skid(px - 0.6, 0.012, z2, 0, 0.62, 0.3); } if (u < 0.05) lastX = 0; }); L.label('Skid marks and tyre smoke', X0 + 10, z2 + 1.4); } }
+    { const x0 = X0 + 22, c = veh('pickup', x0, z2); ground.box(14, 0.02, 2.4, x0 + 6, 0.012, z2, PAL.sand); if (c) L.ticks.push((dt, t) => { const u = (t % 4) / 4, x = x0 + u * 12; c.group.position.x = x; c.update(dt, { ...STILL, speed: 3 }); if (Math.random() < 30 * dt) L.fx.dust(x - 0.8, 0.03, z2 + (Math.random() < 0.5 ? 0.3 : -0.3)); }); L.label('Dust on sand', x0 + 6, z2 + 1.6); }
+    { const x = X0 + 40, c = veh('taxi', x, z2); if (c) L.ticks.push((dt) => { c.update(dt, STILL); if (Math.random() < 9 * dt) L.fx.exhaust(x - 0.95, 0.16, z2 + 0.22, 0); }); L.label('Exhaust at idle', x, z2 + 1.4); }
+    // a crash, and every prop breaking
+    { const x = X0 + 4; let was = 0; const wall = new Build().box(0.4, 1.0, 2.4, 0, 0.5, 0, 0xa8553f).mesh(); L.place(wall, x + 2, z3); const c = veh('compact', x, z3);
+      if (c) L.ticks.push((dt, t) => { const u = t % 4, px = x - 3 + Math.min(u, 0.7) * 5.6 - (u > 0.7 ? Math.min(0.4, (u - 0.7) * 1.5) : 0); c.group.position.x = px; c.update(dt, { ...STILL, speed: u < 0.7 ? 5 : 0, accel: u > 0.7 && u < 0.9 ? -20 : 0 }); const k = Math.floor((t - 0.7) / 4); if (k !== was && u >= 0.7) { was = k; L.fx.crash(x + 1.75, 0.35, z3, -1, 0, true); } }); L.label('A crash', x, z3 + 1.6); }
+    (['lamp', 'sign', 'bin', 'bench', 'hydrant', 'crate', 'fuel'] as const).forEach((k, i) => {
+      const x = X0 + 12 + i * 4.6, whole = STREET.find(t => t.name.toLowerCase().includes(k === 'fuel' ? 'no such' : k === 'lamp' ? 'no such' : k)) ?? null, broken = makeBroken(k); L.place(broken, x, z3);
+      void whole; let was = -1; L.ticks.push((_, t) => { const u = (t + i * 0.9) % 7, kk = Math.floor((t + i * 0.9) / 7); broken.visible = u > 0.1; if (kk !== was) { was = kk; L.fx.propBreak(k, x, 0, z3, 1, 0); } });
+      L.label('Breaking: ' + k, x, z3 + 1.6);
+    });
+    // water: a wake and bubbles are on the beach; here, the damage smoke of each stage
+    [0, 1, 2, 3].forEach(n => { const x = X0 + 5 + n * 5.2, c = veh('sedan', x, z4) as any; if (!c) return; c.setDamage?.(n); L.ticks.push((dt) => { c.update(dt, STILL); L.fx.damage(n, x + 0.6, 0.55, z4, dt); }); L.label(['Sound', 'Dented: white wisps', 'Failing: grey smoke', 'Wreck: black smoke and fire'][n], x, z4 + 1.4); });
+  }
+
+  // ---------------------------------------------------------------- 10. what vehicles do
+  {
+    const y = yard('Vehicle states', 'WHAT VEHICLES DO: damage on each family, sirens, lights, flying, afloat, leaning, the turret', 30, PAL.road);
+    const z1 = y.z0 + 4.5, z2 = y.z0 + 10.5, z3 = y.z0 + 17, z4 = y.z0 + 24;
+    // the wreck and the failing stage of each body family
+    ['van', 'truck', 'bus', 'pickup', 'taxi', 'sports'].forEach((key, i) => { for (const n of [2, 3]) { const x = X0 + 4 + i * 7.2 + (n - 2) * 3.4, c = veh(key, x, z1, Math.PI / 2) as any; if (!c) continue; c.setDamage?.(n); L.ticks.push((dt) => { c.update(dt, STILL); L.fx.damage(n, x, 0.6, z1 + 0.5, dt); }); } L.label(key + ': failing, and wrecked', X0 + 5.7 + i * 7.2, z1 + 2.6); });
+    // everything with a siren, going
+    ['cop', 'policebike', 'swat', 'ambulance', 'fire'].forEach((key, i) => { const x = X0 + 4 + i * 6.4, c = veh(key, x, z2); if (!c) return; L.ticks.push((dt) => c.update(dt, { ...STILL, siren: true, night: L.isNight() })); L.label((VEHICLES.find(q => q.key === key)?.name ?? key) + ': siren', x, z2 + 1.5); });
+    // a motorbike leaning round a circle, a tank turning its turret, a taxi with its sign
+    { const c = veh('moto', X0 + 38, z2); if (c) L.ticks.push((dt, t) => { const a = t * 1.1, r = 2.2; c.group.position.set(X0 + 40 + Math.cos(a) * r, 0, z2 + Math.sin(a) * r); c.group.rotation.y = -(a + Math.PI / 2); c.update(dt, { ...STILL, speed: 2.4, steer: 0.55, lat: 2.6, night: L.isNight() }); }); L.label('Leaning into a turn', X0 + 40, z2 + 3.2); }
+    { const c = veh('tank', X0 + 6, z3); if (c) L.ticks.push((dt, t) => c.update(dt, { ...STILL, turret: Math.sin(t * 0.7) * 1.4, night: L.isNight() })); L.label('The turret turns apart from the hull', X0 + 6, z3 + 1.8); }
+    ['taxi', 'icecream', 'bus', 'news', 'tow'].forEach((key, i) => { const x = X0 + 14 + i * 6.2, c = veh(key, x, z3); if (!c) return; L.ticks.push((dt, t) => c.update(dt, { ...STILL, night: L.isNight(), brake: t % 3 < 1 })); L.label((VEHICLES.find(q => q.key === key)?.name ?? key) + ': lights at night, braking', x, z3 + 1.8); });
+    // a helicopter in the air over its shadow
+    { const c = veh('heli', X0 + 8, z4), sh = new THREE.Mesh(new THREE.CircleGeometry(1.3, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })); L.place(sh, X0 + 8, z4, 0, 0.03);
+      if (c) L.ticks.push((dt, t) => { const u = t % 12, h = u < 3 ? u : u < 9 ? 3 : 12 - u, x = X0 + 8 + (u > 3 && u < 9 ? Math.sin((u - 3) / 6 * Math.PI * 2) * 3 : 0); c.group.position.set(x, Math.max(0, h) * 0.9, z4); c.group.rotation.z = u > 3 && u < 9 ? -Math.cos((u - 3) / 6 * Math.PI * 2) * 0.16 : 0; sh.position.x = x; sh.scale.setScalar(1 - h * 0.08); c.update(dt, { ...STILL, rotor: Math.min(1, h + 0.4), night: L.isNight() }); });
+      L.label('Helicopter: lifts off, tilts as it moves, lands; its shadow under it', X0 + 9, z4 + 2.6); }
+    // a boat at speed on water
+    { const x0 = X0 + 22; ground.box(22, 0.02, 4.4, x0 + 10, 0.012, z4, PAL.water); const c = veh('speedboat', x0, z4);
+      if (c) L.ticks.push((dt, t) => { const u = (t % 6) / 6, x = x0 + 1 + u * 18; c.group.position.set(x, 0.02 + Math.sin(t * 5) * 0.015, z4); c.group.rotation.z = 0.1; c.update(dt, { ...STILL, speed: 5 }); if (Math.random() < 40 * dt) L.fx.wake(x - 0.7, 0.03, z4, 0, 5); if (u > 0.96) L.fx.bubbles(x0 + 19, 0.03, z4, dt); });
+      L.label('A boat at speed: bow up, a wake', x0 + 10, z4 + 2.8); }
   }
 
   const gm = ground.mesh(undefined, false); gm.receiveShadow = true; L.scene.add(gm);

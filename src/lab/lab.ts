@@ -603,7 +603,7 @@ function setTime(t: 'day' | 'dusk' | 'night') {
 }
 
 // ------------------------------------------------------------------ the rest of the artwork, in yards to the east
-const EXTRA = addExtras({ scene, fx, place, label, count, ticks, figure, nightOnly, button: (row, text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; $(row).appendChild(b); return b; } });
+const EXTRA = addExtras({ scene, fx, place, label, count, ticks, figure, nightOnly, isNight: night, button: (row, text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; $(row).appendChild(b); return b; } });
 
 // ------------------------------------------------------------------ the camera
 const STATIONS: [string, number, number][] = [...EXTRA.stations, ['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -24], ['All', 0, 0]];

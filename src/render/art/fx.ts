@@ -212,6 +212,90 @@ export class FX {
     if (R() < 60 * dt) this.puff(x + rr(-0.03, 0.03), y, z + rr(-0.03, 0.03), { vx: rr(-0.5, 0.5), vy: rr(5.4, 6.6), vz: rr(-0.5, 0.5), life: rr(1, 1.3), size: rr(0.1, 0.17), grow: 0.8, ramp: [0xf2fbff, 0xbfe3f5], grav: 9.5, drag: 0.2 });
   }
 
+  // ------------------------------------------------------------------ the rest (docs/ART_REMAINING.md section 9)
+  /** A flamer's stream: call every frame while it fires. Orange puffs out to about 3 blocks, turning to dark smoke, lighting the ground. */
+  flameJet(x: number, y: number, z: number, dir: number, dt: number) {
+    const c = Math.cos(dir), sn = Math.sin(dir);
+    for (let i = 0, n = R() < 50 * dt ? 2 : 1; i < n; i++) this.puff(x + c * 0.2, y, z + sn * 0.2, { vx: c * rr(6, 7.5) + rr(-0.6, 0.6), vy: rr(-0.1, 0.5), vz: sn * rr(6, 7.5) + rr(-0.6, 0.6), life: rr(0.36, 0.46), size: rr(0.12, 0.2), grow: 3.2, ramp: PAL.fire, drag: 1.2, hot: true });
+    if (R() < 8 * dt) this.puff(x + c * 2.6, y + 0.3, z + sn * 2.6, { vx: c * 0.6, vy: rr(1, 1.6), vz: sn * 0.6, life: rr(0.9, 1.3), size: 0.26, grow: 1.4, ramp: PAL.smoke, soft: this.softSmoke });
+    this.light(x + c * 1.5, 0, z + sn * 1.5, 3.2, 0xff9440, 0.5);
+  }
+  /** An electric arc from a gun to what it strikes: call every frame while it fires. A jagged pale line, different each frame, forking once. */
+  arc(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
+    const seg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, wid: number) => { const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1; this.streak((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, (dx / l) * 0.01, (dy / l) * 0.01, (dz / l) * 0.01, { life: 0.035, len: l, wid, color: 0xbff3ff, fade: 0 }); };
+    const n = 7; let px = x, py = y, pz = z;
+    for (let i = 1; i <= n; i++) {
+      const k = i / n, j = i === n ? 0 : 0.22, qx = x + (tx - x) * k + rr(-j, j), qy = y + (ty - y) * k + rr(-j, j), qz = z + (tz - z) * k + rr(-j, j);
+      seg(px, py, pz, qx, qy, qz, 0.045);
+      if (i === 4) seg(qx, qy, qz, qx + rr(-0.6, 0.6), qy + rr(-0.1, 0.5), qz + rr(-0.6, 0.6), 0.025);
+      px = qx; py = qy; pz = qz;
+    }
+    if (R() < 0.5) this.sparks(tx, ty, tz, 1, 0, 0, 2.5);
+    this.flash(tx, ty, tz, 0.22, 0.04, 0xbff3ff); this.light(tx, 0, tz, 1.8, 0x9fe8ff, 0.5);
+  }
+  /** Behind a rocket in flight: call every frame. */
+  rocketTrail(x: number, y: number, z: number, dir: number, dt: number) {
+    const c = Math.cos(dir), sn = Math.sin(dir);
+    this.flash(x - c * 0.2, y, z - sn * 0.2, 0.16, 0.03, 0xffc247);
+    if (R() < 45 * dt) this.puff(x - c * 0.25, y, z - sn * 0.25, { vx: -c * 0.8 + rr(-0.2, 0.2), vy: rr(0, 0.3), vz: -sn * 0.8 + rr(-0.2, 0.2), life: rr(0.5, 0.8), size: 0.13, grow: 1.6, ramp: PAL.smokePale, soft: this.softSmoke });
+  }
+  /** A pane breaking: pale pieces falling, a sparkle of streaks. */
+  glass(x: number, y: number, z: number, nx = 0, nz = 0) {
+    for (let i = 0; i < 12; i++) this.chunk(x + rr(-0.2, 0.2), y + rr(-0.2, 0.2), z + rr(-0.2, 0.2), nx * rr(0.5, 2.5) + rr(-1, 1), rr(0.5, 2.5), nz * rr(0.5, 2.5) + rr(-1, 1), { size: [rr(0.03, 0.08), 0.012, rr(0.03, 0.08)], color: R() < 0.5 ? 0xbfe6f2 : 0x8fb6c6, life: 2.5 });
+    for (let i = 0; i < 8; i++) this.streak(x, y, z, nx * rr(1, 3) + rr(-1.5, 1.5), rr(0.5, 2.5), nz * rr(1, 3) + rr(-1.5, 1.5), { life: rr(0.2, 0.4), len: 0.06, wid: 0.02, color: 0xeaf6fb, grav: 9 });
+  }
+  /** Blood on the ground where somebody fell: an uneven dark red blot that fades. */
+  bloodMark(x: number, y: number, z: number, r = 0.4) { this.scorch(x, y, z, r, PAL.blood, 30, 0.7); this.scorch(x + rr(-0.3, 0.3), y, z + rr(-0.3, 0.3), r * 0.45, PAL.blood, 30, 0.6); }
+  /** Somebody on fire: call every frame at their middle. */
+  burning(x: number, y: number, z: number, dt: number) {
+    if (R() < 26 * dt) this.puff(x + rr(-0.12, 0.12), y + rr(0.1, 0.6), z + rr(-0.12, 0.12), { vx: rr(-0.2, 0.2), vy: rr(1.2, 2), vz: rr(-0.2, 0.2), life: rr(0.25, 0.4), size: rr(0.14, 0.24), grow: -0.4, ramp: [0xfff1b8, 0xffc247, 0xff8a1f, 0xff5a1a, 0x8a2a12], hot: true });
+    if (R() < 4 * dt) this.puff(x, y + 0.9, z, { vy: rr(1, 1.4), life: rr(0.8, 1.2), size: 0.2, grow: 1.2, ramp: PAL.smoke, soft: this.softSmoke });
+    this.light(x, 0, z, 1.8, 0xff9440, 0.35);
+  }
+  /** Points of light rising from a spot: pink for double damage (every frame), green for a revive, the family colour for a pickup taken. */
+  sparkle(x: number, y: number, z: number, color: number, n = 1, spread = 0.25) { for (let i = 0; i < n; i++) this.streak(x + rr(-spread, spread), y + rr(0, 0.5), z + rr(-spread, spread), 0, rr(0.8, 1.6), 0, { life: rr(0.3, 0.55), len: 0.07, wid: 0.035, color }); }
+  /** Dust behind a wheel on dirt, sand or gravel. */
+  dust(x: number, y: number, z: number, color = 0xbfa97a) { this.puff(x, y + 0.06, z, { vx: rr(-0.3, 0.3), vy: rr(0.3, 0.8), vz: rr(-0.3, 0.3), life: rr(0.6, 1), size: 0.22, grow: 1.8, ramp: [color, color], soft: this.softSmoke }); }
+  /** A faint puff at a tailpipe. */
+  exhaust(x: number, y: number, z: number, dir: number) { this.puff(x, y, z, { vx: -Math.cos(dir) * 0.6, vy: 0.2, vz: -Math.sin(dir) * 0.6, life: rr(0.4, 0.6), size: 0.07, grow: 2.2, ramp: [0xa8a8a8, 0x8a8a8a], soft: this.softSmoke }); }
+  /** One step of a skid: a dark strip under each rear tyre and a puff of pale smoke. `w` is the distance between the tyres. */
+  skid(x: number, y: number, z: number, dir: number, w: number, step = 0.3) {
+    const ox = -Math.sin(dir) * w / 2, oz = Math.cos(dir) * w / 2;
+    this.strip(x + ox, y, z + oz, dir, step); this.strip(x - ox, y, z - oz, dir, step);
+    if (R() < 0.6) this.tyreSmoke(x + (R() < 0.5 ? ox : -ox), y, z + (R() < 0.5 ? oz : -oz));
+  }
+  /** Foam spreading behind a boat: call as it moves. */
+  wake(x: number, y: number, z: number, dir: number, speed: number) {
+    for (const s of [-1, 1]) { const a = dir + Math.PI + s * 0.5; this.puff(x, y + 0.02, z, { vx: Math.cos(a) * speed * 0.35, vy: 0.05, vz: Math.sin(a) * speed * 0.35, life: rr(0.7, 1.1), size: 0.12, grow: 1.4, ramp: [0xeaf6fb, 0x9fcfe2], drag: 1 }); }
+  }
+  /** Bubbles where something has sunk: call every frame for a few seconds. */
+  bubbles(x: number, y: number, z: number, dt: number) { if (R() < 9 * dt) this.ring(x + rr(-0.5, 0.5), y + 0.01, z + rr(-0.5, 0.5), 0.02, rr(0.08, 0.18), 0.5, 0xbfe3f5); }
+  /** A car striking something hard: sparks and a puff at the point, and glass if it was hard enough. */
+  crash(x: number, y: number, z: number, nx: number, nz: number, hard = false) {
+    this.sparks(x, y, z, hard ? 10 : 5, nx, nz, 4);
+    for (let i = 0; i < 3; i++) this.puff(x, y, z, { vx: nx * rr(0.3, 1) + rr(-0.4, 0.4), vy: rr(0.4, 1), vz: nz * rr(0.3, 1) + rr(-0.4, 0.4), life: rr(0.4, 0.7), size: 0.16, grow: 1.5, ramp: PAL.smokePale, soft: this.softSmoke });
+    if (hard) { this.glass(x, y + 0.2, z, nx, nz); for (let i = 0; i < 3; i++) this.chunk(x, y, z, nx * rr(1, 3) + rr(-1, 1), rr(2, 4), nz * rr(1, 3) + rr(-1, 1), { size: [0.12, 0.03, 0.08], color: 0x2b2f33, life: 3 }); this.shake = Math.max(this.shake, 0.2); }
+  }
+  /** The pieces that fly when a prop is broken, thrown along (dx, dz). */
+  propBreak(kind: 'lamp' | 'sign' | 'bin' | 'bench' | 'hydrant' | 'crate' | 'fuel', x: number, y: number, z: number, dx: number, dz: number) {
+    const fling = (n: number, size: [number, number, number], colors: number[], up = 3) => { for (let i = 0; i < n; i++) this.chunk(x + rr(-0.15, 0.15), y + rr(0.1, 0.5), z + rr(-0.15, 0.15), dx * rr(1, 3.5) + rr(-1.2, 1.2), rr(1.5, up + 1.5), dz * rr(1, 3.5) + rr(-1.2, 1.2), { size, color: colors[i % colors.length], life: 4 }); };
+    switch (kind) {
+      case 'lamp': this.sparks(x, y + 2.1, z, 12, 0, 0, 3); this.flash(x, y + 2.1, z, 0.4, 0.06, 0xfff2c0); fling(3, [0.08, 0.03, 0.08], [0x3a3f45, 0xbfe6f2]); break;
+      case 'sign': fling(2, [0.06, 0.02, 0.06], [0x8d99a6]); this.sparks(x, y + 0.1, z, 3, dx, dz, 2); break;
+      case 'bin': fling(8, [0.09, 0.02, 0.07], [0xf5f1e6, 0xd9a514, 0x9fd3e6, 0xc0392b]); fling(1, [0.3, 0.03, 0.3], [0x1d3a26], 2); break;
+      case 'bench': fling(6, [0.4, 0.03, 0.1], [0x7a5a36, 0x6a4c2c]); fling(2, [0.05, 0.2, 0.05], [0x2b2f33]); break;
+      case 'hydrant': fling(2, [0.12, 0.12, 0.12], [0xc0392b]); this.splash(x, y + 0.1, z, 1.4); break;
+      case 'crate': fling(9, [0.4, 0.03, 0.1], [0x9b7a4c, 0x7a5a36]); this.dust(x, y + 0.2, z, 0xbfa682); break;
+      case 'fuel': this.explosion(x, y, z, 1.6); fling(3, [0.25, 0.02, 0.18], [PAL.burnt, 0xd4421e], 5); break;
+    }
+  }
+  /** The smoke of a damaged car at each stage: 1 white wisps, 2 grey, 3 black with flame. Call every frame at the bonnet. */
+  damage(stage: number, x: number, y: number, z: number, dt: number) {
+    if (stage === 1) { if (R() < 4 * dt) this.puff(x, y, z, { vy: rr(0.8, 1.2), vx: rr(-0.1, 0.1), vz: rr(-0.1, 0.1), life: rr(0.7, 1), size: 0.13, grow: 1.4, ramp: PAL.smokePale, soft: this.softSmoke }); }
+    else if (stage === 2) this.smoke(x, y, z, dt, { rate: 8, size: 0.2 });
+    else if (stage >= 3) { this.smoke(x, y, z, dt, { dark: true, rate: 10, size: 0.3 }); this.fire(x, y, z, 0.3, dt); }
+  }
+
   // ------------------------------------------------------------------ each frame
   update(dt: number, cam: THREE.Camera) {
     this.shake = Math.max(0, this.shake - dt * 1.6); this.time += dt;

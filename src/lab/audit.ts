@@ -103,7 +103,9 @@ export function check(item: Item, root: THREE.Object3D): string[] {
     if (Math.abs(c.z) > 0.008) out.push(`off its middle by ${f(c.z)} across`);
     // (a driver's door is on one side by design, and so is the dark way in that it covers when shut)
     const doors = ps.filter(p => p.door).map(p => p.box.clone().expandByScalar(0.012));
-    const lone = ps.filter(p => !p.door && !doors.some(d => d.containsBox(p.box)) && !ps.some(q => Math.abs(q.box.min.x - p.box.min.x) < EPS && Math.abs(q.box.max.x - p.box.max.x) < EPS && Math.abs(q.box.min.y - p.box.min.y) < EPS && Math.abs(q.box.max.y - p.box.max.y) < EPS
+    const wide = ps.filter(p => p.door).map(p => p.box.clone().expandByScalar(0.03)), flip = (b: THREE.Box3) => new THREE.Box3(new THREE.Vector3(b.min.x, b.min.y, -b.max.z), new THREE.Vector3(b.max.x, b.max.y, -b.min.z));
+    // (and what is painted along the sides is carried by the door where the door is, so its other-side twin is matched there)
+    const lone = ps.filter(p => !p.door && !doors.some(d => d.containsBox(p.box)) && !wide.some(d => d.containsBox(flip(p.box))) && !ps.some(q => Math.abs(q.box.min.x - p.box.min.x) < EPS && Math.abs(q.box.max.x - p.box.max.x) < EPS && Math.abs(q.box.min.y - p.box.min.y) < EPS && Math.abs(q.box.max.y - p.box.max.y) < EPS
       && Math.abs(q.box.min.z + p.box.max.z) < EPS && Math.abs(q.box.max.z + p.box.min.z) < EPS));
     for (const p of lone.slice(0, 4)) out.push(`on one side only: ${where(p.box)}`);
     if (lone.length > 4) out.push(`and ${lone.length - 4} more on one side only`);

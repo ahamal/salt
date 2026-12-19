@@ -255,38 +255,58 @@ export class CarArt {
       if (s.open) { /* nothing over the seats */ } else if (s.windows) { for (let k = 1; k < s.windows; k++) roof.box(0.07, cabH, cabW + 0.014, xMid - midL / 2 + (k * midL) / s.windows, cabH / 2, 0, roofCol, { tz }); }
       else roof.box(0.05, cabH, cabW + 0.014, xMid - s.roofShift * 0.5, cabH / 2, 0, roofCol, { tz, dx: -s.roofShift * 0.5 }); // the pillar between the doors
     }
+    let door: { x0: number; x1: number; hx: number; by: number; dg: Build } | null = null;
     // ---- the driver's door: its own piece on the left side, hinged at its front edge. Behind it, dark, the way in.
     if (!s.bus && !s.open && !s.armour) {
       // The door is the whole door: its panel and its window together, so that the window swings out with it.
       // (It was only the panel below the glass, which opened like a flap.)
-      const db = new Build(), dg = new Build(), by = y0 + 0.05;
+      const db = new Build(), dg = new Build(), by = y0 + 0.05, IN = 0x231e1b, SEAT = 0x54432f;
+      // (what is seen through the open door is the inside, not glass: a dim wall, and the side of the driver's seat)
       if (s.tall) {
         // a van's door is as tall as its side, from the line behind the cab to the foot of the windscreen
         const h = top - belt, run = 0.2, xf = xMid + midL / 2, sw = L * (s.cab ?? 0.22) * 0.7;
         const hx = xf - run - 0.01, dl = sw + 0.11, dh = top - 0.05 - by;
-        two.box(dl - 0.04, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.007), DARK);                       // the way in, over the body's own window
+        two.box(dl - 0.04, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.007), IN);                         // the way in, over the body's own window
+        two.box(dl * 0.5, dh * 0.5, 0.006, hx - dl * 0.55, by + dh * 0.33, -(W / 2 + 0.012), SEAT).box(dl * 0.16, dh * 0.34, 0.006, hx - dl * 0.72, by + dh * 0.66, -(W / 2 + 0.012), SEAT);
         db.box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH);
         dg.box(sw, h * 0.46, 0.008, -0.04 - sw / 2, belt + h * 0.6 - by, -0.012, PAL.glass);                          // its window
         dg.box(0.05, 0.02, 0.012, -dl + 0.07, belt - by - 0.04, -0.014, DARK);                                        // its handle
-        this.doorG.position.set(hx, by, -(W / 2 + 0.022));
+        this.doorG.position.set(hx, by, -(W / 2 + 0.024));
+        door = { x0: hx - dl, x1: hx, hx, by, dg };
       } else {
         const hx = cabFront - 0.05, back = s.windows ? hx - clamp(midL * 0.42, 0.3, 0.52) : xMid - s.roofShift * 0.3;
         const dl = clamp(hx - back, 0.26, 0.62), dh = belt - by;
-        two.box(dl - 0.05, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.003), DARK);
+        two.box(dl - 0.05, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.003), IN);
+        two.box(dl * 0.5, dh * 0.62, 0.006, hx - dl * 0.56, by + dh * 0.42, -(W / 2 + 0.009), SEAT);                   // the seat's cushion, from the side
         db.box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH);
         dg.box(0.05, 0.02, 0.012, -dl + 0.08, dh * 0.72, -0.014, DARK);
         // its window: a pane standing on the panel and leaning in as the cab's glass does, kept behind the slope of the windscreen
         const topFront = xMid - s.roofShift + (midL - 0.02) * s.roofK / 2 - 0.03, x1 = Math.min(topFront, hx) - hx, x0 = -dl + 0.02;
         if (x1 - x0 > 0.08) {
-          const zb = W * 0.04 + 0.005, zt = zb + cabW * 0.5 * (1 - tz), wh = cabH - 0.01;
+          const zb = W * 0.04 + 0.001, zt = zb + cabW * 0.5 * (1 - tz), wh = cabH - 0.01, rx = Math.atan2(zt - zb, wh), len = Math.hypot(wh, zt - zb);
           // (its front edge slopes back with the windscreen: full length at the foot, shorter at the top, the back edge upright)
-          const xb = -0.03, lb = xb - x0, lt = x1 - x0;
-          dg.box(lb, Math.hypot(wh, zt - zb), 0.012, (x0 + xb) / 2, dh + wh / 2, (zb + zt) / 2, PAL.glass, { rx: Math.atan2(zt - zb, wh), tx: lt / lb, dx: -(lb - lt) / 2 });
+          const xb = -0.03, lb = xb - x0, lt = x1 - x0, sl = { rx, tx: lt / lb, dx: -(lb - lt) / 2 };
+          dg.box(lb, len, 0.012, (x0 + xb) / 2, dh + wh / 2, (zb + zt) / 2, PAL.glass, sl);
+          // and where it stood, the inside again, laid over the cab's glass, with the seat's back in it
+          const gz = -(W / 2 + 0.013) + (zb + zt) / 2 + 0.009;
+          two.box(lb, len, 0.004, hx + (x0 + xb) / 2, belt + wh / 2, gz, IN, sl);
+          two.box(lb * 0.3, len * 0.6, 0.004, hx + x0 + lb * 0.32, belt + wh * 0.3, gz + (zt - zb) * 0.2 - 0.005, SEAT, { rx });
         }
         this.doorG.position.set(hx, by, -(W / 2 + 0.013));
+        door = { x0: hx - dl, x1: hx, hx, by, dg };
       }
-      add(this.doorG, db, paint); add(this.doorG, dg); this.doorG.name = "door"; this.body.add(this.doorG);
+      add(this.doorG, db, paint); this.doorG.name = "door"; this.body.add(this.doorG);
     }
+    // What is painted or fixed along the sides (a band, chequers, white doors) goes on the door where the door is, so
+    // that it swings out with it and none of it is left standing in the doorway.
+    const side = (x0: number, x1: number, yc: number, hh: number, col: number) => {
+      const plate = (a: number, c: number, z: number) => { if (c - a > 0.004) two.box(c - a, hh, 0.02, (a + c) / 2, yc, z, col); };
+      if (!door || x1 <= door.x0 || x0 >= door.x1) { for (const z of [-1, 1]) plate(x0, x1, z * (W / 2 + 0.003)); return; }
+      const a = Math.max(x0, door.x0), c = Math.min(x1, door.x1);
+      for (const z of [-1, 1]) { plate(x0, door.x0, z * (W / 2 + 0.003)); plate(door.x1, x1, z * (W / 2 + 0.003)); }   // (cut at the same places on both sides)
+      plate(a, c, W / 2 + 0.003);
+      door.dg.box(c - a, hh, 0.006, (a + c) / 2 - door.hx, yc - door.by, -0.013, col);
+    };
     // ---- the small things every vehicle has: mirrors, number plates, indicators, the line of a door
     for (const z of [-1, 1]) {
       if (big) two.box(0.04, 0.14, 0.05, cabFront - 0.05, belt + 0.1, z * (W / 2 + 0.05), DARK).box(0.03, 0.025, 0.16, cabFront - 0.05, belt + 0.05, z * (W / 2 - 0.005), DARK); // (the arm reaches in to the glass, which is narrower than the body)
@@ -312,14 +332,14 @@ export class CarArt {
     const stripeZ = s.stripes === 2 ? [-0.14, 0.14] : s.stripes === 1 ? [0] : [], stripeW = s.stripes === 2 ? 0.12 : 0.14, STRIPE = 0xf5f1e6;
     for (const z of stripeZ) { two.box(roofLen + 0.03, 0.01, stripeW, roofX, cabTop + 0.005, z, STRIPE); if (plainBoot) two.box(bootL - 0.04, 0.01, stripeW, xBoot, bootTop + 0.005, z, STRIPE); }
     if (s.sign) {
-      for (let k = 0; k < 6; k++) two.box(0.07, 0.055, W + 0.026, xMid - 0.385 + k * 0.14 + 0.035, y0 + (belt - y0) * 0.62, 0, 0x111111);
+      for (let k = 0; k < 6; k++) { const cx = xMid - 0.385 + k * 0.14 + 0.035; side(cx - 0.035, cx + 0.035, y0 + (belt - y0) * 0.62, 0.055, 0x111111); }
       two.box(0.1, 0.03, 0.3, roofX, top + 0.015, 0, PAL.trim);
       this.sign = new THREE.Mesh(new Build().box(0.12, 0.07, 0.34, roofX, top + 0.06, 0, WH).geometry(), new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }));
       this.lights.add(this.sign);
     }
-    if (s.panda) two.box(midL * 0.8, (belt - y0) * 0.66, W + 0.026, xMid, y0 + (belt - y0) * 0.52, 0, 0xf2f2f2);                    // white doors
+    if (s.panda) side(xMid - midL * 0.4, xMid + midL * 0.4, y0 + (belt - y0) * 0.52, (belt - y0) * 0.66, 0xf2f2f2);                    // white doors
     // (a band along the sides runs the length of the body proper and stops where the bonnet starts: the nose is narrower and lower, and a band carried on round it would hang in the air)
-    if (s.band !== undefined) { const b0 = -L / 2 + 0.06, b1 = (flat ? L / 2 : L / 2 - bonL) - 0.06; two.box(b1 - b0, 0.07, W + 0.026, (b0 + b1) / 2, y0 + (belt - y0) * 0.7, 0, s.band); }
+    if (s.band !== undefined) { const b0 = -L / 2 + 0.06, b1 = (flat ? L / 2 : L / 2 - bonL) - 0.06; side(b0, b1, y0 + (belt - y0) * 0.7, 0.07, s.band); }
     if (s.hatch) two.box(0.34, 0.02, 0.4, roofX + L * (s.windows ? 0.24 : -0.16), top + 0.01, 0, 0x8d99a6);
     if (s.rails) for (const z of [-1, 1]) two.box(roofLen * 0.86, 0.03, 0.03, roofX, top + 0.015, z * cabW * tz * 0.42, DARK);                  // rails along the roof
     if (s.sunroof) two.box(0.5, 0.012, cabW * tz * 0.6, roofX + roofLen * 0.2, top + 0.006, 0, PAL.glass);
@@ -331,6 +351,7 @@ export class CarArt {
     }
     if (s.cross) two.box(0.36, 0.012, 0.12, roofX - 0.12, top + 0.006, 0, 0xd22b2b).box(0.12, 0.013, 0.36, roofX - 0.12, top + 0.0065, 0, 0xd22b2b); // a red cross on the roof
     if (s.slits) for (const q of [-0.3, 0.02]) two.box(0.3, 0.07, W + 0.014, roofX + roofLen * q, belt + (top - belt) * 0.5, 0, PAL.glass);
+    if (door) add(this.doorG, door.dg);
     if (s.amber) { two.box(0.08, 0.03, 0.3, roofX, top + 0.015, 0, PAL.trim); this.lights.add(new THREE.Mesh(new Build().box(0.1, 0.06, 0.26, roofX, top + 0.06, 0, 0xffffff).geometry(), new THREE.MeshBasicMaterial({ color: 0xffb020 }))); }
     if (s.bar) {
       two.box(0.1, 0.034, W * 0.62, barX, top + 0.013, 0, PAL.trim);

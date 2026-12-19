@@ -27,13 +27,16 @@ export function lookFor(c: Char): Look {
   switch (who.name) {
     case 'Tourist': case 'Jogger': k.shortSleeves = k.shorts = true; break;
     case 'Beachgoer': k.shortSleeves = k.shorts = true; k.legs = pick(SHORTS, id); break; // (their table entry gives bare legs: here that is shorts in some bright colour)
-    case 'Skater': case 'Dock worker': case 'Builder': case 'Islander': case 'Street vendor': k.shortSleeves = true; break;
+    case 'Skater': case 'Dock worker': case 'Builder': case 'Islander': k.shortSleeves = true; break;
+    case 'Street vendor': k.shortSleeves = true; k.apron = 0x2e86c1; break;
     case 'Old-timer': k.hair = PAL.hair[4]; break;
+    case 'Doctor': k.coat = 0xf5f1e6; break;
+    case 'Mechanic': k.bib = true; k.top = 0x7f8c8d; break;
     case 'Paramedic': k.itemCol = 0xd22b2b; k.stripe = 0xdfe6e9; break;
     case 'Firefighter': k.stripe = 0xdfe6e9; break;
     case 'Priest': k.collar = true; break;
     case 'Security guard': k.badge = true; break;
-    case 'Lifeguard': k.shortSleeves = k.shorts = true; break;
+    case 'Lifeguard': k.shortSleeves = k.shorts = true; k.item = 'float'; break;
   }
   return k;
 }
@@ -108,6 +111,14 @@ export function poseChar(c: Char, g: THREE.Group, dt: number, time: number, loca
   // climbing into a car: duck down into the seat
   const duck = c.door === 4 ? 1 - Math.max(0, c.doorT) / 0.12 : 0;
   fig.root.scale.setScalar(1 - Math.min(1, Math.max(0, duck)) * 0.55);
+  // the particular thing they are doing, the most pressing first
+  const role = pa && pa.role != null ? PEOPLE[pa.role] : null;
+  s.fallV = c.grounded ? 0 : Math.max(0, -c.vz);
+  s.act = c.dead ? '' : c.arrestT > 0 ? 'arrest' : c.burnT > 0 ? 'burn' : c.mantleT > 0 ? 'mantle' : c.climb !== 0 ? 'ladder' : c.door === 2 ? 'door' : c.door === 3 ? 'drag' : c.door === 4 ? 'getin'
+    : c.onCar >= 0 ? 'roof' : c.kind === KIND_PLAYER && c.winded ? 'winded'
+    : pa && pa.kneel ? 'help' : pa && pa.mode === 'gawk' ? 'gawk' : pa && role && role.temper === 'guard' && pa.mode !== 'fight' && sp < 0.3 ? 'guard'
+    : pa && pa.mode === 'post' && role && (role.name === 'Builder' || role.name === 'Mechanic') && sp < 0.2 ? 'work' : role && role.name === 'Skater' && sp > 0.5 ? 'skate' : '';
+  if (s.act === 'help') s.cower = false;
   if (ring) ring.visible = !c.dead;
   if (sil) sil.visible = local && hidden && !c.dead;
   fig.root.visible = c.dead || !((c.invulnT > 0 && Math.floor(time * 12) % 2 === 0) || (c.invisT > 0 && Math.floor(time * 8) % 2 !== 0));

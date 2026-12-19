@@ -18,9 +18,11 @@ export interface Look {
   /** The dark panel front and back that marks a player. */
   vest?: boolean;
   hat?: Hat; hatCol?: number;
-  item?: '' | 'case' | 'pack' | 'camera' | 'tools' | 'board' | 'bag' | 'clip'; itemCol?: number;
+  item?: '' | 'case' | 'pack' | 'camera' | 'tools' | 'board' | 'bag' | 'clip' | 'float'; itemCol?: number;
   /** A pale band round the chest (emergency crews), a white collar, a badge on the chest. */
   stripe?: number; collar?: boolean; badge?: boolean;
+  /** A long coat over the hips in this colour; an apron down the front in this colour; the bib and straps of overalls (in the colour of the legs). */
+  coat?: number; apron?: number; bib?: boolean;
   weapon?: Weapon;
 }
 
@@ -52,7 +54,7 @@ export interface FigState {
    * (report); kneeling over somebody hurt (help); bending to their work; a guard's hand at the hip; pushing a skateboard;
    * reaching for a car door; hauling a driver out; ducking into a car; balancing on a moving car's roof; diving at somebody.
    */
-  act: '' | 'winded' | 'ladder' | 'mantle' | 'burn' | 'gawk' | 'report' | 'help' | 'work' | 'guard' | 'skate' | 'door' | 'drag' | 'getin' | 'roof' | 'tackle';
+  act: '' | 'winded' | 'ladder' | 'mantle' | 'burn' | 'gawk' | 'report' | 'help' | 'work' | 'guard' | 'skate' | 'door' | 'drag' | 'getin' | 'roof' | 'tackle' | 'arrest';
   /** How fast they are falling, blocks a second (0 when not). */
   fallV: number;
 }
@@ -73,7 +75,7 @@ function over(p: Pose, t: Part, w: number) {
   for (const k of ['chP', 'chY', 'hdP', 'hdY'] as const) { const a = t[k]; if (a !== undefined) p[k] = lerp(p[k], a * DEG, w); }
 }
 
-const ACTS = ['winded', 'ladder', 'mantle', 'burn', 'gawk', 'report', 'help', 'work', 'guard', 'skate', 'door', 'drag', 'getin', 'roof', 'tackle'];
+const ACTS = ['arrest', 'winded', 'ladder', 'mantle', 'burn', 'gawk', 'report', 'help', 'work', 'guard', 'skate', 'door', 'drag', 'getin', 'roof', 'tackle'];
 
 /** Where each weapon is held (from the waist, in the chest's own frame), where each hand goes on it, and how hard it kicks. */
 const HOLD: Record<string, { at: [number, number, number]; r: [number, number, number]; l: [number, number, number] | null; kick: number; rock: number; back: number }> = {
@@ -127,6 +129,7 @@ export class Figure {
   private kick = 0; private flinchT = 0; private flinchA = 0; private flashT = 0; private landT = 0; private throwT = -1; private wasAir = false; private t = 0;
   private seed = Math.random() * 100;
   private aw: Record<string, number> = {};
+  private swapT = 0; private pSpeed = 0; private accLean = 0;
   private q1 = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private q3 = new THREE.Quaternion(); private e = new THREE.Euler();
   private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
 
@@ -138,7 +141,10 @@ export class Figure {
     this.root.add(this.yawG); this.yawG.add(this.pivot); this.pivot.add(this.unyaw); this.unyaw.add(this.inner);
     this.inner.add(this.hips, this.chest);
     this.hips.position.y = HIP; this.chest.position.y = WAIST;
-    put(this.hips, new Build().box(0.16, 0.1, 0.28, 0, -0.01, 0, k.legs));
+    const hb0 = new Build().box(0.16, 0.1, 0.28, 0, -0.01, 0, k.legs);
+    if (k.coat !== undefined) hb0.box(0.2, 0.17, 0.31, 0, -0.065, 0, k.coat, { tx: 1.06, tz: 1.0 });          // the skirt of a long coat, over the hips and the tops of the legs
+    if (k.apron !== undefined) hb0.box(0.02, 0.2, 0.22, 0.092, -0.08, 0, k.apron);
+    put(this.hips, hb0);
     for (const i of [0, 1]) {
       const th = new THREE.Group(), sh = new THREE.Group();
       th.position.set(0, 0, SIDE[i] * 0.075); sh.position.y = -THIGH;
@@ -152,6 +158,8 @@ export class Figure {
     if (k.item === 'pack') cb.box(0.1, 0.22, 0.24, -0.15, 0.11, 0, 0x2f3640);
     if (k.item === 'camera') cb.box(0.07, 0.07, 0.1, 0.122, 0.13, 0, 0x151515).box(0.012, 0.1, 0.012, 0.1, 0.18, 0.045, 0x151515, { rx: 0.4 }).box(0.012, 0.1, 0.012, 0.1, 0.18, -0.045, 0x151515, { rx: -0.4 }); // a camera against the chest, on a strap
     if (k.item === 'clip') cb.box(0.02, 0.15, 0.11, 0.115, 0.12, 0.05, 0xf5f1e6);                    // a clipboard held to the chest
+    if (k.apron !== undefined) cb.box(0.02, 0.19, 0.22, 0.104, 0.1, 0, k.apron).box(0.215, 0.016, 0.03, 0, 0.226, 0.07, k.apron).box(0.215, 0.016, 0.03, 0, 0.227, -0.07, k.apron);
+    if (k.bib) cb.box(0.02, 0.13, 0.19, 0.104, 0.075, 0, k.legs).box(0.02, 0.13, 0.19, -0.104, 0.075, 0, k.legs).box(0.216, 0.016, 0.035, 0, 0.226, 0.08, k.legs).box(0.216, 0.016, 0.035, 0, 0.227, -0.08, k.legs);
     if (k.stripe !== undefined) cb.box(0.205, 0.04, 0.33, 0, 0.07, 0, k.stripe);
     if (k.collar) cb.box(0.2, 0.03, 0.14, 0.012, 0.21, 0, 0xf5f1e6);
     if (k.badge) cb.box(0.02, 0.06, 0.06, 0.102, 0.15, 0.09, 0xf1c40f);
@@ -179,6 +187,7 @@ export class Figure {
       if (i === 1 && k.item === 'case') fb.box(0.18, 0.13, 0.05, 0.02, -0.22, 0, 0x4a3524);
       if (i === 1 && k.item === 'tools') fb.box(0.2, 0.1, 0.09, 0.02, -0.21, 0, k.itemCol ?? 0xc0392b).box(0.1, 0.02, 0.02, 0.02, -0.155, 0, 0x222222);
       if (i === 1 && k.item === 'bag') fb.box(0.13, 0.16, 0.07, 0.02, -0.235, 0, k.itemCol ?? 0xf5f1e6);
+      if (i === 1 && k.item === 'float') fb.box(0.36, 0.1, 0.1, 0.06, -0.2, 0, 0xd22b2b, { nose: 0.5 }).box(0.05, 0.104, 0.104, 0.02, -0.2, 0, 0xf5f1e6);   // a lifeguard's rescue float
       if (i === 1 && k.item === 'board') fb.box(0.5, 0.2, 0.04, 0.04, -0.12, 0.06, k.itemCol ?? 0xffd166);   // a board carried under the arm
       put(fo, fb);
       up.add(fo); this.chest.add(up); this.upper.push(up); this.fore.push(fo);
@@ -190,6 +199,7 @@ export class Figure {
 
   setWeapon(w: Weapon) {
     for (const m of this.guns.values()) m.visible = false;
+    if (w !== this.weapon && this.weapon !== 'none' && w !== 'none') this.swapT = 0.26;   // one weapon for another: the hands dip to the hip and come up with it
     this.weapon = w;
     if (w === 'none') return;
     let m = this.guns.get(w);
@@ -320,6 +330,8 @@ export class Figure {
         { th: [72, 58], kn: [-98, -80], ap: [55, 70], ao: [8, 8], el: [95, 80], ai: [20, 20], chP: 22, chY: 0, hdP: 22, hdY: 0 },
       ];
       over(p, lying[s.dead ? s.deadPose % 3 : 0], smooth(0, 0.7, fall));
+      // under arrest: face down, feet apart, hands behind the head
+      over(p, { th: [-6, -6], kn: [-6, -6], ap: [150, 150], ao: [38, 38], el: [138, 138], ai: [0, 0], chP: 0, hdP: 0, hdY: 0 }, (this.aw.arrest ?? 0) * smooth(0, 0.7, fall));
       if (!s.dead) { const c = 4 * fall * (1 - fall); for (const i of [0, 1]) { p.th[i] += 55 * DEG * c; p.kn[i] -= 85 * DEG * c; } p.chP += 28 * DEG * c; }
     }
     // ---- shot: the chest snaps away from where it came from, and the body flashes white
@@ -348,12 +360,15 @@ export class Figure {
     this.chest.rotation.set(0, -p.chY, -p.chP); this.chest.scale.y = breathe;
     this.head.rotation.set(0, -p.hdY, -p.hdP);
     // the whole body leans into a run, towards the way it is going
-    const go = this.back ? this.hipYaw + Math.PI : this.hipYaw, leanF = (8 * w.run + 8 * w.sprint) * DEG * w.move * grounded;
+    // into a start and back on a stop: the body leans with the change of speed for a moment
+    { const acc = (s.speed - this.pSpeed) / Math.max(dt, 1e-3); this.pSpeed = s.speed; this.accLean = ease(this.accLean, clamp(acc / 12, -1, 1), dt, 0.07); }
+    this.swapT = Math.max(0, this.swapT - dt); const swap = this.swapT > 0 ? Math.sin(Math.PI * (1 - this.swapT / 0.26)) : 0;
+    const go = this.back ? this.hipYaw + Math.PI : this.hipYaw, leanF = ((8 * w.run + 8 * w.sprint) * w.move + 7 * this.accLean) * DEG * grounded;
     const shake = w.cower * Math.sin(t * 38) * 0.012;
     this.inner.rotation.set(leanF * Math.sin(go) + shake, 0, -leanF * Math.cos(go));
     this.inner.position.y = -P - drop - w.swim * (0.42 + Math.sin(t * 5 + this.seed) * 0.03);
     // falling over and rolling both turn the body about its middle, towards a direction of their own
-    if (rolling) this.dirA = s.rollA; else if (fall > 0.001) this.dirA = s.downA;
+    if (rolling) this.dirA = s.rollA; else if (fall > 0.001) this.dirA = s.downA + (s.act === 'arrest' ? Math.PI : 0);
     this.yawG.rotation.y = -this.dirA; this.unyaw.rotation.y = this.dirA;
     const settle = s.dead ? Math.max(0, Math.sin((w.dead - 0.75) * 12)) * 0.03 * (1 - w.dead) * 4 : 0;
     if (rolling || w.tuck > 0.02) { this.pivot.rotation.z = rolling ? -(1 - s.rollT / 0.35) * Math.PI * 2 : 0; this.pivot.position.y = lerp(P, 0.2, w.tuck); }
@@ -369,6 +384,7 @@ export class Figure {
       // the off hand goes to the gun, down to the hip for a magazine, and back, through a reload
       const r = s.reload, toHip = r < 0 ? 0 : r < 0.2 ? 0 : r < 0.4 ? (r - 0.2) / 0.2 : r < 0.5 ? 1 : r < 0.65 ? 1 - (r - 0.5) / 0.15 : 0;
       lw = hold.l ? 1 : w.reload;
+      this.gunG.position.y -= 0.2 * swap; this.gunG.scale.setScalar(1 - 0.5 * swap);
       const g = this.gunG.position;
       this.v1.set(g.x + hold.r[0], g.y + hold.r[1], g.z + hold.r[2]);
       const lo = hold.l ?? [0.08, -0.03, -0.01];
@@ -384,7 +400,7 @@ export class Figure {
       const sgn = SIDE[i];
       this.q1.setFromEuler(this.e.set(-sgn * p.ao[i], sgn * p.ai[i], p.ap[i]));
       this.q2.setFromEuler(this.e.set(0, 0, p.el[i]));
-      const ik = riding ? w.seat : hold ? w.aim * (i === 1 ? 1 : lw) : 0;
+      const ik = riding ? w.seat : hold ? w.aim * (i === 1 ? 1 : lw) * (1 - swap) : 0;
       if (ik > 0.001) {
         // two bones to a point: the elbow goes down and out
         const S = this.v3.copy(this.upper[i].position), T = i === 1 ? this.v1 : this.v2;

@@ -12,7 +12,7 @@ import { lookFor } from '../render/chars';
 import { PEOPLE } from '../sim/data/people';
 import { KIND_PLAYER, KIND_PED, KIND_COP } from '../sim/defs';
 import { STREET, Thing, makeTrafficLight, makeBroken } from '../render/art/street';
-import { SURFACES, makeSwatch, makeJunction, makeStairs, makeRamp, makeMound, makeBend, makeBridge, makeConifer, makeShrub, makeFlowerBed, makeBeach, makePier, makePool, makeCanal } from '../render/art/ground';
+import { SURFACES, makeSwatch, makeJunction, makeStairs, makeRamp, makeMound, makeBend, makeBridge, makeConifer, makeShrub, makeFlowerBed, makeBeach, makePier, makePool, makeCanal, makeMarina, makeHorizon } from '../render/art/ground';
 import { makeTree } from '../render/art/props';
 import { PLACES, makeBeachSet } from '../render/art/places';
 import { toggleHud } from './hudlab';
@@ -127,12 +127,17 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
       ['Skating', fake(KIND_PED, 13, 0xe84393, 21), s => { s.act = 'skate'; s.speed = 0.01; }],
       ['Sitting on the ground', fake(KIND_PED, 3, 0x74b9ff, 22), s => { s.seat = 3; s.legs = [84, -6]; }, -0.25],
       ['Sitting on a bench', fake(KIND_PED, 5, 0xdfe6e9, 23), s => { s.seat = 3; s.legs = [82, -80]; }, -0.06],
+      ['Under arrest', fake(KIND_PLAYER, null, 0xffd23f, 24), s => { s.down = 1; s.act = 'arrest'; }],
+      ['Starting and stopping', fake(KIND_PLAYER, null, 0x3ec1d3, 25), (s, t) => { s.speed = t % 1.6 < 0.8 ? 3.2 : 0; }],
     ];
     P.forEach(([name, look, set, lift], i) => {
       const x = X0 + 2.2 + (i % 13) * 3.3, z = y.z0 + 8 + Math.floor(i / 13) * 2.4, f = L.figure({ ...look, weapon: 'none' }, x, z, 0);
       f.root.position.y = lift ?? 0; if (name === 'Skating') { const b = new Build().box(0.42, 0.03, 0.13, 0, 0.02, 0, 0x8e5a2b).mesh(); L.place(b, x, z); }
       L.ticks.push((_, t) => set(f.s, t)); L.label(name, x, z + 0.8);
     });
+    // one weapon changed for another
+    { const x = X0 + 2.2 + 7 * 3.3, z = y.z0 + 10.4, f = L.figure({ ...fake(KIND_PLAYER, null, 0xff5e5b, 31), weapon: 'pistol' }, x, z, 0, true), ws: Weapon[] = ['pistol', 'smg', 'shotgun', 'rocket', 'flamer', 'electro']; let was = -1;
+      L.ticks.push((_, t) => { const k = Math.floor(t / 1.3); if (k !== was) { was = k; f.setWeapon(ws[k % ws.length]); } }); L.label('Changing weapon', x, z + 0.8); }
     // a body fading away
     { const x = X0 + 2.2 + 5 * 3.3, z = y.z0 + 10.4, f = L.figure(fake(KIND_PED, 0, 0xe67e22, 30), x, z, 0); f.s.dead = true; L.ticks.push((_, t) => { const u = t % 5; f.fade(u < 3 ? 1 : Math.max(0, 1 - (u - 3) / 2)); f.root.position.y = u < 3 ? 0 : -0.1 * Math.min(1, (u - 3) / 2); }); L.label('A body fades before it goes', x, z + 0.8); }
   }
@@ -264,7 +269,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
 
   // ---------------------------------------------------------------- 10. what vehicles do
   {
-    const y = yard('Vehicle states', 'WHAT VEHICLES DO: damage on each family, sirens, lights, flying, afloat, leaning, the turret', 30, PAL.road);
+    const y = yard('Vehicle states', 'WHAT VEHICLES DO: damage on each family, sirens, lights, flying, afloat, leaning, the turret, doors, working parts', 33.5, PAL.road);
     const z1 = y.z0 + 4.5, z2 = y.z0 + 10.5, z3 = y.z0 + 17, z4 = y.z0 + 24;
     // the wreck and the failing stage of each body family
     ['van', 'truck', 'bus', 'pickup', 'taxi', 'sports'].forEach((key, i) => { for (const n of [2, 3]) { const x = X0 + 4 + i * 7.2 + (n - 2) * 3.4, c = veh(key, x, z1, Math.PI / 2) as any; if (!c) continue; c.setDamage?.(n); L.ticks.push((dt) => { c.update(dt, STILL); L.fx.damage(n, x, 0.6, z1 + 0.5, dt); }); } L.label(key + ': failing, and wrecked', X0 + 5.7 + i * 7.2, z1 + 2.6); });
@@ -274,6 +279,13 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     { const c = veh('moto', X0 + 38, z2); if (c) L.ticks.push((dt, t) => { const a = t * 1.1, r = 2.2; c.group.position.set(X0 + 40 + Math.cos(a) * r, 0, z2 + Math.sin(a) * r); c.group.rotation.y = -(a + Math.PI / 2); c.update(dt, { ...STILL, speed: 2.4, steer: 0.55, lat: 2.6, night: L.isNight() }); }); L.label('Leaning into a turn', X0 + 40, z2 + 3.2); }
     { const c = veh('tank', X0 + 6, z3); if (c) L.ticks.push((dt, t) => c.update(dt, { ...STILL, turret: Math.sin(t * 0.7) * 1.4, night: L.isNight() })); L.label('The turret turns apart from the hull', X0 + 6, z3 + 1.8); }
     ['taxi', 'icecream', 'bus', 'news', 'tow'].forEach((key, i) => { const x = X0 + 14 + i * 6.2, c = veh(key, x, z3); if (!c) return; L.ticks.push((dt, t) => c.update(dt, { ...STILL, night: L.isNight(), brake: t % 3 < 1 })); L.label((VEHICLES.find(q => q.key === key)?.name ?? key) + ': lights at night, braking', x, z3 + 1.8); });
+    // doors, an abandoned car, and the parts that work
+    { const zd = y.z0 + 30; ['sedan', 'van', 'taxi', 'pickup', 'truck'].forEach((key, i) => { const x = X0 + 4 + i * 4.6, c = veh(key, x, zd, Math.PI); if (c) L.ticks.push((dt, t) => c.update(dt, { ...STILL, door: Math.max(0, Math.sin(t * 1.6 + i)) })); }); // (facing left, so that the driver's side is the side seen)
+      L.label('The driver\'s door opens and shuts', X0 + 13, zd + 1.5);
+      { const x = X0 + 28, c = veh('compact', x, zd, Math.PI - 0.3); if (c) L.ticks.push(dt => c.update(dt, { ...STILL, door: 0.55 })); L.label('Abandoned: door ajar, lights off', x, zd + 1.5); }
+      { const x = X0 + 33, c = veh('news', x, zd); if (c) L.ticks.push(dt => c.update(dt, { ...STILL, work: 1 })); L.label('The dish turns', x, zd + 1.5); }
+      { const x = X0 + 38, c = veh('fire', x, zd); if (c) L.ticks.push((dt, t) => c.update(dt, { ...STILL, work: 0.5 - 0.5 * Math.cos(t * 0.8) })); L.label('The ladder rises', x, zd + 1.6); }
+      { const x = X0 + 43, c = veh('tow', x, zd); if (c) L.ticks.push((dt, t) => c.update(dt, { ...STILL, work: 0.5 - 0.5 * Math.cos(t * 0.9) })); L.label('The boom lifts', x, zd + 1.5); } }
     // a helicopter in the air over its shadow
     { const c = veh('heli', X0 + 8, z4), sh = new THREE.Mesh(new THREE.CircleGeometry(1.3, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })); L.place(sh, X0 + 8, z4, 0, 0.03);
       if (c) L.ticks.push((dt, t) => { const u = t % 12, h = u < 3 ? u : u < 9 ? 3 : 12 - u, x = X0 + 8 + (u > 3 && u < 9 ? Math.sin((u - 3) / 6 * Math.PI * 2) * 3 : 0); c.group.position.set(x, Math.max(0, h) * 0.9, z4); c.group.rotation.z = u > 3 && u < 9 ? -Math.cos((u - 3) / 6 * Math.PI * 2) * 0.16 : 0; sh.position.x = x; sh.scale.setScalar(1 - h * 0.08); c.update(dt, { ...STILL, rotor: Math.min(1, h + 0.4), night: L.isNight() }); });
@@ -295,6 +307,26 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     });
     const bz = y.z0 + 5 + nrow * rowD; L.place(makeBeachSet(), X0 + 8, bz, 0, 0.005); L.label('The beach set: towels, parasols, loungers, a lifeguard tower, a net, boards, a shower', X0 + 8, bz + 3.9);
     items.push({ group: 'Place', name: 'Beach set', make: makeBeachSet, loose: true, note: 'a strip of sand with separate things on it' });
+  }
+
+  // ---------------------------------------------------------------- the shore: a marina, a slip, a tree struck, a car sinking, and beyond the map
+  {
+    const y = yard('Shore', 'THE SHORE: a marina and a slip, a tree struck by a car, a car sinking; and what lies beyond the map', 26, PAL.water);
+    ground.box(W, 0.3, 7, CX, -0.148, y.z0 + 3.5, PAL.pavement);
+    const qz = y.z0 + 7;
+    L.place(makeMarina(), X0 + 12, qz, 0, 0.004); L.label('Marina, and a slip into the water', X0 + 15, qz - 1);
+    [['speedboat', -3.4, 4.7, 0], ['dinghy', 3.3, 4.8, Math.PI], ['speedboat', 3.5, 8.2, 0], ['dinghy', -3.2, 8.1, 0]].forEach(([key, dx, dz, h], i) => { const c = veh(key as string, X0 + 12 + (dx as number), qz + (dz as number), h as number, 0.16); if (c) L.ticks.push((_, t) => { c.group.position.y = 0.16 + Math.sin(t * 1.2 + i) * 0.02; c.group.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.03; }); });
+    // a car driving into a tree: the tree shakes and sheds leaves; it does not break
+    { const tx = X0 + 30, tz = y.z0 + 3.4, tr = makeTree('round'); L.place(tr.group, tx, tz); const c = veh('compact', tx - 4, tz); let was = -1;
+      if (c) L.ticks.push((dt, t) => { const u = t % 5, hit = u > 0.8, px = tx - 4.2 + Math.min(u, 0.8) * 3.7 - (hit ? Math.min(0.35, (u - 0.8) * 1.2) : 0); c.group.position.x = px; c.update(dt, { ...STILL, speed: hit ? 0 : 4 });
+        const k = Math.floor(t / 5), since = u - 0.8; if (hit && k !== was) { was = k; for (let i = 0; i < 10; i++) L.fx.chunk(tx + (Math.random() - 0.5) * 0.8, 1.4 + Math.random() * 0.5, tz + (Math.random() - 0.5) * 0.8, (Math.random() - 0.3) * 1.5, 0.5, (Math.random() - 0.5) * 1.5, { size: [0.07, 0.01, 0.05], color: 0x3f7a35, life: 2.5, gy: 0 }); L.fx.crash(tx - 0.25, 0.3, tz, -1, 0); }
+        const sh = hit && since < 1.2 ? Math.sin(since * 22) * 0.09 * (1 - since / 1.2) : 0; tr.top.rotation.z = sh; tr.top.rotation.x = sh * 0.6; });
+      L.label('A tree struck: it shakes and sheds leaves', tx - 1.5, tz + 1.8); }
+    // a car that has gone into the water
+    { const x = X0 + 30, z = qz + 5, c = veh('sedan', x, z, 0.4, 0.02);
+      if (c) L.ticks.push((dt, t) => { const u = t % 8, k = Math.min(1, u / 4.5); c.group.position.y = 0.02 - k * k * 1.0; c.group.rotation.z = -k * 0.5; c.group.rotation.x = k * 0.12; c.update(dt, STILL); if (u < 6.5) L.fx.bubbles(x + 0.3, 0.03, z, dt * (1 + k * 2)); if (u < 0.05) L.fx.splash(x, 0.05, z, 1.6); });
+      L.label('A car sinking: nose first, bubbles after', x, z + 2.2); }
+    L.place(makeHorizon(W), CX, qz + 19, Math.PI, 0.004); L.label('Beyond the map: the sea paling to a horizon, low hills (look south from here)', CX, qz + 17.5);
   }
 
   // ---------------------------------------------------------------- 12. the interface, over the stage

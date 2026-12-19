@@ -41,7 +41,7 @@ const CSS = `
 #hudlab #hl-pk{left:50%;top:48%;transform:translateX(-50%);background:none;border:0;display:flex;align-items:center;gap:6px;transition:all .9s ease-out;opacity:0}
 #hudlab #hl-call{left:57%;top:40%;padding:4px 9px;border-radius:0;font-size:12px}
 #hudlab #hl-hurt{inset:0;border:0;background:radial-gradient(ellipse at 100% 50%,rgba(255,40,40,.55),transparent 38%);opacity:0;transition:opacity .5s}
-#hudlab #hl-ctl{left:60%;bottom:8px;transform:translateX(-50%);pointer-events:auto;padding:5px;display:flex;gap:4px;flex-wrap:wrap;max-width:36%;justify-content:center}
+#hudlab #hl-ctl{z-index:5;left:60%;bottom:8px;transform:translateX(-50%);pointer-events:auto;padding:5px;display:flex;gap:4px;flex-wrap:wrap;max-width:36%;justify-content:center}
 #hudlab #hl-ctl button{font:11px ui-monospace,monospace;background:#16233a;color:#f3efe6;border:1px solid #2a3550;padding:3px 7px;cursor:pointer}
 #hudlab #hl-touch{inset:0;background:none;border:0;display:none}
 #hudlab #hl-touch .st{position:absolute;bottom:26px;width:104px;height:104px;border-radius:50%;border:2px solid rgba(243,239,230,.35);background:rgba(11,19,32,.35)}
@@ -55,6 +55,21 @@ const CSS = `
 #hudlab.phone #hl-kf{top:120px;right:8px}
 #hudlab.phone #hl-pw{left:190px;top:8px;bottom:auto}
 #hudlab.phone #hl-ann .t{font-size:34px}
+#hudlab #hl-scr{inset:0;background:rgba(11,19,32,.82);border:0;display:none;pointer-events:auto}
+#hudlab #hl-scr .box{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(560px,86%);background:#0b1320;border:1px solid rgba(243,239,230,.22);padding:22px 26px}
+#hudlab #hl-scr h2{font:900 italic 34px/1 "Arial Black",Arial,sans-serif;letter-spacing:0;margin:0 0 4px}
+#hudlab #hl-scr .sub{color:#ff6a2b;letter-spacing:.24em;font-size:11px;margin-bottom:14px;text-transform:uppercase}
+#hudlab #hl-scr .btn{display:block;border:1px solid rgba(243,239,230,.25);padding:10px 14px;margin:7px 0;font:900 italic 17px "Arial Black",Arial,sans-serif;letter-spacing:0}
+#hudlab #hl-scr .btn.go{background:#ff6a2b;color:#0b1320;border-color:#ff6a2b}
+#hudlab #hl-scr .btn small{display:block;font:11px ui-monospace,monospace;letter-spacing:.06em;opacity:.75;margin-top:2px}
+#hudlab #hl-scr .chips span{display:inline-block;border:1px solid rgba(243,239,230,.25);padding:5px 10px;margin:3px 4px 3px 0;font-size:12px}
+#hudlab #hl-scr .chips span.on{background:#f3efe6;color:#0b1320}
+#hudlab #hl-scr .line{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:12px}
+#hudlab #hl-scr .line .bar{flex:1;height:4px}
+#hudlab #hl-scr .line b{width:150px;font-weight:400;text-transform:uppercase;font-size:10px;opacity:.75}
+#hudlab #hl-scr table{width:100%;border-collapse:collapse;font-size:13px}
+#hudlab #hl-scr td{padding:5px 6px;border-bottom:1px solid rgba(243,239,230,.1)}
+#hudlab #hl-scr .foot{margin-top:12px;font-size:10px;opacity:.6;text-transform:uppercase}
 @keyframes hlpulse{50%{opacity:.45}}
 #hudlab .low i{animation:hlpulse .6s infinite}
 `;
@@ -113,6 +128,26 @@ export function toggleHud(view: HTMLElement) {
   B('Pick up', () => { pk.innerHTML = ''; pk.append(im('smg', 34)); const n = document.createElement('span'); n.className = 'num'; n.textContent = '+90'; pk.appendChild(n); pk.style.transition = 'none'; pk.style.top = '48%'; pk.style.opacity = '1'; requestAnimationFrame(() => { pk.style.transition = 'all .9s ease-out'; pk.style.top = '40%'; pk.style.opacity = '0'; }); });
   B('Announcement', () => { ann.style.display = ann.style.display === 'none' ? '' : 'none'; });
   B('Phone layout', () => { root.classList.toggle('phone'); });
+  // the screens outside a match, one at a time
+  const scr = P('hl-scr'); let scrN = -1;
+  const row = (l: string, v: number) => `<div class="line"><b>${l}</b><div class="bar"><i style="width:${v}%;background:#f3efe6"></i></div><span>${(v / 50).toFixed(1)}</span></div>`;
+  const table = PLAYERS.slice().sort((a, b) => b[2] - a[2]).map(([n, c, k], i) => `<tr><td>${i + 1}</td><td><span style="display:inline-block;width:9px;height:9px;background:${c};margin-right:7px"></span>${n}</td><td>${k}</td><td>${Math.max(0, 9 - k + i)}</td></tr>`).join('');
+  const SCREENS: [string, string][] = [
+    ['Front screen', `<h2>SALT <span style="color:#ff6a2b">CITY</span></h2><div class="sub">Steal it. Wreck it. Run.</div><div class="btn go">PLAY ONLINE<small>Straight into a match</small></div><div class="btn">PLAY WITH FRIENDS<small>Make a match and send a link</small></div><div class="btn">PRACTICE<small>Against bots, no connection needed</small></div><div class="foot">Settings · How to play</div>`],
+    ['Practice options', `<h2>PRACTICE</h2><div class="sub">Mode</div><div class="chips"><span class="on">Deathmatch</span><span>Teams</span><span>Capture</span><span>Survivor</span><span>Points</span><span>Tag</span></div><div class="sub" style="margin-top:12px">Map</div><div class="chips"><span class="on">Saltmarsh</span><span>Miami</span></div><div class="sub" style="margin-top:12px">Time of day</div><div class="chips"><span class="on">Day</span><span>Dusk</span><span>Night</span></div><div class="btn go" style="margin-top:14px">START</div><div class="foot">← Back</div>`],
+    ['Waiting room', `<h2>WAITING ROOM</h2><div class="sub">Match K7QF · 4 of 8</div><table>${PLAYERS.slice(0, 4).map(([n, c]) => `<tr><td><span style="display:inline-block;width:9px;height:9px;background:${c};margin-right:7px"></span>${n}</td><td style="text-align:right;opacity:.7">ready</td></tr>`).join('')}</table><div class="btn" style="margin-top:12px">COPY THE LINK<small>salt.ashween.com/?m=K7QF</small></div><div class="btn go">START THE MATCH</div><div class="foot">Bots fill the empty places</div>`],
+    ['Settings', `<h2>SETTINGS</h2><div class="sub">How it feels</div>${row('Mouse', 50)}${row('Camera turn', 62)}${row('Camera distance', 50)}${row('Lean into the aim', 40)}${row('Screen shake', 25)}${row('Steering aid', 70)}<div class="sub" style="margin-top:12px">Drawing</div><div class="chips"><span>Low</span><span class="on">Medium</span><span>High</span></div><div class="foot">← Back</div>`],
+    ['How to play', `<h2>HOW TO PLAY</h2><div class="sub">On foot</div><div class="chips"><span>W A S D · move</span><span>Mouse · aim</span><span>Click · fire</span><span>R · reload</span><span>Space · jump</span><span>Shift · sprint</span><span>C · roll</span><span>Q · next weapon</span></div><div class="sub" style="margin-top:12px">Cars</div><div class="chips"><span>E · get in or out</span><span>W S · go and brake</span><span>A D · steer</span><span>Space · handbrake</span><span>H · horn</span></div><div class="foot">← Back</div>`],
+    ['Paused', `<h2>PAUSED</h2><div class="sub">Deathmatch · 6:12 left</div><div class="btn go">RESUME</div><div class="btn">SETTINGS</div><div class="btn">THE MAP</div><div class="btn">LEAVE THE MATCH</div>`],
+    ['The map', `<h2>SALTMARSH</h2><div class="sub">You are the yellow arrow</div><div id="hl-bigmap" style="height:300px;border:1px solid rgba(243,239,230,.2);overflow:hidden"></div><div class="foot">Pickups · places · players · close with M</div>`],
+    ['End of match', `<h2>VEX <span style="color:#ff6a2b">WINS</span></h2><div class="sub">Deathmatch · Saltmarsh</div><table><tr style="opacity:.6;font-size:10px;text-transform:uppercase"><td></td><td>Player</td><td>Kills</td><td>Deaths</td></tr>${table}</table><div class="btn go" style="margin-top:14px">PLAY AGAIN</div><div class="btn">BACK TO THE FRONT SCREEN</div>`],
+    ['Connection lost', `<h2>CONNECTION <span style="color:#ff6a2b">LOST</span></h2><div class="sub">Trying again · 3</div><div style="font-size:12px;line-height:1.5;opacity:.85">The match server stopped answering. Your place is held for 20 seconds.</div><div class="btn go" style="margin-top:14px">TRY NOW</div><div class="btn">PRACTICE INSTEAD</div>`],
+  ];
+  B('Screens', () => {
+    scrN = scrN + 1 >= SCREENS.length ? -1 : scrN + 1;
+    scr.style.display = scrN < 0 ? 'none' : 'block';
+    if (scrN >= 0) { scr.innerHTML = `<div class="box">${SCREENS[scrN][1]}<div class="foot">${scrN + 1} of ${SCREENS.length}: ${SCREENS[scrN][0]} (press Screens again for the next)</div></div>`; const bm = document.getElementById('hl-bigmap'); const c = map.querySelector('canvas'); if (bm && c) { const k = c.cloneNode() as HTMLCanvasElement; k.getContext('2d')!.drawImage(c as HTMLCanvasElement, 0, 0); k.style.cssText = 'width:100%;height:100%;object-fit:cover'; bm.appendChild(k); } }
+  });
   B('Close', () => { root.remove(); });
   paint();
 }

@@ -22,16 +22,32 @@ water), `places.ts` (place dressing, beach set), new methods in `fx.ts` and new 
 
 **Built but waiting for the owner's eye:** everything above. None of it has been judged.
 
-**Not built, from the lists below:**
+**Built on 2026-12-19, after the first pass left them out:**
 
-- People: the arrested pose, the change of weapon, the lean into a start and a stop; the
-  doctor's coat, the lifeguard's float, the vendor's apron, the mechanic's overalls.
-- Vehicles: doors opening (the models have no separate door); an abandoned car; the news
-  van's dish, the fire engine's ladder and the tow truck's boom moving.
-- Ground and water: a marina and boat ramp; what lies beyond the map's edge; a tree
-  shaking when hit; a car sinking.
-- Interface: the nine screens (menus) are not on the lab page, only the in-match elements.
-- Night has not been looked at in any of the new yards.
+- People: the arrested pose (face down, hands behind the head), the dip of the hands when
+  one weapon is changed for another, the lean into a start and back on a stop; the doctor's
+  coat, the lifeguard's float, the vendor's apron, the mechanic's overalls.
+- Vehicles: a driver's door that opens (its own piece, hinged at the front, with a dark way
+  in behind it); an abandoned car; the news van's dish turning, the fire engine's ladder
+  rising, the tow truck's boom lifting with its hook hanging plumb.
+- A "Shore" yard: a marina with moored boats and a slip, a tree struck by a car (it shakes
+  and sheds leaves), a car sinking nose first, and what lies beyond the map (the sea paling
+  to a horizon and a line of low hills).
+- The interface page's "Screens" button steps through nine screens: front, practice
+  options, waiting room, settings, how to play, paused, the map, end of match, connection
+  lost.
+- A "Camera shake" switch beside the camera buttons, off to begin with.
+- The new yards have been looked at by night. Place signs are now lit. People standing in
+  the new yards are very dark at night, because those yards have no street lamps: that is
+  a matter for the light stage (13.7), not for the figures.
+
+**Now in the game as well:** the poses for arrest, burning, climbing out of water,
+ladders, the three steps at a car door, riding a roof, winded, helping, gawking, a guard at
+rest, a builder or mechanic at work and a skater are chosen from the character's state in
+`src/render/chars.ts`.
+
+**Still not built:** only the passenger doors and a van's sliding door (one driver's door
+is all a car has); a bus's doors are painted on.
 
 One thing reached the game as a side effect: the flamer and the electro gun now have their
 own models in a player's hands (before, an SMG and a pistol stood in).

@@ -76,6 +76,8 @@ export interface CarDrive {
   brake: boolean; night: boolean; siren: boolean;
   /** A tank's turret, against its hull (radians); a helicopter's rotor, 0 stopped to 1 at flying speed. */
   turret?: number; rotor?: number;
+  /** How far the driver's door stands open, 0 shut to 1 wide; and how far a working part is raised or turned (a fire engine's ladder, a tow truck's boom, a news van's dish), 0 to 1. */
+  door?: number; work?: number;
 }
 
 /** Anything in the car park: it stands at its own middle, facing +x, and is told each frame what it is doing. */
@@ -106,6 +108,7 @@ export class CarArt {
   group = new THREE.Group();
   body = new THREE.Group();
   tris = 0;
+  private doorG = new THREE.Group(); private workG?: THREE.Group; private hookG?: THREE.Group; private workKind = '';
   private topG = new THREE.Group(); private lidG = new THREE.Group(); private dents = new THREE.Group();
   private wheels: { steer: THREE.Group; spin: THREE.Mesh; front: boolean; side: number }[] = [];
   private paintMat: THREE.MeshLambertMaterial; private glassMat: THREE.MeshLambertMaterial; private trim!: THREE.Mesh; private bumper!: THREE.Mesh;
@@ -183,14 +186,22 @@ export class CarArt {
           pb.box(ll, bh, W, lx, lb + bh / 2, 0, WH);                                                                  // the body, lower than the cab
           two.box(ll - 0.1, 0.07, W + 0.02, lx, lb + bh * 0.4, 0, 0xf0c419);                                          // a yellow stripe
           for (const k of [-0.36, 0.36]) two.box(0.05, 0.06, W * 0.5, lx + ll * k, lb + bh + 0.03, 0, DARK);          // two rests,
-          for (const z of [-0.13, 0.13]) two.box(ll * 0.94, 0.035, 0.035, lx, lb + bh + 0.078, z, 0xbfc5ca);          // and the ladder lying on them
-          for (let k = 0; k < 9; k++) two.box(0.03, 0.025, 0.26, lx - ll * 0.44 + k * ll * 0.11, lb + bh + 0.078, 0, 0xbfc5ca);
+          // and the ladder lying on them: its own piece, hinged at its back end, so that it can be raised
+          const lad = new Build(), px = -ll * 0.47;
+          for (const z of [-0.13, 0.13]) lad.box(ll * 0.94, 0.035, 0.035, -px, 0, z, 0xbfc5ca);
+          for (let k = 0; k < 9; k++) lad.box(0.03, 0.025, 0.26, -px - ll * 0.44 + k * ll * 0.11, 0, 0, 0xbfc5ca);
+          lad.box(0.16, 0.08, 0.3, 0, -0.02, 0, DARK);                                                               // the turntable it turns on
+          this.workG = new THREE.Group(); this.workG.position.set(lx + px, lb + bh + 0.078, 0); add(this.workG, lad); this.body.add(this.workG); this.workKind = 'ladder';
           break;
         }
         case 'boom':
           pb.box(ll, 0.1, W, lx, lb + 0.05, 0, WH);                                                                   // a flat back
-          two.box(0.1, 0.34, 0.1, lx + ll * 0.32, lb + 0.27, 0, DARK).tube(lx + ll * 0.32, lb + 0.4, -L / 2 + 0.06, lb + 0.56, 0.08, DARK); // a post, and the boom reaching back from it
-          two.box(0.025, 0.24, 0.025, -L / 2 + 0.06, lb + 0.44, 0, 0x8d99a6).box(0.07, 0.05, 0.05, -L / 2 + 0.06, lb + 0.3, 0, 0x8d99a6);   // the cable and its hook
+          two.box(0.1, 0.34, 0.1, lx + ll * 0.32, lb + 0.27, 0, DARK);                                                // a post,
+          { // and the boom reaching back from its top: its own piece, hinged there, with the cable and hook hanging plumb from its end
+            const px = lx + ll * 0.32, py = lb + 0.4, ex = -L / 2 + 0.06 - px, ey = 0.16;
+            this.workG = new THREE.Group(); this.workG.position.set(px, py, 0); add(this.workG, new Build().tube(0, 0, ex, ey, 0.08, DARK)); this.body.add(this.workG); this.workKind = 'boom';
+            this.hookG = new THREE.Group(); this.hookG.position.set(ex, ey, 0); add(this.hookG, new Build().box(0.025, 0.24, 0.025, 0, -0.12, 0, 0x8d99a6).box(0.07, 0.05, 0.05, 0, -0.26, 0, 0x8d99a6)); this.workG.add(this.hookG);
+          }
           break;
       }
     }
@@ -244,6 +255,13 @@ export class CarArt {
       if (s.open) { /* nothing over the seats */ } else if (s.windows) { for (let k = 1; k < s.windows; k++) roof.box(0.07, cabH, cabW + 0.014, xMid - midL / 2 + (k * midL) / s.windows, cabH / 2, 0, roofCol, { tz }); }
       else roof.box(0.05, cabH, cabW + 0.014, xMid - s.roofShift * 0.5, cabH / 2, 0, roofCol, { tz, dx: -s.roofShift * 0.5 }); // the pillar between the doors
     }
+    // ---- the driver's door: its own piece on the left side, hinged at its front edge. Behind it, dark, the way in.
+    if (!s.bus && !s.open && !s.armour) {
+      const dl = clamp(midL * 0.42, 0.3, 0.52), hx = cabFront - 0.05, dh = belt - y0 - 0.05, zs = -(W / 2 + 0.013);
+      two.box(dl - 0.05, dh - 0.04, 0.008, hx - dl / 2, y0 + 0.05 + dh / 2, -(W / 2 + 0.003), 0x16181b);
+      const db = new Build().box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH).box(0.05, 0.02, 0.012, -dl + 0.08, dh * 0.72, -0.014, 0x16181b);
+      this.doorG.position.set(hx, y0 + 0.05, zs); add(this.doorG, db, paint); this.body.add(this.doorG);
+    }
     // ---- the small things every vehicle has: mirrors, number plates, indicators, the line of a door
     for (const z of [-1, 1]) {
       if (big) two.box(0.04, 0.14, 0.05, cabFront - 0.05, belt + 0.1, z * (W / 2 + 0.05), DARK).box(0.03, 0.025, 0.16, cabFront - 0.05, belt + 0.05, z * (W / 2 - 0.005), DARK); // (the arm reaches in to the glass, which is narrower than the body)
@@ -282,7 +300,10 @@ export class CarArt {
     if (s.sunroof) two.box(0.5, 0.012, cabW * tz * 0.6, roofX + roofLen * 0.2, top + 0.006, 0, PAL.glass);
     if (s.cone) two.prism(6, 0.08, 0.22, roofX, top + 0.11, 0, 0xd9b382, { tx: 2.6, tz: 2.6 }).lump(0.26, 0.22, roofX, top + 0.3, 0, 0xf2a7b8);     // a cone with a scoop on it
     if (s.cone) two.box(0.5, (top - belt) * 0.5, 0.02, roofX, belt + (top - belt) * 0.52, W / 2 + 0.006, PAL.glass);                              // the hatch ice-cream is served from
-    if (s.dish) two.box(0.05, 0.24, 0.05, roofX, top + 0.12, 0, 0x555555).prism(8, 0.4, 0.035, roofX + 0.03, top + 0.27, 0, 0xe8e8e8, { rz: -0.6 }); // a dish on a mast
+    if (s.dish) { // a dish on a mast: the dish is its own piece, so that it can turn
+      two.box(0.05, 0.24, 0.05, roofX, top + 0.12, 0, 0x555555);
+      this.workG = new THREE.Group(); this.workG.position.set(roofX, top + 0.27, 0); add(this.workG, new Build().prism(8, 0.4, 0.035, 0.03, 0, 0, 0xe8e8e8, { rz: -0.6 }).box(0.03, 0.03, 0.03, 0.12, 0.09, 0, 0x555555)); this.body.add(this.workG); this.workKind = 'dish';
+    }
     if (s.cross) two.box(0.36, 0.012, 0.12, roofX - 0.12, top + 0.006, 0, 0xd22b2b).box(0.12, 0.013, 0.36, roofX - 0.12, top + 0.0065, 0, 0xd22b2b); // a red cross on the roof
     if (s.slits) for (const q of [-0.3, 0.02]) two.box(0.3, 0.07, W + 0.014, roofX + roofLen * q, belt + (top - belt) * 0.5, 0, PAL.glass);
     if (s.amber) { two.box(0.08, 0.03, 0.3, roofX, top + 0.015, 0, PAL.trim); this.lights.add(new THREE.Mesh(new Build().box(0.1, 0.06, 0.26, roofX, top + 0.06, 0, 0xffffff).geometry(), new THREE.MeshBasicMaterial({ color: 0xffb020 }))); }
@@ -365,6 +386,13 @@ export class CarArt {
   update(dt: number, d: CarDrive) {
     this.t += dt;
     const wreck = this.damage >= 3;
+    this.doorG.rotation.y = -(d.door ?? 0) * 1.15;
+    if (this.workG) {
+      const k = d.work ?? 0;
+      if (this.workKind === 'ladder') this.workG.rotation.z = k * 0.85;
+      else if (this.workKind === 'boom') { this.workG.rotation.z = -k * 0.4; if (this.hookG) this.hookG.rotation.z = k * 0.4; }
+      else if (k > 0) this.workG.rotation.y += dt * 0.9 * k;
+    }
     // wheels roll with the road and the front pair turn with the wheel
     this.st = ease(this.st, d.steer, dt, 0.08);
     for (const w of this.wheels) {

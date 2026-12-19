@@ -48,7 +48,7 @@ function set(kind: string, name: string, sign: string, color: string, wall: numb
     if (opt.block !== false) {
       b.box(W, h, 2, 0, h / 2 + 0.02, -1.5, wall).box(W + 0.1, 0.1, 2.1, 0, h + 0.07, -1.5, new THREE.Color(wall).multiplyScalar(0.8).getHex()).box(0.7, 0.9, 0.04, 0, 0.47, -0.485, 0x3a2a1c);
       for (const x of [-2.2, -1.2, 1.2, 2.2]) b.box(0.5, 0.5, 0.03, x, 0.85, -0.49, PAL.glass);
-      b.box(2.5, 0.42, 0.06, 0, h - 0.3, -0.47, DK); add(board(sign, 2.4, 0.34, color, '#ffffff'), 0, h - 0.3, -0.438);
+      b.box(2.5, 0.42, 0.06, 0, h - 0.3, -0.47, DK); add(board(sign, 2.4, 0.34, color, '#ffffff', { lit: true }), 0, h - 0.3, -0.438);   // (lit, so that it can be read at night)
     }
     dress(b, add, W);
     g.add(b.mesh());

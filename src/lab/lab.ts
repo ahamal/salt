@@ -606,12 +606,15 @@ function setTime(t: 'day' | 'dusk' | 'night') {
 const EXTRA = addExtras({ scene, fx, place, label, count, ticks, figure, nightOnly, isNight: night, button: (row, text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; $(row).appendChild(b); return b; } });
 
 // ------------------------------------------------------------------ the camera
+let shakeOn = false;
+{ const b = document.createElement('button'); b.textContent = 'Camera shake: off'; b.onclick = () => { shakeOn = !shakeOn; b.textContent = 'Camera shake: ' + (shakeOn ? 'on' : 'off'); b.classList.toggle('on', shakeOn); }; $('cams').appendChild(b); }
 const STATIONS: [string, number, number][] = [...EXTRA.stations, ['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -24], ['All', 0, 0]];
 const cam = { x: -2.5, z: 4.6, yaw: -Math.PI / 2, pitch: 0.95, dist: 4.5, chase: false };
 function placeCamera() {
   if (cam.chase && ui.follow) { cam.x = ease(cam.x, ui.follow.position.x, 0.016, 0.15); cam.z = ease(cam.z, ui.follow.position.z, 0.016, 0.15); }
   const fxv = Math.cos(cam.yaw), fzv = Math.sin(cam.yaw);
-  const sx = (R() - 0.5) * fx.shake, sz = (R() - 0.5) * fx.shake;
+  // (the lab has many blasts going at once: the shake they give the camera can be switched off, and starts off)
+  const sk = shakeOn ? fx.shake : 0, sx = (R() - 0.5) * sk, sz = (R() - 0.5) * sk;
   if (ui.cam === 'close') {
     const d = cam.dist;
     camera.position.set(cam.x - fxv * d * Math.sin(cam.pitch) + sx, 0.5 + d * Math.cos(cam.pitch), cam.z - fzv * d * Math.sin(cam.pitch) + sz);

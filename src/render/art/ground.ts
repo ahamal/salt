@@ -198,3 +198,25 @@ export function makeCanal(len = 8): THREE.Group {
   for (let i = 0; i < 5; i++) b.box(0.8, LINE, 0.05, -len / 2 + 1 + i * 1.6, -0.6 + LINE / 2, 1 + (i % 3) * 0.6, PAL.waterShallow);
   return G(b.mesh());
 }
+
+/** A marina: a pier with fingers off it, mooring posts, and beside it a concrete slip running down into the water. Water is to +z; the quay's edge is at z = 0. */
+export function makeMarina(): THREE.Group {
+  const b = new Build(), g = makePier(9);
+  for (const [z, s] of [[3, 1], [3, -1], [6.5, 1], [6.5, -1]] as [number, number][]) {
+    b.box(3.2, 0.08, 0.9, s * 2.4, 0.3, z, 0x8a6b45); for (let x = 0.2; x < 3.2; x += 0.22) b.box(0.02, LINE, 0.9, s * (0.8 + x), 0.34 + LINE / 2, z, 0x6f5536);
+    for (const x of [1.6, 3.9]) b.prism(6, 0.16, 1.3, s * x, 0.05, z + 0.5, 0x5a3b24).prism(6, 0.2, 0.05, s * x, 0.72, z + 0.5, 0xf2efe6);
+  }
+  // the slip: ribbed concrete going down under the water, with a rail post either side at the top
+  b.box(3, 0.1, 5, 8, 0.0, 2.2, 0x9a9da1, { rx: 0.1 });
+  for (let z = 0.3; z < 4.6; z += 0.4) b.box(3, 0.02, 0.06, 8, 0.07 - z * 0.1, z, 0x7d8085, { rx: 0.1 });
+  for (const s of [-1, 1]) b.box(0.12, 0.5, 0.12, 8 + s * 1.6, 0.25, 0.1, PAL.kerbYellow);
+  g.add(b.mesh());
+  return g;
+}
+/** What is seen past the edge of the map: the sea going paler and hazier to a horizon, and a line of low hills. The map's own edge is at z = 0, the distance to -z. */
+export function makeHorizon(w = 40): THREE.Group {
+  const b = new Build(), tones = [PAL.water, 0x2b6c98, 0x3a7ba4, 0x4c8bb0, 0x6199ba];
+  tones.forEach((c, i) => b.box(w, 0.02, 4 + i * 2, 0, 0.01 - i * 0.001, -(i * (i + 3)) - 2 - i, c));
+  for (let i = 0; i < 7; i++) { const x = -w / 2 + 3 + i * (w - 6) / 6, hgt = 1.2 + ((i * 37) % 5) * 0.5; b.prism(6, 9 + (i % 3) * 3, hgt, x, hgt / 2, -42 - (i % 2) * 3, i % 2 ? 0x7f9fb3 : 0x6f8fa6, { tx: 0.35, tz: 0.5 }); }
+  return G(b.mesh(undefined, false));
+}

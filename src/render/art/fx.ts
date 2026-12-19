@@ -11,7 +11,7 @@ import { PAL } from './palette';
 const R = Math.random, rr = (a: number, b: number) => a + R() * (b - a);
 
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; grow: number; ramp: number[]; drag: number; grav: number; a: number; b: number; hot: boolean }
-interface Streak { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; len: number; wid: number; color: number; grav: number; drag: number; fade: number; done?: () => void }
+interface Streak { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; len: number; wid: number; color: number; grav: number; drag: number; fade: number; done?: () => void; /** drawn at its full length from the start, about its own middle: a line that stands, not one in flight */ whole?: boolean }
 interface Flash { x: number; y: number; z: number; size: number; age: number; life: number; color: number; roll: number }
 interface Chunk { x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; sp: number; sx: number; sy: number; sz: number; color: number; age: number; life: number; gy: number; hit: number }
 interface Glow { x: number; y: number; z: number; r: number; age: number; life: number; color: number; k: number }
@@ -113,9 +113,9 @@ export class FX {
     if (list.length >= (o.soft ? cap : 700)) list.shift();
     list.push({ x, y, z, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0, age: 0, life: o.life ?? 1, size: o.size ?? 0.3, grow: o.grow ?? 1, ramp: o.ramp ?? PAL.smoke, drag: o.drag ?? 1.5, grav: o.grav ?? 0, a: R() * 6.3, b: R() * 6.3, hot: !!o.hot });
   }
-  streak(x: number, y: number, z: number, vx: number, vy: number, vz: number, o: { life?: number; len?: number; wid?: number; color?: number; grav?: number; drag?: number; fade?: number; done?: () => void }) {
+  streak(x: number, y: number, z: number, vx: number, vy: number, vz: number, o: { life?: number; len?: number; wid?: number; color?: number; grav?: number; drag?: number; fade?: number; done?: () => void; whole?: boolean }) {
     if (this.streaks.length >= 600) this.streaks.shift();
-    this.streaks.push({ x, y, z, vx, vy, vz, age: 0, life: o.life ?? 0.3, len: o.len ?? 0.3, wid: o.wid ?? 0.03, color: o.color ?? PAL.muzzle, grav: o.grav ?? 0, drag: o.drag ?? 0, fade: o.fade ?? 1, done: o.done });
+    this.streaks.push({ x, y, z, vx, vy, vz, age: 0, life: o.life ?? 0.3, len: o.len ?? 0.3, wid: o.wid ?? 0.03, color: o.color ?? PAL.muzzle, grav: o.grav ?? 0, drag: o.drag ?? 0, fade: o.fade ?? 1, done: o.done, whole: o.whole });
   }
   flash(x: number, y: number, z: number, size: number, life = 0.04, color: number = PAL.muzzle) { if (this.flashes.length < 60) this.flashes.push({ x, y, z, size, age: 0, life, color, roll: R() * 6.3 }); }
   chunk(x: number, y: number, z: number, vx: number, vy: number, vz: number, o: { size?: [number, number, number]; color?: number; life?: number; gy?: number }) {
@@ -222,11 +222,11 @@ export class FX {
   }
   /** An electric arc from a gun to what it strikes: call every frame while it fires. A jagged pale line, different each frame, forking once. */
   arc(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
-    const seg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, wid: number) => { const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1; this.streak((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, (dx / l) * 0.01, (dy / l) * 0.01, (dz / l) * 0.01, { life: 0.035, len: l, wid, color: 0xbff3ff, fade: 0 }); };
+    const seg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, wid: number) => { const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1; this.streak((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, (dx / l) * 0.01, (dy / l) * 0.01, (dz / l) * 0.01, { life: 0.035, len: l + 0.02, wid, color: 0xbff3ff, fade: 0, whole: true }); };
     const n = 7; let px = x, py = y, pz = z;
     for (let i = 1; i <= n; i++) {
       const k = i / n, j = i === n ? 0 : 0.22, qx = x + (tx - x) * k + rr(-j, j), qy = y + (ty - y) * k + rr(-j, j), qz = z + (tz - z) * k + rr(-j, j);
-      seg(px, py, pz, qx, qy, qz, 0.045);
+      seg(px, py, pz, qx, qy, qz, 0.032);
       if (i === 4) seg(qx, qy, qz, qx + rr(-0.6, 0.6), qy + rr(-0.1, 0.5), qz + rr(-0.6, 0.6), 0.025);
       px = qx; py = qy; pz = qz;
     }
@@ -337,11 +337,11 @@ export class FX {
       k.vy -= k.grav * dt; if (k.drag) { const f = Math.max(0, 1 - k.drag * dt); k.vx *= f; k.vy *= f; k.vz *= f; }
       k.x += k.vx * dt; k.y += k.vy * dt; k.z += k.vz * dt;
       const dir = this.v1.set(k.vx, k.vy, k.vz), sp = dir.length() || 1; dir.divideScalar(sp);
-      const len = Math.min(k.len, sp * k.age + 0.02);
+      const len = k.whole ? k.len : Math.min(k.len, sp * k.age + 0.02), back = k.whole ? 0 : len / 2;
       const toCam = this.v2.copy(cam.position).sub(p.set(k.x, k.y, k.z)).normalize();
       const side = this.v3.crossVectors(dir, toCam); if (side.lengthSq() < 1e-6) side.set(0, 1, 0); side.normalize();
       const nrm = toCam.crossVectors(dir, side);
-      m4.makeBasis(dir, side, nrm).scale(s.set(len, k.wid, 1)).setPosition(k.x - dir.x * len / 2, k.y - dir.y * len / 2, k.z - dir.z * len / 2);
+      m4.makeBasis(dir, side, nrm).scale(s.set(len, k.wid, 1)).setPosition(k.x - dir.x * back, k.y - dir.y * back, k.z - dir.z * back);
       this.mStreak.setMatrixAt(nK, m4); this.mStreak.setColorAt(nK, c.setHex(k.color).multiplyScalar(1 - k.fade * (k.age / k.life))); nK++;
       return true;
     });

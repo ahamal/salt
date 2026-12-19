@@ -56,8 +56,8 @@ export function makeSwatch(s: Surface, n = 3): THREE.Group {
 function arrow(b: Build, x: number, z: number, h: number, turn = 0) {
   const c = Math.cos(h), s = Math.sin(h), put = (lx: number, lz: number, ox: number, oz: number, o: object = {}) => b.box(lx, LINE, lz, x + ox * c - oz * s, LINE / 2 + 0.001, z + ox * s + oz * c, PAL.paint, { ry: -h, ...o });
   put(0.7, 0.1, -0.2, 0);
-  if (!turn) b.prism(3, 0.34, LINE, x + 0.3 * c, LINE / 2 + 0.001, z + 0.3 * s, PAL.paint, { ry: -h + Math.PI / 6 });
-  else { put(0.1, 0.36, 0.2, turn * 0.13); b.prism(3, 0.34, LINE, x + 0.2 * c - turn * 0.42 * s, LINE / 2 + 0.001, z + 0.2 * s + turn * 0.42 * c, PAL.paint, { ry: -h - turn * Math.PI / 2 + Math.PI / 6 }); }
+  if (!turn) b.prism(3, 0.34, LINE, x + 0.3 * c, LINE / 2 + 0.001, z + 0.3 * s, PAL.paint, { ry: -h - Math.PI / 6 });
+  else { put(0.1, 0.36, 0.2, turn * 0.13); b.prism(3, 0.34, LINE, x + 0.2 * c - turn * 0.42 * s, LINE / 2 + 0.001, z + 0.2 * s + turn * 0.42 * c, PAL.paint, { ry: -h - turn * Math.PI / 2 - Math.PI / 6 }); }
 }
 
 /** A four-way junction with everything painted on it. Roads `rw` wide, arms `arm` long. Its middle is at 0. */
@@ -77,11 +77,12 @@ export function makeJunction(rw = 4, arm = 9): THREE.Group {
     const P = (lx: number, lz: number, ox: number, oz: number, col: number) => b.box(c ? lx : lz, LINE, c ? lz : lx, ox * c - oz * s, y + LINE / 2, ox * s + oz * c, col);
     // a crossing of broad stripes, a stop line behind it on the side traffic arrives, a double centre line, lane dashes
     for (let i = 0; i < 8; i++) P(1.0, 0.26, R + 0.8, -R + 0.25 + i * (rw - 0.5) / 7, PAL.paint);
-    P(0.14, R - 0.1, R + 1.6, R / 2, PAL.paint);
+    // (traffic keeps to the right: the lanes that arrive at the junction are on the -z side of each arm as it is built here)
+    P(0.14, R - 0.1, R + 1.6, -R / 2, PAL.paint);
     for (const o of [-0.05, 0.05]) P(arm - 1.9, 0.035, R + 1.9 + (arm - 1.9) / 2, o, PAL.paintYellow);
     for (let x = R + 2.2; x < E - 0.5; x += 1.3) for (const o of [-R / 2, R / 2]) P(0.6, 0.05, x, o, PAL.paint);
-    arrow(b, (R + 3.1) * c - (R * 0.26) * s, (R + 3.1) * s + (R * 0.26) * c, h + Math.PI, 0);
-    arrow(b, (R + 3.1) * c - (R * 0.76) * s, (R + 3.1) * s + (R * 0.76) * c, h + Math.PI, 1);
+    arrow(b, (R + 3.1) * c + (R * 0.26) * s, (R + 3.1) * s - (R * 0.26) * c, h + Math.PI, 0);
+    arrow(b, (R + 3.1) * c + (R * 0.76) * s, (R + 3.1) * s - (R * 0.76) * c, h + Math.PI, 1);
   }
   // parking bays along one arm, a yellow no-parking kerb on another, red at the hydrant
   for (let i = 0; i < 5; i++) b.box(0.05, LINE, 0.55, R + 4.2 + i * 1.0, y + LINE / 2, -R + 0.28, PAL.paint);
@@ -94,7 +95,7 @@ export function makeJunction(rw = 4, arm = 9): THREE.Group {
 export function makeStairs(): THREE.Group {
   const b = new Build(), n = 8;
   for (let i = 0; i < n; i++) b.box(2 / n, (i + 1) / n, 1.0, -1 + (i + 0.5) * (2 / n), (i + 1) / (2 * n), 0, i % 2 ? 0x7a7f87 : 0x858a92);
-  b.box(2.0, 1.0, 2.0, 2, 0.5, 0, PAL.pavement);
+  b.box(2.0, 1.0, 2.0, 2, 0.5, 0, 0xa9acb0);
   for (const x of [-1, 0, 1]) b.box(0.04, 0.5, 0.04, x, (x + 1) / 2 + 0.25, 0.48, 0x8d99a6);
   b.box(2.3, 0.04, 0.04, 0, 1.0, 0.48, 0x8d99a6, { rz: Math.atan2(1, 2) });
   return G(b.mesh());
@@ -103,7 +104,7 @@ export function makeStairs(): THREE.Group {
 export function makeRamp(): THREE.Group {
   const b = new Build(), a = Math.atan2(1, 3), L = Math.hypot(3, 1);
   b.box(L, 0.1, 1.6, 0, 0.45, 0, 0x55585e, { rz: a }).box(L, 0.012, 0.08, -0.012, 0.51, 0.74, PAL.paintYellow, { rz: a }).box(L, 0.012, 0.08, -0.012, 0.51, -0.74, PAL.paintYellow, { rz: a });
-  b.box(2.4, 1.0, 2.4, 2.7, 0.5, 0, PAL.pavement).box(0.3, 0.5, 1.6, 0.9, 0.25, 0, 0x4a4c52).box(0.3, 0.2, 1.6, -0.3, 0.1, 0, 0x4a4c52);
+  b.box(2.4, 1.0, 2.4, 2.7, 0.5, 0, 0xa9acb0).box(0.3, 0.5, 1.6, 0.9, 0.25, 0, 0x4a4c52).box(0.3, 0.2, 1.6, -0.3, 0.1, 0, 0x4a4c52);
   return G(b.mesh());
 }
 /** A smooth hump of ground: what slope cells make. `hip` gives a four-sided roof instead. */

@@ -185,12 +185,12 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     const y = yard('Junction', 'A JUNCTION: kerbs, crossings, stop lines, arrows, bays, kerb paint, covers, lights', 24, PAL.pavement);
     const jx = CX, jz = y.mid + 0.6, J = makeJunction(4, 9); L.place(J, jx, jz, 0, 0.01);
     // (each stands on a corner with its arm reaching over the road that arrives beside it)
-    for (const [sx, sz, h] of [[1, 1, Math.PI], [-1, 1, -Math.PI / 2], [-1, -1, 0], [1, -1, Math.PI / 2]] as [number, number, number][]) {
+    for (const [sx, sz, h] of [[1, 1, Math.PI / 2], [-1, 1, Math.PI], [-1, -1, -Math.PI / 2], [1, -1, 0]] as [number, number, number][]) {
       const t = makeTrafficLight(); L.place(t.group, jx + sx * 2.5, jz + sz * 2.5, h, 0.01);
       L.ticks.push((_, tm) => { const u = (tm + (sx * sz > 0 ? 0 : 6)) % 12, on = u < 5 ? 2 : u < 6 ? 1 : 0; t.lamps.forEach((m, i) => (m.material as THREE.MeshBasicMaterial).color.setHex(i === on ? m.userData.on : 0x1c1e22)); });
     }
     const wait = (key: string, x: number, z: number, h: number) => { const v = VEHICLES.find(q => q.key === key); if (!v) return; const c = v.make(v.color); L.place(c.group, jx + x, jz + z, h, 0.01); L.count(c.tris); };
-    wait('taxi', -4.6, 1, 0); wait('sedan', -7.2, 1, 0); wait('bus', 5.6, -1, Math.PI); wait('compact', 1, -6.5, Math.PI / 2); wait('van', -1, 6.5, -Math.PI / 2);
+    wait('taxi', -4.6, 1, 0); wait('sedan', -7.2, 1, 0); wait('bus', 5.6, -1, Math.PI); wait('compact', -1, -6.5, Math.PI / 2); wait('van', 1, 6.5, -Math.PI / 2);
     STREET.filter(t => t.name === 'Manhole cover' || t.name === 'Drain').forEach((t, i) => L.place(t.make(), jx + (i ? 2.3 : -0.9), jz + (i ? 5.5 : 0.8), 0, 0.012));
     STREET.filter(t => t.name === 'Sign: stop' || t.name === 'Parking meter' || t.name === 'Post box' || t.name === 'Bus stop').forEach((t, i) => L.place(t.make(), jx + [2.6, 6.3, -3.4, -7][i], jz + [-3.2, -2.5, 2.6, -2.9][i], [Math.PI, -Math.PI / 2, Math.PI / 2, -Math.PI / 2][i], 0.01));
   }
@@ -199,9 +199,11 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     const put = (o: THREE.Object3D, x: number, name: string, z = y.mid) => { L.place(o, X0 + x, z); L.label(name, X0 + x, y.z1 - 0.9); };
     put(makeStairs(), 4, 'Stairs'); put(makeRamp(), 11, 'Ramp');
     { const v = VEHICLES.find(q => q.key === 'compact'); if (v) { const c = v.make(v.color); L.place(c.group, X0 + 11, y.mid, 0, 0.56); c.group.rotation.z = Math.atan2(1, 3); } }
-    put(makeMound(), 19.5, 'Smooth ground (slope cells)'); put(makeMound(true), 26, 'Hip roof'); put(makeBend(), 30, 'A bend', y.z0 + 3); put(makeBridge(), 40.5, 'A bridge over a road');
-    L.figure(fake(KIND_PLAYER, null, 0xffd23f, 1), X0 + 4.3, y.mid, 0, true).root.position.y = 0.66;
-    L.figure(fake(KIND_PED, 0, 0xe74c3c, 5), X0 + 19.5, y.mid, 0.5).root.position.y = 1.1;
+    put(makeMound(), 19.5, 'Smooth ground (slope cells)'); put(makeMound(true), 26, 'Hip roof');
+    // (the hill's rim would lie on the yard's own surface and flicker: it stands a hair above; the roof sits on walls)
+    L.scene.children[L.scene.children.length - 2].position.y = 0.012; L.scene.children[L.scene.children.length - 1].position.y = 0.8; L.place(new Build().box(2.9, 0.8, 2.9, 0, 0.4, 0, 0xb9a48c).mesh(), X0 + 26, y.mid); put(makeBend(), 30, 'A bend', y.z0 + 3); put(makeBridge(), 40.5, 'A bridge over a road');
+    L.figure(fake(KIND_PLAYER, null, 0xffd23f, 1), X0 + 5.6, y.mid, 0, true).root.position.y = 1.0; // (on the deck at the top: on the steps themselves the ring under a player is cut by each tread)
+    L.figure(fake(KIND_PED, 0, 0xe74c3c, 5), X0 + 19.5, y.mid, 0.5).root.position.y = 1.11;
   }
 
   // ---------------------------------------------------------------- 8. plants, water, the beach

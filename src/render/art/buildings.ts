@@ -94,6 +94,15 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
     if (hood) { b.box(0.84, 0.07, 0.2, x, 0.985, F + 0.1, STONE); for (const s of [-1, 1]) b.box(0.08, 0.16, 0.12, x + s * 0.33, 0.87, F + 0.06, STONE); } // a stone hood over the door, on two brackets
     for (const s of [-1, 1]) b.box(0.04, 0.3, 0.04, x + s * 0.38, y0 + 0.25, F + len - 0.06, DARK).box(0.04, 0.3, 0.04, x + s * 0.38, 0.25, F + 0.06, DARK).box(0.04, 0.04, len, x + s * 0.38, y0 + raise / 2 + 0.4, F + len / 2, DARK, { rx: Math.atan2(raise, len - 0.12) });
   };
+  /** A small barred window in the base of a raised house, under a window of the main floor. */
+  const cellar = (x: number) => { panel('f', x, -raise / 2 + 0.01, 0.4, raise * 0.48, GLASS, 0.04); for (const q of [-0.1, 0, 0.1]) panel('f', x + q, -raise / 2 + 0.01, 0.02, raise * 0.48, DARK, 0.05); };
+  /** A low iron fence along the street from x0 to x1 in front of a raised house, turning back to the wall at x1. */
+  const areaFence = (x0: number, x1: number) => {
+    const fz = F + 0.55, len = Math.abs(x1 - x0), cx = (x0 + x1) / 2;
+    b.box(len, 0.025, 0.025, cx, -raise + 0.3, fz, DARK).box(len, 0.02, 0.02, cx, -raise + 0.07, fz, DARK);
+    for (let i = 0, n = Math.round(len / 0.16); i <= n; i++) b.box(0.018, 0.3, 0.018, x0 + ((x1 - x0) * i) / n, -raise + 0.16, fz, DARK);
+    b.box(0.025, 0.025, 0.55, x1, -raise + 0.3, F + 0.275, DARK).box(0.02, 0.02, 0.55, x1, -raise + 0.07, F + 0.275, DARK);
+  };
   /** A balcony on the front at a floor: a glazed door, a slab to stand on, and a rail of thin bars round it. */
   const balcony = (x: number, k: number, wd: number, R: number, on: boolean) => {
     panel('f', x, k + 0.46, 0.64, 0.84, rim, 0.02); panel('f', x, k + 0.46, 0.54, 0.76, GLASS, 0.035); panel('f', x, k + 0.46, 0.03, 0.76, rim, 0.045);
@@ -265,9 +274,11 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
         door(m * 1.5, { c: accent, fan: true });
       } else {
         // steps up to the door, with tall windows beside it, and a ledge over the ground floor
-        raise = 0.3; band(1.0, 0.03, 0.05, STONE); b.box(w + 0.04, raise + 0.04, d + 0.04, 0, -raise / 2 + 0.02, 0, low);
-        stoop(m * 1.5, accent);
-        for (const x of xs) if (Math.abs(x - m * 1.5) > 0.2) sash('f', x, 0.64, lights(), false);
+        // (the whole ground floor is raised, as on the townhouse: a darker base with barred windows, a long stoop, a stone hood, an iron fence)
+        raise = 0.5; band(1.0, 0.03, 0.05, STONE); b.box(w + 0.06, raise + 0.05, d + 0.06, 0, -raise / 2 + 0.025, 0, low);
+        stoop(m * 1.5, accent, 0.16, true);
+        for (const x of xs) if (Math.abs(x - m * 1.5) > 0.2) { sash('f', x, 0.56, lights(), false); cellar(x); }
+        areaFence(m * 1.1, -m * (S - 0.03));
       }
       fireEscape(0, 1, H - 1, 1.9);
       b.box(w - 0.3, 0.02, d - 0.3, 0, H + 0.01, 0, TAR); parapet(H, w, d, 0, tone(wall, 0.9), 0.14);
@@ -287,11 +298,8 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
       const m = seed % 4 < 2 ? 1 : -1, dx = m * 0.85, wx = -m * 0.85, bays = [0, wx];
       stoop(dx, accent, 0.16, true);
       // the base: a small barred window under each of the main floor's, and the iron fence
-      if (style !== 1) for (const x of bays) { panel('f', x, -0.24, 0.4, 0.24, GLASS, 0.04); for (const q of [-0.1, 0, 0.1]) panel('f', x + q, -0.24, 0.02, 0.24, DARK, 0.05); }
-      { const x0 = dx - m * 0.4, x1 = -m * (S - 0.03), fz = F + 0.55, len = Math.abs(x1 - x0), cx = (x0 + x1) / 2;
-        b.box(len, 0.025, 0.025, cx, -raise + 0.3, fz, DARK).box(len, 0.02, 0.02, cx, -raise + 0.07, fz, DARK);
-        for (let i = 0, n = Math.round(len / 0.16); i <= n; i++) b.box(0.018, 0.3, 0.018, x0 + ((x1 - x0) * i) / n, -raise + 0.16, fz, DARK);
-        b.box(0.025, 0.025, 0.55, x1, -raise + 0.3, F + 0.275, DARK).box(0.02, 0.02, 0.55, x1, -raise + 0.07, F + 0.275, DARK); } // (and back to the house at its far end)
+      if (style !== 1) for (const x of bays) cellar(x);
+      areaFence(dx - m * 0.4, -m * (S - 0.03));
       if (style === 1) {
         // a bay: the two windows beside the door stand out from the front, from the street up two floors, glazed on three sides
         const bx = wx / 2, bw = 1.5;

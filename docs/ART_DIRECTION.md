@@ -1325,8 +1325,9 @@ whole floor is raised: the building is drawn with its ground floor at 0 and lift
 and its base and steps are drawn below 0. The townhouse follows the New York brownstone: a
 darker base 0.5 high with small barred windows, a long stoop with iron rails, a stone hood
 over the door, three windows across (tall on the main floor), an iron fence closing the
-strip beside the steps, and a dark cornice on brackets. The walk-up with a stoop stands on
-a base 0.3 high.
+strip beside the steps, and a dark cornice on brackets. The walk-up with a stoop is raised the
+same way: the same base, barred windows, stoop, hood and fence. The walk-up over a shop
+keeps its shop and its door at street level.
 
 **Terraces touch.** New York walk-ups and townhouses stand wall to wall with no gap.
 

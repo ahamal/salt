@@ -14,6 +14,8 @@ import { KIND_PLAYER, KIND_PED, KIND_COP } from '../sim/defs';
 import { STREET, Thing, makeTrafficLight, makeBroken } from '../render/art/street';
 import { SURFACES, makeSwatch, makeJunction, makeStairs, makeRamp, makeMound, makeBend, makeBridge, makeConifer, makeShrub, makeFlowerBed, makeBeach, makePier, makePool, makeCanal } from '../render/art/ground';
 import { makeTree } from '../render/art/props';
+import { PLACES, makeBeachSet } from '../render/art/places';
+import { toggleHud } from './hudlab';
 import type { Item } from './audit';
 
 export interface LabApi {
@@ -88,7 +90,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
       for (const n of ICON_NAMES) {
         const cell = document.createElement('div'); cell.style.cssText = 'border:1px solid #2a3550;padding:8px';
         const t = document.createElement('div'); t.textContent = n; cell.appendChild(t);
-        for (const bg of ['#0b1320', '#f3efe6']) { const row = document.createElement('div'); row.style.cssText = `background:${bg};display:flex;align-items:center;gap:10px;padding:6px;margin-top:4px`; for (const sz of [128, 48, 24]) { const c = icon(n, 128); const im = document.createElement('img'); im.src = c.toDataURL(); im.width = im.height = sz; row.appendChild(im); } cell.appendChild(row); }
+        for (const bg of ['#0b1320', '#f3efe6']) { const row = document.createElement('div'); row.style.cssText = `background:${bg};display:flex;align-items:center;gap:10px;padding:6px;margin-top:4px`; for (const sz of [128, 48, 24]) { const c = icon(n, 128, '', bg === '#0b1320'); const im = document.createElement('img'); im.src = c.toDataURL(); im.width = im.height = sz; row.appendChild(im); } cell.appendChild(row); }
         grid.appendChild(cell);
       }
     });
@@ -279,6 +281,22 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
       if (c) L.ticks.push((dt, t) => { const u = (t % 6) / 6, x = x0 + 1 + u * 18; c.group.position.set(x, 0.02 + Math.sin(t * 5) * 0.015, z4); c.group.rotation.z = 0.1; c.update(dt, { ...STILL, speed: 5 }); if (Math.random() < 40 * dt) L.fx.wake(x - 0.7, 0.03, z4, 0, 5); if (u > 0.96) L.fx.bubbles(x0 + 19, 0.03, z4, dt); });
       L.label('A boat at speed: bow up, a wake', x0 + 10, z4 + 2.8); }
   }
+
+  // ---------------------------------------------------------------- 11. what dresses each kind of named place
+  {
+    const per = 6, pitch = 7.6, rowD = 9.6, nrow = Math.ceil(PLACES.length / per);
+    const y = yard('Places', 'PLACES: the sign and the things that say what each one is (the grey block stands in for the level\'s own building)', nrow * rowD + 10, 0x6d6a66);
+    PLACES.forEach((p, i) => {
+      const x = X0 + 3.9 + (i % per) * pitch, z = y.z0 + 5 + Math.floor(i / per) * rowD;
+      L.place(p.make(), x, z, 0, 0.005); L.label(p.name, x, z + 3.2);
+      items.push({ group: 'Place', name: p.name, make: p.make, loose: true, note: 'a lot with separate things on it' });
+    });
+    const bz = y.z0 + 5 + nrow * rowD; L.place(makeBeachSet(), X0 + 8, bz, 0, 0.005); L.label('The beach set: towels, parasols, loungers, a lifeguard tower, a net, boards, a shower', X0 + 8, bz + 3.9);
+    items.push({ group: 'Place', name: 'Beach set', make: makeBeachSet, loose: true, note: 'a strip of sand with separate things on it' });
+  }
+
+  // ---------------------------------------------------------------- 12. the interface, over the stage
+  L.button('propb', 'HUD', () => toggleHud(document.getElementById('view')!));
 
   const gm = ground.mesh(undefined, false); gm.receiveShadow = true; L.scene.add(gm);
   return { stations, items };

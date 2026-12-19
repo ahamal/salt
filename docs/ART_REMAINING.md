@@ -7,6 +7,37 @@ something is missing from here, that is a mistake to be corrected here first.
 
 ---
 
+## Status: what is in the lab now (2026-12-18)
+
+Blocks 1 to 10 of section 2 have been built in the lab, in yards to the east of the first
+stage, each with a station in "Go to": Pickups, Line-up, Projectiles, Street 2, Ground,
+Junction, Shapes, Plants, Effects 2, Vehicle states, Places. Two buttons under "Props and
+car": **Pictures** (the picture set at three sizes) and **HUD** (the interface over the
+stage). The check sheet has 219 items and the tests find nothing.
+
+Code: `src/render/art/icons.ts` (pictures), `items.ts` (pickups, projectiles, car weapons),
+`street.ts` (props, edges, broken states), `ground.ts` (surfaces, junction, shapes, plants,
+water), `places.ts` (place dressing, beach set), new methods in `fx.ts` and new poses in
+`people.ts`; `src/lab/extra.ts` (the yards) and `src/lab/hudlab.ts` (the interface page).
+
+**Built but waiting for the owner's eye:** everything above. None of it has been judged.
+
+**Not built, from the lists below:**
+
+- People: the arrested pose, the change of weapon, the lean into a start and a stop; the
+  doctor's coat, the lifeguard's float, the vendor's apron, the mechanic's overalls.
+- Vehicles: doors opening (the models have no separate door); an abandoned car; the news
+  van's dish, the fire engine's ladder and the tow truck's boom moving.
+- Ground and water: a marina and boat ramp; what lies beyond the map's edge; a tree
+  shaking when hit; a car sinking.
+- Interface: the nine screens (menus) are not on the lab page, only the in-match elements.
+- Night has not been looked at in any of the new yards.
+
+One thing reached the game as a side effect: the flamer and the electro gun now have their
+own models in a player's hands (before, an SMG and a pistol stood in).
+
+---
+
 ## 0. The agreed approach
 
 1. **All shared assets go into the lab first.** Everything except buildings: people,

@@ -69,8 +69,9 @@ function path(g: CanvasRenderingContext2D, o: Op) {
 
 const cache = new Map<string, HTMLCanvasElement>();
 /** One picture, on a clear ground, `size` pixels square. `back` paints a ground behind it (for a pickup's face). */
-export function icon(name: string, size = 128, back = ''): HTMLCanvasElement {
-  const key = name + '|' + size + '|' + back, hit = cache.get(key);
+/** `halo` adds a pale edge outside the dark one, for use on a dark ground. */
+export function icon(name: string, size = 128, back = '', halo = false): HTMLCanvasElement {
+  const key = name + '|' + size + '|' + back + '|' + halo, hit = cache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d')!, q = new Pic();
@@ -78,6 +79,7 @@ export function icon(name: string, size = 128, back = ''): HTMLCanvasElement {
   if (back) { g.fillStyle = back; g.fillRect(0, 0, size, size); }
   g.scale(size / 100, size / 100); g.lineJoin = 'round'; g.lineCap = 'round';
   // the dark edge first, round the whole outline, then the colours over it
+  if (halo) { g.strokeStyle = '#f3efe6'; g.lineWidth = 15; for (const o of q.ops) if (!o.bare && !o.dash) { path(g, o); g.stroke(); } }
   g.strokeStyle = INK; g.lineWidth = 9;
   for (const o of q.ops) if (!o.bare && !o.dash) { path(g, o); g.stroke(); }
   for (const o of q.ops) { path(g, o); g.fillStyle = o.fill; g.fill(); if (o.dash) { g.setLineDash([5, 6]); g.lineWidth = 4; g.strokeStyle = '#e8defa'; g.stroke(); g.setLineDash([]); } }

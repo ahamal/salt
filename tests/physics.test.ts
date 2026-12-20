@@ -17,7 +17,7 @@ function make(build: (w: World) => void = () => {}, props: PropPlace[] = []): { 
   for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) for (let l = 0; l < G; l++) w.set(x, y, l, Shape.Cube, Mat.Pavement);
   build(w);
   const map: GameMap = { world: w, nav: new Nav(w), lanes: new LaneGraph({ segs: [], conns: [], juncs: [] }, w.w), parking: [], spawns: [{ x: 20.5, y: 20.5, z: G }], spots: [], paveCells: [], props };
-  const sim = new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 });
+  const sim = new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9, arrests: true });
   const c = sim.humanChar()!; c.invulnT = 0;
   return { sim, c };
 }

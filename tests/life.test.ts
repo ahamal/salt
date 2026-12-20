@@ -10,7 +10,7 @@ let fails = 0;
 const f = (n: number) => n.toFixed(2);
 function check(name: string, ok: boolean, detail = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); if (!ok) fails++; }
 const bytes = (() => { const r = RECIPES.find(x => x.id === 'miami')!; return encodeMap(r.title, r.build()); })();
-const mk = (o: Partial<ReturnType<typeof defaultCfg>> = {}) => new Sim(decodeMap(bytes), { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9, fragLimit: 99, ...o });
+const mk = (o: Partial<ReturnType<typeof defaultCfg>> = {}) => new Sim(decodeMap(bytes), { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9, fragLimit: 99, doorSpawn: true, arrests: true, ...o });
 const run = (sim: Sim, secs: number, each?: () => void) => { for (let i = 0; i < Math.round(secs * 60); i++) { each?.(); sim.step(); sim.events.length = 0; } };
 const G = 3;
 

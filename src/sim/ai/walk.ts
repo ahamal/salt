@@ -1,6 +1,6 @@
 // Walking to a point: straight when the way is clear, otherwise along a route from the navigation grid.
 import type { Sim } from '../sim';
-import { Mat, Edge, DIRX, DIRY } from '../world';
+import { Mat, Edge, DIRX, DIRY, vaulted } from '../world';
 import { STEP, CLIMB } from '../nav';
 import { DT, Car, Char, KIND_PLAYER, P3 } from '../defs';
 
@@ -99,7 +99,8 @@ function walkToward(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz
   }
   if (c.kind === KIND_PLAYER && c.grounded) {
     // a running jump when the next point is across a one-block gap at our own height
-    const prev = st.pi > 0 ? path[st.pi - 1] : null;
+    // (a route planned afresh at the very edge starts with the far side: then the cell stood on is the near one)
+    const prev: P3 | null = st.pi > 0 ? path[st.pi - 1] : { x: Math.floor(c.x) + 0.5, y: Math.floor(c.y) + 0.5, z: c.z };
     const gap = prev && Math.abs(p.z - prev.z) < 0.3 && Math.abs(Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y) - 2) < 0.1 && (p.x === prev.x || p.y === prev.y);
     if (gap && Math.abs(p.z - c.z) < 0.3 && pd < 1.8 && pd > 1.2 && Math.hypot(c.vx, c.vy) > 1.8) {
       // only if we are lined up with the gap, not cutting across it
@@ -111,7 +112,7 @@ function walkToward(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz
     // (and on to the side of a flight of steps, where the point made for is further up than the lip in the way)
     else if (p.z >= c.z + 0.7 && pd < 1.3 && sim.world.sN !== null) { const lip = sim.world.surface(c.x + inp.mx * 0.35, c.y + inp.my * 0.35, c.z + 0.75) - c.z; if (lip > CLIMB && lip < 0.7) inp.jump = sim.tick % 8 < 4; }
     // roll over a rail that is in the way
-    if (c.rollCd <= 0 && sim.world.edgeBlocks(c.x, c.y, c.x + inp.mx * 0.45, c.y + inp.my * 0.45, c.z, 0) === Edge.Rail) inp.roll = true;
+    if (c.rollCd <= 0 && vaulted(sim.world.edgeBlocks(c.x, c.y, c.x + inp.mx * 0.45, c.y + inp.my * 0.45, c.z, 0))) inp.roll = true;
   }
 }
 

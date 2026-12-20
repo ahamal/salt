@@ -33,6 +33,8 @@ export function placeBeside(sim: Sim, c: Char, car: Car): boolean {
   // the middle of each side, each end, then the four quarters, so a whole crew can find room
   const opts = [[fy * side, -fx * side], [-fy * side, fx * side], [-fx * end, -fy * end], [fx * end, fy * end],
     [fy * side + fx * q, -fx * side + fy * q], [-fy * side + fx * q, fx * side + fy * q], [fy * side - fx * q, -fx * side - fy * q], [-fy * side - fx * q, fx * side - fy * q]];
+  // (and the same again a step further out, for when a crowd is standing round the car)
+  for (let k = 0; k < 8; k++) opts.push([opts[k][0] * 1.55, opts[k][1] * 1.55]);
   // First choice is a spot with nobody and nothing standing there. Failing that, of the
   // spots that can be stood on, the one with the most room round it.
   let bx = 0, by = 0, room = -1;
@@ -48,6 +50,15 @@ export function placeBeside(sim: Sim, c: Char, car: Car): boolean {
     let near = 9;
     for (const p of sim.chars) if (p !== c && !p.dead && p.car < 0 && Math.abs(p.z - car.z) < 0.8) near = Math.min(near, Math.hypot(p.x - x, p.y - y));
     if (near > room) { room = near; bx = x; by = y; }
+  }
+  // (the best of a bad lot may still be on top of somebody: then a step to whichever side has room)
+  if (room >= 0 && room < 0.35) {
+    step: for (const rad of [0.4, 0.7, 1.0, 1.4, 1.9]) for (let k = 0; k < 8; k++) {
+      const x = bx + Math.cos(k * Math.PI / 4) * rad, y = by + Math.sin(k * Math.PI / 4) * rad;
+      if (!canStand(sim, x, y, car.z) || sim.world.edgeBlocks(bx, by, x, y, car.z, MOVER_CHAR) || sim.cars.some(o2 => !o2.dead && Math.abs(o2.z - car.z) < 0.8 && Math.abs(o2.x - x) < 5 && Math.abs(o2.y - y) < 5 && pointInCar(sim, o2, x, y, 0.15))) continue;
+      let ok = true; for (const p of sim.chars) if (p !== c && !p.dead && p.car < 0 && Math.abs(p.z - car.z) < 0.8 && Math.hypot(p.x - x, p.y - y) < 0.36) { ok = false; break; }
+      if (ok) { bx = x; by = y; break step; }
+    }
   }
   if (room >= 0) { c.x = bx; c.y = by; c.z = car.z; c.grounded = false; c.vz = 0; c.fallFrom = car.z; return true; }
   c.x = car.x; c.y = car.y; c.z = car.z + def.hgt; c.grounded = false; c.vz = 0; c.fallFrom = c.z;

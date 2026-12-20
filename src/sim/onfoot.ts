@@ -1,5 +1,5 @@
 // People on foot: standing, moving against walls, edges and ladders, and bumping into one another.
-import { Mat, Edge, Shape, MOVER_CHAR } from './world';
+import { Mat, Edge, Shape, MOVER_CHAR, vaulted } from './world';
 import { diagNear, polyNear, NEAR } from './collide';
 import { solidTop } from './world';
 import { STEP, CLIMB, AIR_CLIMB } from './nav';
@@ -116,7 +116,7 @@ export function canMove(sim: Sim, c: Char, nx: number, ny: number): boolean {
  */
 export function edgeBars(sim: Sim, c: Char, x0: number, y0: number, x1: number, y1: number): boolean {
   const w = sim.world, r = CHAR_R, z = c.z, l = Math.floor(z + 0.05);
-  const stops = (t: number) => w.edgeStops(t, l, z, MOVER_CHAR) && !(t === Edge.Rail && c.rollT > 0);
+  const stops = (t: number) => w.edgeStops(t, l, z, MOVER_CHAR) && !(vaulted(t) && c.rollT > 0);
   const gx0 = Math.floor(Math.min(x0, x1) - r), gx1 = Math.floor(Math.max(x0, x1) + r);
   const gy0 = Math.floor(Math.min(y0, y1) - r), gy1 = Math.floor(Math.max(y0, y1) + r);
   // edges on lines of constant x: the east side of cell (X - 1, row)

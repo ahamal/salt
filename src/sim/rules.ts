@@ -1,8 +1,11 @@
 // Match rules: pickups, the wanted level, scores and how a match ends.
 import { DT, Char, Pickup, Player, KIND_COP, TEAMS, CAP_SECS, ROUND_SECS, ROUND_GAP } from './defs';
-import { Wp, WP_COUNT, WDEF, PT } from './data/weapons';
+import { Wp, WP_COUNT, WDEF, PT, ptName } from './data/weapons';
 import type { Sim } from './sim';
 import { WANTED_AT } from './tuning';
+
+/** How long before the power item comes it is called, in seconds. */
+export const PRIZE_CALL = 20;
 
 
 export function setIt(sim: Sim, idx: number) {
@@ -20,6 +23,13 @@ export function updatePickups(sim: Sim) {
   let anyGone = false;
   for (const pk of sim.pickups) {
     if (!pk.active) {
+      if (pk.power) {
+        // the power item keeps a clock everybody knows: called before it comes, and called when it is there
+        const w = sim.map.power!;
+        if (!sim.prizeCalled && sim.time >= pk.at - PRIZE_CALL && !sim.predicting && !sim.cfg.replica) { sim.prizeCalled = true; sim.events.push({ t: 'msg', text: `${ptName(pk.type).toUpperCase()} AT ${w.name.toUpperCase()} IN ${Math.max(1, Math.round(pk.at - sim.time))}`, player: -1 }); }
+        if (sim.time >= pk.at) { pk.active = true; sim.prizeCalled = false; if (!sim.predicting && !sim.cfg.replica) sim.events.push({ t: 'msg', text: `${ptName(pk.type).toUpperCase()} IS UP`, player: -1 }); }
+        continue;
+      }
       if (!pk.temp && sim.time >= pk.at) pk.active = true;
       continue;
     }
@@ -35,7 +45,12 @@ export function updatePickups(sim: Sim) {
       if (!collect(sim, p, c, pk)) continue;
       pk.active = false;
       if (pk.temp) anyGone = true;
-      else pk.at = sim.time + (pk.type < WP_COUNT ? 20 : pk.type <= PT.Armor ? 25 : pk.type <= PT.Double ? 50 : 30);
+      else if (pk.power) {
+        // the next tick of its clock that is still to come, and the next of what it gives in turn
+        const w = sim.map.power!;
+        pk.at = w.first + Math.ceil((sim.time - w.first + 1) / w.every) * w.every;
+        sim.prizeN++; pk.type = w.kinds[sim.prizeN % w.kinds.length];
+      } else pk.at = sim.time + (pk.secs || (pk.type < WP_COUNT ? 20 : pk.type <= PT.Armor ? 25 : pk.type <= PT.Double ? 50 : 30));
       sim.events.push({ t: 'pickup', x: pk.x, y: pk.y, z: pk.z, pt: pk.type, player: p.idx });
       break;
     }

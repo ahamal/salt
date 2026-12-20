@@ -49,9 +49,16 @@ export function gripOf(mat: number): number {
   return GRIP[mat] ?? 1;
 }
 
-export enum Edge { None = 0, Rail = 1, Fence = 2, IronFence = 3, Wall = 4, Ladder = 5, Door = 6 }
+/**
+ * Thin things that stand on the line between two cells. Posts are a row of bollards: people and shots
+ * pass between them, no car does, and none can be broken. A low wall is waist high: it is vaulted like
+ * a rail, stops a shot fired from its own level, and stops every car.
+ */
+export enum Edge { None = 0, Rail = 1, Fence = 2, IronFence = 3, Wall = 4, Ladder = 5, Door = 6, Posts = 7, Low = 8 }
 /** Height of each edge type above the level it stands on. */
-export const EDGE_H = [0, 0.5, 1, 1, 1, 1, 1];
+export const EDGE_H = [0, 0.5, 1, 1, 1, 1, 1, 1, 0.6];
+/** Edges a person gets over at the top of a jump, or by rolling. */
+export const vaulted = (t: number) => t === Edge.Rail || t === Edge.Low;
 /** Who is moving across an edge. */
 export const MOVER_CHAR = 0, MOVER_CAR = 1, MOVER_SHOT = 2;
 
@@ -507,11 +514,12 @@ export class World {
 
   edgeStops(type: number, base: number, z: number, mover: number): boolean {
     if (!type || type === Edge.Ladder) return false;
-    if (mover === MOVER_SHOT) return type === Edge.Wall || type === Edge.Door;
+    if (type === Edge.Posts) return mover === MOVER_CAR && z < base + 1;
+    if (mover === MOVER_SHOT) return type === Edge.Wall || type === Edge.Door || (type === Edge.Low && z < base + EDGE_H[Edge.Low]);
     if (mover === MOVER_CAR) return z < base + EDGE_H[type];
     if (type === Edge.Door) return false;
     // characters clear a rail at the top of a jump, never a fence or wall
-    return z < base + (type === Edge.Rail ? 0.25 : EDGE_H[type]);
+    return z < base + (vaulted(type) ? 0.25 : EDGE_H[type]);
   }
 
   /**

@@ -26,6 +26,8 @@ export function audit(sim: Sim, since = 0): Record<string, number> {
     // (nor is a car that is on the move: it drove into them in the tick they appeared, which is a collision and not a bad placing)
     for (const a of cars) if (!CARS[a.type].bike && Math.abs(a.z - c.z) < 0.8 && (since === 0 || Math.hypot(a.vx, a.vy) < 1) && sim.pointInCar(a, c.x, c.y, 0.1)) n['person in car']++;
     for (const p of props) if (Math.abs(p.z - c.z) < 0.6 && Math.hypot(p.x - c.x, p.y - c.y) < PROPS[p.type].r + 0.1) n['person in prop']++;
+    // (nor is a rider thrown off a bike on top of whoever was standing at it: they start where the bike is, as above)
+    if (since > 0 && sim.cars.some(a => CARS[a.type].bike && Math.abs(a.z - c.z) < 0.8 && Math.hypot(a.x - c.x, a.y - c.y) < 0.8)) continue;
     for (const o of chars) if (o.id < c.id && Math.abs(o.z - c.z) < 0.7 && Math.hypot(o.x - c.x, o.y - c.y) < 0.3) n['person on person']++; // (well inside each other: two people squeezed beside a car can touch closer than they stand apart)
   }
   for (const k of sim.pickups) for (const p of props) if (Math.abs(p.z - k.z) < 0.6 && Math.hypot(p.x - k.x, p.y - k.y) < PROPS[p.type].r + 0.1) n['pickup in prop']++;

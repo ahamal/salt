@@ -184,6 +184,8 @@ export interface Oil { x: number; y: number; z: number; life: number }
 export interface Pickup {
   id: number; x: number; y: number; z: number; type: number; active: boolean; at: number;
   temp: boolean; amount: number;
+  /** Seconds until it returns once taken, when the map says (see Spot); and whether it is the power item, which keeps a clock of its own (see rules.ts). */
+  secs?: number; power?: boolean;
 }
 
 export interface Player {
@@ -205,6 +207,8 @@ export interface Player {
   respawnT: number; streak: number; streakT: number;
   /** Where and how they last died (for coming back at a hospital or a police station), and seconds until a body shop will serve them again. */
   dx: number; dy: number; dcause: string; sprayT: number;
+  /** For choosing where they come back: when they died and who killed them (-1 nobody), and which spawn point they last used and when. Kept by the machine that runs the match only. */
+  diedT?: number; killedBy?: number; spawnI?: number; spawnT?: number;
   brain: any;
   /** Choices that belong to the person in this seat, not to the match: steering aid, lock-on, and how wide the aim assist reaches. */
   opts: { steerAssist: boolean; autoTarget: boolean; aimAssist: number };
@@ -247,6 +251,10 @@ export interface MatchCfg {
   still?: boolean; quiet?: boolean;
   /** A network client's copy of a match: it is filled from snapshots and never stepped, so nothing is spawned in it. */
   replica?: boolean;
+  /** The dead come back at the door of the nearest hospital, and the arrested at a police station (the city as a place to live in). Off in a match unless asked for: it sends everybody to the same door. */
+  doorSpawn?: boolean;
+  /** Officers on foot arrest whoever they reach. When absent, only in the points mode, which is about the police; in the others they shoot instead, so that nobody dies with no player behind it. */
+  arrests?: boolean;
   /** Ease a human driver's car onto its lane when they are not steering. */
   steerAssist: boolean;
   /** Lock-on: pressing fire snaps to the enemy beside the reticle and holds it while fire stays pressed. */

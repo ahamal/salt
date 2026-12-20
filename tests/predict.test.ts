@@ -21,7 +21,8 @@ function onFoot(delay: number, loss: number, predict = true) {
     r.step((_, tt) => walk(tt));
     c.frame(0.5);
     const own = c.ownChar(), sv = r.server.sim, so = c.seat >= 0 ? sv.playerChar(sv.players[c.seat]) : null;
-    total++; if (c.ahead) on++;
+    // (counted while they are alive: nothing is predicted for somebody waiting to come back)
+    if (so && !so.dead) { total++; if (c.ahead) on++; }
     if (own && !own.dead && so) {
       // how far behind the server the drawn body is (with prediction it should be ahead of or at the server, not behind)
       lagSum += Math.hypot(own.x - so.x, own.y - so.y); lagN++;

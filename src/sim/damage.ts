@@ -281,7 +281,8 @@ export function addPoints(sim: Sim, p: Player, base: number) {
 export function onPlayerKilled(sim: Sim, vp: Player, c: Char, by: number, cause: string) {
   const kp = by >= 0 && by !== vp.idx ? sim.players[by] : null;
   sim.events.push({ t: 'kill', killer: kp ? kp.idx : by === -2 ? -2 : -1, victim: vp.idx, cause });
-  vp.dx = c.x; vp.dy = c.y; vp.dcause = cause;
+  vp.dx = c.x; vp.dy = c.y; vp.dcause = cause; vp.diedT = sim.time; vp.killedBy = kp ? kp.idx : -1;
+  sim.deathLog.push(c.x, c.y, sim.time); if (sim.deathLog.length > 48) sim.deathLog.splice(0, 3);
   vp.deaths++;
   vp.respawnT = 3;
   vp.heat = 0; vp.wanted = 0; vp.wrecks = 0; vp.probT = 0;

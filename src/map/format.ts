@@ -5,7 +5,7 @@
 // ending with a CSUM chunk holding an FNV-1a hash of every byte before it.
 import { World, Zone, Mat, Shape, Solid } from '../sim/world';
 import { Nav } from '../sim/nav';
-import type { GameMap, ParkSpot, Spot } from '../sim/gamemap';
+import type { GameMap, ParkSpot, Spot, Spawn, PowerSpot, Arrival } from '../sim/gamemap';
 import { LaneGraph, LaneData } from '../sim/lanes';
 import type { P3 } from '../sim/nav';
 import type { PropPlace } from '../sim/defs';
@@ -143,8 +143,9 @@ export function encodeMap(name: string, map: GameMap): Uint8Array {
   });
   out.json('SOCK', {
     parking: map.parking.map(p => (p.type === undefined ? { x: q(p.x), y: q(p.y), z: q(p.z), h: q(p.h) } : { x: q(p.x), y: q(p.y), z: q(p.z), h: q(p.h), type: p.type })),
-    spawns: map.spawns.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z) })),
-    spots: map.spots.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z), cat: p.cat })),
+    spawns: map.spawns.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z), ...(p.h === undefined ? {} : { h: q(p.h) }), ...(p.team === undefined ? {} : { team: p.team }) })),
+    spots: map.spots.map(p => ({ x: q(p.x), y: q(p.y), z: q(p.z), cat: p.cat, ...(p.type === undefined ? {} : { type: p.type }), ...(p.secs ? { secs: p.secs } : {}) })),
+    ...(map.power ? { power: map.power } : {}), ...(map.capZones ? { capZones: map.capZones } : {}), ...(map.arrivals ? { arrivals: map.arrivals } : {}),
   });
 
   const sum = fnv1a(out.out());
@@ -162,7 +163,8 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
   let world: World | null = null;
   let name = '';
   let lanes: LaneData = { segs: [], conns: [], juncs: [] };
-  let parking: ParkSpot[] = [], spawns: P3[] = [], spots: Spot[] = [], paveCells: number[] = [];
+  let parking: ParkSpot[] = [], spawns: Spawn[] = [], spots: Spot[] = [], paveCells: number[] = [];
+  let power: PowerSpot | undefined, capZones: P3[] | undefined, arrivals: Arrival[] | undefined;
   const props: PropPlace[] = [];
   let checksum = 0, checked = false;
   while (!r.done) {
@@ -218,12 +220,12 @@ export function decodeMap(bytes: Uint8Array): LoadedMap {
       for (let k = 0; k < n; k++) props.push({ type: c.u8(), x: c.u16() / 128, y: c.u16() / 128, z: c.u8() / 8, h: (c.u8() / 256) * Math.PI * 2 });
     } else if (tag === 'ZONE') w.zones = c.json<Zone[]>();
     else if (tag === 'LGRF') lanes = c.json<LaneData>();
-    else if (tag === 'SOCK') { const s = c.json<{ parking: ParkSpot[]; spawns: P3[]; spots: Spot[] }>(); parking = s.parking; spawns = s.spawns; spots = s.spots; }
+    else if (tag === 'SOCK') { const s = c.json<{ parking: ParkSpot[]; spawns: Spawn[]; spots: Spot[]; power?: PowerSpot; capZones?: P3[]; arrivals?: Arrival[] }>(); parking = s.parking; spawns = s.spawns; spots = s.spots; power = s.power; capZones = s.capZones; arrivals = s.arrivals; }
     // unknown chunks are skipped so newer files still load
   }
   if (!world) throw new Error('map has no HEAD');
   if (!checked) throw new Error('map has no checksum');
-  return { world, nav: new Nav(world), lanes: new LaneGraph(lanes, world.w), parking, spawns, spots, paveCells, props, info: { name, checksum, bytes: bytes.length } };
+  return { world, nav: new Nav(world), lanes: new LaneGraph(lanes, world.w), parking, spawns, spots, paveCells, props, ...(power ? { power } : {}), ...(capZones ? { capZones } : {}), ...(arrivals ? { arrivals } : {}), info: { name, checksum, bytes: bytes.length } };
 }
 
 /** Problems that would make a map unplayable. Empty means it passed. */

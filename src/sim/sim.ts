@@ -100,8 +100,10 @@ export class Sim {
     for (const s of map.spots) {
       const t = tables[s.cat];
       const k = (count[s.cat] = (count[s.cat] ?? -1) + 1);
-      this.pickups.push({ id: this.nextId++, x: s.x, y: s.y, z: s.z, type: t[k % t.length], active: true, at: 0, temp: false, amount: 0 });
+      this.pickups.push({ id: this.nextId++, x: s.x, y: s.y, z: s.z, type: s.type ?? t[k % t.length], active: true, at: 0, temp: false, amount: 0, ...(s.secs ? { secs: s.secs } : {}) });
     }
+    // the power item: not there at the start, and after that on its own clock (rules.ts)
+    if (map.power) { const w = map.power; this.prize = { id: this.nextId++, x: w.x, y: w.y, z: w.z, type: w.kinds[0], active: false, at: w.first, temp: false, amount: 0, power: true }; this.pickups.push(this.prize); }
     // parked cars
     if (!replica) for (let i = 0; i < map.parking.length; i++) this.spawnParked(i, map.parking[i].type ?? -1);
     for (const pp of map.props) {
@@ -256,6 +258,7 @@ export class Sim {
    * three, far enough that nobody can watch two at once.
    */
   private makeZones() {
+    if (this.map.capZones && this.map.capZones.length) { this.zones = this.map.capZones.map(s => ({ x: s.x, y: s.y, z: s.z, r: CAP_R, owner: -1, prog: 0 })); return; }
     const w = this.world, g = this.map.spawns.filter(s => Math.abs(s.z - w.ground) < 0.05);
     const pool = g.length >= 3 ? g : this.map.spawns;
     if (pool.length < 3) return;
@@ -386,13 +389,14 @@ export class Sim {
   placeCache: Map<string, Zone[]> | null = null;
 
   /**
-   * Where somebody who has just died comes back: at the door of the nearest hospital, or of
-   * the nearest police station if they were arrested. A door with an enemy within 14 blocks,
-   * or with no room to stand at it, is passed over for the next nearest. Null if the map has
-   * no such place, or none will do: then the ordinary spawn points are used.
+   * Where somebody who has just died comes back, in a match that asks for it (doorSpawn): at
+   * the door of the nearest hospital, or of the nearest police station if they were arrested.
+   * A door with an enemy within 14 blocks, or with no room to stand at it, is passed over for
+   * the next nearest. Null if the map has no such place, or none will do: then the ordinary
+   * spawn points are used.
    */
   placeSpawn(p: Player): { x: number; y: number; z: number } | null {
-    if (!p.dcause) return null;
+    if (!this.cfg.doorSpawn || !p.dcause) return null;
     const doors = this.places(p.dcause === 'busted' ? 'police' : 'hospital').filter(z => typeof z.params!.rx === 'number');
     doors.sort((a, b) => Math.hypot((a.params!.rx as number) - p.dx, (a.params!.ry as number) - p.dy) - Math.hypot((b.params!.rx as number) - p.dx, (b.params!.ry as number) - p.dy));
     for (const zn of doors) {
@@ -406,31 +410,82 @@ export class Sim {
     return null;
   }
 
+  /** Where players lately died (x, y, time, three numbers each), and for each spawn point when it was last used and when somebody who appeared there was hurt within three seconds. */
+  deathLog: number[] = [];
+  /** How many times a player has been hurt, or has died, within three seconds of appearing (for measuring a map: tools/levelstats.ts). */
+  badSpawns = 0;
+  spawnUsed: Float32Array | null = null; spawnBad: Float32Array | null = null;
+
+  /**
+   * How good each spawn point is for this player now (docs/LEVEL_DESIGN.md 3.7). Every point
+   * starts level; it loses for enemies near it, most for the nearest (all of it within 21
+   * blocks, none beyond 40) and more for any who has a clear line to it; for a death near it
+   * in the last seven seconds; for being where this player just died, or near whoever killed
+   * them; for having just been used; for the last player who appeared there having been hurt
+   * within three seconds; and for standing beside the power item when it is up or nearly due.
+   * In a team match it gains for friends near who are not in a fight. Something standing on
+   * it, or an enemy within 21 blocks, rules it out unless nothing else is left.
+   */
+  spawnScore(p: Player, i: number, foes: Char[], friends: Char[]): number {
+    const s = this.map.spawns[i], t = this.time, teams = this.teams;
+    const fall = (d: number) => (d <= 21 ? 1 : d >= 40 ? 0 : (40 - d) / 19);
+    let sc = 1000;
+    const ds: number[] = [];
+    for (const c of foes) {
+      const d = Math.hypot(c.x - s.x, c.y - s.y); ds.push(d);
+      if (d < 16 && Math.abs(c.z - s.z) < 0.9 && this.world.los(c.x, c.y, c.z, s.x, s.y, s.z)) sc -= 350;
+    }
+    ds.sort((a, b) => a - b);
+    // (at the start of a team match the sides are put down one after the other: weighing distance
+    // from the enemy then would give the first side the best ground and the second what is far from it)
+    const start = teams && t < 0.5;
+    if (ds.length) { if (!start) sc -= 900 * fall(ds[0]); if (ds[0] < 21) sc -= 2000; }
+    if (!start) for (let k = 1; k < Math.min(4, ds.length); k++) sc -= 300 * fall(ds[k]);
+    const L = this.deathLog;
+    for (let k = 0; k < L.length; k += 3) { const age = t - L[k + 2]; if (age < 7 && Math.hypot(L[k] - s.x, L[k + 1] - s.y) < 10) sc -= (teams ? 700 : 500) * (1 - age / 7); }
+    if (p.diedT !== undefined && t - p.diedT < 7 && Math.hypot(p.dx - s.x, p.dy - s.y) < 15) sc -= 300;
+    if (p.killedBy !== undefined && p.killedBy >= 0 && p.diedT !== undefined && t - p.diedT < 5) { const k = this.playerChar(this.players[p.killedBy]); if (k && Math.hypot(k.x - s.x, k.y - s.y) < 20) sc -= teams ? 150 : 300; }
+    const used = t - this.spawnUsed![i]; if (used < 7) sc -= 300 * (1 - used / 7);
+    const bad = t - this.spawnBad![i]; if (bad < 20) sc -= 400 * (1 - bad / 20);
+    let near = 0;
+    for (const c of friends) if (near < 2 && Math.hypot(c.x - s.x, c.y - s.y) < 20 && t - c.lastByT > 3) { sc += 275; near++; }
+    const pz = this.prize;
+    if (pz && (pz.active || pz.at - t < 15) && Math.hypot(pz.x - s.x, pz.y - s.y) < 20) sc -= 200;
+    // capture: never in a zone, and for choice within a short run of one the side does not hold
+    if (this.zones.length) {
+      let want = 1e9;
+      for (const z of this.zones) { const d = Math.hypot(z.x - s.x, z.y - s.y); if (d < z.r + 2) sc -= 400; if (z.owner !== p.team) want = Math.min(want, d); }
+      if (want > 12 && want < 40) sc += 200;
+    }
+    if (!this.spotClear(s.x, s.y, s.z)) sc -= 2000; // something is parked or standing on it
+    return sc;
+  }
+
   spawnPlayer(p: Player) {
     this.staffNow = true;
-    let best = this.map.spawns[0], bestD = -1;
-    let first = true;
+    const all = this.map.spawns;
+    if (!this.spawnUsed) { this.spawnUsed = new Float32Array(all.length).fill(-99); this.spawnBad = new Float32Array(all.length).fill(-99); }
     const door = this.placeSpawn(p);
-    if (door) { best = door; first = false; bestD = 1e9; }
-    // (capture is fought round the zones: everybody starts within reach of them, when the map has spawn points enough there)
-    let pool = this.map.spawns;
-    if (this.zones.length) {
-      const cx = this.zones.reduce((n, z) => n + z.x, 0) / this.zones.length, cy = this.zones.reduce((n, z) => n + z.y, 0) / this.zones.length;
-      const near = pool.filter(s => Math.hypot(s.x - cx, s.y - cy) < 55 && !this.zones.some(z => Math.hypot(s.x - z.x, s.y - z.y) < z.r + 2));
-      if (near.length >= 6) pool = near;
-    }
-    for (const s of door ? [] : pool) {
-      let d = 1e9;
-      for (const q of this.players) {
-        if (q === p) continue;
-        const c = this.playerChar(q);
-        if (c) d = Math.min(d, Math.hypot(c.x - s.x, c.y - s.y));
+    let best: { x: number; y: number; z: number; h?: number } = all[0], bi = -1;
+    if (door) best = door;
+    else {
+      // whose points these are: in a team match, a side's own where the map marks any
+      let pool: number[] = all.map((_, i) => i);
+      if (this.teams && p.team >= 0) { const own = pool.filter(i => all[i].team === p.team); if (own.length) pool = own; }
+      // (capture on a map that names no zones is fought round the ones the rule picks: everybody starts within reach of them, when there are spawn points enough there)
+      if (this.zones.length && !this.map.capZones) {
+        const cx = this.zones.reduce((n, z) => n + z.x, 0) / this.zones.length, cy = this.zones.reduce((n, z) => n + z.y, 0) / this.zones.length;
+        const near = pool.filter(i => Math.hypot(all[i].x - cx, all[i].y - cy) < 55 && !this.zones.some(z => Math.hypot(all[i].x - z.x, all[i].y - z.y) < z.r + 2));
+        if (near.length >= 6) pool = near;
       }
-      // not on top of anyone, but close enough to get back into the fight quickly
-      let sc = d < 14 ? d - 40 : d > 1e8 ? 0 : -Math.abs(d - 26);
-      sc += this.rng.range(0, 10);
-      if (!this.spotClear(s.x, s.y, s.z)) sc -= 25; // something is parked or standing on it
-      if (first || sc > bestD) { bestD = sc; best = s; first = false; }
+      const foes: Char[] = [], friends: Char[] = [];
+      for (const q of this.players) { if (q === p) continue; const c = this.playerChar(q); if (c) (this.sameTeam(p.idx, q.idx) ? friends : foes).push(c); }
+      // one of the best three, at random, so that nobody can tell where the next player will be
+      const ranked = pool.map(i => ({ i, sc: this.spawnScore(p, i, foes, friends) + this.rng.range(-100, 100) })).sort((a, b) => b.sc - a.sc);
+      const top = ranked.filter((r, k) => k < 3 && r.sc > ranked[0].sc - 150);
+      bi = top[this.rng.int(0, top.length - 1)].i;
+      best = all[bi];
+      this.spawnUsed![bi] = this.time;
     }
     // if the spot is taken all the same, stand in the nearest free space beside it
     let sx = best.x, sy = best.y;
@@ -443,12 +498,19 @@ export class Sim {
     const c = this.addChar(KIND_PLAYER, sx, sy, best.z);
     c.player = p.idx;
     c.color = p.color;
-    c.h = this.rng.range(-Math.PI, Math.PI);
+    const any = this.rng.range(-Math.PI, Math.PI);
+    c.h = best.h ?? any;
     c.invulnT = 2.5;
     p.char = c.id;
+    p.spawnI = bi; p.spawnT = this.time;
     p.heat = 0;
     p.wanted = 0; p.wrecks = 0; p.probT = 0;
   }
+
+  /** The power item, on maps that have one (see GameMap.power): the pickup, how many times it has come up, and whether its next coming has been called. */
+  prize: Pickup | null = null; prizeN = 0; prizeCalled = false;
+  /** How many of the map's late arrivals have been delivered. */
+  arrived = 0;
 
   setIt(idx: number) { return setIt(this, idx); }
 
@@ -462,6 +524,18 @@ export class Sim {
         if (p.out) continue; // (survivor: out until the next round)
         p.respawnT -= DT;
         if (p.respawnT <= 0) this.spawnPlayer(p);
+      }
+      // a spawn point where somebody was hurt within three seconds of appearing is remembered as a bad one
+      if (this.tick % 6 === 0) for (const p of this.players) {
+        if (p.spawnI === undefined || p.spawnI < 0 || p.spawnT === undefined || this.time - p.spawnT > 3) continue;
+        const c = this.playerChar(p); if (!c || c.lastByT >= p.spawnT) { this.spawnBad![p.spawnI] = this.time; this.badSpawns++; p.spawnI = -1; }
+      }
+      // late arrivals: a vehicle set down at its time, with a call
+      const arr = this.map.arrivals;
+      if (arr && !this.cfg.replica) while (this.arrived < arr.length && this.time >= arr[this.arrived].at) {
+        const a = arr[this.arrived++];
+        this.addCar(a.type, a.x, a.y, a.z, a.h);
+        this.events.push({ t: 'msg', text: a.name.toUpperCase(), player: -1 });
       }
     }
     this.buildGrids();
@@ -621,6 +695,8 @@ export class Sim {
    */
   sees(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
     if ((this.world.corner || this.world.sN) && Math.abs(az - bz) < 4 && (this.onSlope(ax, ay, az) || this.onSlope(bx, by, bz))) return this.los3(ax, ay, az + 0.6, bx, by, bz + 0.6);
+    // from one level to another (a roof to the street, the street to a towpath): a clear line through the air
+    if (Math.abs(az - bz) > 0.9 && Math.abs(az - bz) < 4) return this.los3(ax, ay, az + 0.6, bx, by, bz + 0.6);
     return this.world.los(ax, ay, az, bx, by, bz);
   }
   /** Is there a clear line through the air between two points at different heights? */

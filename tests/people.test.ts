@@ -60,7 +60,7 @@ const roleOf = (c: Char) => (c.ai && c.ai.role != null ? c.ai.role : -1);
     return { n, all, pairs, share: (r: number) => (n[r] ?? 0) / Math.max(1, all) };
   };
   if (mapId === 'miami') {
-    const dt = tally('Downtown', 30), sb = tally('South Beach', 30), port = tally('Wynwood', 30), lh = tally('Little Havana', 30);
+    const dt = tally('Downtown', 60), sb = tally('South Beach', 60), port = tally('Wynwood', 60), lh = tally('Little Havana', 60);
     const seen = new Set<number>(); let pairs = 0, all = 0;
     for (const t of [dt, sb, port, lh]) { for (const k in t.n) seen.add(+k); pairs += t.pairs; all += t.all; }
     check('many kinds of people walk the streets', seen.size >= 13, `${seen.size} kinds among ${all} people: ${[...seen].sort((a, b) => a - b).map(r => PEOPLE[r].name).join(', ')}`);

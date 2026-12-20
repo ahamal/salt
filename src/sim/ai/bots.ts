@@ -146,12 +146,20 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
       }
     }
   }
+  // The power item. When it is up, or will be by the time they could get there, most bots that
+  // are not in a fight go for it, however far: everybody has heard the call. (Which ones is
+  // settled afresh for each coming, so that it is not always the same bots.)
+  const pz = sim.prize;
+  if (pz && !isIt && !(tc && bd < 10 && hasGun(c)) && (b.bad.get(pz.id) ?? 0) <= sim.time && ((p.idx * 7 + sim.prizeN * 13) % 10) < 7) {
+    const d = Math.hypot(pz.x - c.x, pz.y - c.y);
+    if (d < 120 && (pz.active || pz.at - sim.time < Math.max(6, d / (inCar ? 7 : 3.4) + 3))) b.pk = pz;
+  }
   // (something being fetched that is now a few steps away on the same level is fetched, whoever has come near)
   if (!b.pk && had && want && had.active && !isIt && !inCar && Math.hypot(had.x - c.x, had.y - c.y) < 3.5 && Math.abs(had.z - c.z) < 0.8 && (b.bad.get(had.id) ?? 0) <= sim.time) b.pk = had;
   if (b.pk && b.pk.id === b.pkId) {
     b.pkT += 0.27;
     // (out of reach: left alone for a while the first time, and for good the second, so nobody spends a match going back to it)
-    if (b.pkT > 14) { const again = b.bad.has(b.pk.id); b.bad.set(b.pk.id, sim.time + (again ? 1e6 : 40)); b.pk = null; b.pkT = 0; }
+    if (b.pkT > (b.pk.power ? 40 : 14)) { const again = b.bad.has(b.pk.id); b.bad.set(b.pk.id, sim.time + (again ? 1e6 : 40)); b.pk = null; b.pkT = 0; }
   } else { b.pkId = b.pk ? b.pk.id : -1; b.pkT = 0; }
   b.goal = isIt ? 'flee' : b.pk ? 'pickup' : tc ? 'hunt' : 'wander';
   // Capture: with no fight at hand, go and stand in a zone: the nearest the team does not
@@ -304,7 +312,7 @@ function engage(sim: Sim, c: Char, b: Brain, tc: Char, skill: { err: number; rea
     // only what flies straight will do up there; thrown things fall short
     if (c.wp === Wp.Grenade || c.wp === Wp.Molotov || c.wp === Wp.Flame || c.wp === Wp.Electro || c.wp === Wp.Shotgun) c.wp = c.ammo[Wp.SMG] > 0 ? Wp.SMG : c.ammo[Wp.Rocket] > 0 ? Wp.Rocket : Wp.Pistol;
     inp.tz = tc.z + 0.4; inp.td = d;
-  } else if (Math.abs(tc.z - c.z) > 0.3 && sim.world.corner) { inp.tz = tc.z + 0.45; inp.td = d; } // up or down a hillside
+  } else if (Math.abs(tc.z - c.z) > 0.3) { inp.tz = tc.z + 0.45; inp.td = d; } // up or down: a hillside, a roof, a towpath
   const def = WDEF[c.wp];
   if (d > def.range + 0.5) { inp.face = Math.atan2(tc.y - c.y, tc.x - c.x); return true; }
   const t = def.speed > 0 ? d / def.speed : 0;

@@ -1,6 +1,6 @@
 // On-foot navigation over the block world (stairs, roofs, drops) and
 // road routing between intersections.
-import { World, Shape, Mat, Edge, shapeTop, isSolidBox, DIRX, DIRY } from './world';
+import { World, Shape, Mat, Edge, shapeTop, isSolidBox, DIRX, DIRY, vaulted } from './world';
 import { MAX_GRADE_FOOT, SLIDE_GRADE } from './tuning';
 import { MOVE } from './defs';
 
@@ -176,9 +176,9 @@ export class Nav {
     let cur = w.surface(x + 0.5, y + 0.5, l + 1);
     const zA = cur, et = w.edgeAt(x, y, Math.floor(zA + 0.05), d);
     if (et === Edge.Fence || et === Edge.IronFence || et === Edge.Wall || et === Edge.Ladder) return n;
-    if (et === Edge.Rail && !this.jumps) return n;
+    if (vaulted(et) && !this.jumps) return n;
     const dx = DIRX[d], dy = DIRY[d];
-    let cost = 1.1 + (et === Edge.Rail ? 1.5 : 0), fell = 0;
+    let cost = 1.1 + (vaulted(et) ? 1.5 : 0), fell = 0;
     for (let k = 1; k <= 5; k++) {
       const px = x + 0.5 + dx * k * 0.2, py = y + 0.5 + dy * k * 0.2;
       const h = w.surface(px, py, cur + STEP);
@@ -308,9 +308,9 @@ export class Nav {
         }
         if (!this.ok[nid] || steepUp) nid = -1;
         // a rise too tall to walk up (a half-height block) is hopped on to, by those who can jump
-        else if (-drop > CLIMB) cost = this.jumps && et !== Edge.Rail ? 2.4 : -1;
-        else if (drop <= STEP + 0.02) cost = et === Edge.Rail && !this.jumps ? -1 : (s === Shape.Cube ? 1 : 1.2) + (et === Edge.Rail ? 1.5 : 0); // a rail is rolled over
-        else if (et === Edge.Rail) cost = -1;
+        else if (-drop > CLIMB) cost = this.jumps && !vaulted(et) ? 2.4 : -1;
+        else if (drop <= STEP + 0.02) cost = vaulted(et) && !this.jumps ? -1 : (s === Shape.Cube ? 1 : 1.2) + (vaulted(et) ? 1.5 : 0); // a rail is rolled over
+        else if (vaulted(et)) cost = -1;
         else if (drop <= 1.45) cost = 2.5;
         // a two-level drop does no harm (MOVE.fallSafe), but is taken only when there is no better way down
         else if (drop <= 2.05) cost = 4.5;

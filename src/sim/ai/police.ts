@@ -177,19 +177,21 @@ export function copAI(sim: Sim, c: Char) {
   }
   if (tcar) {
     // (a tank is no use shooting at: the whole point is to get to the hatch, so they will grab it at a faster crawl than a car)
-    if (Math.hypot(tcar.vx, tcar.vy) < (tcar.type === CAR_TANK ? 3.2 : 2) && sim.distToCar(tcar, c.x, c.y) < 0.6 && Math.abs(tcar.z - c.z) < 0.7) {
+    if ((sim.cfg.arrests ?? sim.cfg.mode === 'points') && Math.hypot(tcar.vx, tcar.vy) < (tcar.type === CAR_TANK ? 3.2 : 2) && sim.distToCar(tcar, c.x, c.y) < 0.6 && Math.abs(tcar.z - c.z) < 0.7) {
       a.bustT += DT;
       if (a.bustT > 0.7) { a.bustT = 0; sim.bust(tp!, c.id); return; }
     } else a.bustT = Math.max(0, a.bustT - DT);
     walkTo(sim, c, a.walk, tcar.x, tcar.y, tcar.z);
     return;
   }
-  if (d < 0.7 && Math.abs(tc.z - c.z) < 0.6) {
+  // (in a match with no arrests, nobody is grabbed: an officer shoots whoever is wanted at all)
+  const arrests = sim.cfg.arrests ?? sim.cfg.mode === 'points';
+  if (arrests && d < 0.7 && Math.abs(tc.z - c.z) < 0.6) {
     a.bustT += DT;
     if (a.bustT > 0.75) { a.bustT = 0; sim.bust(tp!, c.id); return; }
   } else a.bustT = Math.max(0, a.bustT - DT);
-  const shoot = tp!.wanted >= 2 && d < 8 && sim.sees(c.x, c.y, c.z, tc.x, tc.y, tc.z);
-  if (shoot && sim.world.corner && Math.abs(tc.z - c.z) > 0.3) { inp.tz = tc.z + 0.45; inp.td = d; }
+  const shoot = tp!.wanted >= (arrests ? 2 : 1) && d < 8 && sim.sees(c.x, c.y, c.z, tc.x, tc.y, tc.z);
+  if (shoot && Math.abs(tc.z - c.z) > 0.3) { inp.tz = tc.z + 0.45; inp.td = d; }
   if (shoot) {
     if (sim.tick % 20 === c.id % 20) a.err = sim.rng.range(-0.16, 0.16);
     inp.face = Math.atan2(tc.y - c.y, tc.x - c.x) + a.err;

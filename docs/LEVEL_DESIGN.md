@@ -511,6 +511,8 @@ The single largest fault found on Saltmarsh was a spawn rule. Spawning is a desi
 | The power item is up, or due within 15 s, and near | −200 | −200 | Within 20 blocks of it: use the outer ring when the item is due |
 | Chance | ±100 | ±75 | |
 
+**As built and tuned** (2026-12-20; see [SALTMARSH.md](level/SALTMARSH.md) 16.4). The distances in the table were first scaled to a screen of 28 blocks and proved too far apart: players were sent to the empty side of the map. In the code now, an enemy within 14 blocks rules a pocket out; the penalty for the nearest enemy falls from full at 14 to nothing at 22; and a pocket more than 28 blocks from every enemy loses points. At the start of a team match distance from the enemy is not weighed.
+
 **Refuse outright** a pocket that is occupied, has a car about to cross it, or has an enemy within 21 blocks, relaxing in that order only if nothing is left.
 
 **Protection.** Today a player is invulnerable for 2.5 s after appearing. Keep it, ended early by firing.
@@ -715,7 +717,7 @@ Measured by `levelstats` with eight bots. The targets are first guesses set from
 
 | Measure | Saltmarsh today | Target | Source of the target |
 |---|---|---|---|
-| Time with no enemy within 28 blocks | 34% | 15% or less | This project |
+| Time with no enemy within 28 blocks | 34% | Not a pass mark: the bare shape of a map this size gives 58% whatever the layout (SALTMARSH.md 16.2). Read it only to compare two builds of one map. | |
 | Appearing to first blow, median | 22 s | 12 to 15 s | Dirty Bomb's 8 to 12 s to objective, plus time to arm |
 | The same, slowest tenth | 61 s | 35 s or less | War Robots' 40 s |
 | Appearing to an enemy within 12 blocks, median | 11 s | 8 to 12 s | Dirty Bomb |
@@ -794,6 +796,8 @@ These are things the method assumes and the code does not yet have. Each can be 
 | 16 | A measure of "fought within 3 s of appearing" and of evenness of kills in `levelstats` | Two of the pass marks | The tool |
 
 Any change to how pickups or zones are worked out from the map alters what every machine computes for itself, so the network protocol number must rise with it.
+
+**Done on 2026-12-20:** items 1 to 9 (traffic per district excepted), 10, 11, 13 and 16. Still to do: 12 (the builder's chance passes are switched off by hand in `maps/saltmarsh2.ts`), 14 (recording people) and 15.
 
 ---
 

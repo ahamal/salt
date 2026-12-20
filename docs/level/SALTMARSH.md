@@ -19,6 +19,7 @@ Written 2026-12-19. This is the worked example for [the level design handbook](.
 13. How to build it
 14. Pass marks
 15. Decisions for the owner
+16. As built: what changed, and what it measured
 - Appendix A: every socket, building and way up, with coordinates
 - Appendix B: files
 
@@ -845,6 +846,118 @@ The handbook's table, with what the paper plan already shows.
 | 9 | Roofs in play | The four listed and no others. This settles two open questions from the art plan: fire escapes are climbable only on the roof runs, and roof furniture is solid only there. |
 | 10 | Old Town closed to cars | Yes, but for one cobbled street |
 | 11 | Order of work | The engine list first, proved on the present map; then the size test; then the block-out; art last |
+
+---
+
+# 16. As built: what changed, and what it measured
+
+Added 2026-12-20, after the rules were written, the size test run and the map built in the game as `saltmarsh2` (`maps/saltmarsh2.ts`). The present Saltmarsh is untouched and is now titled Old Saltmarsh.
+
+## 16.1 The rules, proved on the old map first
+
+The engine list in the handbook's Part 5 was done before the map: hand-placed pickups and spawn points, the spawn chooser, no hospital door, no arrests outside the points mode, the timed prize and its call, bots that answer the call and shoot between levels, posts and low walls.
+
+Old Saltmarsh under the new rules, eight bots:
+
+| | Old rules | New rules |
+|---|---|---|
+| Each district's share of deaths | 1% to 43% | 3% to 28% |
+| Busiest five squares' share of returns | 51% | 27% |
+| Deaths with no player behind them | 12% | none |
+| Hurt within 3 s of coming back | not measured | none |
+| First blow after appearing | 22 s | 34 s |
+| Time with no enemy within 28 blocks | 34% | 53% |
+| Deaths a minute | 9.2 | 7.2 |
+
+**The lesson.** The rules did what they were for: play spread over the whole map and nobody died to the map itself. But the old map became emptier and slower. The hospital door had been hiding its size by herding everyone into one corner. Fair spawning on a map that is too big gives a fair, empty match. This is the strongest evidence that the map had to be rebuilt and not only re-ruled.
+
+## 16.2 The size test
+
+The bare shape (`maps/wheel.ts`: ring, pinwheel streets, square with the prize, four quarters of plain blocks, twelve pockets) at three sizes, eight bots:
+
+| Land across | Land | First blow | No enemy within 28 | Deaths a minute | Deaths with two or more others near |
+|---|---|---|---|---|---|
+| 120 | 14,200 | 17 s | 58% | 11.4 | 8% |
+| 100 | 9,800 | 17 s | 49% | 11.7 | 11% |
+| 80 | 6,300 | 15 s | 27% | 13.2 | 11% |
+
+**The decision: 120, as planned.** Going from 120 to 100 buys almost nothing. Going to 80 buys real density, but at 80 the quarters are about 32 across: no room for four places that fight differently, or for cars to do more than circle. That agrees with what was read: GTA2's small arenas are about that size and are loved, and Geneshift found maps "too cramped" for vehicles. A map of 80 across is a different map (the figure of eight in 4.3), worth making later for six players.
+
+**A correction to the pass marks.** "No enemy within 28 blocks, 15% or less" cannot be met at this size by any layout: the bare shape gives 58%. The figure of 28 came from a wrong idea of the screen. The marks that matter are the time to a first blow, deaths a minute, and how often a death has company.
+
+## 16.3 What the build changed in the plan
+
+| Planned | Built | Why |
+|---|---|---|
+| Flat footbridges over the Cut | Each is a hump: a flight of steps up at either bank, the deck a level above the street | A deck at street level fills the space over the towpath and blocks it. The prize now sits on a small rise, in plainer view. |
+| The towpath runs under the square's lanes into the island | It stops at steps just outside the lanes (y 56 and 87), and the island has its own stretch | A road deck over the towpath blocks it the same way. A player crosses two blocks of lane to reach the island's rail. The towpath is still the car-proof way from the ring to the square's edge. |
+| The Stack: cars below, a deck above | One raised deck with a car ramp on its west side and steps at two corners | The builder's car park is a solid deck. The rocket is on it as planned. |
+| Streets stop where they meet | They overlap the road they meet | Lanes join only where roads overlap. |
+| Clock Street as a street | Cobbles a car may use, no traffic lane | A lane that ends at a ramp is a dead end to traffic. |
+| Police station, body shop, petrol station as plain blocks | The body shop and petrol station are the engine's own, so repairing and the burning pumps work. The police station is a plain block with a sign. | |
+| Stalls and planters as low cover | A half block with a low wall round it | A half block alone does not stop a level shot. The low wall does, and is vaulted. |
+| Posts where ground for people meets ground for cars | A post edge on 845 cell sides; a rail round the market island and along the Cut | As planned. |
+| The plan's car at the petrol station | Left out | The station brings its own tanker. |
+| Sixteen pockets with one standing point each | The same | The chooser moves a player a step aside if the point is taken. |
+
+## 16.4 The spawn chooser, as tuned
+
+The handbook's first weights were scaled to a screen of 28 blocks. The true figure on foot is about ten blocks ahead. As built:
+
+- An enemy within 14 blocks rules a pocket out. The penalty for the nearest enemy falls from full at 14 to nothing at 22.
+- A pocket more than 28 blocks from every enemy loses points, more the further it is. Without this, players were sent to the empty side of the map.
+- At the start of a team match the distance from the enemy is not weighed, or the first side put down takes the best ground.
+- In capture a side keeps to its own pockets. In team deathmatch it does so only at the start; after that players come back near friends anywhere.
+
+## 16.5 The bots, as tuned
+
+- A bot takes a car only for a trip of more than about 16 blocks on this map (a ninth of the map's width, between 12 and 30). Before, any trip over 12.
+- A bot in a car heading for something on foot gets out when no car can reach it (posts, a rail, a step), not only when it is within four blocks. Before this the prize was taken 1.3 times in 5; after, every time.
+- A bot leaves alone a car parked more than seven blocks from any lane (the cars at Clockgate): it cannot drive one out.
+
+## 16.6 New Saltmarsh measured
+
+Four matches of ten minutes, eight bots.
+
+| Measure | Old Saltmarsh | New Saltmarsh | Target | |
+|---|---|---|---|---|
+| Deaths a minute | 9.2 | 9.8 | | |
+| First blow after appearing, median | 22 s | 19 s | 12 to 15 s | Short |
+| The same, slowest tenth | 61 s | 52 s | 35 s or less | Short |
+| An enemy within 12 blocks after appearing, median | 11 s | 15 s | 8 to 12 s | Short |
+| Each quarter's share of deaths | 1% to 43% | 22% to 28% | 15% to 30% | Met |
+| Deaths within 14 blocks of the prize | none | 18% | 15% to 25% | Met |
+| The prize taken | none | 5 of 5 | | |
+| Pickups taken at least once a match | 54% | 86% (street 93%, roofs 64%, car 79%) | 90% | Near |
+| Deaths with no player behind them | 12% | none | none | Met |
+| Hurt within 3 s of coming back | not measured | 0.3% of lives | under 5% | Met |
+| Deaths within 5 s of coming back | 1.9% | 1.3% | under 3% | Met |
+| Kills shared among the bots (1 is even) | not measured | 0.99 | 0.9 or more | Met |
+| Time in a vehicle | 60% | 56% | 35% to 50% | Short |
+| Kills from above the street | 13% | 3% | 8% to 15% | Short |
+| Deaths with two or more others near | 17% | 14% | | |
+| Bots standing still for 12 s | 2 a match | 1.5 a match | none | Short |
+
+Other modes:
+
+| | Old | New |
+|---|---|---|
+| Team deathmatch: first blow | 30 s | 27 s |
+| Capture: first blow / no enemy within 28 | 45 s / 65% | 43 s / 45% |
+| Six players: first blow | 26 s | 22 s |
+| Survivor: first blow | not measured | 14 s |
+
+![Where players come back and die on the new map](saltmarsh2-built-deaths.svg)
+
+![Where players are and what they take on the new map](saltmarsh2-built-use.svg)
+
+## 16.7 What is still short, and what to try
+
+1. **The first blow is at 19 s, not 12 to 15.** A bot appears, fetches a weapon, and then walks to somebody. Next to try: a second standing point in each pocket nearer its named place; a basic weapon at the pocket's mouth and not three seconds off; and the same match with people, who may simply go for the nearest arrow.
+2. **Roofs are hardly used:** 3% of kills, and the molotovs and grenades on them are taken about once a match. Bots weigh a climb at five blocks a level. Either the roof prizes must be worth more (a rocket on the Old Town roofline), or the ways up must be stairs and not ladders, or this is a thing people will use and bots will not.
+3. **Cars are still over half the time.** Lower than before, and now a choice more than a need, but watch it with people.
+4. **Bots stand still** at the corners of the square's lane and at the foot of the Lane End steps. Some are waiting for the prize; the rest need looking at.
+5. **Nothing here is from a person playing.**
 
 ---
 

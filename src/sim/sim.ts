@@ -475,7 +475,8 @@ export class Sim {
     else {
       // whose points these are: in a team match, a side's own where the map marks any
       let pool: number[] = all.map((_, i) => i);
-      if (this.teams && p.team >= 0) { const own = pool.filter(i => all[i].team === p.team); if (own.length) pool = own; }
+      // (in capture a side keeps to its own ground; in a team deathmatch only to start with, and after that wherever its friends are)
+      if (this.teams && p.team >= 0 && (this.cfg.mode === 'cap' || this.time < 0.5)) { const own = pool.filter(i => all[i].team === p.team); if (own.length) pool = own; }
       // (capture on a map that names no zones is fought round the ones the rule picks: everybody starts within reach of them, when there are spawn points enough there)
       if (this.zones.length && !this.map.capZones) {
         const cx = this.zones.reduce((n, z) => n + z.x, 0) / this.zones.length, cy = this.zones.reduce((n, z) => n + z.y, 0) / this.zones.length;

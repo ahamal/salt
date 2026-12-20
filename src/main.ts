@@ -89,8 +89,12 @@ function scheme(): Scheme {
   return settings.scheme === 'mouse' ? 'mouse' : 'direct';
 }
 
+/** ?view=1 on the address: a map to look round. Straight in, the bots stand still as dummies, the streets are empty, no police, no clock, and nothing hurts you. */
+const viewing = new URLSearchParams(location.search).get('view') === '1';
+
 function makeCfg(human: boolean): MatchCfg {
   const L = settings.length;
+  if (viewing && human) return { ...defaultCfg(), mode: 'dm', human: true, bots: settings.bots, difficulty: 0, copCap: 0, fragLimit: 1e9, timeLimit: 1e9, seed: 1, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: 28, steerAssist: settings.assist, autoTarget: settings.autoTarget, still: true, quiet: true };
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
     roundLimit: [2, 3, 5][L], capLimit: [250, 500, 800][L],
@@ -971,6 +975,8 @@ function frame(now: number) {
 buildMenu();
 setState('menu');
 void askOnline();
+// (looking round a map: into the match at once, and kept from harm)
+if (viewing) { startMatch(); setInterval(() => { const c = sim.humanChar(); if (c) { c.invulnT = 5; c.hp = 100; } }, 1000); }
 requestAnimationFrame(frame);
 // Installed, or visited once, the game is kept by the browser: practice then works with no connection.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});

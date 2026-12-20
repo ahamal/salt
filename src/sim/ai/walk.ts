@@ -14,12 +14,15 @@ export function clearWalk(sim: Sim, x0: number, y0: number, z: number, x1: numbe
   const d = Math.hypot(x1 - x0, y1 - y0);
   const n = Math.ceil(d / 0.4);
   let cz = z, px = x0, py = y0;
+  const ox = d > 0.01 ? (-(y1 - y0) / d) * 0.21 : 0, oy = d > 0.01 ? ((x1 - x0) / d) * 0.21 : 0;
   for (let i = 1; i <= n; i++) {
     const t = i / n;
     const qx = x0 + (x1 - x0) * t, qy = y0 + (y1 - y0) * t;
     const h = w.surface(qx, qy, cz + STEP);
     if (h > cz + CLIMB || h < cz - STEP - 0.05 || w.hitMat === Mat.Water) return false;
     if (w.edgeBlocks(px, py, qx, qy, h, 0)) return false;
+    // (and room for the body's width: a line that runs along the foot of a wall is clear at its middle and not at its shoulder)
+    if (d > 0.01) for (const sgn of [-1, 1]) { const hs = w.surface(qx + ox * sgn, qy + oy * sgn, cz + STEP); if (hs > cz + CLIMB) return false; }
     px = qx; py = qy;
     cz = h;
   }
@@ -50,7 +53,8 @@ function walkToward(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz
     }
   }
   const d = Math.hypot(tx - c.x, ty - c.y);
-  if (d < 0.15) { inp.mx = 0; inp.my = 0; return; }
+  // (there, that is, and at its height: straight above or below it is not there)
+  if (d < 0.15 && Math.abs(tz - c.z) < 0.6) { inp.mx = 0; inp.my = 0; return; }
   if (d < 7 && Math.abs(tz - c.z) < 0.5 && clearWalk(sim, c.x, c.y, c.z, tx, ty)) {
     inp.mx = (tx - c.x) / d; inp.my = (ty - c.y) / d;
     st.path = null;

@@ -383,7 +383,8 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
     const wants = Math.hypot(inp.mx, inp.my) > 0.3;
     // (on a ladder nobody moves across the ground, and that is not being stuck: without this a bot
     // on a ladder longer than a second's climb decided it was, jumped off, and started again)
-    if (moved < 0.15 && wants && !engaged && c.climb === 0) { b.stuckT += 0.5; } else b.stuckT = 0;
+    // (in a fight too, though more slowly: a bot shooting at somebody while it pushed against the corner of a wall never got round it)
+    if (moved < 0.15 && wants && c.climb === 0) { b.stuckT += engaged ? 0.25 : 0.5; } else b.stuckT = 0;
     if (b.stuckT >= 1) { b.dodgeT = 0.5; b.dodgeA = sim.rng.range(-Math.PI, Math.PI); b.walk.path = null; b.stuckT = 0; b.carId = -1; }
   }
   if (b.dodgeT > 0) {
@@ -439,7 +440,11 @@ function footControl(sim: Sim, p: Player, c: Char, b: Brain) {
     let mv = to + b.strafe * 1.45;
     if (d > ideal + 1.2) mv = to + b.strafe * 0.5;
     else if (d < ideal * 0.55) mv = to + Math.PI + b.strafe * 0.6;
-    if (!safeStep(sim, c, mv)) { b.strafe = -b.strafe; mv = to + b.strafe * 1.45; if (!safeStep(sim, c, mv)) { inp.mx = 0; inp.my = 0; return; } }
+    if (!safeStep(sim, c, mv)) { b.strafe = -b.strafe; mv = to + b.strafe * 1.45; if (!safeStep(sim, c, mv)) {
+      // (no safe step either way, a rail or a drop on each hand: stand and shoot if they are near enough, and if not, go to them by the way that can be walked, over the rail and all)
+      if (d > ideal + 1.2) { const face = inp.face, fire = inp.fire; walkTo(sim, c, b.walk, tc.x, tc.y, tc.z); inp.face = face; inp.fire = fire; } else { inp.mx = 0; inp.my = 0; }
+      return;
+    } }
     inp.mx = Math.cos(mv); inp.my = Math.sin(mv);
     return;
   }

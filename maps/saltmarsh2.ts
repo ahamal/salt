@@ -216,7 +216,8 @@ export const saltmarsh2: Recipe = {
     for (const k of P.pickups) {
       if (k.tier === 'power') { map.power = { x: k.x + 0.5, y: k.y + 0.5, z: G + 1, name: 'the bridge', kinds: [PT.Double], every: k.secs, first: 60 }; continue; }
       const z = k.level === 'tow' ? G - 1 : k.level === 'roof' ? roofZ(k.x, k.y) : G;
-      spots.push({ x: k.x, y: k.y, z, cat: k.tier === 'car' ? 'car' : k.level === 'roof' ? 'roof' : 'street', type: KIND[k.kind], secs: k.secs });
+      // (in the middle of its cell: something lying on the line between two cells is on the line of a wall as often as not)
+      spots.push({ x: Math.floor(k.x) + 0.5, y: Math.floor(k.y) + 0.5, z, cat: k.tier === 'car' ? 'car' : k.level === 'roof' ? 'roof' : 'street', type: KIND[k.kind], secs: k.secs });
     }
     map.spots = spots;
     // parked cars from the plan (the places have set down their own: the tow truck, the tanker)
@@ -232,6 +233,10 @@ export const saltmarsh2: Recipe = {
     map.arrivals = [{ x: 112.5, y: 98.5, z: G, h: Math.PI / 2, type: 11, at: 240, name: 'A tank at the funfair' }];
     // props scattered by the builder that have landed on a socket or a parked car are taken away again
     map.props = map.props.filter(p => !map.spawns.some(s => Math.hypot(s.x - p.x, s.y - p.y) < 1.6) && !map.spots.some(s => Math.abs(s.z - p.z) < 0.6 && Math.hypot(s.x - p.x, s.y - p.y) < 1.2) && !map.parking.some(s => Math.abs(s.z - p.z) < 0.6 && Math.hypot(s.x - p.x, s.y - p.y) < 2.2));
+    // nor is anything left standing in a way less than three blocks wide: a dumpster in the mouth of an alley shuts it
+    const free = (x: number, y: number) => walk(x, y) && !w.getShape(x, y, G);
+    const run = (x: number, y: number, dx: number, dy: number) => { let k = 1; for (let i = 1; i < 3 && free(x + dx * i, y + dy * i); i++) k++; for (let i = 1; i < 3 && free(x - dx * i, y - dy * i); i++) k++; return k; };
+    map.props = map.props.filter(p => { const x = Math.floor(p.x), y = Math.floor(p.y); return Math.abs(p.z - G) > 0.1 || Math.min(run(x, y, 1, 0), run(x, y, 0, 1)) >= 3; });
     tidy(map);
     return map;
   },

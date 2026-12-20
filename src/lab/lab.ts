@@ -113,8 +113,8 @@ const POND = { x0: 12, x1: IX, z0: -IZ, z1: -4 };           // a corner of the p
 
 // ------------------------------------------------------------------ people, old and new
 const LOOKS: Record<string, Look> = {
-  player: { top: 0xffd23f, legs: 0x22252b, skin: PAL.skin[1], hair: PAL.hair[1], vest: true, weapon: 'pistol' },
-  blue: { top: 0x3ec1d3, legs: 0x22252b, skin: PAL.skin[3], hair: PAL.hair[0], vest: true, weapon: 'smg' },
+  player: { top: 0xffd23f, legs: 0x22252b, skin: PAL.skin[1], hair: PAL.hair[1], weapon: 'pistol' },
+  blue: { top: 0x3ec1d3, legs: 0x22252b, skin: PAL.skin[3], hair: PAL.hair[0], weapon: 'smg' },
   officer: { top: 0x1f4fd8, legs: 0x141a24, skin: PAL.skin[2], hair: PAL.hair[0], hat: 'officer', hatCol: 0x16306e, weapon: 'pistol' },
   local: { top: 0xe74c3c, legs: 0x39424e, skin: PAL.skin[4], hair: PAL.hair[0] },
   office: { top: 0x2c3e50, legs: 0x1c2833, skin: PAL.skin[0], hair: PAL.hair[2], item: 'case' },

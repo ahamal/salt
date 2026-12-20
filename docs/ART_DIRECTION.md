@@ -299,10 +299,8 @@ front of the legs; the feet. The design puts a signal in each:
 
 - Top colour is the player's colour, on chest and both arms. In team modes it is the team's.
 - Legs `#22252b`, shoes `#1c1c1c`.
-- A **dark vest panel** on the front and back of the chest (`#22252b`, 0.02 proud, covering
-  the middle 0.20 of the chest's width), leaving the shoulders and arms in the player colour.
-  From above the player is a dark stripe between two bright shoulders: a shape no pedestrian
-  has. (Open decision 3 in section 19.)
+- **No vest.** A dark panel front and back was tried and dropped by the owner on 2026-12-20:
+  a player wears their colour whole. (Tactical officers keep theirs.) Open decision 3 is settled.
 - The **ring** on the ground stays exactly as it is.
 - The **through-wall silhouette** stays, and is made from the new body's outline.
 - The local player and others are built the same. The local player differs only by the
@@ -1482,7 +1480,7 @@ These are choices of taste that the lab is meant to settle. Each has a recommend
 2. **Night: a setting per map, a choice when making a match, or random.** Recommended: a
    choice when making a private match, and by rotation in public ones, the same for everybody
    in the match.
-3. **The dark vest on players.** Recommended: yes. It is the cue that separates players from
+3. **The dark vest on players.** Settled 2026-12-20: dropped by the owner. Recommended was: yes. It is the cue that separates players from
    pedestrians when the ring is hidden by a car or a kerb.
 4. **How much blood.** Recommended: as little as now, a small burst and a small mark. It
    keeps the tone a toy city.

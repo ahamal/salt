@@ -15,10 +15,10 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const SHORTS = [0x2e86de, 0xe17055, 0x00b894, 0x6c5ce7, 0xfdcb6e, 0x2d3436];
 const TOWEL = [0, 0xff6b6b, 0x4ecdc4, 0xffd166, 0xf5f1e6];
 
-/** How somebody is dressed: a player in their colour and a dark vest, an officer, or one of the people of the city by their kind. */
+/** How somebody is dressed: a player in their colour, an officer, or one of the people of the city by their kind. */
 export function lookFor(c: Char): Look {
   const id = Math.abs(c.id), hair = pick(PAL.hair, id * 7 + 3);
-  if (c.kind === KIND_PLAYER) return { top: c.color, legs: 0x22252b, skin: pick(PAL.skin, c.player * 3 + 1), hair: pick(PAL.hair, c.player * 5 + 1), vest: true };
+  if (c.kind === KIND_PLAYER) return { top: c.color, legs: 0x22252b, skin: pick(PAL.skin, c.player * 3 + 1), hair: pick(PAL.hair, c.player * 5 + 1) };
   const skin = c.ai && c.ai.skin ? c.ai.skin : pick(PAL.skin, id);
   if (c.kind === KIND_COP) return { top: c.color, legs: 0x141a24, skin, hair, hat: c.swat ? 'helmet' : 'officer', hatCol: c.swat ? 0x0d0f12 : 0x16306e, vest: c.swat };
   const who = c.ai && c.ai.role != null ? PEOPLE[c.ai.role] : null;

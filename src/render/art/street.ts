@@ -3,7 +3,7 @@
 // and what each breakable prop looks like once it has been broken. Sizes are the simulation's
 // (src/sim/data/props.ts) where it has one.
 import * as THREE from 'three';
-import { Build } from './shapes';
+import { Build, SOLID } from './shapes';
 import { PAL } from './palette';
 
 export interface Thing { name: string; group: string; make: () => THREE.Object3D; sym?: boolean; note?: string; expect?: { L?: number; W?: number; top?: number }; wide?: number; /** made of pieces that lie apart on purpose */ loose?: boolean }
@@ -106,7 +106,30 @@ export function makeCover(drain: boolean): THREE.Group {
 }
 
 // ---------------------------------------------------------------- edges (each one block long, along x)
-export type EdgeKind = 'rail' | 'fence' | 'mesh' | 'iron' | 'wall' | 'hedge' | 'ladder' | 'door' | 'doorOpen';
+export type EdgeKind = 'rail' | 'fence' | 'mesh' | 'iron' | 'wall' | 'hedge' | 'ladder' | 'door' | 'doorOpen' | 'railing' | 'posts' | 'low';
+/**
+ * A row of the lab's bollards (art/props.ts: yellow, a black head), two to a block, as one light mesh: the game stands
+ * a great many of them along every line a car may not cross, so each is six sides and a cap and nothing else.
+ */
+function bollards(len: number): THREE.Mesh {
+  const pos: number[] = [], col: number[] = [], c = new THREE.Color(), n = Math.max(1, Math.round(len * 2));
+  const ring = (x: number, r: number, y: number) => Array.from({ length: 6 }, (_, k) => [x + Math.cos((k * Math.PI) / 3) * r, y, Math.sin((k * Math.PI) / 3) * r]);
+  const tri = (a: number[], b2: number[], d: number[], hex: number) => { c.setHex(hex); for (const q of [a, b2, d]) { pos.push(q[0], q[1], q[2]); col.push(c.r, c.g, c.b); } };
+  for (let i = 0; i < n; i++) {
+    const x = -len / 2 + ((i + 0.5) * len) / n, r0 = ring(x, 0.11, 0), r1 = ring(x, 0.098, 0.46), r2 = ring(x, 0.108, 0.46), r3 = ring(x, 0.1, 0.62);
+    for (let k = 0; k < 6; k++) {
+      const j = (k + 1) % 6;
+      tri(r0[k], r1[k], r1[j], 0xd9a514); tri(r0[k], r1[j], r0[j], 0xd9a514);
+      tri(r2[k], r3[k], r3[j], 0x222222); tri(r2[k], r3[j], r2[j], 0x222222);
+    }
+    for (let k = 1; k < 5; k++) tri(r3[0], r3[k + 1], r3[k], 0x222222);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, SOLID); m.castShadow = true; m.userData.tris = pos.length / 9;
+  return m;
+}
 export function makeEdge(kind: EdgeKind, len = 1): THREE.Group {
   const b = new Build(), n = Math.max(1, Math.round(len));
   switch (kind) {
@@ -117,6 +140,12 @@ export function makeEdge(kind: EdgeKind, len = 1): THREE.Group {
     case 'wall': b.box(len, 0.94, 0.2, 0, 0.47, 0, 0xa8553f).box(len, 0.06, 0.26, 0, 0.97, 0, 0x9e958a); for (let y = 0.12; y < 0.9; y += 0.12) b.box(len + 0.004, 0.012, 0.204, 0, y, 0, 0x8a4533); break;
     case 'hedge': b.box(len, 0.9, 0.34, 0, 0.45, 0, 0x356b2e, { tx: 1, tz: 0.82 }); for (let x = -len / 2 + 0.2; x < len / 2; x += 0.3) b.lump(0.3, 0.2, x, 0.9, (Math.round(x * 9) % 2) * 0.05, 0x3f7a35); break;
     case 'ladder': for (const z of [-0.16, 0.16]) b.box(0.04, 1.3, 0.04, 0, 0.65, z, STEEL); for (let y = 0.12; y < 1.0; y += 0.16) b.box(0.03, 0.03, 0.32, 0, y, 0, STEEL); for (const z of [-0.16, 0.16]) b.box(0.3, 0.04, 0.04, -0.13, 1.28, z, STEEL); for (const y of [0.3, 0.9]) b.box(0.1, 0.03, 0.03, -0.05, y, 0.16, STEEL).box(0.1, 0.03, 0.03, -0.05, y, -0.16, STEEL); break;
+    // an iron railing, the height of the rail (it is vaulted the same): a post at each end, a hand rail, a foot rail and bars between
+    case 'railing': for (const sg of [-1, 1]) b.box(0.06, 0.5, 0.06, sg * (len / 2 - 0.03), 0.25, 0, DK); b.box(len - 0.12, 0.045, 0.045, 0, 0.47, 0, DK).box(len - 0.12, 0.03, 0.03, 0, 0.1, 0, DK); for (let x = -len / 2 + 1 / 6 + 1 / 6; x < len / 2 - 0.2; x += 1 / 3) b.box(0.024, 0.34, 0.024, x, 0.285, 0, DK); break;
+    // a row of bollards on the line between two cells: people and shots pass between, cars do not
+    case 'posts': return G(bollards(len));
+    // a low wall, waist high (0.6): brick in courses under a stone coping; it is vaulted, and it stops a shot
+    case 'low': b.box(len, 0.54, 0.18, 0, 0.27, 0, 0xa8553f).box(len, 0.06, 0.24, 0, 0.57, 0, 0x9e958a); for (let y = 0.11; y < 0.5; y += 0.11) b.box(len + 0.004, 0.012, 0.184, 0, y, 0, 0x8a4533); break;
     case 'door': case 'doorOpen': {
       b.box(0.08, 1.0, 0.08, -0.34, 0.5, 0, 0x5b4630).box(0.08, 1.0, 0.08, 0.34, 0.5, 0, 0x5b4630).box(0.76, 0.08, 0.08, 0, 0.96, 0, 0x5b4630);
       const open = kind === 'doorOpen', leaf = new Build().box(0.6, 0.9, 0.04, 0.3, 0.46, 0, 0x7a4a2b).box(0.5, 0.3, 0.045, 0.3, 0.66, 0, 0x8a5733).box(0.05, 0.05, 0.08, 0.52, 0.45, 0, PAL.brass).mesh();

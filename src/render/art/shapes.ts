@@ -69,6 +69,19 @@ export class Build {
     return this.add(BOX, Math.hypot(x1 - x0, y1 - y0) + thick * 0.5, thick, thick, (x0 + x1) / 2, (y0 + y1) / 2, z, color, { rz: Math.atan2(y1 - y0, x1 - x0) });
   }
 
+  /**
+   * A flat four-cornered face, seen from the side on which its corners run anticlockwise: two triangles and no thickness.
+   * For skins laid over a wall that is already there (the fronts of the game's blocks, src/render/blocks.ts), where a box would spend ten triangles nobody sees.
+   */
+  quad(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, color: number, tone = 1) {
+    this.c.setHex(color).multiplyScalar(tone);
+    this.pieces.push(this.pos.length / 3, 6);
+    this.pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz);
+    for (let i = 0; i < 6; i++) this.col.push(this.c.r, this.c.g, this.c.b);
+    this.tris += 2;
+    return this;
+  }
+
   /** A faceted lump, d across and h high: tree tops and shrubs. */
   lump(d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(LUMP, d, h, d, x, y, z, color, o); }
 

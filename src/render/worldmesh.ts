@@ -7,8 +7,10 @@ import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
 import { lightGreen, sigDir, LanePt } from '../sim/lanes';
 import { buildDeco } from './deco';
+import { buildBlocks, BlockSkins } from './blocks';
 import { makeTree } from './art/props';
 import { makeTrafficLight, makeEdge, EdgeKind } from './art/street';
+import { makeGround, RAMP_TOP, RAMP_SIDE } from './ground';
 
 // (0 to 10 are the muted town colours; 11 to 17 are pastels for seaside fronts: pink, mint, sky, peach, lemon, lilac, white)
 const BUILDING = [0xb9a48c, 0x9c8f86, 0xa8553f, 0x7d8a99, 0xc2b280, 0x8a6f5a, 0x6e7f80, 0xb07d62, 0x9aa7ad, 0x7b6d8d, 0xa3a380,
@@ -192,6 +194,8 @@ export interface WorldMeshes {
   cut: CutUniforms;
   group: THREE.Group; water: THREE.Mesh; lights: THREE.InstancedMesh; lightInfo: { inter: number; dir: number }[];
   update(time: number): void;
+  /** The buildings' fronts and roofs (src/render/blocks.ts), where the map has buildings. */
+  blocks: BlockSkins | null;
   /** Hide a glass block or thin edge that the simulation just broke. */
   onBreak(e: Extract<Ev, { t: 'break' }>): void;
   /** Put back every pane and rail broken so far (a new match starts on a mended map). */
@@ -272,6 +276,10 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const W = w.w, H = w.h, LV = w.lv, G = w.ground;
   const flat = new Builder(), walls = new Builder(), marks = new Builder(), smooth = new SmoothBuilder();
   const cut: CutUniforms = { uFocus: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uCutH: { value: 1e6 }, uCover: { value: 0 }, uOverR: { value: 7 }, uLineR: { value: 0 } };
+  // the buildings are drawn for themselves (fronts, roofs, landmarks): their cells are left out of the plain blocks below
+  const skins = buildBlocks(map, m => cutaway(m, cut));
+  // the ground and what lies on it (ground.ts): it takes the tops and banks of the ground as the blocks are walked, and draws the rest from the map
+  const gnd = makeGround(map, mat => cutaway(mat, cut));
   const glass: { x: number; y: number; l: number }[] = [];
   const edges: { x: number; y: number; l: number; d: number; t: number }[] = [];
   const trees: { x: number; y: number; z: number }[] = [];
@@ -318,7 +326,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
       for (let x = 0; x < W; x++) {
         const i = w.idx(x, y, l);
         const s = w.shape[i];
-        if (!s) continue;
+        if (!s || gnd.hides(x, y, l)) continue;
+        if (s === Shape.Cube && skins && skins.owns(x, y, l)) continue;
         const tint = w.tint[i];
         const m = (w.mat[i] === Mat.Road || w.mat[i] === Mat.Pavement) && l === G - 1 && under.has(w.i2(x, y)) ? groundNear(x, y) : w.mat[i];
         if (m === Mat.Tree) { trees.push({ x: x + 0.5, y: y + 0.5, z: l }); continue; }
@@ -326,7 +335,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
         if (s === Shape.Slab) {
           if (m === Mat.Water) continue; // drawn by the water plane
           const top = matColor(m, tint, true), side = matColor(m, tint, false);
-          flat.quad([[x, y, l + 0.5], [x, y + 1, l + 0.5], [x + 1, y + 1, l + 0.5], [x + 1, y, l + 0.5]], top);
+          if (!gnd.top(m, x, y, l + 0.5, 1)) flat.quad([[x, y, l + 0.5], [x, y + 1, l + 0.5], [x + 1, y + 1, l + 0.5], [x + 1, y, l + 0.5]], top);
           for (const sd of SIDE) {
             if (cube(x + sd.dx, y + sd.dy, l)) continue;
             const ax = x + sd.a[0], ay = y + sd.a[1], bx = x + sd.b[0], by = y + sd.b[1];
@@ -345,11 +354,11 @@ export function buildWorld(map: GameMap): WorldMeshes {
           continue;
         }
         if (s >= Shape.StairN && s <= Shape.StairW) {
-          // four treads rising towards the stair's direction
+          // eight treads rising towards the stair's direction, in two tones turn about, as the lab draws a flight (art/ground.ts makeStairs)
           const d = rampDir(s);
-          const top = matColor(m, tint, true), side = matColor(m, tint, false);
-          for (let k = 0; k < 4; k++) {
-            const a = k / 4, b = (k + 1) / 4, hgt = l + b;
+          const top0 = matColor(m, tint, true), top1 = new THREE.Color(top0).multiplyScalar(1.12).getHex(), side = matColor(m, tint, false);
+          for (let k = 0; k < 8; k++) {
+            const a = k / 8, b = (k + 1) / 8, hgt = l + b, top = k % 2 ? top0 : top1;
             let x0 = x, x1 = x + 1, y0 = y, y1 = y + 1;
             if (d === 0) { y1 = y + 1 - a; y0 = y + 1 - b; } else if (d === 2) { y0 = y + a; y1 = y + b; }
             else if (d === 1) { x0 = x + a; x1 = x + b; } else { x1 = x + 1 - a; x0 = x + 1 - b; }
@@ -384,7 +393,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
               if (!cube(x - 1, y, l)) flat.quad([[x, y, z], [x, y + 1, z], [x + t, y + 1, z], [x + t, y, z]], lip);
               if (!cube(x + 1, y, l)) flat.quad([[x + 1 - t, y, z], [x + 1 - t, y + 1, z], [x + 1, y + 1, z], [x + 1, y, z]], lip);
             }
-            flat.quad([[x, y, l + 1], [x, y + 1, l + 1], [x + 1, y + 1, l + 1], [x + 1, y, l + 1]], col);
+            if (!gnd.top(m, x, y, l + 1, up > 0 && m !== Mat.Road ? Math.min(1.3, 0.9 + up * 0.05) : 1)) flat.quad([[x, y, l + 1], [x, y + 1, l + 1], [x + 1, y + 1, l + 1], [x + 1, y, l + 1]], col);
           }
           // a plain floor under buildings, seen only when the cutaway opens them up
           if (l === G - 1 && cube(x, y, l + 1)) flat.quad([[x, y, l + 1], [x, y + 1, l + 1], [x + 1, y + 1, l + 1], [x + 1, y, l + 1]], 0x2b2d31);
@@ -394,12 +403,13 @@ export function buildWorld(map: GameMap): WorldMeshes {
             const ax = x + sd.a[0], ay = y + sd.a[1], bx = x + sd.b[0], by = y + sd.b[1];
             const p = [[ax, ay, l + 1], [ax, ay, l], [bx, by, l], [bx, by, l + 1]];
             if (m === Mat.Wall && l >= 2) walls.quad(p, matColor(m, tint, false), [[0, 1], [0, 0], [1, 0], [1, 1]]);
-            else flat.quad(p, matColor(m, tint, false));
+            else if (!gnd.side(m, x, y, l, sd.dx, sd.dy)) flat.quad(p, matColor(m, tint, false));
           }
         } else if (isRamp(s)) {
           // ramp: sloped top plus filled sides
           const h = (fx: number, fy: number) => l + rampT(s, fx, fy);
-          const top = matColor(m, tint, true), side = matColor(m, tint, false);
+          // (a car ramp is dark, with yellow painted on it: ground.ts)
+          const top = m === Mat.Ramp ? RAMP_TOP : matColor(m, tint, true), side = m === Mat.Ramp ? RAMP_SIDE : matColor(m, tint, false);
           flat.quad([[x, y, h(0, 0)], [x, y + 1, h(0, 1)], [x + 1, y + 1, h(1, 1)], [x + 1, y, h(1, 0)]], top);
           for (const sd of SIDE) {
             const ha = h(sd.a[0], sd.a[1]), hb = h(sd.b[0], sd.b[1]);
@@ -564,61 +574,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
     const ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
     marks.quad([[ax, ay, z(ax, ay)], [ax, by, z(ax, by)], [bx, by, z(bx, by)], [bx, ay, z(bx, ay)]], color);
   };
-  // a mark lying along a bent lane: centred at (cx, cy), running half-length hl along (ux, uy) and half-width hw across
-  const slip = (cx: number, cy: number, ux: number, uy: number, hl: number, hw: number, zr: number, color: number) => {
-    const vx = -uy, vy = ux;
-    const pt = (a: number, b: number) => { const x = cx + ux * a * hl + vx * b * hw, y = cy + uy * a * hl + vy * b * hw; const g = w.surface(x, y, zr + 0.6); return [x, y, (Math.abs(g - zr) < 1.2 ? g : zr) + e]; };
-    marks.quad([pt(-1, -1), pt(-1, 1), pt(1, 1), pt(1, -1)], color);
-  };
   const LP: LanePt = { x: 0, y: 0, z: 0, hx: 0, hy: 0 };
-  for (const sg of lg.segs) {
-    if (sg.pts) {
-      // a bent lane: the same paint, laid along the lane's own line
-      for (let a = 0.5; a < sg.len; a += 1) {
-        lg.pointAt(sg, a, LP);
-        const px = LP.x, py = LP.y, hx = LP.hx, hy = LP.hy, lx = hy, ly = -hx;
-        const nb = lg.segAt(px + lx, py + ly, LP.z + e);
-        if (!nb || nb === sg) continue;
-        const nh = lg.headingAt(nb, lg.along(nb, px + lx, py + ly)), dot = Math.cos(nh) * hx + Math.sin(nh) * hy;
-        if (dot > 0.7) slip(px + lx * 0.5, py + ly * 0.5, hx, hy, 0.22, 0.03, LP.z, 0xd8d8d8);
-        else if (dot < -0.7 && sg.id < nb.id) slip(px + lx * 0.5, py + ly * 0.5, hx, hy, 0.52, 0.04, LP.z, 0xd8b400);
-      }
-      if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) {
-        lg.pointAt(sg, sg.len - 0.07, LP);
-        slip(LP.x, LP.y, LP.hx, LP.hy, 0.06, 0.45, LP.z, 0xd8d8d8);
-      }
-      continue;
-    }
-    const dx = DIRX[sg.dir], dy = DIRY[sg.dir];
-    const lx = dy, ly = -dx; // left of the direction of travel
-    for (let i = 0; i < sg.len; i++) {
-      const cx = sg.ax + dx * (i + 0.5), cy = sg.ay + dy * (i + 0.5);
-      const zA = lg.zAt(sg, i), zB = lg.zAt(sg, i + 1);
-      const sx = sg.ax + dx * i, sy = sg.ay + dy * i; // where this block of lane starts
-      // The lane graph only knows a lane's height at its two ends, and a long lane is not one
-      // even slope (an expressway is flat, then drops at its ramp). So the paint takes the height
-      // of the road surface itself, looked up just inside the block so a corner on a boundary
-      // reads this block and not the next; the lane's own estimate says roughly where to look.
-      const z = (px: number, py: number) => {
-        const est = zA + (zB - zA) * Math.max(0, Math.min(1, (px - sx) * dx + (py - sy) * dy));
-        const qx = px + (cx - px) * 0.04, qy = py + (cy - py) * 0.04;
-        let g = w.surface(qx, qy, Math.max(zA, zB, est) + 0.6);
-        if (Math.abs(g - est) > 1.2) g = est; // nothing sensible there: fall back on the estimate
-        return g + e;
-      };
-      const nb = lg.segAt(cx + lx, cy + ly, Math.max(zA, zB) + e);
-      if (!nb) continue;
-      const ex = cx + lx * 0.5, ey = cy + ly * 0.5; // midpoint of the shared edge
-      if (nb.dir === sg.dir) strip(ex - dx * 0.22 - lx * 0.03, ey - dy * 0.22 - ly * 0.03, ex + dx * 0.22 + lx * 0.03, ey + dy * 0.22 + ly * 0.03, z, 0xd8d8d8);
-      else if (nb.dir === ((sg.dir + 2) & 3) && sg.id < nb.id) strip(ex - dx * 0.5 - lx * 0.04, ey - dy * 0.5 - ly * 0.04, ex + dx * 0.5 + lx * 0.04, ey + dy * 0.5 + ly * 0.04, z, 0xd8b400);
-    }
-    // stop line where the lane meets a junction that controls it
-    if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) {
-      const bx = sg.bx - dx * 0.07, by = sg.by - dy * 0.07;
-      const sz = w.surface(bx, by, sg.bz + 0.6);
-      strip(bx - dx * 0.06 - lx * 0.45, by - dy * 0.06 - ly * 0.45, bx + dx * 0.06 + lx * 0.45, by + dy * 0.06 + ly * 0.45, (Math.abs(sz - sg.bz) < 1.2 ? sz : sg.bz) + e, 0xd8d8d8);
-    }
-  }
+  // (lane lines, stop lines, crossings, arrows, bays and covers are painted by ground.ts, from the same lane graph)
 
   // helipads: a white box with an H in it wherever a helicopter is parked
   for (const s of map.parking) {
@@ -637,12 +594,15 @@ export function buildWorld(map: GameMap): WorldMeshes {
   wallMesh.receiveShadow = true; wallMesh.castShadow = true;
   const markMesh = marks.mesh(cutaway(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cut));
   group.add(flatMesh, wallMesh, markMesh);
+  markMesh.visible = marks.pos.length > 0;
+  gnd.finish(group);
   if (ribbons.length) {
     const roadMesh = roadB.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), cut));
     roadMesh.receiveShadow = true;
     group.add(roadMesh);
   }
   buildDeco(w, group);
+  if (skins) group.add(skins.group);
   if (!smooth.empty) {
     const smoothMesh = smooth.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true));
     // (it takes shadows but casts none: a curved surface that shadows itself comes out in blotches on its shaded side)
@@ -650,24 +610,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
     group.add(smoothMesh);
   }
 
-  // water surface
-  const wc = document.createElement('canvas');
-  wc.width = 64; wc.height = 64;
-  const g = wc.getContext('2d')!;
-  g.fillStyle = '#1d6fa5'; g.fillRect(0, 0, 64, 64);
-  for (let i = 0; i < 40; i++) {
-    g.fillStyle = i % 2 ? 'rgba(120,190,230,0.35)' : 'rgba(10,50,90,0.35)';
-    g.fillRect((i * 37) % 64, (i * 53) % 64, 10 + (i % 5) * 3, 2);
-  }
-  const wt = new THREE.CanvasTexture(wc);
-  wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
-  wt.repeat.set(W / 4, H / 4);
-  wt.colorSpace = THREE.SRGBColorSpace;
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(W + 80, H + 80), new THREE.MeshLambertMaterial({ map: wt }));
-  water.rotation.x = -Math.PI / 2;
-  water.position.set(W / 2, 1.5, H / 2);
-  water.receiveShadow = true;
-  group.add(water);
+  // the water, its shallows and what lies beyond the map are the ground's (ground.ts)
+  const water = gnd.water;
 
   // billboards: a board on two legs, with its message painted on both faces. The legs stand
   // wide apart where there is ground for both at the board's foot (a roof); on a post, they
@@ -813,21 +757,24 @@ export function buildWorld(map: GameMap): WorldMeshes {
   group.add(glassMesh);
 
   // thin edges: one instanced box per edge
+  // (a rail at street level, along the water and round the market, is drawn as an iron railing: a kind of its own here, not one the simulation knows)
+  const RAILING = 100;
   for (let l = 0; l < LV; l++)
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = w.idx(x, y, l);
         const mask = w.edgeMask[i];
         if (!mask) continue;
-        for (let d = 0; d < 4; d++) if (mask & (1 << d)) edges.push({ x, y, l, d, t: w.edgeType[i] });
+        if (gnd.hides(x, y, l)) continue; // (the low wall round a stall or a planter is part of it)
+        for (let d = 0; d < 4; d++) if (mask & (1 << d)) edges.push({ x, y, l, d, t: w.edgeType[i] === Edge.Rail && l === G ? RAILING : w.edgeType[i] });
       }
   // Rails, fences, iron fences, walls and ladders are the lab's (src/render/art/street.ts), one
   // block of each stamped along the edge; the rest (doors, posts, low kerbs, and the parapet of a
   // road ramp) are still plain boxes. They are drawn in patches of the map, so that the patches
   // out of view cost nothing.
-  const LAB_EDGE: Record<number, EdgeKind> = { [Edge.Rail]: 'rail', [Edge.Fence]: 'fence', [Edge.IronFence]: 'iron', [Edge.Wall]: 'wall', [Edge.Ladder]: 'ladder' };
+  const LAB_EDGE: Record<number, EdgeKind> = { [Edge.Rail]: 'rail', [Edge.Fence]: 'fence', [Edge.IronFence]: 'iron', [Edge.Wall]: 'wall', [Edge.Ladder]: 'ladder', [Edge.Posts]: 'posts', [Edge.Low]: 'low', [RAILING]: 'railing' };
   /** How far each stands in from the line between two cells, so that it is wholly on its own side. */
-  const LAB_INSET: Record<number, number> = { [Edge.Rail]: 0.47, [Edge.Fence]: 0.45, [Edge.IronFence]: 0.47, [Edge.Wall]: 0.37, [Edge.Ladder]: 0.47 };
+  const LAB_INSET: Record<number, number> = { [Edge.Rail]: 0.47, [Edge.Fence]: 0.45, [Edge.IronFence]: 0.47, [Edge.Wall]: 0.37, [Edge.Ladder]: 0.47, [Edge.Posts]: 0.39, [Edge.Low]: 0.38, [RAILING]: 0.47 };
   const PATCH = 48;
   const edgeAt = new Map<number, { mesh: THREE.InstancedMesh; i: number }>();
   const ecol = new THREE.Color();
@@ -902,7 +849,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const col = new THREE.Color();
   let lastSec = -1;
   const update = (time: number) => {
-    wt.offset.set(time * 0.012, time * 0.02);
+    if (skins) skins.update(time);
+    gnd.update(time);
     const sec = Math.floor(time * 2);
     if (sec === lastSec) return;
     lastSec = sec;
@@ -916,7 +864,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
   };
   update(0);
-  return { cut, group, water, lights, lightInfo, update, onBreak, mend };
+  return { cut, group, water, lights, lightInfo, update, onBreak, mend, blocks: skins };
 }
 
 /** Top-down colour image of the map for the minimap. */

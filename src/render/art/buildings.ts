@@ -23,7 +23,7 @@ export const STYLES: Record<BuildingKind, string[]> = {
 export interface BuildingArt { group: THREE.Group; tris: number; /** The windows that are lit at night: shown only then. */ lit: THREE.Mesh; w: number; d: number; style: string }
 
 const GLASS = 0x2c3f55, GLASS_PALE = 0x5d7c9c, DARK = 0x2b2f33, DOOR = 0x2a190e, GRAVEL = 0x7d7a73, TAR = 0x3f4247, METAL = 0x9aa7ad, WHITE = 0xf2efe6, PATIO = 0xb5ab98, STONE = 0xcfc8b8, STEP = 0x9e958a;
-const WALLS: Record<BuildingKind, number[]> = {
+export const WALLS: Record<BuildingKind, number[]> = {
   office: [0x7d8a99, 0x8fa3b5, 0x9aa7ad, 0x6e7f80, 0xb9a48c],
   flats: [0xb9704f, 0xb07d62, 0x8a6f5a, 0x9c8f86, 0xc2b280],
   tenement: [0xa8553f, 0x9a4a38, 0xb0603f, 0x8a4a36],
@@ -37,6 +37,30 @@ const WALLS: Record<BuildingKind, number[]> = {
 const ACCENTS = [0x7a1f1f, 0x1e5631, 0x1b4f72, 0x5d4037, 0x2c3e50], TILES = [0xa9573f, 0x8a4a36, 0x5d6d7e, 0x7b5a3a];
 const tone = (c: number, k: number) => new THREE.Color(c).multiplyScalar(k).getHex();
 type Face = 'f' | 'b' | 'l' | 'r';
+
+/**
+ * One of the things that stand on a flat roof, its foot at height y: an air unit, a stair hut, a water tank, vents, a skylight, an aerial, a dish, solar panels, a hoarding.
+ * `low` and `rim` are the building's darker and paler tones (the hut is made of them). Shared with the game's blocks (src/render/blocks.ts).
+ */
+export function roofPart(b: Build, what: string, x: number, y: number, z: number, low: number, rim: number, boardC = 0xd9a514) {
+  switch (what) {
+    case 'air': b.box(0.7, 0.4, 0.5, x, y + 0.2, z, METAL).box(0.5, 0.02, 0.34, x, y + 0.41, z, DARK); break;
+    case 'hut': b.box(0.9, 0.8, 0.9, x, y + 0.4, z, low).box(0.96, 0.05, 0.96, x, y + 0.825, z, rim).box(0.04, 0.6, 0.4, x - 0.47, y + 0.3, z, DOOR); break;
+    case 'tank':
+      b.prism(8, 0.7, 0.6, x, y + 0.75, z, 0x6f5a3a).prism(8, 0.74, 0.05, x, y + 1.075, z, 0x5a4830, { tx: 0.3, tz: 0.3 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, 0.46, 0.06, x + sx * 0.24, y + 0.23, z + sz * 0.24, DARK);
+      break;
+    case 'vents': for (const q of [-0.18, 0.18]) b.prism(6, 0.14, 0.34, x + q, y + 0.17, z, METAL).prism(6, 0.2, 0.05, x + q, y + 0.365, z, DARK); break;
+    case 'skylight': b.box(0.96, 0.06, 0.66, x, y + 0.03, z, rim).box(0.86, 0.07, 0.56, x, y + 0.035, z, 0x9fd3e6); break;
+    case 'aerial': b.box(0.03, 1.1, 0.03, x, y + 0.55, z, DARK); for (const q of [0.7, 0.9]) b.box(0.4 - (q - 0.7), 0.02, 0.02, x, y + q, z, DARK); break;
+    case 'dish': b.box(0.05, 0.3, 0.05, x, y + 0.15, z, DARK).prism(8, 0.44, 0.04, x, y + 0.36, z + 0.05, WHITE, { rx: 0.7 }); break;
+    case 'solar': for (const q of [-0.5, 0, 0.5]) b.box(0.44, 0.03, 0.6, x + q, y + 0.16, z, 0x1b2a4a, { rx: 0.38 }).box(0.04, 0.24, 0.04, x + q, y + 0.12, z - 0.2, DARK).box(0.04, 0.08, 0.04, x + q, y + 0.04, z + 0.22, DARK); break;
+    case 'board': // a hoarding on legs, facing the street
+      for (const q of [-0.6, 0.6]) b.box(0.07, 0.5, 0.07, x + q, y + 0.25, z, DARK);
+      b.box(1.7, 0.8, 0.07, x, y + 0.9, z, DARK).box(1.56, 0.66, 0.02, x, y + 0.9, z + 0.04, boardC).box(0.9, 0.14, 0.02, x - 0.2, y + 1.0, z + 0.05, WHITE).box(0.5, 0.1, 0.02, x - 0.4, y + 0.78, z + 0.05, WHITE);
+      break;
+  }
+}
 
 export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
   // (a generator that gives quite different runs for seeds that are next to each other, so that two buildings of a kind do not come out alike)
@@ -165,25 +189,7 @@ export function makeBuilding(kind: BuildingKind, seed = 1): BuildingArt {
     const n = int(4, 6); for (let i = 0; i < n; i++) panel('f', x + (i - (n - 1) / 2) * 0.17, y, 0.1, 0.13, WHITE, 0.062);
   };
   // ---- things that stand on a flat roof
-  const roofThing = (what: string, x: number, y: number, z: number) => {
-    switch (what) {
-      case 'air': b.box(0.7, 0.4, 0.5, x, y + 0.2, z, METAL).box(0.5, 0.02, 0.34, x, y + 0.41, z, DARK); break;
-      case 'hut': b.box(0.9, 0.8, 0.9, x, y + 0.4, z, low).box(0.96, 0.05, 0.96, x, y + 0.825, z, rim).box(0.04, 0.6, 0.4, x - 0.47, y + 0.3, z, DOOR); break;
-      case 'tank':
-        b.prism(8, 0.7, 0.6, x, y + 0.75, z, 0x6f5a3a).prism(8, 0.74, 0.05, x, y + 1.075, z, 0x5a4830, { tx: 0.3, tz: 0.3 });
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, 0.46, 0.06, x + sx * 0.24, y + 0.23, z + sz * 0.24, DARK);
-        break;
-      case 'vents': for (const q of [-0.18, 0.18]) b.prism(6, 0.14, 0.34, x + q, y + 0.17, z, METAL).prism(6, 0.2, 0.05, x + q, y + 0.365, z, DARK); break;
-      case 'skylight': b.box(0.96, 0.06, 0.66, x, y + 0.03, z, rim).box(0.86, 0.07, 0.56, x, y + 0.035, z, 0x9fd3e6); break;
-      case 'aerial': b.box(0.03, 1.1, 0.03, x, y + 0.55, z, DARK); for (const q of [0.7, 0.9]) b.box(0.4 - (q - 0.7), 0.02, 0.02, x, y + q, z, DARK); break;
-      case 'dish': b.box(0.05, 0.3, 0.05, x, y + 0.15, z, DARK).prism(8, 0.44, 0.04, x, y + 0.36, z + 0.05, WHITE, { rx: 0.7 }); break;
-      case 'solar': for (const q of [-0.5, 0, 0.5]) b.box(0.44, 0.03, 0.6, x + q, y + 0.16, z, 0x1b2a4a, { rx: 0.38 }).box(0.04, 0.24, 0.04, x + q, y + 0.12, z - 0.2, DARK).box(0.04, 0.08, 0.04, x + q, y + 0.04, z + 0.22, DARK); break;
-      case 'board': // a hoarding on legs, facing the street
-        for (const q of [-0.6, 0.6]) b.box(0.07, 0.5, 0.07, x + q, y + 0.25, z, DARK);
-        b.box(1.7, 0.8, 0.07, x, y + 0.9, z, DARK).box(1.56, 0.66, 0.02, x, y + 0.9, z + 0.04, pick([0xd9a514, 0x1e8449, 0x2471a3, 0xc0392b])).box(0.9, 0.14, 0.02, x - 0.2, y + 1.0, z + 0.05, WHITE).box(0.5, 0.1, 0.02, x - 0.4, y + 0.78, z + 0.05, WHITE);
-        break;
-    }
-  };
+  const roofThing = (what: string, x: number, y: number, z: number) => roofPart(b, what, x, y, z, low, rim, what === 'board' ? pick([0xd9a514, 0x1e8449, 0x2471a3, 0xc0392b]) : 0);
   /** A flat roof in a colour, with a rim, and a few things scattered over it, one to each quarter. */
   const flatRoof = (y: number, c: number, things: string[]) => {
     b.box(w - 0.3, 0.02, d - 0.3, 0, y + 0.01, 0, c); parapet(y, w, d);

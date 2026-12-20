@@ -96,6 +96,25 @@ export function bricks(b: Build, len: number, h: number, thick: number, color: n
   }
 }
 
+/**
+ * The same wall as `bricks`, as flat faces: a skin laid over a wall that is already there (the game's blocks, src/render/blocks.ts), at a
+ * sixth of the triangles. `face` lays one rectangle from a0 to a1 along the wall and from y0 to y1 up it, standing `out` proud of it.
+ */
+export function brickFaces(face: (a0: number, y0: number, a1: number, y1: number, out: number, color: number, tone: number) => void, a0: number, a1: number, y0: number, y1: number, color: number, seed = 1, course = 0.25, brick = 0.62) {
+  let sd = (Math.round(a0 * 977 + y0 * 131 + (a1 - a0) * 71) + seed * 7919) | 0;
+  const rnd = () => { sd = (sd * 1664525 + 1013904223) | 0; return ((sd >>> 8) & 0xffff) / 0xffff; };
+  const rows = Math.max(1, Math.round((y1 - y0) / course)), ch = (y1 - y0) / rows, g = 0.02;
+  face(a0, y0, a1, y1, 0.004, color, 0.62); // the mortar
+  for (let r = 0; r < rows; r++) {
+    let at = a0 - (r % 2 ? brick / 2 : 0);
+    while (at < a1 - 0.001) {
+      const a = Math.max(at, a0), e = Math.min(at + brick, a1);
+      if (e - a - g > 0.03) face(a + g / 2, y0 + r * ch + g / 2, e - g / 2, y0 + (r + 1) * ch - g / 2, 0.012, color, 0.86 + rnd() * 0.22);
+      at += brick;
+    }
+  }
+}
+
 /** A low fence of a given length, running along x and centred. */
 export function makeFence(kind: FenceKind, len: number): PropArt {
   const b = new Build(), g = new THREE.Group(), H = FENCE_H;

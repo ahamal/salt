@@ -33,6 +33,8 @@ const TILTS = [0.7, 0.62, 0.54, 0.46, 0.38, 0.3, 0.22, 0.14];
 
 export class Renderer {
   three: THREE.WebGLRenderer;
+  /** A camera set by hand from the console (window.__game.renderer.debugCam = { x, y, h, tilt }): where it looks, how far off it is, and how far it leans from straight down. */
+  debugCam: { x: number; y: number; h: number; tilt?: number } | null = null;
   scene = new THREE.Scene();
   /** Builds the vehicle and people models, and owns the shared box and materials. */
   models = new Models(this.scene);
@@ -287,6 +289,8 @@ export class Renderer {
       this.camera.position.set(ax - fx * dist * Math.sin(tilt), this.cam.z + dist * Math.cos(tilt), ay - fy * dist * Math.sin(tilt));
       this.camera.lookAt(ax, this.cam.z, ay);
     }
+    // (for looking a map over while it is being made: a camera set by hand, straight down or leaning)
+    if (this.debugCam) { const d = this.debugCam, t = d.tilt ?? 0; this.camera.up.set(0, t ? 1 : 0, t ? 0 : -1); this.camera.position.set(d.x, d.h * Math.cos(t), d.y + d.h * Math.sin(t)); this.camera.lookAt(d.x, 0, d.y); }
     this.viewW = 2 * this.cam.h * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
     // cutaway: dissolve whatever is over the player's head or between the camera and the player
     {

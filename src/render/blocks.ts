@@ -37,6 +37,8 @@ interface Rec {
   x0: number; y0: number; x1: number; y1: number; base: number;
   /** 0 nowhere in particular, 1 Old Town, 2 Glass Row, 3 Docklands, 4 Boardwalk. */
   quarter: number;
+  /** A shed you can go into (a body shop, a depot): its roof is a slab the simulation makes of another stuff, and is drawn here with the walls. */
+  hollow?: boolean;
 }
 /** A stretch of wall that shows: `n` cells along one side, from storey k0 up to k1, starting at cell (x, y) and running to the right as seen from outside. */
 interface Run { rec: Rec; d: number; x: number; y: number; n: number; k0: number; k1: number; inside: boolean; top: boolean; front: boolean; sign: boolean; blank: boolean[] }
@@ -227,6 +229,10 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
   const lights = (i: number, k: number) => hsh(r.x + i * DIRY[r.d] * -1 + r.d * 57, r.y + i * DIRX[r.d] + 13, k, rec.seed) < 0.4;
   const open = (i: number) => i >= 0 && i < n && !r.blank[i];
   let doorA = -1;
+  /** A hall with a balcony over its door carries its name high on the front, in place of the top floor's middle windows. */
+  const highSign = r.sign && !!rec.sign && front && rec.place === 'cityhall' && r.k0 === 0 && H >= 3;
+  /** On a parade of shops, the house in the middle carries the parade's name on a deep board in place of its first-floor windows, clear of the awning. */
+  const signSpan = m >= 4 && n / m < 3 ? 2 : 1, signHouse = r.sign && !!rec.sign && front && s.ground === 'shops' && H >= 2 ? Math.floor((m - signSpan) / 2) : -1;
   const putWin = (a: number, y: number, i: number, k: number, upper: boolean) => {
     const on = lights(i, k);
     if (s.up === 'sash') f.sash(a, y, on, upper && front && hsh(r.x + i, r.y - i, k, 91) < s.ac, s.trim);
@@ -242,7 +248,7 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
     paint(f, a0, a1, shop ? 1 : 0, H, wall, brick, cx * 31 + cy);
     if (s.timber) for (let y = 0.125; y < H - 0.2; y += 0.125) f.q(a0, y, a1, y + 0.014, 0.012, wall, 0.86);     // boards laid one over the next
     if (s.joints && street) for (let y = 0.37; y < 0.95; y += 0.2) f.q(a0, y, a1, y + 0.014, 0.012, wall, 0.84);   // the joints of big stones on the ground floor
-    if (j > 0 && s.houseW) f.q(a0 - 0.03, 0, a0 + 0.03, H - s.cornH, 0.06, IRON);                                   // a rainwater pipe between one house and the next
+    if (j > 0 && s.houseW) f.q(a0 - 0.03, 0, a0 + 0.03, j > signHouse && j < signHouse + signSpan ? 1.08 : H - s.cornH, 0.06, IRON);                                   // a rainwater pipe between one house and the next
     if (s.stripe !== undefined) f.q(a0, H - 0.3, a1, H - 0.18, 0.024, s.stripe);
     // ---- the ground floor on the street
     const taken = new Set<number>();
@@ -251,7 +257,7 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
       f.shopFront(a0 + 0.08, a1 - 0.08, shopC, tone(s.low, 1.5), hsh(cx, cy, 5) < 0.5);
       f.q(a0, 0, a0 + 0.07, 0.98, 0.03, s.low, 0.8); f.q(a1 - 0.07, 0, a1, 0.98, 0.03, s.low, 0.8);
       f.awning(a0 + 0.1, a1 - 0.1, 0.9, 0.36, shopC, hsh(cx, cy, 6) < 0.5);
-      if (H > 1 && !(r.sign && rec.sign && j === Math.floor(m / 2))) f.nameBoard(a0 + 0.12, a1 - 0.12, 1.17, tone(shopC, 0.6), 3 + Math.floor(hsh(cx, cy, 7) * 3) + (len > 2 ? 2 : 0));
+      if (H > 1 && !(r.sign && rec.sign && (signHouse >= 0 ? j >= signHouse && j < signHouse + signSpan : j === Math.floor(m / 2)))) f.nameBoard(a0 + 0.12, a1 - 0.12, 1.17, tone(shopC, 0.6), 3 + Math.floor(hsh(cx, cy, 7) * 3) + (len > 2 ? 2 : 0));
       for (let i = a0; i < a1; i++) taken.add(i);
     } else if (front && s.ground === 'glass') {
       // a glazed front: tall panes between thin posts on a low base, and a pair of doors in the middle
@@ -278,6 +284,13 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
         const want = hsh(cx, cy, 9) < 0.5 ? a0 : a1 - 1, at = open(want) ? want : open(a0 + a1 - 1 - want) ? a0 + a1 - 1 - want : -1;
         if (at >= 0) { f.door(at + 0.5, dc, s.hood || brick ? STONE : rim, { hood: s.hood, fan: true }); taken.add(at); if (doorA < 0) doorA = at + 0.5; }
       }
+    } else if (street && !front && len >= 2 && s.ground !== 'glass') {
+      // round the back and the sides: a plainer door to each house (or one to a long plain wall), at street level, in a frame on a step
+      const want = a0 + Math.floor(hsh(cx, cy, r.d, 61) * len);
+      if ((s.houseW || j === 0) && open(want) && hsh(cx, cy, r.d, 62) < (s.houseW ? 0.7 : 1)) {
+        f.door(want + 0.5, tone(pickH(s.doorC, hsh(cx, cy, rec.seed, 63)), 0.8), brick ? STONE : rim, { wd: 0.46, ht: 0.76, fan: false });
+        taken.add(want);
+      }
     }
     // ---- windows
     for (let i = a0; i < a1; i++) {
@@ -287,13 +300,15 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
         if (g && taken.has(i)) continue;
         if (g && !street) continue;
         if (g && !front && hsh(r.x + i * 7, r.y + i * 3, r.d, 44) < 0.25) continue;                                 // (a blank bay here and there round the back)
+        if (signHouse >= 0 && j >= signHouse && j < signHouse + signSpan && r.k0 + k === 1) continue;
+        if (highSign && r.k0 + k === H - 1 && Math.abs(i + 0.5 - (doorA > 0 ? doorA : n / 2)) < 1.9) continue;      // (the name goes here)
         if (s.up === 'ribbon' && !g) continue;
         if (s.up === 'none' && !g) continue;
         putWin(i + 0.5, k + 0.5, i, k, !g);
       }
     }
     // ---- a shallow iron landing with a rail across the middle of a walk-up's front, at the first floor: what is left of a fire escape when nothing may stand far out from the wall
-    if (s.escape && front && H >= 2 && len >= 3 && open(a0 + 1) && open(a0 + len - 2)) {
+    if (s.escape && street && H >= 2 && len >= 3 && open(a0 + 1) && open(a0 + len - 2)) {
       const e0 = a0 + 0.95, e1 = a1 - 0.95;
       f.box((e0 + e1) / 2, 1.105, 0.12, e1 - e0, 0.03, 0.24, IRON); f.box((e0 + e1) / 2, 1.5, 0.225, e1 - e0, 0.03, 0.03, IRON);
       for (let i = 0, q = Math.round((e1 - e0) / 0.22); i <= q; i++) f.box(e0 + 0.01 + ((e1 - e0 - 0.02) * i) / q, 1.3, 0.225, 0.02, 0.38, 0.02, IRON);
@@ -317,7 +332,9 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
   if (front && s.extra) s.extra(f, r, doorA, H);
   // ---- the name
   if (r.sign && rec.sign && front) {
-    if (s.ground === 'shops') { const j = Math.floor(m / 2), a0 = cutAt(j), a1 = cutAt(j + 1); f.ledge(a0 + 0.1, a1 - 0.1, 1.04, 1.3, 0.05, DARK); text(f, rec.sign, (a0 + a1) / 2, 1.17, 0.058, a1 - a0 - 0.3, 0.2, DARK, 0xf2efe6, false); }
+    if (s.ground === 'shops' && signHouse >= 0) { const a0 = cutAt(signHouse), a1 = cutAt(signHouse + signSpan); f.ledge(a0 + 0.1, a1 - 0.1, 1.1, 1.66, 0.05, DARK); text(f, rec.sign, (a0 + a1) / 2, 1.38, 0.058, a1 - a0 - 0.34, 0.44, DARK, 0xf2efe6, false); }
+    else if (s.ground === 'shops') { const j = Math.floor(m / 2), a0 = cutAt(j), a1 = cutAt(j + 1); f.ledge(a0 + 0.1, a1 - 0.1, 1.04, 1.3, 0.05, DARK); text(f, rec.sign, (a0 + a1) / 2, 1.17, 0.058, a1 - a0 - 0.3, 0.2, DARK, 0xf2efe6, false); }
+    else if (highSign) { const a = doorA > 0 ? doorA : n / 2, wd = Math.min(n - 0.6, 3.2), y = H - 0.5; f.ledge(a - wd / 2 - 0.08, a + wd / 2 + 0.08, y - 0.22, y + 0.22, 0.05, DARK); text(f, rec.sign, a, y, 0.058, wd, 0.34, s.signBg, 0xffffff, s.signLit); }
     else if (rec.place === 'bank' && doorA > 0 && H >= 2) text(f, rec.sign, doorA, Math.min(H - 0.3, 2.2) + 0.17, 0.146, 3.4, 0.26, 0xcfc8b8, 0x3a332c, false);
     else {
       const a = doorA > 0 ? doorA : n / 2, wd = Math.min(n - 0.6, 2.6), y = H >= 2 ? 1.22 : H - 0.32;
@@ -361,6 +378,13 @@ function glassOffice(f: Fr, r: Run, tower: boolean, wall: number) {
 /** A warehouse: ribbed metal or brick, a roller door or two on the street, a row of high windows, its name painted high on the wall. */
 function warehouse(f: Fr, r: Run, wall: number, sign: string, text: (f: Fr, t: string, a: number, y: number, o: number, w: number, h: number, bg: number, fg: number, lit: boolean) => void, stripe = -1) {
   const n = r.n, H = r.k1 - r.k0, street = r.k0 === 0 && !r.inside, low = tone(wall, 0.72), rim = tone(wall, 1.18), brick = isBrick(wall), rec = r.rec;
+  if (r.inside) {
+    // the inside of a shed you can go into, seen when its roof is cut away: paler, ribbed, a yellow line along the foot
+    f.q(0, 0, n, H, 0, wall, 1.14);
+    for (let a = 0.25; a < n; a += 0.5) f.q(a - 0.025, 0.12, a + 0.025, H, 0.012, wall, 0.98);
+    f.q(0, 0, n, 0.12, 0.014, YELLOW);
+    return;
+  }
   paint(f, 0, n, 0, H, wall, brick, r.x * 31 + r.y);
   if (!brick) for (let a = 0.25; a < n; a += 0.5) f.q(a - 0.025, street ? 0.2 : 0, a + 0.025, H - 0.08, 0.012, wall, 0.86);
   if (street) f.ledge(0, n, 0, 0.2, 0.03, low, true);
@@ -377,7 +401,14 @@ function warehouse(f: Fr, r: Run, wall: number, sign: string, text: (f: Fr, t: s
       for (const s of [-1, 1]) f.q(i + 1 + s * 0.99 - 0.04, 0, i + 1 + s * 0.99 + 0.04, 0.5, 0.046, YELLOW);
     }
     const at = n - 1; if (n >= 2 && !taken.has(at) && !r.blank[at]) { f.door(at + 0.5, pickH(ACCENTS, hsh(rec.seed, 12)), rim, { wd: 0.45, fan: false }); taken.add(at); }
+  } else if (street && !r.inside && n >= 4) {
+    // round the back: a plain door, and on a long wall a roller door as well
+    const at = 1 + Math.floor(hsh(r.x, r.y, r.d, 13) * (n - 2));
+    if (!r.blank[at]) { f.door(at + 0.5, tone(pickH(ACCENTS, hsh(rec.seed, 12)), 0.8), rim, { wd: 0.45, fan: false }); taken.add(at); }
+    if (n >= 8 && H >= 2) { const q = at < n / 2 ? n - 3 : 2; if (!r.blank[q - 1] && !r.blank[q]) { f.roller(q, 1.6, 1.2, low); taken.add(q - 1); taken.add(q); } }
   }
+  // rainwater pipes down the wall, every so often
+  if (r.top && H >= 2) for (let a = 0.07; a < n; a += n > 9 ? 6 : n - 0.14) { const ai = Math.floor(a); if (r.blank[ai] || taken.has(ai)) continue; f.q(a - 0.03, street ? 0.2 : 0, a + 0.03, H - 0.08, 0.05, IRON); f.q(a - 0.06, H - 0.2, a + 0.06, H - 0.08, 0.06, IRON); }
   // high windows
   const wy = H >= 2 ? 1.52 : 0.62;
   for (let i = 0; i < n; i++) {
@@ -436,6 +467,12 @@ function needle(f: Fr, r: Run) {
   if (street) { f.ledge(0, n, 0, 0.6, 0.05, stone, true); f.q(0, 0.5, n, 0.6, 0.062, stone, 0.88); }
   f.ledge(0, n, H - 0.3, H, 0.06, stone, true);
   for (let i = 0; i < n; i++) for (let k = street ? 1 : 0; k < H; k++) if (hsh(r.d * 13 + i, k, 77) < 0.42) f.q(i + (i === 0 ? 0.22 : 0.05), k + 0.03, i + (i === n - 1 ? 0.78 : 0.95), k + 0.97, 0.008, LIT, 1, f.lit);
+  if (!r.front && street && n >= 4 && !r.blank[Math.floor(n / 2)]) {
+    // a side way in: a glass door in a stone surround, with a lamp each side
+    const a = n / 2; f.q(a - 0.5, 0, a + 0.5, 0.98, 0.066, stone); f.q(a - 0.38, 0, a + 0.38, 0.86, 0.074, GLASS_PALE); f.p(a, 0.43, 0.03, 0.86, WHITE, 0.082);
+    for (const s of [-1, 1]) { f.box(a + s * 0.68, 0.74, 0.08, 0.05, 0.05, 0.08, DARK); f.box(a + s * 0.68, 0.82, 0.1, 0.09, 0.14, 0.1, 0xfff2c0); }
+    f.box(a, 0.02, 0.15, 1.2, 0.04, 0.2, STEP);
+  }
   if (r.front && street) { const a = n / 2; f.q(a - 0.9, 0, a + 0.9, 0.9, 0.062, GLASS_PALE); for (const s of [-0.9, -0.3, 0.3, 0.9]) f.p(a + s, 0.45, 0.04, 0.9, WHITE, 0.074); f.ledge(a - 1.2, a + 1.2, 0.95, 1.02, 0.24, DARK); f.box(a, 0.02, 0.12, 2.2, 0.04, 0.24, STEP); }
 }
 
@@ -551,8 +588,19 @@ function shed(f: Fr, r: Run, wall: number) {
     return;
   }
   f.q(0, 0, n, H, 0, wall);
-  for (let a = 0.125; a < n; a += 0.25) f.q(a - 0.02, r.k0 === 0 ? 0.2 : 0.24, a + 0.02, H - 0.1, 0.012, wall, 0.86);
-  if (r.k0 === 0) f.ledge(0, n, 0, 0.2, 0.035, CONC, true);
+  const foot = r.k0 === 0 ? 0.78 : 0.24;
+  for (let a = 0.125; a < n; a += 0.25) f.q(a - 0.02, foot, a + 0.02, H - 0.1, 0.012, wall, 0.86);
+  if (r.k0 === 0) {
+    // a brick base to knee height under a concrete coping, and the steel frame showing through the cladding: a stanchion every four blocks with a lamp on it
+    f.ledge(0, n, 0, 0.2, 0.035, CONC, true); paint(f, 0, n, 0.2, 0.72, 0x8a4a36, true, r.x * 31 + r.y); f.ledge(0, n, 0.72, 0.78, 0.03, CONC, true);
+    for (let a = 4; a < n - 0.5; a += 4) {
+      if (r.sign && Math.abs(a - n / 2) < 3.3) continue;
+      f.ledge(a - 0.08, a + 0.08, 0.78, H - 0.1, 0.05, 0x55606a);
+      if (H >= 2) { f.box(a, 1.12, 0.1, 0.1, 0.06, 0.14, DARK); f.box(a, 1.06, 0.15, 0.16, 0.08, 0.12, 0xfff2c0); }
+    }
+    // a second row of high windows under the eaves
+    if (H >= 3 && n > 6) for (let i = 1; i < n - 1; i += 2) f.win(i + 0.5, H - 0.55, 0.7, 0.24, tone(wall, 1.2), hsh(i, r.d, 6) < 0.4, false, false);
+  }
   else {
     // over a doorway: the box a roller door winds up into, and a warning edge under it
     f.ledge(0, n, 0, 0.24, 0.07, 0x3a3f45, false); for (let a = 0; a < n - 0.01; a += 0.25) f.q(a, 0, a + 0.125, 0.07, 0.082, YELLOW);
@@ -580,7 +628,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
   const own = new Uint16Array(W * HH), recs: Rec[] = [];
   const cubeAt = (x: number, y: number, l: number) => w.inb(x, y) && l >= 0 && l < LV && w.shape[w.idx(x, y, l)] === Shape.Cube && w.mat[w.idx(x, y, l)] !== Mat.Tree;
   const quarterAt = (x: number, y: number) => { for (const z of w.zones) if (z.type === 'district' && x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return z.name === 'Old Town' ? 1 : z.name === 'Glass Row' ? 2 : z.name === 'Docklands' ? 3 : z.name === 'Boardwalk' ? 4 : 0; return 0; };
-  const wallMat = (m: number, art: string) => m === Mat.Wall || (art === 'carpark' && m === Mat.Parking) || (art === 'container' && m === Mat.Container);
+  const wallMat = (m: number, art: string, hollow = false) => m === Mat.Wall || (art === 'carpark' && m === Mat.Parking) || ((art === 'container' || hollow) && m === Mat.Container);
 
   // ---- the blocks a map names
   for (const z of w.zones) {
@@ -631,13 +679,18 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
       const rec: Rec = { id: recs.length, name: zone ? zone.name : '', art, place, sign, storeys, front, play: storeys <= 4, seed, x0: bx0, y0: by0, x1: bx1, y1: by1, base, quarter };
       // (whether its roof can be reached is not known, so it is treated as in play whenever it has a rail or is low: nothing stands on it)
       for (let i = 0; i < cells.length; i += 2) own[w.i2(cells[i], cells[i + 1])] = rec.id + 1;
+      if (kind === 'bodyshop' || kind === 'depot') {
+        // its roof: the cells inside its walls that have a slab over them
+        rec.hollow = true;
+        for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (!own[w.i2(x, y)]) for (let l = base; l < LV; l++) if (cubeAt(x, y, l) && w.mat[w.idx(x, y, l)] === Mat.Container) { own[w.i2(x, y)] = rec.id + 1; break; }
+      }
       recs.push(rec);
     }
   }
   if (!recs.length) return null;
 
   const recOf = (x: number, y: number) => (w.inb(x, y) ? own[w.i2(x, y)] - 1 : -1);
-  const mine = (rec: Rec, x: number, y: number, l: number) => recOf(x, y) === rec.id && l >= rec.base && cubeAt(x, y, l) && wallMat(w.mat[w.idx(x, y, l)], rec.art);
+  const mine = (rec: Rec, x: number, y: number, l: number) => recOf(x, y) === rec.id && l >= rec.base && cubeAt(x, y, l) && wallMat(w.mat[w.idx(x, y, l)], rec.art, rec.hollow);
   const owns = (x: number, y: number, l: number) => { const id = recOf(x, y); return id >= 0 && mine(recs[id], x, y, l); };
 
   // ---- one mesh of walls and one of lit windows to each patch of the map
@@ -719,7 +772,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
     const roofQuad = (x0: number, z0: number, x1: number, z1: number, y: number, c: number, t = 1) => b.quad(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, c, t);
     const frame = (r: Run) => { const nx = DIRX[r.d], ny = DIRY[r.d], ux = ny, uy = -nx; return new Fr(b, lit, r.x + 0.5 + nx * 0.5 - ux * 0.5, B + r.k0, r.y + 0.5 + ny * 0.5 - uy * 0.5, ux, uy, nx, ny); };
     /** Scatter roof furniture over the cells that are clear of the edge: one thing to about every `per` cells, none touching another. */
-    const furnish = (things: string[], low: number, rim: number, per = 7, most = 14) => {
+    const furnish = (things: string[], low: number, rim: number, per = 4, most = 30) => {
       const put: number[][] = [], want = Math.min(most, Math.ceil(inner.length / per));
       for (const c of inner) { if (put.length >= want) break; if (put.some(p => Math.abs(p[0] - c[0]) < 2 && Math.abs(p[1] - c[1]) < 2)) continue; put.push(c); }
       put.forEach((c, i) => {
@@ -728,10 +781,45 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         else roofPart(b, what, x, y, z, low, rim);
       });
     };
+    /**
+     * The paint on a flat roof, so that no roof is a bare field of tar: the seams of the sheets it is laid in, a few patches
+     * where it has been mended, a paler strip of flashing round its edge, a drain at the middle of each edge, and on a roof
+     * in play a hatch laid flat. All of it flat (a roof in play carries nothing but paint), each layer at least 0.004 over the
+     * one below: patches 0.004, seams 0.008, flashing 0.014, drains and the hatch 0.02.
+     */
+    const roofPaint = (c: number, hatch: boolean) => {
+      const seam = tone(c, 0.7), patchC = [tone(c, 1.24), tone(c, 0.82)], flash = tone(c, 1.7);
+      for (const q of rects) {
+        const y = B + q.h, wx = q.x1 - q.x0, wz = q.y1 - q.y0;
+        // patches where it has been mended, on the bigger roofs
+        for (let i = 0, m = Math.floor((wx * wz) / 14); i < m; i++) {
+          const pw = 0.8 + hsh(q.x0, q.y0, i, 1) * 1.4, pd = 0.7 + hsh(q.x0, q.y0, i, 2) * 1.0;
+          if (wx < pw + 0.9 || wz < pd + 0.9) continue;
+          const px = q.x0 + 0.45 + hsh(q.x0, q.y0, i, 3) * (wx - pw - 0.9), pz = q.y0 + 0.45 + hsh(q.x0, q.y0, i, 4) * (wz - pd - 0.9);
+          roofQuad(px, pz, px + pw, pz + pd, y + 0.004, patchC[i % 2]);
+        }
+        // the seams, a block apart, running the long way
+        if (wx >= wz) { for (let z = q.y0 + 1; z < q.y1 - 0.5; z += 1) roofQuad(q.x0 + 0.3, z - 0.02, q.x1 - 0.3, z + 0.02, y + 0.008, seam); }
+        else for (let x = q.x0 + 1; x < q.x1 - 0.5; x += 1) roofQuad(x - 0.02, q.y0 + 0.3, x + 0.02, q.y1 - 0.3, y + 0.008, seam);
+      }
+      for (const r of runs) {
+        if (!r.top || r.inside) continue;
+        const f = frame(r), H = r.k1 - r.k0, o0 = rec.play ? -0.1 : -0.15;
+        f.g([0, H + 0.014, o0 - 0.24], [0, H + 0.014, o0], [r.n, H + 0.014, o0], [r.n, H + 0.014, o0 - 0.24], flash);
+        if (r.n >= 3) { const a = Math.floor(r.n / 2) + 0.5; f.g([a - 0.1, H + 0.02, o0 - 0.46], [a - 0.1, H + 0.02, o0 - 0.28], [a + 0.1, H + 0.02, o0 - 0.28], [a + 0.1, H + 0.02, o0 - 0.46], DARK); }
+      }
+      if (hatch && inner.length) {
+        // a hatch, laid flat: a steel lid in a darker frame
+        const h = inner[0], x = h[0] + 0.5, z = h[1] + 0.5, y = B + h[2];
+        roofQuad(x - 0.42, z - 0.42, x + 0.42, z + 0.42, y + 0.014, 0x4a4f55); roofQuad(x - 0.34, z - 0.34, x + 0.34, z + 0.34, y + 0.02, 0x7f868c);
+        for (const s of [-0.15, 0.15]) roofQuad(x + s - 0.015, z - 0.3, x + s + 0.015, z + 0.3, y + 0.026, 0x5f666c);
+      }
+    };
     /** A flat roof: its surface, and along every edge a parapet (or, on a roof in play, a painted line: the rail is drawn with the edges). */
     const flatRoof = (c: number, cop: number, ph = 0.2) => {
       for (const q of rects) roofQuad(q.x0, q.y0, q.x1, q.y1, B + q.h, c);
       for (const r of runs) { if (!r.top || r.inside) continue; const f = frame(r), H = r.k1 - r.k0; if (rec.play) f.g([0, H + 0.012, -0.1], [0, H + 0.012, 0], [r.n, H + 0.012, 0], [r.n, H + 0.012, -0.1], cop); else f.box(r.n / 2, H + ph / 2, -0.075, r.n, ph, 0.15, cop); }
+      roofPaint(c, rec.play);
     };
 
     const art = rec.art, style = styleOf(rec);
@@ -754,7 +842,15 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
           const ox = r.x + DIRX[r.d], oy = r.y + DIRY[r.d], ring = Math.min(ox - rec.x0, rec.x1 - ox, oy - rec.y0, rec.y1 - oy);
           stadium(f, r, ring < 0 ? 'out' : ring < 2 && r.k0 === 0 ? 'gate' : 'pitch'); break;
         }
-        case 'carpark': carpark(f, r); if (r.sign) text(f, rec.sign, r.n / 2, r.k1 - r.k0 - 0.18, 0.07, 2.6, 0.26, 0x2471a3, 0xffffff, false); break;
+        case 'carpark': {
+          carpark(f, r);
+          if (!r.sign) break;
+          // the name on the deck's edge, in the longest stretch with nothing in front of it (not behind the steps)
+          let b0 = 0, b1 = 0;
+          for (let i = 0, s = 0; i <= r.n; i++) { if (i === r.n || r.blank[i]) { if (i - s > b1 - b0) { b0 = s; b1 = i; } s = i + 1; } }
+          if (b1 - b0 >= 3) text(f, rec.sign, (b0 + b1) / 2, r.k1 - r.k0 - 0.18, 0.07, Math.min(2.6, b1 - b0 - 0.6), 0.26, 0x2471a3, 0xffffff, false);
+          break;
+        }
         case 'shed':
           shed(f, r, SHED);
           if (r.sign && !r.inside && rec.sign) text(f, rec.sign, r.n / 2, 1.42, 0.02, 6, 0.9, SHED, 0xf2efe6, false);
@@ -784,9 +880,16 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         flatRoof(TAR, 0xd2cbbd, 0.24);
         const side = Math.min(rec.x1 - rec.x0, rec.y1 - rec.y0) + 1, GT = 0x3d5a78;
         // a crown stepping in twice, and a mast with a red light
-        b.box(side - 1.6, 1.3, side - 1.6, cx, yT + 0.65, cz, GT).box(side - 1.5, 0.08, side - 1.5, cx, yT + 1.34, cz, 0xd2cbbd).box(side - 3.4, 1.0, side - 3.4, cx, yT + 1.88, cz, GT).box(side - 3.3, 0.08, side - 3.3, cx, yT + 2.42, cz, 0xd2cbbd);
-        for (const s of [-1, 1]) { b.box(0.04, 1.3, side - 1.58, cx + s * (side / 2 - 0.795), yT + 0.65, cz, WHITE, { tone: 0.95 }); b.box(side - 1.58, 0.04, 0.04, cx, yT + 0.65, cz + s * (side / 2 - 0.795), WHITE); b.box(0.04, 0.04, side - 1.58, cx + s * (side / 2 - 0.795), yT + 0.66, cz, WHITE); }
-        b.prism(6, 0.3, 1.2, cx, yT + 3.06, cz, METAL, { tx: 0.5, tz: 0.5 }).prism(6, 0.12, 3.2, cx, yT + 5.2, cz, 0xe8e8e8, { tx: 0.4, tz: 0.4 }).box(0.7, 0.04, 0.04, cx, yT + 4.4, cz, DARK).box(0.04, 0.04, 0.7, cx, yT + 4.9, cz, DARK).box(0.14, 0.14, 0.14, cx, yT + 6.86, cz, 0xff2b2b);
+        // each step: glass in a grid of pale bars, a stone coping round its top, and a roof of tar inside the coping
+        const step = (s: number, y0: number, h: number) => {
+          b.box(s, h, s, cx, y0 + h / 2, cz, GT);
+          for (let q = -s / 2 + 0.5; q < s / 2 - 0.2; q += 0.5) for (const e of [-1, 1]) { b.box(0.03, h - 0.12, 0.02, cx + q, y0 + h / 2, cz + e * (s / 2 + 0.008), WHITE); b.box(0.02, h - 0.12, 0.03, cx + e * (s / 2 + 0.008), y0 + h / 2, cz + q, WHITE); }
+          b.box(s + 0.02, 0.03, s + 0.02, cx, y0 + h / 2, cz, WHITE);
+          roofQuad(cx - s / 2 + 0.12, cz - s / 2 + 0.12, cx + s / 2 - 0.12, cz + s / 2 - 0.12, y0 + h + 0.004, TAR);
+          for (const e of [-1, 1]) { b.box(s + 0.08, 0.12, 0.16, cx, y0 + h + 0.06, cz + e * (s / 2 - 0.04), 0xd2cbbd); b.box(0.16, 0.12, s - 0.24, cx + e * (s / 2 - 0.04), y0 + h + 0.06, cz, 0xd2cbbd); }
+        };
+        step(side - 1.6, yT, 1.3); step(side - 3.4, yT + 1.3, 1.0);
+        b.prism(6, 0.3, 1.2, cx, yT + 2.9, cz, METAL, { tx: 0.5, tz: 0.5 }).prism(6, 0.12, 3.2, cx, yT + 5.04, cz, 0xe8e8e8, { tx: 0.4, tz: 0.4 }).box(0.7, 0.04, 0.04, cx, yT + 4.24, cz, DARK).box(0.04, 0.04, 0.7, cx, yT + 4.74, cz, DARK).box(0.14, 0.14, 0.14, cx, yT + 6.7, cz, 0xff2b2b);
         roofPart(b, 'air', cx - side / 2 + 0.7, yT, cz + side / 2 - 0.55, DARK, WHITE); roofPart(b, 'air', cx + side / 2 - 0.7, yT, cz - side / 2 + 0.55, DARK, WHITE);
         break;
       }
@@ -911,11 +1014,12 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
       case 'carpark': {
         const deck = 0x4a4c52;
         for (const q of rects) roofQuad(q.x0, q.y0, q.x1, q.y1, B + q.h, deck);
+        roofPaint(deck, false);
         // a low kerb round the deck, left open where the ramp and the steps come up
         for (const r of runs) { if (!r.top) continue; const f = frame(r), H = r.k1 - r.k0; for (let i = 0; i < r.n; i++) if (!r.blank[i]) { const ox = r.x + DIRY[r.d] * i + DIRX[r.d], oy = r.y - DIRX[r.d] * i + DIRY[r.d]; if (w.inb(ox, oy) && w.shape[w.idx(ox, oy, B + r.k0)]) continue; f.box(i + 0.5, H + 0.035, -0.06, 1, 0.07, 0.12, 0xc9c5ba); } }
         // bays painted along the two long edges, and arrows down the middle
         if (big) {
-          const q = big, y = B + q.h + 0.014, L = 0xd8d8d8, longX = q.x1 - q.x0 >= q.y1 - q.y0;
+          const q = big, y = B + q.h + 0.026, L = 0xd8d8d8, longX = q.x1 - q.x0 >= q.y1 - q.y0;
           if (!longX) { for (let z = q.y0 + 2; z < q.y1 - 1.5; z += 1) { roofQuad(q.x1 - 2.2, z - 0.03, q.x1 - 0.2, z + 0.03, y, L); } roofQuad(q.x1 - 2.23, q.y0 + 2, q.x1 - 2.17, Math.floor(q.y1 - 1.5), y, L); }
           for (let x = q.x0 + 0.5; x < q.x1 - 0.4; x += 2) { roofQuad(x - 0.03, q.y0 + 0.2, x + 0.03, q.y0 + 2.2, y, L); if (longX) roofQuad(x - 0.03, q.y1 - 2.2, x + 0.03, q.y1 - 0.2, y, L); }
           const mz = (q.y0 + q.y1) / 2;
@@ -933,6 +1037,8 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         const along = longX ? x1 - x0 : z1 - z0, across = longX ? z1 - z0 : x1 - x0;
         for (let a = 2.5; a + 2 < along - 1; a += 4.5) for (const s of [-1, 1]) { const o = s * across * 0.3; if (longX) roofQuad(x0 + a, cz + o - 0.45, x0 + a + 2, cz + o + 0.45, y + 0.062, 0x9fd3e6); else roofQuad(cx + o - 0.45, z0 + a, cx + o + 0.45, z0 + a + 2, y + 0.062, 0x9fd3e6); }
         for (const r of runs) if (r.top && !r.inside) { const f = frame(r), H = r.k1 - r.k0; f.box(r.n / 2, H + 0.04, -0.06, r.n, 0.08, 0.12, tone(c, 0.8)); }
+        // ventilators along the ridge
+        for (let a = 2; a < along - 1.5; a += 3.5) { const vx = longX ? x0 + a : cx, vz = longX ? cz : z0 + a; b.prism(8, 0.5, 0.3, vx, y + 0.25, vz, 0x8d99a6).prism(8, 0.62, 0.06, vx, y + 0.43, vz, 0x55606a, { tx: 0.4, tz: 0.4 }); }
         if (rec.sign) flatText(rec.sign, cx, y + 0.075, cz + (longX ? across * 0.13 : 0), Math.min(along - 4, 9), 1.5, c, 0xe9e7df);
         // ---- inside, on the floor (seen when the roof is cut away): a lane from door to door between yellow lines, and bays marked along each wall
         const yf = B + 0.014, floor = (px: number, pz: number) => recOf(Math.floor(px), Math.floor(pz)) === rec.id && !cubeAt(Math.floor(px), Math.floor(pz), B);
@@ -958,17 +1064,24 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
           const q = big, y = B + q.h, longX = q.x1 - q.x0 >= q.y1 - q.y0, n = Math.floor(((longX ? q.x1 - q.x0 : q.y1 - q.y0) - 0.6) / 2), o0 = (longX ? q.x0 : q.y0) + ((longX ? q.x1 - q.x0 : q.y1 - q.y0) - n * 2) / 2, wd = (longX ? q.y1 - q.y0 : q.x1 - q.x0) - 0.6;
           for (let i = 0; i < n; i++) {
             const m = o0 + i * 2 + 1;
+            // standing seams down each slope, half a block apart, 0.012 over it
+            { const zc = longX ? (q.y0 + q.y1) / 2 : (q.x0 + q.x1) / 2, at = (t: number) => y + 0.6 - t * 0.28 + 0.012, sc = tone(whWall, 0.72);
+              for (let s = -wd / 2 + 0.25; s < wd / 2 - 0.1; s += 0.5) {
+                const s0 = zc + s - 0.025, s1 = zc + s + 0.025, t0 = 0.06, t1 = 1.96;
+                if (longX) b.quad(m - 1 + t0, at(t0), s0, m - 1 + t0, at(t0), s1, m - 1 + t1, at(t1), s1, m - 1 + t1, at(t1), s0, sc);
+                else b.quad(s0, at(t0), m - 1 + t0, s0, at(t1), m - 1 + t1, s1, at(t1), m - 1 + t1, s1, at(t0), m - 1 + t0, sc);
+              } }
             if (longX) { b.box(2, 0.6, wd, m, y + 0.3, (q.y0 + q.y1) / 2, tone(whWall, 0.84), { drop: 0.56 }); b.box(0.03, 0.4, wd - 0.4, m - 1.005, y + 0.34, (q.y0 + q.y1) / 2, GLASS_PALE); lit.box(0.02, 0.4, wd - 0.4, m - 1.03, y + 0.34, (q.y0 + q.y1) / 2, LIT); }
             else { b.box(2, 0.6, wd, (q.x0 + q.x1) / 2, y + 0.3, m, tone(whWall, 0.84), { drop: 0.56, ry: -Math.PI / 2 }); b.box(wd - 0.4, 0.4, 0.03, (q.x0 + q.x1) / 2, y + 0.34, m - 1.005, GLASS_PALE); lit.box(wd - 0.4, 0.4, 0.02, (q.x0 + q.x1) / 2, y + 0.34, m - 1.03, LIT); }
           }
-        } else furnish(['vents', 'skylight', 'vents', 'air'], low, tone(whWall, 1.16), 6);
+        } else furnish(['vents', 'skylight', 'vents', 'air'], low, tone(whWall, 1.16), 4);
         break;
       }
       case 'office':
         if (officeKind === 1) { flatRoof(style.roof, style.cop); if (!rec.play) furnish(style.things, tone(style.walls[0], 0.78), TRIM); break; }
         flatRoof(TAR, officeKind === 2 ? officeWall : tone(officeWall, 1.1), 0.2);
         if (!rec.play) {
-          furnish(officeKind === 2 ? ['hut', 'air', 'air', 'vents', 'dish', 'air'] : ['air', 'hut', 'vents', 'air', 'aerial', 'dish', 'skylight'], tone(officeWall, 0.78), tone(officeWall, 1.16), 9);
+          furnish(officeKind === 2 ? ['hut', 'air', 'air', 'vents', 'dish', 'air'] : ['air', 'hut', 'vents', 'air', 'aerial', 'dish', 'skylight'], tone(officeWall, 0.78), tone(officeWall, 1.16), 5);
           // a mast on the glass tower
           if (officeKind === 2 && inner.length > 12) { const c = inner[inner.length - 1]; b.box(0.05, 1.8, 0.05, c[0] + 0.5, B + c[2] + 0.9, c[1] + 0.5, DARK).box(0.3, 0.03, 0.03, c[0] + 0.5, B + c[2] + 1.4, c[1] + 0.5, DARK).box(0.08, 0.08, 0.08, c[0] + 0.5, B + c[2] + 1.82, c[1] + 0.5, 0xc0392b); }
         }
@@ -977,7 +1090,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         const diner = art === 'hall' && rec.place === 'diner';
         flatRoof(diner ? 0x6a7178 : style.roof, diner ? 0xc9d1d6 : style.cop, art === 'tenement' ? 0.14 : 0.2);
         if (rec.play) break;
-        furnish(diner ? ['vents', 'air', 'vents'] : style.things, tone(style.walls[0], 0.78), TRIM, art === 'tenement' || art === 'townhouse' ? 6 : 8);
+        furnish(diner ? ['vents', 'air', 'vents'] : style.things, tone(style.walls[0], 0.78), TRIM, art === 'tenement' || art === 'townhouse' ? 4 : 5);
         const fr = runs.find(r => r.sign);
         if (art === 'hall' && rec.place === 'cityhall' && fr && big && big.x1 - big.x0 >= 5 && big.y1 - big.y0 >= 5) {
           // the clock tower on the roof at the front, under a dome (the lab's city hall)
@@ -1012,10 +1125,12 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
 
   // ---- the meshes
   const solid = cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })), glow = cutMat(new THREE.MeshBasicMaterial({ color: LIT }));
+  // (the shadows are cut away with the roofs: under the Shed's roof, a player sees the floor in daylight, not striped by the shadows of a roof that is not drawn)
+  const depth = cutMat(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   const lits: THREE.Mesh[] = [];
   let tris = 0, meshes = texts.length;
   for (const p of patches.values()) {
-    if (p.b.tris) { const m = p.b.mesh(solid); m.receiveShadow = true; m.castShadow = true; p.g.add(m); tris += p.b.tris; meshes++; }
+    if (p.b.tris) { const m = p.b.mesh(solid); m.receiveShadow = true; m.castShadow = true; m.customDepthMaterial = depth; p.g.add(m); tris += p.b.tris; meshes++; }
     if (p.lit.tris) { const m = new THREE.Mesh(p.lit.geometry(), glow); m.name = 'lit'; m.visible = false; p.g.add(m); lits.push(m); }
   }
   for (const t of texts) tris += 2;

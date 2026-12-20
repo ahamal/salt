@@ -253,6 +253,8 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
         if ((b.bad.get(-1 - car.id) ?? 0) > sim.time) continue; // one it could not get to a moment ago
         if (car.npc && (car.cop || Math.hypot(car.vx, car.vy) > 3.5)) continue;
         const d = Math.hypot(car.x - c.x, car.y - c.y);
+        // (a bot drives by the lanes: a car standing in a yard or a square well away from any is no use to it)
+        if (d < bc && sim.map.lanes.nearby(car.x, car.y, car.z, 7).length === 0) continue;
         if (d < bc) { bc = d; best = car; }
       }
       if (best) { b.carId = best.id; b.carT = 5; }

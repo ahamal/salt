@@ -25,7 +25,7 @@ const BRICK = [2, 5, 7, 0], GLASS = [3, 6, 8], TIMBER = [4, 10, 1], RENDER = [0,
 
 export const saltmarsh: Recipe = {
   id: 'saltmarsh',
-  title: 'Saltmarsh',
+  title: 'Old Saltmarsh',
   players: [4, 8],
   build: () => {
     const c = new City(W, H, 12, 2027, G);

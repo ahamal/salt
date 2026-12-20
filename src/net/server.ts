@@ -35,7 +35,7 @@ export interface MatchSettings {
   /** Straight into play (quick play), or wait in the lobby for the host to start (a private match). */
   quick: boolean;
 }
-export const defaultSettings = (): MatchSettings => ({ map: 'saltmarsh', mode: 'dm', length: 1, seats: 8, difficulty: 1, cops: 2, quick: true });
+export const defaultSettings = (): MatchSettings => ({ map: 'saltmarsh2', mode: 'dm', length: 1, seats: 8, difficulty: 1, cops: 2, quick: true });
 
 export function settingsCfg(s: MatchSettings, seed: number): MatchCfg {
   const L = Math.max(0, Math.min(2, s.length | 0));

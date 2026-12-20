@@ -29,10 +29,12 @@ type Scheme = 'direct' | 'mouse';
 
 const LS = 'salt-settings-v1', LS_OLD = ['carjack-city-settings-v1', 'bcb-settings-v3']; // settings saved under the game's earlier names are carried over
 const settings: Settings = Object.assign(
-  { mode: 'dm', bots: 5, difficulty: 1, cops: 2, length: 1, scheme: 'direct', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh', quality: -1, still: false, quiet: false } as Settings,
+  { mode: 'dm', bots: 7, difficulty: 1, cops: 2, length: 1, scheme: 'direct', name: 'You', muted: false, sens: 1, camTurn: 1, camLean: 1, camDist: 1, assist: true, shake: 1, autoTarget: true, map: 'saltmarsh2', quality: -1, still: false, quiet: false } as Settings,
   JSON.parse(localStorage.getItem(LS) || localStorage.getItem(LS_OLD[0]) || localStorage.getItem(LS_OLD[1]) || '{}'),
 );
 const save = () => localStorage.setItem(LS, JSON.stringify(settings));
+// New Saltmarsh became the map to start on, with every seat filled: settings saved before that switch over once.
+if ((settings as Settings & { levelV?: number }).levelV !== 2) { if (settings.map === 'saltmarsh') settings.map = 'saltmarsh2'; if (settings.bots === 5) settings.bots = 7; (settings as Settings & { levelV?: number }).levelV = 2; save(); }
 // Cursor aim became the default; settings saved before that switch over to it once.
 if ((settings as Settings & { schemeV?: number }).schemeV !== 2) { settings.scheme = 'direct'; (settings as Settings & { schemeV?: number }).schemeV = 2; save(); }
 

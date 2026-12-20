@@ -4,7 +4,7 @@ import type { Sim } from '../sim/sim';
 import type { Renderer } from './renderer';
 import { CARS, CAR_TANK } from '../sim/data/vehicles';
 import { Ev, KIND_COP, TEAMS, CALLS, MOVE } from '../sim/defs';
-import { WDEF, Wp, PT, WP_COUNT } from '../sim/data/weapons';
+import { WDEF, Wp, PT, WP_COUNT, ptName } from '../sim/data/weapons';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const el = (tag: string, cls = '', parent?: HTMLElement): HTMLElement => {
@@ -36,6 +36,7 @@ export class Hud {
   /** Is the full map showing? The match carries on underneath it. */
   mapOpen = false;
   private arrows: HTMLElement[] = []; private tags: HTMLElement[] = [];
+  private prizeLine: HTMLElement | null = null; private prizeMark: HTMLElement | null = null;
   private feedItems: { e: HTMLElement; t: number }[] = [];
   private bigT = 0; private bigPri = 0;
   private scoreKey = '';
@@ -331,6 +332,33 @@ export class Hud {
     for (let i = ai; i < this.arrows.length; i++) this.arrows[i].style.display = 'none';
     for (let i = ti; i < this.tags.length; i++) this.tags[i].style.display = 'none';
 
+    // The power item (maps that have one): from the call until it is taken, a line under the
+    // clock saying what, where and how long, and a gold mark where it is, held at the edge of
+    // the screen while it is out of view. Its clock is the map's, so every machine agrees.
+    {
+      const pz = sim.prize, pw = sim.map.power;
+      if (!this.prizeLine) {
+        this.prizeLine = el('div', '', this.root);
+        Object.assign(this.prizeLine.style, { position: 'absolute', left: '50%', top: '92px', transform: 'translateX(-50%)', font: '700 13px ui-monospace, Menlo, monospace', letterSpacing: '0.08em', color: '#ffd23f', textShadow: '0 1px 2px #000', whiteSpace: 'nowrap', pointerEvents: 'none' });
+        this.prizeMark = el('div', '', this.root);
+        Object.assign(this.prizeMark.style, { position: 'absolute', width: '18px', height: '18px', margin: '-9px 0 0 -9px', border: '3px solid #ffd23f', borderRadius: '50%', boxShadow: '0 0 0 2px rgba(0,0,0,0.6), 0 0 10px #ffd23f', pointerEvents: 'none' });
+      }
+      const due = pz && pw ? (pz.active ? 0 : Math.max(0, pw.first + Math.max(0, Math.ceil((sim.time - pw.first) / pw.every)) * pw.every - sim.time)) : 99;
+      const show = !!pz && !!pw && !sim.over && (pz.active || due <= 20);
+      this.prizeLine.style.display = show ? '' : 'none'; this.prizeMark!.style.display = show ? '' : 'none';
+      if (show) {
+        this.prizeLine.textContent = pz!.active ? `${ptName(pz!.type).toUpperCase()} · ${pw!.name.toUpperCase()} · NOW` : `${ptName(pz!.type).toUpperCase()} · ${pw!.name.toUpperCase()} · ${Math.ceil(due)}`;
+        const vis = r.project(pz!.x, pz!.y, pz!.z + 0.6, this.pt);
+        let mx = this.pt.x, my = this.pt.y;
+        if (!(vis && mx > 30 && mx < vw - 30 && my > 30 && my < vh - 30)) {
+          const ang = Math.atan2(pz!.y - cy, pz!.x - cx) - (r.cam.yaw + Math.PI / 2), rx = vw * 0.5 - 70, ry = vh * 0.5 - 70, k = 1 / Math.max(Math.abs(Math.cos(ang)) / rx, Math.abs(Math.sin(ang)) / ry);
+          mx = vw / 2 + Math.cos(ang) * k; my = vh / 2 + Math.sin(ang) * k;
+        }
+        const beat = 0.75 + 0.25 * Math.sin(sim.time * (pz!.active ? 9 : 5));
+        this.prizeMark!.style.left = mx + 'px'; this.prizeMark!.style.top = my + 'px'; this.prizeMark!.style.opacity = String(beat);
+      }
+    }
+
     // minimap
     if (this.frame % 3 === 0) {
       const g = this.mini, S = 176, span = 64, W = sim.world.w, H = sim.world.h;
@@ -351,6 +379,8 @@ export class Hud {
       const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect((x - sx) * k - size / 2, (y - sy) * k - size / 2, size, size); };
       // capture: the zones, in the colour of whoever holds them
       for (const z of sim.zones) { g.strokeStyle = z.owner >= 0 ? hex(TEAMS[z.owner].colors[0]) : '#d0d4da'; g.lineWidth = 2; g.beginPath(); g.arc((z.x - sx) * k, (z.y - sy) * k, Math.max(4, z.r * k), 0, Math.PI * 2); g.stroke(); }
+      // the power item: a gold ring from the call until it is taken
+      { const pz = sim.prize, pw = sim.map.power; if (pz && pw && (pz.active || pw.first + Math.max(0, Math.ceil((sim.time - pw.first) / pw.every)) * pw.every - sim.time <= 20)) { g.strokeStyle = '#ffd23f'; g.lineWidth = 2.5; g.beginPath(); g.arc((pz.x - sx) * k, (pz.y - sy) * k, 5 + 2 * Math.sin(sim.time * 6), 0, Math.PI * 2); g.stroke(); } }
       for (const pk of sim.pickups) if (pk.active) dot(pk.x, pk.y, pk.type < WP_COUNT ? '#ffe066' : pk.type <= PT.Armor ? '#ff6b6b' : pk.type <= PT.Double ? '#ff7ad9' : '#7fe0d0', 3);
       if (me && me.wanted > 0) {
         // police chasing you are not shown: watch the road, not the map. (Unless you are in a

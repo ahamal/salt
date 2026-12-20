@@ -2,6 +2,7 @@
 // Static measures (size, spawns, pickups, open runs) and bot matches watched for where the
 // fighting is, how long it takes to find, and what is never used. See docs/LEVEL_DESIGN.md.
 import { RECIPES } from '../maps/index';
+import { wheel } from '../maps/wheel';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK, MOVE, Mode } from '../src/sim/defs';
@@ -12,7 +13,8 @@ const id = process.argv[2] ?? 'saltmarsh';
 const seats = Number(process.argv[3] ?? 8);
 const mins = Number(process.argv[4] ?? 10);
 const mode = (process.argv[5] ?? 'dm') as Mode;
-const r = RECIPES.find(x => x.id === id)!;
+// ("wheel:<land>" is the bare shape of new Saltmarsh at that size: maps/wheel.ts)
+const r = id.startsWith('wheel:') ? { title: id, build: () => wheel(Number(id.slice(6))) } : RECIPES.find(x => x.id === id)!;
 const bytes = encodeMap(r.title, r.build());
 const built0 = r.build();
 const map0 = decodeMap(bytes);
@@ -71,7 +73,7 @@ const causes: Record<string, number> = {}, killDistrict: Record<string, number> 
 const toContact: number[] = [], toHurt: number[] = [], lives: number[] = [], killDist: number[] = [], gap: number[] = [], lifeMove: number[] = [];
 let kills = 0, deaths = 0, carTicks = 0, aliveTicks = 0, carKills = 0, highKills = 0, noContact = 0, lifeCount = 0, alone = 0;
 const fightLen: number[] = [], crowd: number[] = [];
-let spawnKills = 0, roofTicks = 0, swimTicks = 0, victimInCar = 0;
+let spawnKills = 0, roofTicks = 0, swimTicks = 0, victimInCar = 0, badSpawns = 0, even = 0, nearPrize = 0, prizeTaken = 0;
 // (written out with OUT=file.json, for tools/leveldraw.ts)
 const deathPts: number[] = [], bornPts: number[] = [], fine = new Float64Array(Math.ceil(w.w / 4) * Math.ceil(w.h / 4));
 const takenAll = new Map<string, number>();
@@ -82,6 +84,8 @@ for (const seed of seeds) {
   const gm = decodeMap(bytes);
   // AREA=x0,y0,x1,y1 plays the match on part of the map only: spawn points and pickups outside it are left out
   if (process.env.AREA) { const [ax0, ay0, ax1, ay1] = process.env.AREA.split(',').map(Number); const inA = (o: { x: number; y: number }) => o.x >= ax0 && o.x <= ax1 && o.y >= ay0 && o.y <= ay1; gm.spawns = gm.spawns.filter(inA); gm.spots = gm.spots.filter(inA); }
+  // PRIZE=x,y,z puts the timed power item there (maps made for it say where themselves)
+  if (process.env.PRIZE) { const [x, y, z] = process.env.PRIZE.split(',').map(Number); gm.power = { x, y, z, name: 'the prize', kinds: [PT.Double], every: 110, first: 60 }; }
   const sim = new Sim(gm, { ...defaultCfg(), mode, human: false, bots: seats, timeLimit: 1e9, fragLimit: 1e9, pointLimit: 1e12, tagLimit: 1e9, capLimit: 1e9, roundLimit: 1e9, copCap: Number(process.env.COPS ?? 2), seed });
   const n = sim.players.length;
   const st = sim.players.map(() => ({ char: -1, born: 0, contact: -1, hurt: -1, x: 0, y: 0, moved: 0, lastKill: -1, eng: 0, lastHurt: -99 }));
@@ -95,6 +99,7 @@ for (const seed of seeds) {
     sim.step();
     if (process.env.NODOOR) for (const p of sim.players) p.dcause = '';
     for (const e of sim.events) {
+      if (e.t === 'pickup' && sim.prize && Math.abs(e.x - sim.prize.x) < 0.01 && Math.abs(e.y - sim.prize.y) < 0.01) prizeTaken++;
       if (e.t === 'pickup') { const pk = sim.pickups.find(p => Math.abs(p.x - e.x) < 0.01 && Math.abs(p.y - e.y) < 0.01 && Math.abs(p.z - e.z) < 0.01 && !p.temp); if (pk) taken.set(pk.id, (taken.get(pk.id) ?? 0) + 1); }
       if (e.t !== 'kill') continue;
       deaths++; causes[e.cause] = (causes[e.cause] ?? 0) + 1;
@@ -103,6 +108,7 @@ for (const seed of seeds) {
       killGrid[Math.floor(vy / CELL) * GW + Math.floor(vx / CELL)]++;
       const d = districtAt(vx, vy); killDistrict[d] = (killDistrict[d] ?? 0) + 1;
       deathPts.push(vx, vy);
+      if (sim.prize && Math.hypot(sim.prize.x - vx, sim.prize.y - vy) < 14) nearPrize++;
       if (sim.time - st[e.victim].born < 5) spawnKills++;
       { let nearby = 0; for (const q of sim.players) { const qc = sim.playerChar(q); if (qc && q.idx !== e.victim && Math.hypot(qc.x - vx, qc.y - vy) < 14) nearby++; } crowd.push(nearby); }
       if (e.killer >= 0 && e.killer !== e.victim) {
@@ -132,6 +138,8 @@ for (const seed of seeds) {
       if (s.contact < 0 && near < 12) s.contact = sim.time - s.born;
     }
   }
+  badSpawns += sim.badSpawns;
+  { const ks = sim.players.map(p => p.kills), K = ks.reduce((a, b) => a + b, 0); if (K > 0) even += -ks.reduce((a, k) => a + (k > 0 ? (k / K) * Math.log(k / K) / Math.log(ks.length) : 0), 0); }
   for (const p of sim.pickups) if (!p.temp) {
     pickupTotal++; const t = taken.get(p.id) ?? 0; { const key = `${p.x},${p.y},${p.z},${p.type}`; takenAll.set(key, (takenAll.get(key) ?? 0) + t); } used.set(ptName(p.type), (used.get(ptName(p.type)) ?? 0) + t);
     const cat = Math.abs(p.z - G) < 0.1 ? (p.type >= PT.CarMG ? 'car' : 'ground') : p.z - G < 3 ? 'roof 1-2 up' : 'roof 3+ up';
@@ -150,6 +158,8 @@ console.log(`one player's kills come ${f1(pct(gap, 0.5))} s apart (median); kill
 console.log(`from the first blow of a fight to the death that ends it: median ${f1(pct(fightLen, 0.5))} s, 90th ${f1(pct(fightLen, 0.9))} s; other players within 14 blocks of a death: none ${(crowd.filter(x => x === 0).length / crowd.length * 100).toFixed(0)}%, one ${(crowd.filter(x => x === 1).length / crowd.length * 100).toFixed(0)}%, two ${(crowd.filter(x => x === 2).length / crowd.length * 100).toFixed(0)}%, three or more ${(crowd.filter(x => x >= 3).length / crowd.length * 100).toFixed(0)}%`);
 console.log(`deaths within 5 s of coming back: ${(spawnKills / deaths * 100).toFixed(1)}%; time on foot above street level ${(roofTicks / aliveTicks * 100).toFixed(0)}%, below it (towpath, water) ${(swimTicks / aliveTicks * 100).toFixed(0)}%`);
 if (id === 'saltmarsh') { const tc = Object.values(cross).reduce((a, b) => a + b, 0); console.log(`river crossings per player per 10 min: ${f1(tc / (N * seats) * 10 / mins)}; by way: ${Object.entries(cross).map(([k, v]) => `${k} ${(v / tc * 100).toFixed(0)}%`).join(', ')}`); console.log('share of time:', Object.entries(farTicks).map(([k, v]) => `${k} ${(v / aliveTicks * 100).toFixed(1)}%`).join(', ')); }
+console.log(`hurt within 3 s of coming back: ${(badSpawns / Math.max(1, lifeCount) * 100).toFixed(1)}% of lives; kills shared among the players (1 is perfectly even): ${(even / N).toFixed(2)}`);
+if (map0.power || process.env.PRIZE) console.log(`the power item: taken ${f1(prizeTaken / N)} times a match; deaths within 14 blocks of it ${(nearPrize / deaths * 100).toFixed(0)}%`);
 console.log(`time in a vehicle ${(carTicks / aliveTicks * 100).toFixed(0)}%; kills from a vehicle ${(carKills / Math.max(1, kills) * 100).toFixed(0)}%; kills from above street level ${(highKills / Math.max(1, kills) * 100).toFixed(0)}%`);
 const share = (o: Record<string, number>) => { const t = Object.values(o).reduce((a, b) => a + b, 0); return Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / t * 100).toFixed(0)}%`).join(', '); };
 console.log('deaths by district:', share(killDistrict));

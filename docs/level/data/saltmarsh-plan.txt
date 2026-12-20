@@ -57,6 +57,6 @@ zone C: side A 13.8, side B 14.4, difference 0.5
 
 checks
   none found
-cells where ground for people only meets ground a car can use (each needs posts, a step or a rail): 813
+cells where ground for people only meets ground a car can use (each needs posts, a step or a rail): 845
 
 counts: pockets 16, pickups 43 (basic 23, strong 13, power 1, car 6), parked cars 24, buildings 58, ways up or down 33

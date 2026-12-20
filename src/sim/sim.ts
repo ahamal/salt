@@ -418,17 +418,19 @@ export class Sim {
 
   /**
    * How good each spawn point is for this player now (docs/LEVEL_DESIGN.md 3.7). Every point
-   * starts level; it loses for enemies near it, most for the nearest (all of it within 21
-   * blocks, none beyond 40) and more for any who has a clear line to it; for a death near it
+   * starts level; it loses for enemies near it, most for the nearest (all of it within 14
+   * blocks, none beyond 30) and more for any who has a clear line to it; for a death near it
    * in the last seven seconds; for being where this player just died, or near whoever killed
    * them; for having just been used; for the last player who appeared there having been hurt
-   * within three seconds; and for standing beside the power item when it is up or nearly due.
+   * within three seconds; for standing beside the power item when it is up or nearly due; and
+   * for being a long way from everybody.
    * In a team match it gains for friends near who are not in a fight. Something standing on
-   * it, or an enemy within 21 blocks, rules it out unless nothing else is left.
+   * it, or an enemy within 14 blocks, rules it out unless nothing else is left.
    */
   spawnScore(p: Player, i: number, foes: Char[], friends: Char[]): number {
     const s = this.map.spawns[i], t = this.time, teams = this.teams;
-    const fall = (d: number) => (d <= 21 ? 1 : d >= 40 ? 0 : (40 - d) / 19);
+    const NEAR = 14, FAR = 30, LONE = 36; // (a player on foot sees about ten blocks ahead: fourteen is just out of sight)
+    const fall = (d: number) => (d <= NEAR ? 1 : d >= FAR ? 0 : (FAR - d) / (FAR - NEAR));
     let sc = 1000;
     const ds: number[] = [];
     for (const c of foes) {
@@ -439,7 +441,9 @@ export class Sim {
     // (at the start of a team match the sides are put down one after the other: weighing distance
     // from the enemy then would give the first side the best ground and the second what is far from it)
     const start = teams && t < 0.5;
-    if (ds.length) { if (!start) sc -= 900 * fall(ds[0]); if (ds[0] < 21) sc -= 2000; }
+    if (ds.length) { if (!start) sc -= 900 * fall(ds[0]); if (ds[0] < NEAR) sc -= 2000; }
+    // (and not out on their own either: close enough to be back in the fight soon)
+    if (ds.length && ds[0] > LONE) sc -= Math.min(600, (ds[0] - LONE) * 14);
     if (!start) for (let k = 1; k < Math.min(4, ds.length); k++) sc -= 300 * fall(ds[k]);
     const L = this.deathLog;
     for (let k = 0; k < L.length; k += 3) { const age = t - L[k + 2]; if (age < 7 && Math.hypot(L[k] - s.x, L[k + 1] - s.y) < 10) sc -= (teams ? 700 : 500) * (1 - age / 7); }

@@ -20,14 +20,18 @@ const fill = (r: R, f: (i: number, x: number, y: number) => void) => { for (let 
 const M = { none: 0, cobble: 1, paving: 2, concrete: 3, grass: 4, sand: 5, planks: 6, market: 7, quay: 8 };
 const Q = { none: 0, old: 1, glass: 2, docks: 3, board: 4, heart: 5 };
 const open = (r: R, m: number, q: number, cars = true) => fill(r, i => { cls[i] = OPEN; mat[i] = m; quarter[i] = q; noCar[i] = cars ? 0 : 1; });
-const road = (r: R) => fill(r, i => { cls[i] = cls[i] === WATER || cls[i] === VOID ? BRIDGE : ROAD; noCar[i] = 0; });
-const pave = (r: R) => fill(r, i => { if (cls[i] === ROAD || cls[i] === BRIDGE) return; const over = cls[i] === WATER || cls[i] === VOID; cls[i] = over ? FOOTBRIDGE : PAVE; noCar[i] = over ? 1 : 0; });
+/** Every traffic road, as the map builder needs it: its kind (an avenue is five wide with a median, a street two, a ring lane one way) and for a ring lane the way it runs (0 north, 1 east, 2 south, 3 west). */
+const roads: { kind: 'avenue' | 'street' | 'ring'; r: R; dir?: number }[] = [];
+const road = (r: R, kind: 'avenue' | 'street' | 'ring' = 'street', dir?: number) => { roads.push(dir === undefined ? { kind, r } : { kind, r, dir }); fill(r, i => { cls[i] = cls[i] === WATER || cls[i] === VOID ? BRIDGE : ROAD; noCar[i] = 0; tow[i] = 0; }); };
+const pave = (r: R) => fill(r, i => { if (cls[i] === ROAD || cls[i] === BRIDGE) return; const over = cls[i] === WATER || cls[i] === VOID; cls[i] = over ? BRIDGE : PAVE; noCar[i] = over ? 1 : 0; if (over) tow[i] = 0; });
 const roofed = new Uint8Array(N * N); // ground with a roof over it (the Shed, the Stack's lower floor): drawn hatched
 
 interface Building { name: string; r: R; h: number; q: number; roofRun?: boolean; note?: string }
 const buildings: Building[] = [];
 const build = (name: string, r: R, h: number, q: number, o: Partial<Building> = {}) => { buildings.push({ name, r, h, q, ...o }); fill(r, i => { cls[i] = BUILD; hgt[i] = h; quarter[i] = q; if (o.roofRun) roof[i] = 1; }); };
-const cover = (r: R) => fill(r, i => { cls[i] = COVER; hgt[i] = 1; });
+/** Cover, by kind: a stall, planter or crate is waist high (vaulted, stops a shot from its own level); a trailer or kiosk is a storey high. */
+const covers: { kind: 'stall' | 'planter' | 'trailer' | 'crate' | 'kiosk'; r: R }[] = [];
+const cover = (r: R, kind: 'stall' | 'planter' | 'trailer' | 'crate' | 'kiosk' = 'stall') => { covers.push({ kind, r }); fill(r, i => { cls[i] = COVER; hgt[i] = 1; }); };
 
 // ---------------------------------------------------------------- the plan
 // sea all round; land; the Cut and its towpaths
@@ -45,27 +49,27 @@ open([113, 87, 123, 123], M.planks, Q.board, false);
 
 // the ring (an avenue, five wide) with a pavement each side, and its two bridges over the Cut
 const RING: R[] = [[14, 14, 129, 18], [14, 125, 129, 129], [14, 14, 18, 129], [125, 14, 129, 129]];
-for (const r of RING) road(r);
+for (const r of RING) road(r, 'avenue');
 for (const r of [[13, 13, 130, 13], [13, 130, 130, 130], [13, 13, 13, 130], [130, 13, 130, 130], [19, 19, 124, 19], [19, 124, 124, 124], [19, 19, 19, 124], [124, 19, 124, 124]] as R[]) pave(r);
 
 // the square: a roundabout whose island is the market, cut in two by the Cut
-for (const r of [[58, 58, 85, 59], [58, 84, 85, 85], [58, 58, 59, 85], [84, 58, 85, 85]] as R[]) road(r);
+road([58, 58, 85, 59], 'ring', 3); road([58, 58, 59, 85], 'ring', 2); road([58, 84, 85, 85], 'ring', 1); road([84, 58, 85, 85], 'ring', 0); // round the island one way, as a roundabout runs
 for (const r of [[57, 57, 86, 57], [57, 86, 86, 86], [57, 57, 57, 86], [86, 57, 86, 86], [60, 60, 83, 60], [60, 83, 83, 83], [60, 60, 60, 83], [83, 60, 83, 83]] as R[]) pave(r);
 fill([60, 60, 83, 83], i => { if (cls[i] === PAVE || cls[i] === FOOTBRIDGE) noCar[i] = 1; });
 open([61, 61, 68, 82], M.market, Q.heart, false);
 open([74, 61, 82, 82], M.market, Q.heart, false);
 fill([69, 67, 73, 68], i => { cls[i] = FOOTBRIDGE; noCar[i] = 1; quarter[i] = Q.heart; }); // the bridge with the prize on it
 // the four arms, set off from each other like a pinwheel (so nothing drives straight through the square)
-road([76, 19, 77, 57]); pave([75, 20, 75, 56]); pave([78, 20, 78, 56]);     // north arm: Canal Street, on the east bank
-road([65, 86, 66, 124]); pave([64, 87, 64, 123]); pave([67, 87, 67, 123]);   // south arm: Wharf Street, on the west bank
-road([19, 71, 57, 72]); pave([20, 70, 56, 70]); pave([20, 73, 56, 73]);      // west arm: Market Street West
-road([86, 71, 124, 72]); pave([87, 70, 123, 70]); pave([87, 73, 123, 73]);   // east arm: Market Street East
+road([76, 14, 77, 59]); pave([75, 20, 75, 56]); pave([78, 20, 78, 56]);     // north arm: Canal Street, on the east bank
+road([65, 84, 66, 129]); pave([64, 87, 64, 123]); pave([67, 87, 67, 123]);   // south arm: Wharf Street, on the west bank
+road([14, 71, 59, 72]); pave([20, 70, 56, 70]); pave([20, 73, 56, 73]);      // west arm: Market Street West
+road([84, 71, 129, 72]); pave([87, 70, 123, 70]); pave([87, 73, 123, 73]);   // east arm: Market Street East
 // quarter streets: one loop each in Glass Row and Docklands, a link in Boardwalk, a spur with a jump in Old Town
 open([20, 38, 68, 39], M.cobble, Q.old, true);                                // Clock Street: cobbles a car may use, but no lane (a road that ends at a jump would be a dead end to traffic)
-road([79, 38, 111, 39]); road([110, 38, 111, 70]); pave([79, 37, 109, 37]); pave([79, 40, 109, 40]); pave([109, 41, 109, 69]); pave([112, 37, 112, 69]); // Exchange Street
-road([36, 73, 37, 107]); road([36, 106, 64, 107]); pave([35, 74, 35, 108]); pave([38, 74, 38, 105]); pave([39, 105, 63, 105]); pave([36, 108, 63, 108]); // Dock Road
-road([110, 73, 111, 124]); pave([109, 74, 109, 123]); pave([112, 74, 112, 123]); // Bowl Drive
-// footbridges over the Cut, north and south reach
+road([76, 38, 111, 39]); road([110, 38, 111, 72]); pave([79, 37, 109, 37]); pave([79, 40, 109, 40]); pave([109, 41, 109, 69]); pave([112, 37, 112, 69]); // Exchange Street
+road([36, 71, 37, 107]); road([36, 106, 66, 107]); pave([35, 74, 35, 108]); pave([38, 74, 38, 105]); pave([39, 105, 63, 105]); pave([36, 108, 63, 108]); // Dock Road
+road([110, 71, 111, 129]); pave([109, 74, 109, 123]); pave([112, 74, 112, 123]); // Bowl Drive
+// footbridges over the Cut, north and south reach (each a hump: a flight up at either bank, so that the towpath runs on beneath)
 for (const r of [[69, 44, 73, 45], [69, 100, 73, 101]] as R[]) fill(r, i => { cls[i] = FOOTBRIDGE; noCar[i] = 1; });
 // quays
 open([67, 20, 68, 56], M.quay, Q.old, false); open([74, 20, 74, 56], M.quay, Q.glass, false); open([68, 87, 68, 123], M.quay, Q.docks, false);
@@ -88,17 +92,17 @@ build('Glass Block', [80, 21, 91, 35], 4, Gq);
 buildings.push({ name: 'The Stack', r: [95, 21, 108, 35], h: 1, q: Gq, note: 'car park: cars below, an open deck on top reached by a ramp and two stairs' }); open([95, 21, 108, 35], M.concrete, Gq); fill([95, 21, 108, 35], i => { roof[i] = 2; roofed[i] = 1; });
 build('Police Station', [113, 21, 123, 31], 2, Gq); build('East Tower', [113, 36, 123, 47], 6, Gq); build('Customs House', [113, 50, 123, 56], 3, Gq);
 build('The Needle', [99, 44, 104, 49], 9, Gq, { note: 'landmark' });
-for (const r of [[83, 45, 85, 45], [83, 52, 85, 52], [90, 43, 92, 43], [94, 54, 96, 54], [106, 52, 108, 52], [88, 48, 88, 50], [96, 46, 96, 48]] as R[]) cover(r); // planters
+for (const r of [[83, 45, 85, 45], [83, 52, 85, 52], [90, 43, 92, 43], [94, 54, 96, 54], [106, 52, 108, 52], [88, 48, 88, 50], [96, 46, 96, 48]] as R[]) cover(r, 'planter'); // planters
 build('Exchange Arcade', [87, 59, 98, 69], 3, Gq); build('Exchange Arcade', [103, 59, 108, 69], 3, Gq); build('Quay Offices', [113, 59, 123, 63], 3, Gq); build('Quay Offices', [113, 64, 118, 69], 3, Gq);
 
 // --- Docklands: car-wide lanes, the Shed to drive through, container stacks to run along
 const D = Q.docks;
 build('Dockside Body Shop', [20, 75, 33, 84], 1, D, { note: 'drive-through repair' }); build('Bonded Store', [40, 75, 50, 84], 2, D); build('Rope Store', [53, 75, 56, 84], 2, D);
 build('Crane', [22, 90, 23, 91], 6, D, { note: 'landmark' }); build('Crane', [22, 99, 23, 100], 6, D, { note: 'landmark' });
-for (const r of [[27, 93, 32, 94], [27, 99, 32, 100]] as R[]) cover(r); // trailers
+for (const r of [[27, 93, 32, 94], [27, 99, 32, 100]] as R[]) cover(r, 'trailer'); // trailers
 build('The Shed', [40, 88, 61, 103], 3, D, { note: 'interior, driven through east to west' }); open([41, 89, 60, 102], M.concrete, D); fill([41, 89, 60, 102], i => { roofed[i] = 1; });
 open([40, 94, 40, 97], M.concrete, D); open([61, 94, 61, 97], M.concrete, D); open([50, 88, 50, 88], M.concrete, D, false); open([50, 103, 50, 103], M.concrete, D, false); // two doors a lorry fits, two a person does
-for (const r of [[45, 91, 46, 92], [54, 99, 55, 100], [47, 100, 48, 100]] as R[]) cover(r);
+for (const r of [[45, 91, 46, 92], [54, 99, 55, 100], [47, 100, 48, 100]] as R[]) cover(r, 'crate');
 for (const y of [110, 115, 120]) for (const x of [24, 32, 40, 48, 56]) { const run = y === 115; build('Containers', [x, y, x + 5, y + 1], x === 40 && y !== 115 ? 2 : 1, D, { roofRun: run }); }
 
 // --- Boardwalk: open ground, the Bowl, the funfair, the beach
@@ -112,7 +116,7 @@ for (let y = 91; y <= 110; y++) for (let x = 82; x <= 101; x++) {
   cls[I(x, y)] = BUILD; hgt[I(x, y)] = ring === 0 ? 2 : 1; quarter[I(x, y)] = B; if (ring === 1) roof[I(x, y)] = 3;
 }
 buildings.push({ name: 'The Bowl', r: [82, 91, 101, 110], h: 2, q: B, note: 'stands round a pitch; four gates a car fits through' });
-for (const [x, y] of [[114, 89], [119, 93], [115, 98], [120, 102], [114, 106], [118, 110]]) cover([x, y, x + 1, y + 1]); // funfair kiosks
+for (const [x, y] of [[114, 89], [119, 93], [115, 98], [120, 102], [114, 106], [118, 110]]) cover([x, y, x + 1, y + 1], 'kiosk'); // funfair kiosks
 build('The Wheel', [121, 113, 121, 121], 7, B, { note: 'landmark' });
 // the pier
 open([94, 131, 97, 141], M.planks, B);
@@ -448,5 +452,7 @@ writeFileSync('docs/level/data/saltmarsh-plan.txt', out.join('\n') + '\n');
   md.push('', '### Planks between roofs', '', '| From (x, y) | To (x, y) |', '|---|---|'); for (const r of planks) md.push(`| ${r[0]}, ${r[1]} | ${r[2]}, ${r[3]} |`);
   writeFileSync('docs/level/data/saltmarsh-plan-tables.md', md.join('\n') + '\n');
 }
+{ const enc = (a: Uint8Array) => { let o = ''; for (let i = 0; i < a.length; i++) o += String.fromCharCode(48 + a[i]); return o; };
+  writeFileSync('maps/saltmarsh2.plan.ts', '// Written by tools/levelplan.ts from the plan of new Saltmarsh. Do not edit: change the plan there and run it.\nexport default JSON.parse(' + JSON.stringify(JSON.stringify({ grid: N, cls: enc(cls), mat: enc(mat), hgt: enc(hgt), noCar: enc(noCar), tow: enc(tow), roof: enc(roof), roofed: enc(roofed), quarter: enc(quarter), roads, covers, pockets, pickups: picks, parked, buildings, links, planks, kickers, capZones, places })) + ');\n'); }
 writeFileSync('docs/level/data/saltmarsh-plan.json', JSON.stringify({ grid: N, pockets, pickups: picks, parked, buildings, links, planks, kickers, nodes, capZones, places }, null, 1));
 console.log('\nwrote docs/level/saltmarsh-{plan,layers,times,heart,modes,graph}.svg and docs/level/data/saltmarsh-plan.{txt,json}');

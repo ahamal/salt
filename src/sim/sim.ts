@@ -419,7 +419,7 @@ export class Sim {
   /**
    * How good each spawn point is for this player now (docs/LEVEL_DESIGN.md 3.7). Every point
    * starts level; it loses for enemies near it, most for the nearest (all of it within 14
-   * blocks, none beyond 30) and more for any who has a clear line to it; for a death near it
+   * blocks, none beyond 22) and more for any who has a clear line to it; for a death near it
    * in the last seven seconds; for being where this player just died, or near whoever killed
    * them; for having just been used; for the last player who appeared there having been hurt
    * within three seconds; for standing beside the power item when it is up or nearly due; and
@@ -429,7 +429,7 @@ export class Sim {
    */
   spawnScore(p: Player, i: number, foes: Char[], friends: Char[]): number {
     const s = this.map.spawns[i], t = this.time, teams = this.teams;
-    const NEAR = 14, FAR = 30, LONE = 36; // (a player on foot sees about ten blocks ahead: fourteen is just out of sight)
+    const NEAR = 14, FAR = 22, LONE = 28; // (a player on foot sees about ten blocks ahead: fourteen is just out of sight)
     const fall = (d: number) => (d <= NEAR ? 1 : d >= FAR ? 0 : (FAR - d) / (FAR - NEAR));
     let sc = 1000;
     const ds: number[] = [];

@@ -40,6 +40,20 @@ const FACE: Record<string, number> = { E: 0, SE: Math.PI / 4, S: Math.PI / 2, SW
 // wall colours by quarter (indices into the renderer's building colours), quiet ones
 const TINT = [[0], [2, 5, 7, 0], [3, 6, 8], [3, 6, 1], [4, 10, 1], [0]];
 /** Flights of steps up to a two-storey roof: three cells along the wall (two of steps, then a landing level with the roof), keyed by the plan's link. */
+/**
+ * What each building is, for the renderer (which draws a front on every block from this: see
+ * the 'block' records below). The art is one of the lab's kinds, or a landmark drawn for itself.
+ */
+const ART: Record<string, { art: string; place?: string; sign?: string }> = {
+  'North Row west': { art: 'tenement' }, 'North Row': { art: 'tenement' }, 'North Row east': { art: 'tenement' }, 'Quay House': { art: 'townhouse' },
+  'Hill Row': { art: 'townhouse' }, 'Gate House': { art: 'shops', sign: 'GATE HOUSE' }, 'Clock Tower': { art: 'clocktower' },
+  'Mercer Row': { art: 'shops', sign: 'MERCER ROW' }, 'Lock House': { art: 'townhouse' }, 'West Row': { art: 'tenement' }, "Cooper's Block": { art: 'tenement' },
+  'Lane End Row': { art: 'shops', sign: 'LANE END' }, 'Sluice House': { art: 'townhouse' }, Tannery: { art: 'warehouse', sign: 'TANNERY' }, 'Guild Hall': { art: 'hall', place: 'cityhall', sign: 'GUILD HALL' }, 'Toll House': { art: 'diner', sign: 'TOLL HOUSE' },
+  'Glass Block': { art: 'office' }, 'Police Station': { art: 'hall', place: 'police', sign: 'POLICE' }, 'East Tower': { art: 'office' }, 'Customs House': { art: 'hall', place: 'bank', sign: 'CUSTOMS HOUSE' },
+  'The Needle': { art: 'needle' }, 'Exchange Arcade': { art: 'shops', sign: 'EXCHANGE ARCADE' }, 'Quay Offices': { art: 'office' },
+  'Bonded Store': { art: 'warehouse', sign: 'BONDED STORE' }, 'Rope Store': { art: 'warehouse' }, Crane: { art: 'crane' }, 'The Shed': { art: 'shed', sign: 'THE SHED' }, Containers: { art: 'container' },
+  Diner: { art: 'hall', place: 'diner', sign: 'DINER' }, Motel: { art: 'hall', place: 'motel', sign: 'MOTEL' }, 'The Wheel': { art: 'wheel' },
+};
 const FLIGHTS: Record<string, { x: number; y: number; dir: number }> = { '53,35': { x: 53, y: 33, dir: 2 }, '57,57': { x: 55, y: 57, dir: 1 } };
 
 export const saltmarsh2: Recipe = {
@@ -100,6 +114,22 @@ export const saltmarsh2: Recipe = {
       c.each(r, (x, y) => { if (at(P.cls, x, y) === BUILD) return; c.clearAbove(x, y, G); w.bId[c.i2(x, y)] = 0; c.use[c.i2(x, y)] = 4; w.set(x, y, G - 1, Shape.Cube, GROUND[at(P.mat, x, y)]); });
       if (b.name === 'Police Station') w.zones.push({ type: 'place', name: 'Glass Row Police', x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, l0: G, l1: G + b.h, params: { kind: 'police', sx: (r.x0 + r.x1 + 1) / 2, sy: r.y1 + 1, sz: G + b.h, face: 2 } });
     }
+    // what each block is, for whoever draws it: its art, how many storeys, which side is its front (the one with most street along it), and whether its roof is in play (then nothing may stand on it)
+    const blockRec = (name: string, r: Rect, h: number, roofRun: boolean) => {
+      const a = ART[name] ?? { art: 'tenement' };
+      const open = (x: number, y: number) => { const k = at(P.cls, x, y); return k === ROAD || k === BRIDGE ? 3 : k === PAVE ? 2 : k === OPEN ? 1 : 0; };
+      const side = [0, 0, 0, 0];
+      for (let x = r.x0; x <= r.x1; x++) { side[0] += open(x, r.y0 - 1) + open(x, r.y0 - 2); side[2] += open(x, r.y1 + 1) + open(x, r.y1 + 2); }
+      for (let y = r.y0; y <= r.y1; y++) { side[3] += open(r.x0 - 1, y) + open(r.x0 - 2, y); side[1] += open(r.x1 + 1, y) + open(r.x1 + 2, y); }
+      // (per block of frontage, so that a long side does not win by length alone)
+      const per = side.map((v, d) => v / (d % 2 ? r.y1 - r.y0 + 1 : r.x1 - r.x0 + 1));
+      const front = per.indexOf(Math.max(...per));
+      w.zones.push({ type: 'deco', name, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, l0: G, l1: G + h, params: { kind: 'block', art: a.art, storeys: h, front, play: roofRun ? 1 : 0, seed: (r.x0 * 31 + r.y0 * 17) % 97, ...(a.place ? { place: a.place } : {}), ...(a.sign ? { sign: a.sign } : {}) } });
+    };
+    for (const b of P.buildings) if (b.name !== 'The Bowl' && b.name !== 'The Stack' && b.name !== 'Dockside Body Shop' && b.name !== 'Boardwalk Gas kiosk') blockRec(b.name, rect(b.r), b.h, !!b.roofRun);
+    for (const cv of P.covers) w.zones.push({ type: 'deco', name: cv.kind, x0: cv.r[0], y0: cv.r[1], x1: cv.r[2], y1: cv.r[3], l0: G, l1: G + 1, params: { kind: 'cover', art: cv.kind } });
+    w.zones.push({ type: 'deco', name: 'The Bowl', x0: 82, y0: 91, x1: 101, y1: 110, l0: G, l1: G + 2, params: { kind: 'block', art: 'stadium', storeys: 2, front: 0, play: 1, seed: 1 } });
+    w.zones.push({ type: 'deco', name: 'The Stack', x0: 95, y0: 21, x1: 108, y1: 35, l0: G, l1: G + 2, params: { kind: 'block', art: 'carpark', storeys: 1, front: 2, play: 1, seed: 1, sign: 'THE STACK' } });
     // the Stack: a deck of parked cars with a ramp, and steps at two corners
     c.deckPark(R(95, 21, 108, 35));
     c.stair(98, 22, 1, G); c.stair(104, 36, 0, G);
@@ -193,7 +223,7 @@ export const saltmarsh2: Recipe = {
     const parking: ParkSpot[] = map.parking.filter(p => Math.abs(p.z - G) < 0.1 && w.zones.some(z => z.type === 'place' && p.x >= z.x0 && p.x <= z.x1 + 1 && p.y >= z.y0 && p.y <= z.y1 + 1));
     const deck = map.parking.filter(p => p.z > G + 0.5);
     for (const [x, y, why] of P.parked) {
-      if (why.startsWith('the Stack')) continue; // (the deck has its own bays)
+      if (why.startsWith('the Stack') || why === 'Boardwalk Gas') continue; // (the deck has its own bays, and the forecourt its tanker)
       const ns = at(P.cls, Math.floor(x) - 1, Math.floor(y)) === ROAD || at(P.cls, Math.floor(x) + 1, Math.floor(y)) === ROAD;
       parking.push({ x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, z: G, h: ns ? Math.PI / 2 : 0 });
     }

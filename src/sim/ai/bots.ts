@@ -1,6 +1,6 @@
 // Bot players: they use exactly the same inputs as a human player.
 import type { Sim } from '../sim';
-import { Mat, TOP_FLAT } from '../world';
+import { Mat, TOP_FLAT, MOVER_CAR } from '../world';
 import { STEP, CLIMB, P3 } from '../nav';
 import { angDiff, clamp } from '../rng';
 import { DT, MOVE, Car, Char, Player, Pickup, Drive, KIND_COP } from '../defs';
@@ -241,7 +241,9 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
   if (!inCar) {
     b.exit = false;
     // look for a ride when the goal is far away (or when being hunted)
-    if (b.carId < 0 && (dd > 12 || isIt || (tag && dd > 8))) {
+    // (how far is far depends on the map: on one a walk across, a car is for the long trips, and on a big city for nearly all of them)
+    const far = Math.min(30, Math.max(12, sim.world.w / 9));
+    if (b.carId < 0 && (dd > far || isIt || (tag && dd > 8))) {
       let best: Car | null = null, bc = 12;
       for (const car of sim.cars) {
         if (car.dead || car.fireT >= 0 || car.sinkT > 0 || Math.abs(car.z - c.z) > 0.6) continue;
@@ -271,12 +273,28 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
       if (Math.hypot(it.cx - car.x, it.cy - car.y) < 4.5 && !clearWalk(sim, car.x, car.y, car.z, tc.x, tc.y)) b.exit = true;
     }
     else if (b.goal === 'pickup' && b.pk!.type < PT.CarMG && dd < 4.5) b.exit = true;
+    // (something for people that lies where no car can come, behind posts, a rail or a step: out, and on foot from here)
+    else if (b.goal === 'pickup' && b.pk!.type < PT.CarMG && dd < 22 && sp < 4 && !carWay(sim, car.x, car.y, car.z, b.pk!.x, b.pk!.y)) b.exit = true;
     else if (b.hold && dd < 6) b.exit = true; // (capture: at the zone, out and stand in it)
     else if (b.goal === 'hunt' && tc && !tag) {
       if (dd < 7 && tc.z - car.z > 0.8) b.exit = true;
       else if (dd < 6 && sp < 3 && hasGun(c) && tc.car < 0 && car.type !== CAR_TANK && car.mg <= 0) b.exit = true;
     } else if (b.goal === 'hunt' && tc && tag && dd < 6 && tc.z - car.z > 0.8) b.exit = true;
   }
+}
+
+/** Could a car go in a straight line from one point to the other: nothing to stop it at an edge, and no step taller than it can climb? */
+function carWay(sim: Sim, x0: number, y0: number, z: number, x1: number, y1: number): boolean {
+  const w = sim.world, d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / 0.5));
+  let px = x0, py = y0, pz = z;
+  for (let i = 1; i <= n; i++) {
+    const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+    if (w.edgeBlocks(px, py, x, y, pz, MOVER_CAR)) return false;
+    const s = w.surface(x, y, pz + 0.6);
+    if (Math.abs(s - pz) > 0.55) return false;
+    px = x; py = y; pz = s;
+  }
+  return true;
 }
 
 function pickWeapon(c: Char, d: number, targetInCar: boolean) {

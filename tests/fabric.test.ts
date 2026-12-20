@@ -104,7 +104,13 @@ function send(from: [number, number], to: [number, number, number], secs: number
     if (i % 30 === 0) for (const o of sim.chars) if (o.ai && o.ai.kora && !o.dead) { const a = Math.atan2(o.y - STUPA.y, o.x - STUPA.x), p = last.get(o.id); if (p !== undefined) { const d = a - p; turn.set(o.id, (turn.get(o.id) ?? 0) + Math.atan2(Math.sin(d), Math.cos(d))); } last.set(o.id, a); }
     if (i % 60 === 0) for (const car of sim.cars) { if (!car.npc || car.dead || !car.drive) continue; total++; if (Math.hypot(car.vx, car.vy) >= 0.3) moving++; }
   }
-  check('traffic keeps moving on the bending roads', total > 300 && moving / total > 0.75, `${f((moving / total) * 100)}% of ${total} samples`);
+  // (how well it flows in any one match depends on where the players happen to be standing: taken over four)
+  for (const seed of [2, 4, 5]) {
+    const s2 = new Sim(load(), { ...defaultCfg(), human: false, bots: 6, copCap: 0, timeLimit: 1e9, fragLimit: 999, seed });
+    s2.over = true;
+    for (let i = 0; i < 150 * TICK; i++) { s2.step(); s2.events.length = 0; if (i % 60 === 0) for (const car of s2.cars) { if (!car.npc || car.dead || !car.drive) continue; total++; if (Math.hypot(car.vx, car.vy) >= 0.3) moving++; } }
+  }
+  check('traffic keeps moving on the bending roads', total > 1200 && moving / total > 0.75, `${f((moving / total) * 100)}% of ${total} samples in four matches`);
   const turns = [...turn.values()].map(v => v / (Math.PI * 2));
   check('people walk round the stupa clockwise, if any are near enough to be there', turns.every(t => t > 0), `${turns.length} walkers: ${turns.map(f).join(' ')}`);
 }

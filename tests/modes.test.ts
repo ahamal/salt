@@ -70,7 +70,7 @@ const map = loadMap('saltmarsh');
 }
 {
   // a whole match of bots
-  const sim = new Sim(map, { ...defaultCfg(), mode: 'cap', human: false, bots: 8, seats: 8, capLimit: 80, timeLimit: 1e9, seed: 13 });
+  const sim = new Sim(map, { ...defaultCfg(), mode: 'cap', human: false, bots: 8, seats: 8, capLimit: 200, timeLimit: 1e9, seed: 13 });
   const tally = [0, 0]; const held = new Set<number>(); let own = 0, kills = 0;
   for (let t = 0; t < 60 * 60 * 15 && !sim.over; t++) {
     sim.step();
@@ -79,7 +79,7 @@ const map = loadMap('saltmarsh');
     sim.zones.forEach((z, i) => { if (z.owner >= 0) { tally[z.owner] += DT; held.add(i); } });
   }
   const a = sim.teamScore(0), b = sim.teamScore(1);
-  check('bots play capture to a winner', sim.over && Math.max(a, b) >= 80 && sim.winTeam === (a >= b ? 0 : 1), `${TEAMS[0].name} ${a}, ${TEAMS[1].name} ${b}, in ${(sim.time / 60).toFixed(1)} min with ${kills} kills`);
+  check('bots play capture to a winner', sim.over && Math.max(a, b) >= 200 && sim.winTeam === (a >= b ? 0 : 1), `${TEAMS[0].name} ${a}, ${TEAMS[1].name} ${b}, in ${(sim.time / 60).toFixed(1)} min with ${kills} kills`);
   check('the points are the seconds zones were held', Math.abs(tally[0] - sim.teamPts[0]) < 0.5 && Math.abs(tally[1] - sim.teamPts[1]) < 0.5, `counted ${tally.map(v => v.toFixed(1)).join(' and ')}`);
   check('every zone was taken by somebody, and both sides scored', held.size === 3 && Math.min(a, b) > 0, `${held.size} zones held at some time; scores ${a} and ${b}`);
   check('and nobody killed their own side', own === 0, `${own} of ${kills}`);

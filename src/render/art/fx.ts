@@ -69,6 +69,12 @@ export class FX {
   shake = 0;
   /** How strongly light shows on the ground: less by day, when the sun drowns it. */
   lightK = 1;
+  /**
+   * The height of the ground where the next effect happens: what is thrown comes to rest on it,
+   * and a gun's light falls on it. The lab's ground is at 0; the game, whose streets are at any
+   * height, sets this before each effect.
+   */
+  ground = 0;
   /** Smoke as soft see-through sprites instead of faceted puffs (for comparing the two). */
   softSmoke = false;
   private puffs: Puff[] = []; private softs: Puff[] = []; private streaks: Streak[] = []; private flashes: Flash[] = []; private chunks: Chunk[] = [];
@@ -104,7 +110,9 @@ export class FX {
   }
 
   get alive() { return { puffs: this.puffs.length, soft: this.softs.length, streaks: this.streaks.length + this.flashes.length, chunks: this.chunks.length }; }
-  clear() { this.puffs = []; this.softs = []; this.streaks = []; this.flashes = []; this.chunks = []; this.glows = []; this.held = []; this.rings = []; this.strips = []; this.timers = []; for (const d of this.decals) this.scene.remove(d.mesh); this.decals = []; }
+  clear() { this.puffs = []; this.softs = []; this.streaks = []; this.flashes = []; this.chunks = []; this.glows = []; this.held = []; this.rings = []; this.strips = []; this.timers = []; for (const d of this.decals) this.dropDecal(d.mesh); this.decals = []; }
+  /** Take a mark off the ground and give back what it held on the graphics card (each has a shape and a material of its own). */
+  private dropDecal(m: THREE.Mesh) { this.scene.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
   later(t: number, fn: () => void) { this.timers.push({ t, fn }); }
 
   // ------------------------------------------------------------------ the kinds
@@ -121,7 +129,7 @@ export class FX {
   chunk(x: number, y: number, z: number, vx: number, vy: number, vz: number, o: { size?: [number, number, number]; color?: number; life?: number; gy?: number }) {
     if (this.chunks.length >= 200) this.chunks.shift();
     const s = o.size ?? [0.06, 0.06, 0.06];
-    this.chunks.push({ x, y, z, vx, vy, vz, rx: R() * 6, ry: R() * 6, rz: R() * 6, sp: rr(6, 16), sx: s[0], sy: s[1], sz: s[2], color: o.color ?? 0x333333, age: 0, life: o.life ?? 3, gy: o.gy ?? 0, hit: 0 });
+    this.chunks.push({ x, y, z, vx, vy, vz, rx: R() * 6, ry: R() * 6, rz: R() * 6, sp: rr(6, 16), sx: s[0], sy: s[1], sz: s[2], color: o.color ?? 0x333333, age: 0, life: o.life ?? 3, gy: o.gy ?? this.ground, hit: 0 });
   }
   /** A patch of light on the ground. */
   glow(x: number, y: number, z: number, r: number, life: number, color: number, k = 0.6) { if (this.glows.length < 60) this.glows.push({ x, y, z, r, age: 0, life, color, k: k * this.lightK }); }
@@ -135,7 +143,7 @@ export class FX {
     const m = new THREE.Mesh(blotGeo(color), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: strength, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.scale.set(r, 1, r); m.position.set(x, y + 0.012, z); m.rotation.y = Math.random() * 6.3; m.renderOrder = 6; m.userData.k = strength;
     this.scene.add(m); this.decals.push({ mesh: m, life });
-    if (this.decals.length > 40) { const d = this.decals.shift()!; this.scene.remove(d.mesh); d.mesh.geometry.dispose(); }
+    if (this.decals.length > 40) this.dropDecal(this.decals.shift()!.mesh);
   }
 
   // ------------------------------------------------------------------ what happens in the game
@@ -143,7 +151,7 @@ export class FX {
   muzzle(x: number, y: number, z: number, dir: number, kind: 'pistol' | 'smg' | 'shotgun' | 'rocket') {
     const size = kind === 'shotgun' ? 0.24 : kind === 'rocket' ? 0.32 : kind === 'smg' ? 0.13 : 0.16;
     this.flash(x + Math.cos(dir) * 0.06, y, z + Math.sin(dir) * 0.06, size, 0.045, kind === 'shotgun' ? 0xffc86a : PAL.muzzle);
-    this.glow(x + Math.cos(dir) * 0.5, 0, z + Math.sin(dir) * 0.5, 0.9, 0.06, 0xffd890, 0.45);
+    this.glow(x + Math.cos(dir) * 0.5, this.ground, z + Math.sin(dir) * 0.5, 0.9, 0.06, 0xffd890, 0.45);
     if (kind === 'rocket') for (let i = 0; i < 5; i++) this.puff(x - Math.cos(dir) * 0.5, y, z - Math.sin(dir) * 0.5, { vx: -Math.cos(dir) * rr(1, 3) + rr(-0.5, 0.5), vy: rr(0, 0.6), vz: -Math.sin(dir) * rr(1, 3) + rr(-0.5, 0.5), life: 0.6, size: 0.22, ramp: PAL.smokePale });
   }
   /** A bullet on its way: a streak that fades along its tail. `done` runs where it lands. */
@@ -174,8 +182,8 @@ export class FX {
   hitPerson(x: number, y: number, z: number, dx: number, dz: number) {
     for (let i = 0; i < 4; i++) this.chunk(x, y, z, dx * rr(1, 2.6) + rr(-0.8, 0.8), rr(0.6, 2), dz * rr(1, 2.6) + rr(-0.8, 0.8), { size: [0.035, 0.035, 0.035], color: PAL.blood, life: 1.6 });
   }
-  /** An explosion of radius r, in its eight layers. */
-  explosion(x: number, y: number, z: number, r: number) {
+  /** An explosion of radius r, in its eight layers. `mark` false leaves no scorch (one that went off in the air). */
+  explosion(x: number, y: number, z: number, r: number, mark = true) {
     this.flash(x, y + 0.4, z, 0.9 * r, 0.06, 0xffffff);
     this.glow(x, y, z, r * 3.2, 0.22, 0xffb060, 0.9);
     const nf = Math.round(5 + 3 * r);
@@ -184,7 +192,7 @@ export class FX {
     this.ring(x, y + 0.03, z, 0.2 * r, 1.6 * r, 0.26, 0xfff0d8);
     for (let i = 0; i < 10; i++) { const a = R() * 6.283, s = rr(1.5, 4.5); this.chunk(x, y + 0.2, z, Math.cos(a) * s, rr(3.5, 7.5), Math.sin(a) * s, { size: [rr(0.05, 0.11), rr(0.04, 0.08), rr(0.05, 0.11)], color: R() < 0.5 ? 0x1c1c1c : 0x3a2f2a, life: 3.5 }); }
     for (let i = 0; i < 10; i++) { const a = R() * 6.283, s = rr(2, 6); this.streak(x, y + 0.3, z, Math.cos(a) * s, rr(3, 7), Math.sin(a) * s, { life: rr(0.5, 1), len: 0.2, wid: 0.03, color: 0xffb24a, grav: 9, drag: 0.6 }); }
-    this.scorch(x, y, z, 0.6 * r);
+    if (mark) this.scorch(x, y, z, 0.6 * r);
     this.shake = Math.max(this.shake, 0.3 * r);
   }
   /** Fire burning at a spot: call every frame. */
@@ -218,7 +226,7 @@ export class FX {
     const c = Math.cos(dir), sn = Math.sin(dir);
     for (let i = 0, n = R() < 50 * dt ? 2 : 1; i < n; i++) this.puff(x + c * 0.2, y, z + sn * 0.2, { vx: c * rr(6, 7.5) + rr(-0.6, 0.6), vy: rr(-0.1, 0.5), vz: sn * rr(6, 7.5) + rr(-0.6, 0.6), life: rr(0.36, 0.46), size: rr(0.12, 0.2), grow: 3.2, ramp: PAL.fire, drag: 1.2, hot: true });
     if (R() < 8 * dt) this.puff(x + c * 2.6, y + 0.3, z + sn * 2.6, { vx: c * 0.6, vy: rr(1, 1.6), vz: sn * 0.6, life: rr(0.9, 1.3), size: 0.26, grow: 1.4, ramp: PAL.smoke, soft: this.softSmoke });
-    this.light(x + c * 1.5, 0, z + sn * 1.5, 3.2, 0xff9440, 0.5);
+    this.light(x + c * 1.5, this.ground, z + sn * 1.5, 3.2, 0xff9440, 0.5);
   }
   /** An electric arc from a gun to what it strikes: call every frame while it fires. A jagged pale line, different each frame, forking once. */
   arc(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
@@ -231,7 +239,7 @@ export class FX {
       px = qx; py = qy; pz = qz;
     }
     if (R() < 0.5) this.sparks(tx, ty, tz, 1, 0, 0, 2.5);
-    this.flash(tx, ty, tz, 0.22, 0.04, 0xbff3ff); this.light(tx, 0, tz, 1.8, 0x9fe8ff, 0.5);
+    this.flash(tx, ty, tz, 0.22, 0.04, 0xbff3ff); this.light(tx, this.ground, tz, 1.8, 0x9fe8ff, 0.5);
   }
   /** Behind a rocket in flight: call every frame. */
   rocketTrail(x: number, y: number, z: number, dir: number, dt: number) {
@@ -250,7 +258,7 @@ export class FX {
   burning(x: number, y: number, z: number, dt: number) {
     if (R() < 26 * dt) this.puff(x + rr(-0.12, 0.12), y + rr(0.1, 0.6), z + rr(-0.12, 0.12), { vx: rr(-0.2, 0.2), vy: rr(1.2, 2), vz: rr(-0.2, 0.2), life: rr(0.25, 0.4), size: rr(0.14, 0.24), grow: -0.4, ramp: [0xfff1b8, 0xffc247, 0xff8a1f, 0xff5a1a, 0x8a2a12], hot: true });
     if (R() < 4 * dt) this.puff(x, y + 0.9, z, { vy: rr(1, 1.4), life: rr(0.8, 1.2), size: 0.2, grow: 1.2, ramp: PAL.smoke, soft: this.softSmoke });
-    this.light(x, 0, z, 1.8, 0xff9440, 0.35);
+    this.light(x, this.ground, z, 1.8, 0xff9440, 0.35);
   }
   /** Points of light rising from a spot: pink for double damage (every frame), green for a revive, the family colour for a pickup taken. */
   sparkle(x: number, y: number, z: number, color: number, n = 1, spread = 0.25) { for (let i = 0; i < n; i++) this.streak(x + rr(-spread, spread), y + rr(0, 0.5), z + rr(-spread, spread), 0, rr(0.8, 1.6), 0, { life: rr(0.3, 0.55), len: 0.07, wid: 0.035, color }); }
@@ -395,7 +403,7 @@ export class FX {
       return true;
     });
     for (const d of this.decals) { d.life -= dt; if (d.life < 4) (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / 4) * (d.mesh.userData.k as number); }
-    while (this.decals.length && this.decals[0].life <= 0) this.scene.remove(this.decals.shift()!.mesh);
+    while (this.decals.length && this.decals[0].life <= 0) this.dropDecal(this.decals.shift()!.mesh);
     const done = (m: THREE.InstancedMesh, n: number) => { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; };
     done(this.mPuff, nP); done(this.mHot, nH); done(this.mSoft, nS); done(this.mStreak, nK); done(this.mFlash, nF); done(this.mChunk, nC); done(this.mGlow, nG); done(this.mRing, nR); done(this.mStrip, nT);
   }

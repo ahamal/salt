@@ -1,6 +1,9 @@
-// The placeholder models: every vehicle, person and helicopter built from boxes, with the
-// shared box geometry and the material caches they draw with. See zcheck.ts for the check
-// that no two of their faces share a plane.
+// The shared box and the material caches for the few plain boxes the game still draws (a
+// skater's board, a towel, the outline of a player behind a wall), and the old placeholder
+// models: every vehicle and person built from boxes. The game no longer draws those (vehicles
+// are in cars.ts, people in chars.ts, both from src/render/art); makeCar and makeChar are kept
+// only because the style lab (src/lab/lab.ts) still stands them beside the new ones, "today's
+// version", for comparison. When the lab drops that, they can go.
 import * as THREE from 'three';
 import { CARS, CAR_COP, CAR_SWAT, CAR_TANK } from '../sim/data/vehicles';
 import type { CarDef } from '../sim/data/vehicles';

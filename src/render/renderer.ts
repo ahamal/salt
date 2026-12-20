@@ -1,18 +1,21 @@
-// Three.js view of the simulation: low-poly placeholder models built from boxes,
-// a chase camera that eases round behind the player and rises with speed, particles and effects.
+// Three.js view of the simulation: the world's meshes, a chase camera that eases round behind
+// the player and rises with speed, and everything in the world drawn with the models of the art
+// direction (src/render/art): vehicles (cars.ts), people (chars.ts), street props (props.ts),
+// pickups and shots (items.ts), effects (effects.ts).
 import { World, Shape } from '../sim/world';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
-import { CARS, CAR_TANK } from '../sim/data/vehicles';
-import { Ev, Prop, KIND_PLAYER, KIND_PED, KIND_COP, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL, PK_WATER, TEAMS } from '../sim/defs';
-import { PROPS } from '../sim/data/props';
-import { PT, Wp } from '../sim/data/weapons';
-import { PEOPLE } from '../sim/data/people';
+import { CARS } from '../sim/data/vehicles';
+import { Ev, KIND_PED, TEAMS } from '../sim/defs';
+import { Wp } from '../sim/data/weapons';
 import { buildWorld, WorldMeshes } from './worldmesh';
-import { zcheck, zcheckWorld } from './zcheck';
+import { zcheckWorld } from './zcheck';
 import { Models } from './models';
+import { Cars } from './cars';
+import { PropViews } from './props';
+import { Items } from './items';
 import { makeCharArt, dropCharArt, poseChar, shotBy } from './chars';
-import { Particles } from './particles';
+import { Effects } from './effects';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 function lerpAngle(a: number, b: number, t: number): number {
@@ -23,29 +26,6 @@ function lerpAngle(a: number, b: number, t: number): number {
 }
 
 
-function iconTexture(label: string, bg: string): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 64;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#101418'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = bg; g.fillRect(5, 5, 54, 54);
-  g.fillStyle = '#101418';
-  g.font = 'bold 30px system-ui, sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(label, 32, 34);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-const PK_ICON: Record<number, [string, string]> = {
-  [Wp.Pistol]: ['P', '#cfd8dc'], [Wp.SMG]: ['SM', '#ffd54f'], [Wp.Shotgun]: ['SG', '#ffb74d'], [Wp.Rocket]: ['RL', '#ff7043'],
-  [Wp.Flame]: ['FL', '#ff8a65'], [Wp.Molotov]: ['MO', '#ffab40'], [Wp.Grenade]: ['GR', '#aed581'], [Wp.Electro]: ['EL', '#4fc3f7'],
-  [PT.Health]: ['+', '#ef5350'], [PT.Armor]: ['AR', '#90a4ae'], [PT.Invuln]: ['IV', '#fff176'], [PT.Invis]: ['?', '#b39ddb'],
-  [PT.Double]: ['x2', '#f06292'], [PT.CarMG]: ['CG', '#80cbc4'], [PT.CarMines]: ['MI', '#a1887f'], [PT.CarOil]: ['OIL', '#78909c'],
-};
-
-/** Smallest signed difference a - b between two angles. */
-const angDiffR = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** Where the roof overhead is sampled: the player's spot and a ring 1.3 blocks out. */
 const COVER_PTS = [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3], [0.92, 0.92], [-0.92, 0.92], [0.92, -0.92], [-0.92, -0.92]];
 /** Chase camera tilts to try, lowest first, when looking for a clear view of the player. */
@@ -59,25 +39,18 @@ export class Renderer {
   camera: THREE.PerspectiveCamera;
   world: WorldMeshes;
   private sun: THREE.DirectionalLight;
-  private carMeshes = new Map<number, THREE.Group>();
+  /** The vehicles in view (cars.ts), and the pools their pieces are drawn through. */
+  private cars = new Cars(this.scene);
+  private frustum = new THREE.Frustum(); private projView = new THREE.Matrix4(); private sphere = new THREE.Sphere();
   private charMeshes = new Map<number, THREE.Group>();
-  private pickupMeshes = new Map<number, THREE.Mesh>();
-  private projMeshes: THREE.Mesh[] = [];
-  private icons = new Map<number, THREE.MeshBasicMaterial>();
-  private fx: Particles;
-  private smoke: Particles;
-  private decals: { mesh: THREE.Mesh; life: number }[] = [];
-  private discGeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
-  private hazard: THREE.Mesh[] = [];
-  private arcs: THREE.LineSegments;
-  private arcPts: number[] = [];
+  /** Pickups, shots in flight, mines and oil (items.ts). */
+  private items = new Items(this.scene);
+  /** Everything that flashes, burns, smokes, flies off or marks the ground (effects.ts). */
+  private effects: Effects;
   /** The path a thrown weapon would take, shown while one is in hand (x, y, z triples; empty for none), and whether its end is too close to the thrower. */
   throwPts: number[] = []; throwClose = false;
   private zoneMeshes: { ring: THREE.Mesh; disc: THREE.Mesh }[] = [];
   private throwLine: THREE.Line | null = null; private throwRing: THREE.Mesh | null = null;
-  private arcLife = 0;
-  private flash: THREE.PointLight;
-  private flashT = 0;
   cam = { x: 64, y: 64, z: 3, h: 16, shake: 0, yaw: -Math.PI / 2 };
   private recentreT = 0;
   private coverK = 0;
@@ -92,7 +65,6 @@ export class Renderer {
   private lookY = 0;
   private ray = new THREE.Vector3();
   private dummy = new THREE.Object3D();
-  private tmpV = new THREE.Vector3();
   viewW = 20;
 
   constructor(canvas: HTMLCanvasElement, public sim: Sim) {
@@ -115,102 +87,21 @@ export class Renderer {
     this.cam.x = sim.world.w / 2; this.cam.y = sim.world.h / 2;
     this.world = buildWorld(sim.map);
     this.scene.add(this.world.group);
-    this.fx = new Particles(this.scene, 900, true);
-    this.smoke = new Particles(this.scene, 500, false);
-    this.arcs = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9be7ff }));
-    this.arcs.frustumCulled = false;
-    this.scene.add(this.arcs);
-    this.flash = new THREE.PointLight(0xffb060, 0, 14, 1.6);
-    this.scene.add(this.flash);
-    this.buildProps();
+    this.effects = new Effects(this.scene, this.world.water.position.y);
+    this.props.build(sim.props);
     this.resize();
   }
 
-  // -------------------------------------------------------------- props
-  private propMesh: THREE.InstancedMesh | null = null;
-  private propM = new THREE.Matrix4();
-  private propQ = new THREE.Quaternion();
-  private propP = new THREE.Vector3();
-  private propS = new THREE.Vector3();
-  private propC = new THREE.Color();
-  private static UP = new THREE.Vector3(0, 1, 0);
-  /** All props share one instanced box mesh; each instance is sized and coloured by type. */
-  private buildProps() {
-    if (this.propMesh) { this.scene.remove(this.propMesh); this.propMesh.dispose(); this.propMesh = null; }
-    const props = this.sim.props;
-    if (!props.length) return;
-    const m = new THREE.InstancedMesh(this.models.box, new THREE.MeshLambertMaterial(), props.length);
-    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
-    this.propMesh = m;
-    // a second box on each, the part that says what it is: the shrub in a planter, the head of a lamp, the plate of a sign
-    if (this.propTop) { this.scene.remove(this.propTop); this.propTop.dispose(); }
-    const t = new THREE.InstancedMesh(this.models.box, new THREE.MeshLambertMaterial(), props.length);
-    t.castShadow = true; t.frustumCulled = false;
-    this.propTop = t;
-    for (const p of props) this.placeProp(p);
-    this.scene.add(m); this.scene.add(t);
-  }
-  private propTop: THREE.InstancedMesh | null = null;
-  /** The second part of each kind of prop: size, height of its middle, colour, and how far forward of the middle it sits. Null for none. */
-  private static PROP_TOP: ([number, number, number, number, number, number] | null)[] = [
-    [0.5, 0.07, 0.16, 2.2, 0xfff2c0, 0.22],    // lamp: the head, out over the road
-    [0.05, 0.3, 0.36, 1.3, 0x2e6fd0, 0],       // sign: the plate
-    [0.42, 0.06, 0.42, 0.5, 0x1d3a26, 0],      // bin: the lid
-    [0.92, 0.3, 0.07, 0.42, 0x6a4c2c, 0],      // bench: the back (set to one side below, standing just proud of the seat)
-    [0.34, 0.1, 0.12, 0.32, 0xe0e0e0, 0],      // hydrant: the caps
-    [0.5, 0.36, 0.5, 0.5, 0x3f8f3a, 0],        // planter: the shrub
-    [0.24, 0.08, 0.24, 0.45, 0x222222, 0],     // bollard: a dark band
-    null,
-    [0.47, 0.06, 0.47, 0.5, 0x3a424a, 0],      // barrel: a hoop
-    [0.47, 0.12, 0.47, 0.4, 0xf1c40f, 0],      // fuel barrel: the warning band
-    [1.54, 0.08, 0.84, 0.8, 0x1f4a35, 0],      // dumpster: the lid
-    [0.36, 0.05, 0.36, 0.025, 0xff7a1a, 0],    // cone: its foot
-  ];
-  private placeProp(p: Prop) {
-    const m = this.propMesh;
-    if (!m) return;
-    const d = PROPS[p.type];
-    if (p.st === 2) this.propS.set(0, 0, 0);
-    else if (p.st === 1) this.propS.set(d.box[0] * 1.3, Math.min(0.14, d.box[1]), Math.max(d.box[2], d.box[1] * 0.6) * 1.1); // knocked flat
-    else this.propS.set(d.box[0], p.type === 5 ? 0.34 : d.box[1], d.box[2]); // (a planter's tub is low: the shrub stands above it)
-    this.propP.set(p.x, p.z + this.propS.y / 2, p.y);
-    this.propQ.setFromAxisAngle(Renderer.UP, -p.h + (p.st === 1 ? p.id * 1.7 : 0));
-    m.setMatrixAt(p.id, this.propM.compose(this.propP, this.propQ, this.propS));
-    m.setColorAt(p.id, this.propC.setHex(d.color).multiplyScalar(p.st === 1 ? 0.6 : 1));
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    const t = this.propTop, top = Renderer.PROP_TOP[p.type];
-    if (!t) return;
-    if (!top || p.st !== 0) this.propS.set(0, 0, 0);
-    else {
-      this.propS.set(top[0], top[1], top[2]);
-      const c = Math.cos(p.h), sn = Math.sin(p.h), side = p.type === 3 ? 0.15 : 0;
-      this.propP.set(p.x + c * top[5] - sn * side, p.z + top[3], p.y + sn * top[5] + c * side);
-      t.setColorAt(p.id, this.propC.setHex(top[4]));
-    }
-    t.setMatrixAt(p.id, this.propM.compose(this.propP, this.propQ, this.propS));
-    t.instanceMatrix.needsUpdate = true;
-    if (t.instanceColor) t.instanceColor.needsUpdate = true;
-  }
+  /** Street props, whole and broken (props.ts). */
+  private props = new PropViews(this.scene);
 
   /**
-   * Dev check for flicker: builds every vehicle, every kind of person and every street prop
-   * on its own, then goes over the world's meshes, and lists the faces that share a plane
-   * (see zcheck.ts). Empty means clean.
+   * Dev check for flicker: goes over the world's meshes and lists the faces that share a plane
+   * (see zcheck.ts). Empty means clean. Vehicles, people and props are no longer built here:
+   * the models of src/render/art are checked piece by piece on the lab's check sheet instead.
    */
   zcheckModels(): string[] {
     const out: string[] = [];
-    const run = (label: string, g: THREE.Object3D) => { g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); const h = zcheck(g); this.scene.remove(g); for (const x of h) out.push(`${label}: ${x}`); };
-    const tmpl = this.sim.cars[0], ctmpl = this.sim.chars[0];
-    if (tmpl) for (let t = 0; t < CARS.length; t++) run(CARS[t].name, this.models.makeCar({ ...tmpl, type: t, id: -1 - t, color: 0x3366aa }));
-    // (people are no longer built here: the figures of src/render/art/people.ts are jointed, and are checked piece by piece on the lab's check sheet instead)
-    for (let t = 0; t < PROPS.length; t++) {
-      const g = new THREE.Group(), d = PROPS[t], top = Renderer.PROP_TOP[t];
-      this.models.part(g, d.box[0], t === 5 ? 0.34 : d.box[1], d.box[2], 0, (t === 5 ? 0.34 : d.box[1]) / 2, 0, d.color);
-      if (top) this.models.part(g, top[0], top[1], top[2], top[5], top[3], t === 3 ? 0.15 : 0, top[4]);
-      this.scene.add(g);
-      run(d.name, g);
-    }
     for (const x of zcheckWorld(this.world.group)) out.push(`world: ${x}`);
     return out;
   }
@@ -218,17 +109,13 @@ export class Renderer {
   /** Point the view at a new match and drop everything from the old one. */
   reset(sim: Sim) {
     this.sim = sim;
-    for (const g of this.carMeshes.values()) this.scene.remove(g);
+    this.cars.clear();
     for (const g of this.charMeshes.values()) dropCharArt(g, this.scene);
-    for (const m of this.pickupMeshes.values()) this.scene.remove(m);
-    for (const d of this.decals) this.scene.remove(d.mesh);
-    this.carMeshes.clear(); this.charMeshes.clear(); this.pickupMeshes.clear();
-    this.decals = [];
-    for (const sk of this.skids) this.scene.remove(sk.mesh);
-    this.skids = [];
-    this.fx.list = []; this.smoke.list = [];
+    this.items.clear();
+    this.charMeshes.clear();
+    this.effects.clear();
     this.world.mend();
-    this.buildProps();
+    this.props.build(sim.props);
   }
 
   /** How finely to draw: 2 full, 1 three quarters of the resolution, 0 six tenths and no shadows. For slower machines and phones. */
@@ -275,14 +162,9 @@ export class Renderer {
     this.recentreT = 0.35;
   }
 
-  // -------------------------------------------------------------- models
-  private drop(g: THREE.Object3D) {
-    this.scene.remove(g);
-  }
-
   // -------------------------------------------------------------- effects
+  /** Each event of the simulation: what it does to the view and to the people in it here, how it looks in effects.ts. */
   handleEvents(events: Ev[]) {
-    const r = Math.random;
     for (const e of events) {
       switch (e.t) {
         case 'shot':
@@ -292,89 +174,26 @@ export class Renderer {
             for (const c of this.sim.chars) { if (c.car >= 0 || c.dead) continue; if (e.seat !== undefined) { if (c.player === e.seat) { who = c.id; break; } continue; } const d = Math.hypot(c.x - e.x, c.y - e.y) + Math.abs(c.z - e.z + 0.5); if (d < best) { best = d; who = c.id; } }
             const g = who !== undefined ? this.charMeshes.get(who) : undefined; if (g) shotBy(g);
           }
-          if (e.wp === Wp.Flame || e.wp === Wp.Electro) break;
-          for (let i = 0; i < 3; i++) this.fx.add({ x: e.x + Math.cos(e.h) * 0.15, y: e.y + Math.sin(e.h) * 0.15, z: e.z, vx: Math.cos(e.h) * 2 + (r() - 0.5), vy: Math.sin(e.h) * 2 + (r() - 0.5), vz: 0, life: 0.07, max: 0.07, size: 0.35, color: 0xffe08a, grow: 0, grav: 0 });
           break;
-        case 'boom': {
-          const n = Math.round(22 * e.r);
-          for (let i = 0; i < n; i++) {
-            const a = r() * 6.283, s = r() * 4.5 * e.r * 0.6;
-            this.fx.add({ x: e.x, y: e.y, z: e.z + 0.2, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: r() * 3, life: 0.35 + r() * 0.4, max: 0.75, size: 0.5 + r() * 0.5 * e.r, color: r() < 0.5 ? 0xffa030 : 0xff5a1a, grow: 1.2, grav: 0 });
-          }
-          for (let i = 0; i < n / 2; i++) {
-            const a = r() * 6.283, s = r() * 2 * e.r * 0.5;
-            this.smoke.add({ x: e.x, y: e.y, z: e.z + 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: 1 + r() * 1.5, life: 0.9 + r() * 0.9, max: 1.8, size: 0.7 + r() * 0.5, color: 0x3a3a3a, grow: 1.6, grav: 0 });
-          }
-          if (e.r > 1.5) {
-            this.decal(e.x, e.y, e.z - 0.2, e.r * 0.55, 0x161616, 25);
-            const d = Math.hypot(e.x - this.cam.x, e.y - this.cam.y);
-            this.cam.shake = Math.max(this.cam.shake, Math.max(0, 1 - d / 16) * 0.5);
-            this.flash.position.set(e.x, e.z + 1.5, e.y); this.flash.intensity = 60; this.flashT = 0.18;
-          }
-          break;
-        }
-        case 'hit':
-          for (let i = 0; i < 3; i++) this.fx.add({ x: e.x, y: e.y, z: e.z, vx: (r() - 0.5) * 3, vy: (r() - 0.5) * 3, vz: r() * 2, life: 0.15, max: 0.15, size: 0.14, color: e.kind ? 0xc0392b : 0xffe7a0, grow: 0, grav: 6 });
-          break;
-        case 'revive':
-          for (let i = 0; i < 10; i++) this.fx.add({ x: e.x + (r() - 0.5) * 0.5, y: e.y + (r() - 0.5) * 0.5, z: e.z + 0.2, vx: 0, vy: 0, vz: 1.2 + r(), life: 0.6, max: 0.6, size: 0.12, color: 0x55efc4, grow: 0, grav: 0 });
-          break;
-        case 'blood':
-          this.decal(e.x, e.y, e.z, 0.32 + r() * 0.15, 0x7a0f0f, 30);
-          for (let i = 0; i < 6; i++) this.smoke.add({ x: e.x, y: e.y, z: e.z + 0.4, vx: (r() - 0.5) * 3, vy: (r() - 0.5) * 3, vz: 1.5 + r(), life: 0.35, max: 0.35, size: 0.16, color: 0x9b1c1c, grow: 0, grav: 9 });
-          break;
-        case 'splash':
-          for (let i = 0; i < 12; i++) { const a = r() * 6.283; this.smoke.add({ x: e.x, y: e.y, z: 1.6, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5, vz: 2 + r() * 2, life: 0.6, max: 0.6, size: 0.3, color: 0xd6efff, grow: 0.5, grav: 8 }); }
+        case 'boom':
+          if (e.r > 1.5) this.cam.shake = Math.max(this.cam.shake, Math.max(0, 1 - Math.hypot(e.x - this.cam.x, e.y - this.cam.y) / 16) * 0.5);
           break;
         case 'crash':
           if (Math.hypot(e.x - this.cam.x, e.y - this.cam.y) < 2.5) this.cam.shake = Math.max(this.cam.shake, Math.min(0.4, e.v * 0.035));
-          for (let i = 0; i < 4; i++) this.fx.add({ x: e.x, y: e.y, z: e.z + 0.3, vx: (r() - 0.5) * 4, vy: (r() - 0.5) * 4, vz: 1 + r() * 2, life: 0.2, max: 0.2, size: 0.12, color: 0xffd27a, grow: 0, grav: 8 });
           break;
-        case 'pickup':
-          for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; this.fx.add({ x: e.x, y: e.y, z: e.z + 0.3, vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 1.6, vz: 0.5, life: 0.3, max: 0.3, size: 0.16, color: 0xffffff, grow: 0, grav: 0 }); }
-          break;
-        case 'arc':
-          this.arcPts = e.pts; this.arcLife = 0.06;
-          break;
-        case 'prop': {
-          this.placeProp(this.sim.props[e.id]);
-          if (e.st === 1) for (let i = 0; i < 7; i++) this.fx.add({ x: e.x + (r() - 0.5) * 0.4, y: e.y + (r() - 0.5) * 0.4, z: e.z + 0.3 + r() * 0.5, vx: (r() - 0.5) * 4, vy: (r() - 0.5) * 4, vz: 1 + r() * 2.5, life: 0.45, max: 0.45, size: 0.1 + r() * 0.08, color: 0xcfc8b8, grow: 0, grav: 12 });
-          break;
-        }
-        case 'break': {
-          this.world.onBreak(e);
-          const bx = e.x + 0.5 + (e.kind ? [0, 0.5, 0, -0.5][e.d] : 0), by = e.y + 0.5 + (e.kind ? [-0.5, 0, 0.5, 0][e.d] : 0);
-          for (let i = 0; i < (e.kind ? 6 : 14); i++) this.fx.add({ x: bx + (r() - 0.5) * 0.8, y: by + (r() - 0.5) * 0.8, z: e.l + 0.3 + r() * 0.6, vx: (r() - 0.5) * 4, vy: (r() - 0.5) * 4, vz: 1 + r() * 2.5, life: 0.5, max: 0.5, size: 0.1 + r() * 0.08, color: e.kind ? 0xcfd4d8 : 0xbfe9ff, grow: 0, grav: 12 });
-          break;
-        }
+        case 'prop': this.props.dirty = true; break;
+        case 'break': this.world.onBreak(e); break;
       }
+      // (things far out of sight are not shown: an effect nobody can see would only use up the caps)
+      const at = e as { x?: number; y?: number };
+      if (at.x !== undefined && at.y !== undefined && e.t !== 'break' && (Math.abs(at.x - this.cam.x) > this.viewW * 1.5 + 14 || Math.abs(at.y - this.cam.y) > this.viewW * 1.5 + 14)) continue;
+      this.effects.event(e, this.sim, this.cars);
     }
-  }
-
-  private skids: { mesh: THREE.Mesh; life: number }[] = [];
-  private skidMat = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  private skid(x: number, y: number, z: number) {
-    let s = this.skids.length >= 260 ? this.skids.shift()! : null;
-    if (!s) { s = { mesh: new THREE.Mesh(this.discGeo, this.skidMat), life: 0 }; this.scene.add(s.mesh); }
-    s.mesh.visible = true;
-    s.mesh.scale.set(0.09, 1, 0.09);
-    s.mesh.position.set(x, z + 0.018, y);
-    s.life = 9;
-    this.skids.push(s);
   }
 
   /** Extra camera shake requested from outside (for example when the player is hurt). */
   shake(amount: number) {
     this.cam.shake = Math.max(this.cam.shake, amount);
-  }
-
-  private decal(x: number, y: number, z: number, radius: number, color: number, life: number) {
-    const m = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-    m.scale.set(radius, 1, radius);
-    m.position.set(x, z + 0.02, y);
-    this.scene.add(m);
-    this.decals.push({ mesh: m, life });
-    if (this.decals.length > 70) { const d = this.decals.shift()!; this.scene.remove(d.mesh); }
   }
 
   // -------------------------------------------------------------- frame
@@ -538,95 +357,20 @@ export class Renderer {
     const humanIdx = sim.human;
 
     // cars
-    const seenCars = new Set<number>();
+    this.camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(this.projView.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    this.cars.begin();
     for (const car of sim.cars) {
       if (!near(car.x, car.y) || overhead(car.x, car.y, car.z)) continue;
-      seenCars.add(car.id);
-      let g = this.carMeshes.get(car.id);
-      // (a respray changes the colour a car was built in: build it again)
-      if (g && g.userData.color !== car.color && !car.dead) { this.drop(g); g = undefined; }
-      if (!g) { g = this.models.makeCar(car); g.userData.color = car.color; this.carMeshes.set(car.id, g); }
       const x = lerp(car.px, car.x, alpha), y = lerp(car.py, car.y, alpha), z = lerp(car.pz, car.z, alpha);
-      // a boat on the water rides a little low, rocks on the swell, and leaves a wake when it moves
-      const afloat = !!CARS[car.type].boat && car.wet && !car.dead;
-      g.position.set(x, z + (afloat ? -0.06 + Math.sin(time * 1.7 + car.id) * 0.025 : 0), y);
-      g.rotation.set(0, -lerpAngle(car.ph, car.h, alpha), 0);
-      if (afloat) {
-        const bs = Math.hypot(car.vx, car.vy);
-        if (bs > 1 && Math.random() < Math.min(0.9, bs * 0.12)) {
-          const L2 = CARS[car.type].len / 2, sd = (Math.random() - 0.5) * CARS[car.type].wid;
-          this.smoke.add({ x: x - Math.cos(car.h) * L2 - Math.sin(car.h) * sd, y: y - Math.sin(car.h) * L2 + Math.cos(car.h) * sd, z: z + 0.05, vx: -car.vx * 0.15 + (Math.random() - 0.5), vy: -car.vy * 0.15 + (Math.random() - 0.5), vz: 0.5, life: 0.7, max: 0.7, size: 0.22, color: 0xe8f6ff, grow: 0.6, grav: 2 });
-        }
-      }
-      const body = g.userData.body as THREE.Group;
-      const def0 = CARS[car.type];
-      body.rotation.z = car.pitch;
-      body.rotation.x = -car.roll;
-      if (car.type === CAR_TANK || def0.mount) { const t = body.getObjectByName('turret'); if (t) t.rotation.y = -angDiffR(car.turret, lerpAngle(car.ph, car.h, alpha)); }
-      const door = body.getObjectByName('door');
-      if (door) {
-        door.visible = car.door > 0.03 && !car.dead;
-        if (door.visible) { door.position.z = car.doorSide * (CARS[car.type].wid / 2 + 0.03); door.rotation.y = car.doorSide * car.door * 1.15; }
-      }
-      const rot = body.getObjectByName('rotor');
-      if (rot) {
-        rot.rotation.y += car.rotor * dt * 34;
-        const tr = body.getObjectByName('trotor'); if (tr) tr.rotation.z += car.rotor * dt * 50;
-        const mark = g.getObjectByName('landmark');
-        if (mark) {
-          const flying = !car.grounded && !car.dead;
-          mark.visible = flying;
-          if (flying) { const gz = sim.world.surface(x, y, z + 0.2); mark.position.y = gz - z + 0.04; const sc = 1 + Math.min(1.2, (z - gz) * 0.12); mark.scale.set(sc, 1, sc); }
-        }
-      }
-      const dp = car.dead ? -1 : sim.driverPlayer(car);
-      // an open car shows who is driving it
-      const drvM = body.getObjectByName('driver');
-      if (drvM) {
-        drvM.visible = !car.dead && (car.driver >= 0 || car.npc);
-        if (drvM.visible) { const col = dp >= 0 ? sim.players[dp].color : 0x9aa5b1; if (drvM.userData.col !== col) { drvM.userData.col = col; (drvM.getObjectByName('shirt') as THREE.Mesh).material = this.models.mat(col); } }
-      }
-      const rider = body.getObjectByName('rider');
-      if (rider) {
-        rider.visible = !car.dead && (car.driver >= 0 || car.npc);
-        if (rider.visible) {
-          const col = dp >= 0 ? sim.players[dp].color : 0x9aa5b1;
-          if (rider.userData.col !== col) { rider.userData.col = col; const m = this.models.mat(col); (rider.getObjectByName('shirt') as THREE.Mesh).material = m; (rider.getObjectByName('arms') as THREE.Mesh).material = m; }
-        }
-        // lean into the turn
-        const turn = angDiffR(car.h, car.ph) * 60;
-        const lean = rider.userData.lean = (rider.userData.lean ?? 0) + (Math.max(-0.5, Math.min(0.5, turn * 0.22 * Math.min(1, Math.hypot(car.vx, car.vy) / 4))) - (rider.userData.lean ?? 0)) * 0.2;
-        body.rotation.x += lean;
-      }
-      // turn the body about its own middle, not about the road under it, so a roll does not dig it into the ground
-      {
-        const mid = 0.14 + CARS[car.type].hgt * 0.5;
-        this.tmpV.set(0, mid, 0).applyEuler(body.rotation);
-        body.position.set(-this.tmpV.x, mid - this.tmpV.y, -this.tmpV.z);
-      }
       const def = CARS[car.type];
-      if (car.sinkT > 0) { const s = Math.max(0.2, 1 - car.sinkT * 0.5); g.scale.set(s, s, s); }
-      if (car.dead && !g.userData.burnt) {
-        g.userData.burnt = true;
-        body.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.material = this.models.mat(0x1c1c1c); });
-      }
-      if (car.siren) {
-        const on = Math.floor(time * 6) % 2 === 0;
-        const r = body.getObjectByName('sirenR'), b = body.getObjectByName('sirenB');
-        if (r) r.visible = on;
-        if (b) b.visible = !on;
-      }
-      // damage smoke and fire
-      if (!car.dead && car.hp < def.hp * 0.4 && Math.random() < 0.25) this.smoke.add({ x: x + Math.cos(car.h) * def.len * 0.35, y: y + Math.sin(car.h) * def.len * 0.35, z: z + 0.6, vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4, vz: 1.2, life: 0.9, max: 0.9, size: 0.35, color: car.hp < def.hp * 0.2 ? 0x222222 : 0x8a8a8a, grow: 1.5, grav: 0 });
-      if ((car.fireT >= 0 || (car.dead && car.deadT < 5)) && Math.random() < 0.7) this.fx.add({ x: x + (Math.random() - 0.5) * def.len * 0.7, y: y + (Math.random() - 0.5) * def.wid, z: z + 0.6, vx: 0, vy: 0, vz: 1.8, life: 0.35, max: 0.35, size: 0.5, color: Math.random() < 0.5 ? 0xff8a1f : 0xffc247, grow: 0.3, grav: 0 });
-      if (car.skid && car.grounded && Math.hypot(car.vx, car.vy) > 2) {
-        const bx = x - Math.cos(car.h) * def.len * 0.32, by = y - Math.sin(car.h) * def.len * 0.32;
-        const ox = -Math.sin(car.h) * def.wid * 0.38, oy = Math.cos(car.h) * def.wid * 0.38;
-        this.skid(bx + ox, by + oy, z); this.skid(bx - ox, by - oy, z);
-      }
-      if (car.skid && car.grounded && Math.random() < 0.5) this.smoke.add({ x: x - Math.cos(car.h) * def.len * 0.4, y: y - Math.sin(car.h) * def.len * 0.4, z: z + 0.1, vx: 0, vy: 0, vz: 0.4, life: 0.5, max: 0.5, size: 0.3, color: 0xd0d0d0, grow: 1.2, grav: 0 });
+      // (not posed or drawn when it is well outside the picture; the margin is for its shadow)
+      this.sphere.center.set(x, z + 0.5, y); this.sphere.radius = def.len / 2 + 2.5;
+      const shown = this.frustum.intersectsSphere(this.sphere);
+      const view = this.cars.pose(car, sim, x, y, z, lerpAngle(car.ph, car.h, alpha), dt, time, shown);
+      if (shown && dt > 0) this.effects.car(car, view, sim, x, y, z, dt);
     }
-    for (const [id, g] of this.carMeshes) if (!seenCars.has(id)) { this.drop(g); this.carMeshes.delete(id); }
+    this.cars.end(dt);
 
     // characters
     const seenChars = new Set<number>();
@@ -642,97 +386,30 @@ export class Renderer {
       g.position.set(x, z, y);
       g.rotation.y = -c.h;
       poseChar(c, g, dt, time, c.player === humanIdx, this.hideT > 0.25, Math.hypot(x - this.cam.x, y - this.cam.y) > 14, id => (id >= 0 ? sim.players[id] && sim.chars.find(o => o.player === id) : undefined));
-      if (c.burnT > 0 && !c.dead && Math.random() < 0.6) this.fx.add({ x, y, z: z + 0.5, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, vz: 1.6, life: 0.3, max: 0.3, size: 0.4, color: 0xff9a2a, grow: 0.2, grav: 0 });
-      if (c.ddT > 0 && !c.dead && Math.random() < 0.3) this.fx.add({ x, y, z: z + 0.9, vx: 0, vy: 0, vz: 0.5, life: 0.25, max: 0.25, size: 0.2, color: 0xff4fa0, grow: 0, grav: 0 });
+      if (dt > 0) this.effects.person(c, x, y, z, dt);
     }
     for (const [id, g] of this.charMeshes) if (!seenChars.has(id)) { dropCharArt(g, this.scene); this.charMeshes.delete(id); }
 
     // props that are sliding about
-    for (const p of sim.props) if (p.moved) { p.moved = false; this.placeProp(p); }
+    for (const p of sim.props) if (p.moved) { p.moved = false; this.props.dirty = true; }
+    this.props.update(sim.props, sim.world, this.cam.x, this.cam.y, viewR);
 
     // pickups
-    const seenPk = new Set<number>();
-    for (const pk of sim.pickups) {
-      if (!pk.active || !near(pk.x, pk.y)) continue;
-      seenPk.add(pk.id);
-      let m = this.pickupMeshes.get(pk.id);
-      if (!m) {
-        let im = this.icons.get(pk.type);
-        if (!im) { const ic = PK_ICON[pk.type] ?? ['?', '#fff']; im = new THREE.MeshBasicMaterial({ map: iconTexture(ic[0], ic[1]) }); this.icons.set(pk.type, im); }
-        m = new THREE.Mesh(this.models.box, im);
-        m.scale.set(0.5, 0.12, 0.5);
-        this.scene.add(m);
-        this.pickupMeshes.set(pk.id, m);
-      }
-      // a car standing over a pickup would swallow it: it rises to hover above the roof instead
-      let lift = 0;
-      for (const car of sim.cars) {
-        if (Math.abs(car.x - pk.x) > 2 || Math.abs(car.y - pk.y) > 2 || Math.abs(car.z - pk.z) > 0.8) continue;
-        if (sim.pointInCar(car, pk.x, pk.y, 0.3)) { lift = Math.max(lift, car.z - pk.z + CARS[car.type].hgt + 0.4); }
-      }
-      const cur = m.userData.lift = (m.userData.lift ?? lift) + (lift - (m.userData.lift ?? lift)) * 0.2;
-      m.position.set(pk.x, pk.z + 0.3 + cur + Math.sin(time * 3 + pk.id) * 0.07, pk.y);
-      m.rotation.y = Math.sin(time * 1.5 + pk.id) * 0.5;
-      const s = pk.type >= PT.CarMG ? 0.75 : 0.5;
-      m.scale.set(s, 0.12, s);
-    }
-    for (const [id, m] of this.pickupMeshes) if (!seenPk.has(id)) { this.scene.remove(m); this.pickupMeshes.delete(id); }
+    this.items.drawPickups(sim, near, time);
 
-    // projectiles
-    let pi = 0;
+    // projectiles: the body of each (a flame or a jet of water has none), and what it leaves behind it
+    this.items.begin();
     for (const p of sim.projs) {
       if (!near(p.x, p.y)) continue;
       const x = lerp(p.px, p.x, alpha), y = lerp(p.py, p.y, alpha), z = lerp(p.pz, p.z, alpha);
-      if (p.k === PK_WATER) {
-        // a fire engine's jet: a stream of pale droplets
-        this.fx.add({ x, y, z, vx: p.vx * 0.25, vy: p.vy * 0.25, vz: 0.2, life: 0.14, max: 0.14, size: 0.22 + (0.55 - p.life) * 0.35, color: p.life > 0.3 ? 0xdff3ff : 0x9fd3f0, grow: 0.6, grav: 2 });
-        continue;
-      }
-      if (p.k === PK_FLAME) {
-        if (Math.random() < 0.8) this.fx.add({ x, y, z, vx: p.vx * 0.3, vy: p.vy * 0.3, vz: 0.4, life: 0.16, max: 0.16, size: 0.3 + (0.45 - p.life) * 1.1, color: p.life > 0.3 ? 0xffe08a : p.life > 0.15 ? 0xff9a2a : 0xff5a1a, grow: 0.4, grav: 0 });
-        continue;
-      }
-      let m = this.projMeshes[pi];
-      if (!m) { m = new THREE.Mesh(this.models.box, this.models.glowMat(0xffe38a)); this.scene.add(m); this.projMeshes[pi] = m; }
-      pi++;
-      m.visible = true;
-      m.position.set(x, z, y);
-      m.rotation.y = -Math.atan2(p.vy, p.vx);
-      if (p.k === PK_BULLET) { m.scale.set(0.34, 0.05, 0.05); m.material = this.models.glowMat(0xffe38a); }
-      else if (p.k === PK_ROCKET || p.k === PK_SHELL) {
-        m.scale.set(0.4, 0.12, 0.12); m.material = this.models.glowMat(0xdddddd);
-        this.fx.add({ x, y, z, vx: 0, vy: 0, vz: 0, life: 0.2, max: 0.2, size: 0.3, color: 0xff9a2a, grow: 0, grav: 0 });
-        if (Math.random() < 0.6) this.smoke.add({ x, y, z, vx: 0, vy: 0, vz: 0.3, life: 0.5, max: 0.5, size: 0.25, color: 0xbbbbbb, grow: 1, grav: 0 });
-      } else if (p.k === PK_GRENADE) { m.scale.set(0.16, 0.16, 0.16); m.material = this.models.glowMat(0x35502a); }
-      else if (p.k === PK_MOLOTOV) { m.scale.set(0.14, 0.2, 0.14); m.material = this.models.glowMat(0xff8a1f); }
+      this.items.shot(p, x, y, z, time);
+      if (dt > 0 && !p.rest) this.effects.shot(p, x, y, z, dt);
     }
-    for (let i = pi; i < this.projMeshes.length; i++) this.projMeshes[i].visible = false;
-
-    // ground hazards: fire, mines, oil
-    let hi = 0;
-    const haz = (x: number, y: number, z: number, r: number, color: number, op: number) => {
-      let m = this.hazard[hi];
-      if (!m) { m = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); this.scene.add(m); this.hazard[hi] = m; }
-      hi++;
-      m.visible = true;
-      m.position.set(x, z + 0.03, y);
-      m.scale.set(r, 1, r);
-      const mm = m.material as THREE.MeshBasicMaterial;
-      mm.color.setHex(color); mm.opacity = op;
-    };
-    for (const f of sim.fires) {
-      if (!near(f.x, f.y)) continue;
-      haz(f.x, f.y, f.z, f.r, 0x5a1a00, 0.5);
-      for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283, d = Math.random() * f.r; this.fx.add({ x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, z: f.z + 0.2, vx: 0, vy: 0, vz: 1.6, life: 0.35, max: 0.35, size: 0.45, color: Math.random() < 0.5 ? 0xff8a1f : 0xffc247, grow: 0.2, grav: 0 }); }
-    }
-    for (const m of sim.mines) if (near(m.x, m.y)) haz(m.x, m.y, m.z, 0.2, Math.floor(time * 4) % 2 ? 0xff2020 : 0x202020, 1);
-    for (const o of sim.oils) if (near(o.x, o.y)) haz(o.x, o.y, o.z, 1.0, 0x0a0a0a, 0.75);
-    for (let i = hi; i < this.hazard.length; i++) this.hazard[i].visible = false;
-
-    for (const sk of this.skids) { sk.life -= dt; if (sk.life <= 0) sk.mesh.visible = false; }
-    // decals fade
-    for (const d of this.decals) { d.life -= dt; if (d.life < 4) (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / 4) * 0.8; }
-    while (this.decals.length && this.decals[0].life <= 0) this.scene.remove(this.decals.shift()!.mesh);
+    // on the ground: fire, mines, oil
+    for (const f of sim.fires) if (near(f.x, f.y) && dt > 0) this.effects.patch(f.x, f.y, f.z, f.r, dt);
+    for (const m of sim.mines) if (near(m.x, m.y)) this.items.mine(m.x, m.y, m.z);
+    for (const o of sim.oils) if (near(o.x, o.y)) this.items.oil(o.x, o.y, o.z);
+    this.items.end(time);
 
     // capture zones: a ring on the ground in the colour of the team that holds it, and inside it a disc that grows as it is taken
     {
@@ -776,29 +453,7 @@ export class Renderer {
       }
     }
 
-    // electric arcs
-    this.arcLife -= dt;
-    if (this.arcLife > 0 && this.arcPts.length >= 6) {
-      const v: number[] = [];
-      const pts = this.arcPts;
-      for (let i = 0; i + 5 < pts.length; i += 3) {
-        const seg = 6;
-        let px = pts[i], py = pts[i + 1], pz = pts[i + 2];
-        for (let k = 1; k <= seg; k++) {
-          const t = k / seg;
-          const j = k === seg ? 0 : 0.18;
-          const nx = lerp(pts[i], pts[i + 3], t) + (Math.random() - 0.5) * j * 2, ny = lerp(pts[i + 1], pts[i + 4], t) + (Math.random() - 0.5) * j * 2, nz = lerp(pts[i + 2], pts[i + 5], t) + (Math.random() - 0.5) * j;
-          v.push(px, pz, py, nx, nz, ny);
-          px = nx; py = ny; pz = nz;
-        }
-      }
-      this.arcs.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-      this.arcs.visible = true;
-    } else this.arcs.visible = false;
-
-    if (this.flashT > 0) { this.flashT -= dt; this.flash.intensity = Math.max(0, (this.flashT / 0.18) * 60); }
-    this.fx.update(dt, this.camera.quaternion);
-    this.smoke.update(dt, this.camera.quaternion);
+    this.effects.update(dt, this.camera);
     this.three.render(this.scene, this.camera);
   }
 

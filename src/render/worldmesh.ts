@@ -7,6 +7,8 @@ import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
 import { lightGreen, sigDir, LanePt } from '../sim/lanes';
 import { buildDeco } from './deco';
+import { makeTree } from './art/props';
+import { makeTrafficLight, makeEdge, EdgeKind } from './art/street';
 
 // (0 to 10 are the muted town colours; 11 to 17 are pastels for seaside fronts: pink, mint, sky, peach, lemon, lilac, white)
 const BUILDING = [0xb9a48c, 0x9c8f86, 0xa8553f, 0x7d8a99, 0xc2b280, 0x8a6f5a, 0x6e7f80, 0xb07d62, 0x9aa7ad, 0x7b6d8d, 0xa3a380,
@@ -728,17 +730,24 @@ export function buildWorld(map: GameMap): WorldMeshes {
     group.add(tent);
   }
 
-  // trees
-  if (trees.length) {
-    const trunk = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.6, 0.18), new THREE.MeshLambertMaterial({ color: 0x5b3a1e }), trees.length);
-    const leaf = new THREE.InstancedMesh(new THREE.ConeGeometry(0.48, 1.0, 6), new THREE.MeshLambertMaterial({ color: 0x2f6b2a }), trees.length);
-    const m4 = new THREE.Matrix4();
-    trees.forEach((t, i) => {
-      m4.makeTranslation(t.x, t.z + 0.3, t.y); trunk.setMatrixAt(i, m4);
-      m4.makeTranslation(t.x, t.z + 1.05, t.y); leaf.setMatrixAt(i, m4);
+  // trees: the lab's round tree, and its palm where the tree stands in sand; each turned and sized a little differently
+  for (const kind of ['round', 'palm'] as const) {
+    const list = trees.filter(t => (t.z > 0 && w.inb(Math.floor(t.x), Math.floor(t.y)) && w.mat[w.idx(Math.floor(t.x), Math.floor(t.y), t.z - 1)] === Mat.Sand) === (kind === 'palm'));
+    if (!list.length) continue;
+    const art = makeTree(kind);
+    art.group.updateMatrixWorld(true);
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), tm = new THREE.Matrix4();
+    art.group.traverse(o => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const im = new THREE.InstancedMesh(m.geometry.clone().applyMatrix4(m.matrixWorld), m.material, list.length);
+      list.forEach((t, i) => {
+        const r = Math.abs(Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453) % 1, k = kind === 'palm' ? 0.85 + r * 0.25 : 0.95 + r * 0.3;
+        im.setMatrixAt(i, tm.compose(p3.set(t.x, t.z, t.y), q.setFromAxisAngle(up, r * 6.283), s3.set(k, k, k)));
+      });
+      im.castShadow = true;
+      group.add(im);
     });
-    trunk.castShadow = leaf.castShadow = true;
-    group.add(trunk, leaf);
   }
 
   // traffic lights: one lamp per approach lane group, on the kerb beside the stop line
@@ -758,7 +767,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
         let right = sg;
         for (const o of j.ins) { const t = lg.segs[o], [tx, ty] = head(t); if (tx * ux + ty * uy <= 0.9) continue; if ((t.bx - right.bx) * -uy + (t.by - right.by) * ux > 0) right = t; }
         lightInfo.push({ inter: j.id, dir: sigDir(sg) });
-        lpos.push([right.bx - uy * 0.8 - ux * 0.2, right.by + ux * 0.8 - uy * 0.2, right.bz]);
+        lpos.push([right.bx - uy * 0.8 - ux * 0.2, right.by + ux * 0.8 - uy * 0.2, right.bz, ux, uy]);
       }
       continue;
     }
@@ -771,17 +780,29 @@ export function buildWorld(map: GameMap): WorldMeshes {
       seen.add(sg.dir);
       const rx = -DIRY[sg.dir], ry = DIRX[sg.dir];
       lightInfo.push({ inter: j.id, dir: sg.dir });
-      lpos.push([right.bx + rx * 0.8 - DIRX[sg.dir] * 0.2, right.by + ry * 0.8 - DIRY[sg.dir] * 0.2, right.bz]);
+      lpos.push([right.bx + rx * 0.8 - DIRX[sg.dir] * 0.2, right.by + ry * 0.8 - DIRY[sg.dir] * 0.2, right.bz, DIRX[sg.dir], DIRY[sg.dir]]);
     }
   }
-  const lights = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial(), Math.max(1, lpos.length));
-  const poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 1.1, 0.07), new THREE.MeshLambertMaterial({ color: 0x2b2b2b }), Math.max(1, lpos.length));
+  // Each is the lab's traffic light: a post on the kerb, an arm out over the lane, and a head of
+  // three lamps facing the traffic that waits at it. The lamps are one instanced mesh, three to a
+  // light (red, amber, green), lit or dim by colour.
+  const tl = makeTrafficLight();
+  const poleGeo = (tl.group.children[0] as THREE.Mesh).geometry;
+  const poles = new THREE.InstancedMesh(poleGeo, cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut), Math.max(1, lpos.length));
+  const lights = new THREE.InstancedMesh(tl.lamps[0].geometry, new THREE.MeshBasicMaterial(), Math.max(1, lpos.length * 3));
   const m4 = new THREE.Matrix4();
-  lpos.forEach((p, i) => {
-    m4.makeTranslation(p[0], p[2] + 1.2, p[1]); lights.setMatrixAt(i, m4);
-    m4.makeTranslation(p[0], p[2] + 0.55, p[1]); poles.setMatrixAt(i, m4);
-  });
-  lights.count = poles.count = lpos.length;
+  {
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p3 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), lm = new THREE.Matrix4();
+    lpos.forEach((p, i) => {
+      // (the way the traffic comes: p[3], p[4]; the head faces back along it, and the arm reaches away from the kerb)
+      m4.compose(p3.set(p[0], p[2], p[1]), q.setFromAxisAngle(up, Math.atan2(p[4], -p[3])), one);
+      poles.setMatrixAt(i, m4);
+      tl.lamps.forEach((lamp, k) => { lights.setMatrixAt(i * 3 + k, lm.makeTranslation(lamp.position.x, lamp.position.y, lamp.position.z).premultiply(m4)); });
+    });
+  }
+  lights.count = lpos.length * 3; poles.count = lpos.length;
+  poles.castShadow = true;
+  lights.frustumCulled = poles.frustumCulled = false;
   group.add(lights, poles);
 
   // glass blocks: instanced so a broken pane can be hidden
@@ -800,46 +821,75 @@ export function buildWorld(map: GameMap): WorldMeshes {
         if (!mask) continue;
         for (let d = 0; d < 4; d++) if (mask & (1 << d)) edges.push({ x, y, l, d, t: w.edgeType[i] });
       }
-  const edgeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cutaway(new THREE.MeshLambertMaterial(), cut), Math.max(1, edges.length));
-  const edgeAt = new Map<number, number>();
+  // Rails, fences, iron fences, walls and ladders are the lab's (src/render/art/street.ts), one
+  // block of each stamped along the edge; the rest (doors, posts, low kerbs, and the parapet of a
+  // road ramp) are still plain boxes. They are drawn in patches of the map, so that the patches
+  // out of view cost nothing.
+  const LAB_EDGE: Record<number, EdgeKind> = { [Edge.Rail]: 'rail', [Edge.Fence]: 'fence', [Edge.IronFence]: 'iron', [Edge.Wall]: 'wall', [Edge.Ladder]: 'ladder' };
+  /** How far each stands in from the line between two cells, so that it is wholly on its own side. */
+  const LAB_INSET: Record<number, number> = { [Edge.Rail]: 0.47, [Edge.Fence]: 0.45, [Edge.IronFence]: 0.47, [Edge.Wall]: 0.37, [Edge.Ladder]: 0.47 };
+  const PATCH = 48;
+  const edgeAt = new Map<number, { mesh: THREE.InstancedMesh; i: number }>();
   const ecol = new THREE.Color();
-  const scl = new THREE.Vector3(), pos = new THREE.Vector3(), quat = new THREE.Quaternion();
-  edges.forEach((e, i) => {
-    let hgt = EDGE_H[e.t];
-    let thick = e.t === Edge.Wall || e.t === Edge.Door ? 0.14 : e.t === Edge.Ladder ? 0.05 : 0.07;
-    const len = e.t === Edge.Ladder ? 0.5 : 1;
-    let color = EDGE_COLOR[e.t] ?? 0x888888;
-    // An edge standing on a ramp follows the slope: its two ends sit at the ramp's height
-    // there, which shears the box into a parallelogram. The solid parapet that lines road
-    // ramps is drawn as a low concrete kerb wall rather than a tall dark fence.
-    const s = w.getShape(e.x, e.y, e.l);
-    let hA = 0, hB = 0;
-    if (isRamp(s)) {
-      const k = 0.001;
-      const [ax, ay, bx, by] = e.d === 0 ? [k, k, 1 - k, k] : e.d === 2 ? [k, 1 - k, 1 - k, 1 - k] : e.d === 1 ? [1 - k, k, 1 - k, 1 - k] : [k, k, k, 1 - k];
-      hA = rampT(s, ax, ay); hB = rampT(s, bx, by);
-      if (e.t === Edge.IronFence) { hgt = 0.5; thick = 0.16; color = 0x9a9ea3; }
-    }
-    const inset = e.t === Edge.Ladder ? 0.47 : 0.5 - thick / 2;
-    const cx = e.x + 0.5 + DIRX[e.d] * inset, cz = e.y + 0.5 + DIRY[e.d] * inset, cy = e.l + (hA + hB) / 2 + hgt / 2;
-    // columns: the box's length axis (tilted by the rise), its height, its thickness
-    if (e.d === 0 || e.d === 2) m4.set(len, 0, 0, cx, hB - hA, hgt, 0, cy, 0, 0, thick, cz, 0, 0, 0, 1);
-    else m4.set(thick, 0, 0, cx, 0, hgt, hB - hA, cy, 0, 0, len, cz, 0, 0, 0, 1);
-    edgeMesh.setMatrixAt(i, m4);
-    edgeMesh.setColorAt(i, ecol.setHex(color));
-    edgeAt.set(w.idx(e.x, e.y, e.l) * 4 + e.d, i);
-  });
-  edgeMesh.count = edges.length;
-  edgeMesh.castShadow = true;
-  group.add(edgeMesh);
+  const labMat = cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut), boxMat = cutaway(new THREE.MeshLambertMaterial(), cut);
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1), labGeo = new Map<number, THREE.BufferGeometry>();
+  const bins = new Map<string, { t: number; lab: boolean; list: typeof edges }>();
+  for (const e of edges) {
+    const lab = LAB_EDGE[e.t] !== undefined && !(e.t === Edge.IronFence && isRamp(w.getShape(e.x, e.y, e.l)));
+    const key = (lab ? e.t : 0) + ':' + Math.floor(e.x / PATCH) + ':' + Math.floor(e.y / PATCH);
+    let bin = bins.get(key); if (!bin) bins.set(key, bin = { t: e.t, lab, list: [] });
+    bin.list.push(e);
+  }
+  for (const bin of bins.values()) {
+    let geo: THREE.BufferGeometry = boxGeo;
+    if (bin.lab) { geo = labGeo.get(bin.t)!; if (!geo) { geo = (makeEdge(LAB_EDGE[bin.t]).children[0] as THREE.Mesh).geometry; labGeo.set(bin.t, geo); } }
+    const mesh = new THREE.InstancedMesh(geo, bin.lab ? labMat : boxMat, bin.list.length);
+    bin.list.forEach((e, i) => {
+      // An edge standing on a ramp follows the slope: its two ends sit at the ramp's height
+      // there, which shears it into a parallelogram. The solid parapet that lines road
+      // ramps is drawn as a low concrete kerb wall rather than a tall dark fence.
+      const s = w.getShape(e.x, e.y, e.l);
+      let hA = 0, hB = 0;
+      if (isRamp(s)) {
+        const k = 0.001;
+        const [ax, ay, bx, by] = e.d === 0 ? [k, k, 1 - k, k] : e.d === 2 ? [k, 1 - k, 1 - k, 1 - k] : e.d === 1 ? [1 - k, k, 1 - k, 1 - k] : [k, k, k, 1 - k];
+        hA = rampT(s, ax, ay); hB = rampT(s, bx, by);
+      }
+      const rise = hB - hA, alongX = e.d === 0 || e.d === 2;
+      if (bin.lab) {
+        // the model runs along its own x and faces along its own z: its face is turned out of the cell,
+        // and a ladder (which stands side on, its hooks towards -x) has its hooks towards the wall it climbs
+        const nx = DIRX[e.d], nz = DIRY[e.d], inset = LAB_INSET[e.t];
+        const cx = e.x + 0.5 + nx * inset, cz = e.y + 0.5 + nz * inset, cy = e.l + (hA + hB) / 2;
+        if (e.t === Edge.Ladder) m4.set(-nx, 0, nz, cx, 0, 1, 0, cy, -nz, 0, -nx, cz, 0, 0, 0, 1);
+        else { const tx = nz, tz = -nx, up = rise * (alongX ? tx : tz); m4.set(tx, 0, nx, cx, up, 1, 0, cy, tz, 0, nz, cz, 0, 0, 0, 1); }
+      } else {
+        let hgt = EDGE_H[e.t], thick = e.t === Edge.Wall || e.t === Edge.Door ? 0.14 : e.t === Edge.Ladder ? 0.05 : 0.07;
+        const len = e.t === Edge.Ladder ? 0.5 : 1;
+        let color = EDGE_COLOR[e.t] ?? 0x888888;
+        if (isRamp(s) && e.t === Edge.IronFence) { hgt = 0.5; thick = 0.16; color = 0x9a9ea3; }
+        const inset = e.t === Edge.Ladder ? 0.47 : 0.5 - thick / 2;
+        const cx = e.x + 0.5 + DIRX[e.d] * inset, cz = e.y + 0.5 + DIRY[e.d] * inset, cy = e.l + (hA + hB) / 2 + hgt / 2;
+        // columns: the box's length axis (tilted by the rise), its height, its thickness
+        if (alongX) m4.set(len, 0, 0, cx, rise, hgt, 0, cy, 0, 0, thick, cz, 0, 0, 0, 1);
+        else m4.set(thick, 0, 0, cx, 0, hgt, rise, cy, 0, 0, len, cz, 0, 0, 0, 1);
+        mesh.setColorAt(i, ecol.setHex(color));
+      }
+      mesh.setMatrixAt(i, m4);
+      edgeAt.set(w.idx(e.x, e.y, e.l) * 4 + e.d, { mesh, i });
+    });
+    mesh.castShadow = true;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const onBreak = (e: Extract<Ev, { t: 'break' }>) => {
     if (e.kind === 0) {
       const i = glassAt.get(w.idx(e.x, e.y, e.l));
       if (i !== undefined) { const m = new THREE.Matrix4(); glassMesh.getMatrixAt(i, m); gone.push({ mesh: glassMesh, i, m }); glassMesh.setMatrixAt(i, zero); glassMesh.instanceMatrix.needsUpdate = true; }
     } else {
-      const i = edgeAt.get(w.idx(e.x, e.y, e.l) * 4 + e.d);
-      if (i !== undefined) { const m = new THREE.Matrix4(); edgeMesh.getMatrixAt(i, m); gone.push({ mesh: edgeMesh, i, m }); edgeMesh.setMatrixAt(i, zero); edgeMesh.instanceMatrix.needsUpdate = true; }
+      const at = edgeAt.get(w.idx(e.x, e.y, e.l) * 4 + e.d);
+      if (at) { const m = new THREE.Matrix4(); at.mesh.getMatrixAt(at.i, m); gone.push({ mesh: at.mesh, i: at.i, m }); at.mesh.setMatrixAt(at.i, zero); at.mesh.instanceMatrix.needsUpdate = true; }
     }
   };
   const gone: { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[] = [];
@@ -858,8 +908,10 @@ export function buildWorld(map: GameMap): WorldMeshes {
     lastSec = sec;
     for (let i = 0; i < lightInfo.length; i++) {
       const li = lightInfo[i];
-      col.setHex(lightGreen(time, lg.juncs[li.inter].phase, li.dir) ? 0x2bff5e : 0xff2b2b);
-      lights.setColorAt(i, col);
+      const go = lightGreen(time, lg.juncs[li.inter].phase, li.dir);
+      lights.setColorAt(i * 3, col.setHex(go ? 0x4a1512 : 0xff3b30));
+      lights.setColorAt(i * 3 + 1, col.setHex(0x4a3a12));
+      lights.setColorAt(i * 3 + 2, col.setHex(go ? 0x2bff5e : 0x0f4a1f));
     }
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
   };

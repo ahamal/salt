@@ -227,7 +227,7 @@ export class Cars {
     const lat = moving ? speed * turn : 0;
     v.art.update(Math.min(dt, 0.05), {
       speed: car.dead ? 0 : speed, steer: moving ? -v.steer : 0, accel: moving ? v.accel : 0, lat: def.bike ? -clamp(lat, -11, 11) : -lat,
-      brake: moving && v.accel < -2.5 && Math.abs(speed) > 0.5, night: false, siren: car.siren && !car.dead,
+      brake: moving && v.accel < -2.5 && Math.abs(speed) > 0.5, night: false, siren: car.siren && !car.dead, engine: occupied,
       turret: -angDiff(car.turret, h), rotor: car.rotor,
       // (the models have the one door, the driver's)
       door: car.doorSide > 0 && !car.dead ? car.door : 0, work: 0,

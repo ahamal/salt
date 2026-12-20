@@ -74,6 +74,8 @@ export interface CarDrive {
   /** Speed along its heading, blocks a second; the wheel, -1 to 1; forward and sideways acceleration. */
   speed: number; steer: number; accel: number; lat: number;
   brake: boolean; night: boolean; siren: boolean;
+  /** Somebody is at the wheel with the engine running (absent: yes). A parked car with nobody in it is still. */
+  engine?: boolean;
   /** A tank's turret, against its hull (radians); a helicopter's rotor, 0 stopped to 1 at flying speed. */
   turret?: number; rotor?: number;
   /** How far the driver's door stands open, 0 shut to 1 wide; and how far a working part is raised or turned (a fire engine's ladder, a tow truck's boom, a news van's dish), 0 to 1. */
@@ -455,7 +457,8 @@ export class CarArt {
     this.roll = ease(this.roll, clamp(-d.lat * 0.011, -0.075, 0.075), dt, 0.12);
     this.pitch = ease(this.pitch, clamp(d.accel * 0.0045, -0.055, 0.035), dt, 0.1);
     this.bv += (-this.by * 220 - this.bv * 16) * dt; this.by += this.bv * dt;
-    const idle = wreck ? 0 : Math.sin(this.t * 75) * 0.004 * clamp(1 - Math.abs(d.speed), 0, 1);
+    // (a slow rock of a running engine at a standstill, not a buzz: a fast one read as the whole car shaking)
+    const idle = wreck || d.engine === false ? 0 : Math.sin(this.t * 18) * 0.0025 * clamp(1 - Math.abs(d.speed), 0, 1);
     this.body.rotation.set(this.roll, 0, this.pitch);
     this.body.position.y = this.by + idle - Math.abs(this.roll) * 0.1;
     // lights

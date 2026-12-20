@@ -226,6 +226,12 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   const geoOf = (o: THREE.Object3D) => { let g: THREE.BufferGeometry | null = null; o.traverse(c => { const m = c as THREE.Mesh; if (m.isMesh && !g) g = m.geometry; }); return g!; };
 
   // ---------------------------------------------------------------- cover the map marks: these cells are drawn whole, below
+  // A map whose objects are all placed by hand says so with a 'manual' zone: then nothing is sprinkled on the ground here
+  // (covers, drains, stains, shrubs, flower beds, towels, parasols, meters, mooring posts, chevrons on steps, the compass rose).
+  const manual = w.zones.some(z => z.type === 'deco' && z.params?.kind === 'manual');
+  // (and a road it marks 'broad' is painted as one broad lane each way, however many lanes of traffic it carries)
+  const broadZ = w.zones.filter(z => z.type === 'deco' && z.params?.kind === 'paint' && z.params.lanes === 'broad');
+  const broad = (x: number, y: number) => broadZ.some(z => x >= z.x0 && x < z.x1 + 1 && y >= z.y0 && y < z.y1 + 1);
   const covers = w.zones.filter(z => z.type === 'deco' && z.params && z.params.kind === 'cover' && (z.params.art === 'stall' || z.params.art === 'planter' || z.params.art === 'crate'));
   const hidden = new Set<number>();
   for (const z of covers) for (let y = z.y0; y <= z.y1; y++) for (let x = z.x0; x <= z.x1; x++) if (w.inb(x, y)) hidden.add(w.idx(x, y, z.l0));
@@ -258,7 +264,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     const ax = ex + tx, ay = ey + ty, bx = ex - tx, by = ey - ty, t = picture(QUAY).tile;
     const ua = (dx ? ay : ax) / t, ub = (dx ? by : bx) / t;
     surf(QUAY).quad([[ax, l + 1, ay], [ax, l, ay], [bx, l, by], [bx, l + 1, by]], [[ua, (l + 1) / t], [ua, l / t], [ub, l / t], [ub, (l + 1) / t]], dx, 0, dy, 1);
-    if (wet && l + 0.72 > 1.6 && (hash(x * 4 + dx, y * 4 + dy, l) % 9) === 0) rings.push([ex, ey, l + 0.72, dx, dy]);
+    if (!manual && wet && l + 0.72 > 1.6 && (hash(x * 4 + dx, y * 4 + dy, l) % 9) === 0) rings.push([ex, ey, l + 0.72, dx, dy]);
     return true;
   };
 
@@ -375,10 +381,10 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         else if (d === 1) { F.rect(x + 1 - k, y, x + 1, y + 1, zz, COPING); F.rect(x + 1 - k, y, x + 1, y + 0.02, zj, QUAY_JOINT); }
         else { F.rect(x, y, x + k, y + 1, zz, COPING); F.rect(x, y, x + k, y + 0.02, zj, QUAY_JOINT); }
         // a short iron mooring bollard on the coping now and then, where the water comes to the wall and nothing else stands
-        if (isWater(nx, ny) && w.inb(nx, ny) && hash(x, y, d + 90) % 6 === 0 && !w.getShape(x, y, l + 1) && !w.edgeMask[w.idx(x, y, l + 1)] && !nearSocket(x + 0.5, y + 0.5, 1.2)) moor.push([x + 0.5 + DIRX[d] * 0.39, y + 0.5 + DIRY[d] * 0.39, z + 0.016]);
+        if (!manual && isWater(nx, ny) && w.inb(nx, ny) && hash(x, y, d + 90) % 6 === 0 && !w.getShape(x, y, l + 1) && !w.edgeMask[w.idx(x, y, l + 1)] && !nearSocket(x + 0.5, y + 0.5, 1.2)) moor.push([x + 0.5 + DIRX[d] * 0.39, y + 0.5 + DIRY[d] * 0.39, z + 0.016]);
       }
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-        if (!bank(x + sx, y + sy) || bank(x + sx, y) || bank(x, y + sy) || !w.inb(x + sx, y + sy)) continue;
+        if (m === Mat.Wood || !bank(x + sx, y + sy) || bank(x + sx, y) || bank(x, y + sy) || !w.inb(x + sx, y + sy)) continue; // (a pier's deck has edge boards, not coping stones)
         const x0 = sx > 0 ? x + 0.78 : x, y0 = sy > 0 ? y + 0.78 : y;
         F.rect(x0, y0, x0 + 0.22, y0 + 0.22, z + 0.016, COPING);
       }
@@ -499,7 +505,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         if (!nb || nb.pts) continue;
         const ex = cx + lx * 0.5, ey = cy + ly * 0.5; // the middle of the line the two lanes share
         // lanes that run the same way are parted by white dashes; lanes that run against each other, by a double yellow line
-        if (nb.dir === sg.dir) mark(ex, ey, dx, dy, -0.25, 0.25, -0.03, 0.03, zr, WHITE);
+        if (nb.dir === sg.dir) { if (!broad(cx, cy)) mark(ex, ey, dx, dy, -0.25, 0.25, -0.03, 0.03, zr, WHITE); }
         else if (nb.dir === ((sg.dir + 2) & 3) && sg.id < nb.id) for (const o of [-0.0525, 0.0525]) mark(ex + lx * o, ey + ly * o, dx, dy, -0.5, 0.5, -0.0175, 0.0175, zr, YELLOW);
       }
       const nWays = sg.to >= 0 ? ways[sg.to] : 0, held = sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields));
@@ -508,7 +514,10 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       if (sg.to >= 0 && (held || nWays >= 3)) { const a = sg.len - (zebra ? 1.12 : 0.08); mark(sg.ax + dx * a, sg.ay + dy * a, dx, dy, -0.06, 0.06, -0.47, 0.47, zOf(a), WHITE); }
       // arrows for the turns the lane allows, a little way back from the line
       const turnAt = sg.len - (zebra ? 3.3 : 2.3);
-      if (nWays >= 3 && sg.len >= 7) {
+      // (on a hand-placed map, only where there is a lane to choose: a road with one lane each way has no arrows, nor has a broad one)
+      const mid = sg.len / 2, beside = (k: number) => { const o = lg.segAt(sg.ax + dx * mid + lx * k, sg.ay + dy * mid + ly * k, zOf(mid) + 0.015); return !!o && o !== sg && !o.pts && o.dir === sg.dir; };
+      const choice = !manual || ((beside(1) || beside(-1)) && !broad(sg.ax + dx * mid, sg.ay + dy * mid));
+      if (nWays >= 3 && sg.len >= 7 && choice) {
         const turns = new Set(sg.out.map(c => lg.conns[c].turn));
         arrow(sg.ax + dx * turnAt, sg.ay + dy * turnAt, dx, dy, zOf(turnAt), turns.has(TURN_STRAIGHT) || turns.size === 0, turns.has(TURN_RIGHT), turns.has(TURN_LEFT));
         painted.add(cellOf(turnAt)); painted.add(cellOf(turnAt - 0.6)); painted.add(cellOf(turnAt + 0.6));
@@ -516,9 +525,9 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       // a road that runs one way only says so, with an arrow in each lane every few blocks
       let against = false;
       { const mx = sg.ax + dx * sg.len * 0.5, my = sg.ay + dy * sg.len * 0.5, zr = zOf(sg.len / 2) + 0.015; for (let k = 1; k <= 4 && !against; k++) { const s = lg.segAt(mx + lx * k, my + ly * k, zr) ?? lg.segAt(mx - lx * k, my - ly * k, zr); if (s && !s.pts && s.dir === ((sg.dir + 2) & 3)) against = true; } }
-      if (!against && sg.len >= 6) for (let a = 3.5; a < sg.len - (nWays >= 3 && sg.len >= 7 ? 5.5 : 2); a += 8) { arrow(sg.ax + dx * a, sg.ay + dy * a, dx, dy, zOf(a), true, false, false); painted.add(cellOf(a)); painted.add(cellOf(a - 0.6)); painted.add(cellOf(a + 0.6)); }
+      if (!against && sg.len >= 6) for (let a = 3.5; a < sg.len - (nWays >= 3 && sg.len >= 7 && choice ? 5.5 : 2); a += 8) { arrow(sg.ax + dx * a, sg.ay + dy * a, dx, dy, zOf(a), true, false, false); painted.add(cellOf(a)); painted.add(cellOf(a - 0.6)); painted.add(cellOf(a + 0.6)); }
       // covers in the road and drains at the kerb, each in the same place every time
-      for (let i = 2; i < sg.len - 2; i++) {
+      for (let i = 2; !manual && i < sg.len - 2; i++) {
         const cx = sg.ax + dx * (i + 0.5), cy = sg.ay + dy * (i + 0.5), X = Math.floor(cx), Y = Math.floor(cy), zr = zOf(i + 0.5), l = Math.round(zr) - 1;
         if (Math.abs(zOf(i) - zOf(i + 1)) > 0.01 || painted.has(w.i2(X, Y)) || crossing.has(w.i2(X, Y)) || topM(X, Y, l) !== Mat.Road) continue;
         const h = hash(X, Y, 1);
@@ -529,7 +538,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     }
     // a bay painted round every parked car
     for (const s of map.parking) {
-      if (s.type !== undefined && CARS[s.type]?.heli) continue;
+      if (s.type !== undefined && (CARS[s.type]?.heli || CARS[s.type]?.boat)) continue;
       const ux = Math.cos(s.h), uy = Math.sin(s.h);
       for (const b of [-0.445, 0.445]) mark(s.x - uy * b, s.y + ux * b, ux, uy, -1.15, 1.15, -0.025, 0.025, s.z, WHITE);
       for (const a of [-1.125, 1.125]) mark(s.x + ux * a, s.y + uy * a, ux, uy, -0.025, 0.025, -0.42, 0.42, s.z, WHITE);
@@ -595,7 +604,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     const clear = (x: number, y: number, l: number) => w.inb(x, y) && !w.getShape(x, y, l + 1) && !w.edgeMask[w.idx(x, y, l + 1)] && !nearSocket(x + 0.5, y + 0.5, 1.6);
     const bed = geoOf(makeFlowerBed()), taken = new Set<number>();
     const HARD = (m: number) => m === Mat.Pavement || m === Mat.Plaza || m === Mat.Stone || m === Mat.Cobble;
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    for (let y = 1; !manual && y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const l = G - 1, m = tops[w.idx(x, y, l)], z = G;
       if (!m) continue;
       const h = hash(x, y, 5);
@@ -645,7 +654,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       }
     }
     // a beach parasol here and there at the edge of the sand, its shade well above head height
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    for (let y = 1; !manual && y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const l = G - 1, h = hash(x, y, 9);
       if (tops[w.idx(x, y, l)] !== Mat.Sand || h % 9 !== 0 || !clear(x, y, l)) continue;
       // (at the edge of a beach, not of a sandy path: the sand runs on at least five blocks inland from the edge)
@@ -657,7 +666,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     }
     // a parking meter on the kerb beside a bay
     const meter = geoOf(makeMeter());
-    for (const s of map.parking) {
+    for (const s of manual ? [] : map.parking) {
       if (s.type !== undefined && CARS[s.type]?.heli) continue;
       const ux = Math.cos(s.h), uy = Math.sin(s.h), l = Math.round(s.z) - 1;
       for (const sd of [-1, 1]) {
@@ -680,14 +689,14 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       const P = (a: number, b: number, z: number) => [x + 0.5 + ux * a - uy * b, y + 0.5 + uy * a + ux * b, z];
       for (let k = 0; k < 8; k++) { const a = k / 8 - 0.5, z = l + (k + 1) / 8 + 0.006; F.quad(P(a, -0.5, z), P(a, 0.5, z), P(a + 0.035, 0.5, z), P(a + 0.035, -0.5, z), col); }
       // (and on a footbridge's flight, a chevron on every other tread pointing up the way)
-      if (l >= G) for (let k = 1; k < 8; k += 2) {
+      if (l >= G && !manual) for (let k = 1; k < 8; k += 2) {
         const a = k / 8 - 0.5 + 0.045, z = l + (k + 1) / 8 + 0.008;
         for (const sd of [-1, 1]) F.quad(P(a, sd * 0.3, z), P(a + 0.035, sd * 0.3, z), P(a + 0.075, 0, z), P(a + 0.04, 0, z), YELLOW);
       }
     }
     // a compass rose set in the paving at the middle of a named place, where the middle is open paving
     for (const zn of w.zones) {
-      if (zn.type !== 'neighbourhood') continue;
+      if (zn.type !== 'neighbourhood' || manual) continue;
       const cx = Math.round((zn.x0 + zn.x1 + 1) / 2), cy = Math.round((zn.y0 + zn.y1 + 1) / 2), l = G - 1, m = topM(cx, cy, l);
       if (m !== Mat.Plaza && m !== Mat.Stone && m !== Mat.Cobble) continue;
       let open = true;

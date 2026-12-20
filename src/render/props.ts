@@ -8,7 +8,8 @@ import type { World } from '../sim/world';
 import { Mat } from '../sim/world';
 import { PropT } from '../sim/data/props';
 import { makeProp } from './art/props';
-import { makeSign, makePlanter, makeBarrel, makeDumpster, makeBroken } from './art/street';
+import { makeSign, makePlanter, makeBarrel, makeDumpster, makeBroken, makeBusStop, makePhoneBox, makePostBox, makeNewsBox, makeLounger, makeLifeguardTower } from './art/street';
+import { makeConifer } from './art/ground';
 
 /** A model drawn many times over: each of its meshes becomes one instanced mesh, filled afresh whenever what is in view changes. */
 export class Stamp {
@@ -46,6 +47,14 @@ function whole(type: number, v: number): THREE.Object3D {
     case PropT.Barrel: return makeBarrel();
     case PropT.FuelBarrel: return makeProp('fuel').group;
     case PropT.Dumpster: return makeDumpster();
+    // (the shelter is built lying along z: turned to lie along the way the prop faces, its open side to the left of that)
+    case PropT.BusStop: return turned(makeBusStop(), Math.PI / 2);
+    case PropT.PhoneBox: return makePhoneBox();
+    case PropT.PostBox: return makePostBox();
+    case PropT.NewsBox: return makeNewsBox();
+    case PropT.Lounger: return makeLounger();
+    case PropT.Conifer: return makeConifer();
+    case PropT.Tower: return makeLifeguardTower();
     default: return makeProp('cone').group;
   }
 }

@@ -1,6 +1,6 @@
 // Street props: lamp posts, bins, benches, barrels and the rest, and how each takes a knock.
 
-export enum PropT { Lamp, Sign, Bin, Bench, Hydrant, Planter, Bollard, Crate, Barrel, FuelBarrel, Dumpster, Cone }
+export enum PropT { Lamp, Sign, Bin, Bench, Hydrant, Planter, Bollard, Crate, Barrel, FuelBarrel, Dumpster, Cone, BusStop, PhoneBox, PostBox, NewsBox, Lounger, Conifer, Tower }
 
 export const PC_SOLID = 0, PC_BREAK = 1, PC_PUSH = 2, PC_VOLATILE = 3;
 
@@ -27,4 +27,12 @@ export const PROPS: PropDef[] = [
   { name: 'Fuel barrel', cls: PC_VOLATILE, r: 0.24, box: [0.45, 0.7, 0.45], color: 0xd4421e, breakAt: 5, slow: 0, dmg: 0, mass: 0.2 },
   { name: 'Dumpster', cls: PC_PUSH, r: 0.5, box: [1.5, 0.8, 0.8], color: 0x2f6f4f, breakAt: 0, slow: 0, dmg: 0, mass: 1.6 },
   { name: 'Cone', cls: PC_PUSH, r: 0.14, box: [0.25, 0.4, 0.25], color: 0xff7a1a, breakAt: 0, slow: 0, dmg: 0, mass: 0.03 },
+  // (placed by hand on a map, never scattered: each is solid where it stands)
+  { name: 'Bus stop', cls: PC_SOLID, r: 0.6, box: [1.7, 1.5, 0.7], color: 0x2b3a4a, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
+  { name: 'Phone box', cls: PC_SOLID, r: 0.3, box: [0.54, 1.4, 0.54], color: 0x2471a3, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
+  { name: 'Post box', cls: PC_SOLID, r: 0.2, box: [0.36, 0.8, 0.36], color: 0x2471a3, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
+  { name: 'News box', cls: PC_SOLID, r: 0.2, box: [0.34, 0.66, 0.3], color: 0xc0392b, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
+  { name: 'Sun lounger', cls: PC_PUSH, r: 0.3, box: [0.9, 0.35, 0.4], color: 0xf2efe6, breakAt: 0, slow: 0, dmg: 0, mass: 0.08 },
+  { name: 'Conifer', cls: PC_SOLID, r: 0.3, box: [0.6, 2.0, 0.6], color: 0x2f6b2a, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
+  { name: 'Lifeguard tower', cls: PC_SOLID, r: 0.75, box: [1.5, 2.1, 1.4], color: 0xf2efe6, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
 ];

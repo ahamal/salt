@@ -8,4 +8,5 @@ import { miami } from './miami';
 import { templetest } from './templetest';
 import { kathmandu } from './kathmandu';
 import { fabrictest } from './fabrictest';
-export const RECIPES: Recipe[] = [saltmarsh2, saltmarsh, miami, kathmandu, legacy, roadtest, templetest, fabrictest];
+import { micro } from './micro';
+export const RECIPES: Recipe[] = [saltmarsh2, saltmarsh, miami, kathmandu, legacy, roadtest, templetest, fabrictest, micro];

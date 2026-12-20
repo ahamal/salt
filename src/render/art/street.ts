@@ -97,6 +97,16 @@ export function makePhoneBox(): THREE.Group {
   return G(b.mesh(), at(board('PHONE', 0.44, 0.08, '#2471a3', '#ffffff'), 0.272, 1.35, 0, Math.PI / 2));
 }
 export function makeNewsBox(): THREE.Group { const b = new Build(); b.box(0.3, 0.5, 0.34, 0, 0.37, 0, 0xc0392b).box(0.02, 0.26, 0.26, 0.152, 0.46, 0, 0x9fd3e6).box(0.1, 0.12, 0.1, 0, 0.06, 0, DK).box(0.32, 0.04, 0.36, 0, 0.64, 0, 0x8f2a20); return G(b.mesh()); }
+/** A sun lounger lying along x, its back raised at the -x end. */
+export function makeLounger(c = 0xf2efe6): THREE.Group { const b = new Build(); b.box(0.5, 0.06, 0.4, 0.14, 0.16, 0, c).box(0.42, 0.06, 0.4, -0.3, 0.27, 0, c, { rz: -0.6 }); for (const x of [-0.3, 0.3]) b.box(0.04, 0.14, 0.36, x, 0.07, 0, DK); return G(b.mesh()); }
+/** A lifeguard's tower: a hut on four legs with a ramp down one side and a flag. About 1.5 square and 2.1 to the roof; its door faces +z. */
+export function makeLifeguardTower(): THREE.Group {
+  const b = new Build(), W = 0x8a6b45;
+  for (const sx of [-0.55, 0.55]) for (const sz of [-0.55, 0.55]) b.box(0.1, 1.1, 0.1, sx, 0.55, sz, W, { tone: 0.8 });
+  b.box(1.4, 0.08, 1.4, 0, 1.14, 0, W).box(1.1, 0.8, 0.9, 0, 1.58, -0.2, 0xf2efe6).box(1.3, 0.08, 1.2, 0, 2.03, -0.15, 0xc0392b, { rx: 0.1 }).box(0.6, 0.4, 0.02, 0, 1.6, 0.26, PAL.glass);
+  b.box(0.03, 0.9, 0.03, -0.6, 2.4, -0.55, STEEL).box(0.4, 0.26, 0.02, -0.38, 2.7, -0.55, 0xc0392b);
+  return G(b.mesh());
+}
 /** A cover in the road: round for a manhole, a slotted square for a drain at the kerb. */
 export function makeCover(drain: boolean): THREE.Group {
   const b = new Build();

@@ -83,9 +83,10 @@ class Fr {
 
   // ---- the lab's parts (src/render/art/buildings.ts), laid as faces
   /** A tall sash window under a stone lintel, on a stone sill. */
-  sash(a: number, y: number, on: boolean, ac: boolean, trim = STONE, arch = false) {
+  sash(a: number, y: number, on: boolean, ac: boolean, trim = STONE, arch = false, lintel = true) {
     this.p(a, y, 0.42, 0.54, GLASS, 0.03); this.p(a, y + 0.02, 0.42, 0.03, trim, 0.045);
-    this.ledge(a - 0.29, a + 0.29, y + 0.275, y + 0.365, 0.05, trim); this.ledge(a - 0.28, a + 0.28, y - 0.33, y - 0.27, 0.075, trim);
+    if (lintel) this.ledge(a - 0.29, a + 0.29, y + 0.275, y + 0.365, 0.05, trim);
+    this.ledge(a - 0.28, a + 0.28, y - 0.33, y - 0.27, 0.075, trim);
     if (arch) { this.p(a, y + 0.36, 0.12, 0.17, trim, 0.065); for (const s of [-1, 1]) this.p(a + s * 0.245, y, 0.05, 0.54, trim, 0.045); }
     if (ac) this.box(a, y - 0.17, 0.09, 0.34, 0.2, 0.18, METAL);
     if (on) this.p(a, y + 0.155, 0.42, 0.23, LIT, 0.036, this.lit);
@@ -191,7 +192,7 @@ function styleOf(rec: Rec): Style {
     case 'cityhall':
       return { ...BASE, walls: [0xb9a48c], up: 'arch', ground: 'doors', trim: TRIM, corn: TRIM, cornH: 0.12, cornOut: 0.12, joints: true, plinth: 0.2, doorC: [0x3a2a1c], cop: 0xc4bba8, things: ['air', 'skylight', 'vents'], signBg: 0x2471a3, signLit: true,
         extra: (f, r, a, H) => {
-          if (a < 0 || H < 2) return;
+          if (a < 0 || H < 3) return; // (on two storeys the name board is where the balcony would be)
           // a shallow balcony over the door, on brackets, with an iron rail
           f.ledge(a - 0.85, a + 0.85, 1.02, 1.08, 0.22, TRIM); for (const s of [-1, 1]) f.box(a + s * 0.7, 0.95, 0.08, 0.08, 0.14, 0.16, TRIM);
           f.box(a, 1.4, 0.2, 1.7, 0.03, 0.03, IRON); for (let x = -0.84; x <= 0.85; x += 0.21) f.box(a + x, 1.24, 0.2, 0.02, 0.32, 0.02, IRON);
@@ -231,13 +232,19 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
   let doorA = -1;
   /** A hall with a balcony over its door carries its name high on the front, in place of the top floor's middle windows. */
   const highSign = r.sign && !!rec.sign && front && rec.place === 'cityhall' && r.k0 === 0 && H >= 3;
+  const midSign = r.sign && !!rec.sign && front && !highSign && s.ground !== 'shops' && rec.place !== 'bank' && r.k0 === 0 && H >= 2;
   /** On a parade of shops, the house in the middle carries the parade's name on a deep board in place of its first-floor windows, clear of the awning. */
   const signSpan = m >= 4 && n / m < 3 ? 2 : 1, signHouse = r.sign && !!rec.sign && front && s.ground === 'shops' && H >= 2 ? Math.floor((m - signSpan) / 2) : -1;
+  /** Does a course run along the floor line under storey k of this wall? (Never on a wall of sash or arched windows: they have lintels and sills, and a course between the two is a third bar in a third of a block.) */
+  const courseAt = (k: number) => k >= 1 && s.up !== 'sash' && s.up !== 'arch' && s.courses !== 'none' && !(front && s.ground === 'shops') && !(s.courses === 'first' && r.k0 + k !== 1);
   const putWin = (a: number, y: number, i: number, k: number, upper: boolean) => {
     const on = lights(i, k);
-    if (s.up === 'sash') f.sash(a, y, on, upper && front && hsh(r.x + i, r.y - i, k, 91) < s.ac, s.trim);
-    else if (s.up === 'arch') f.sash(a, y, on, false, s.trim, true);
-    else if (s.up === 'frame' || s.up === 'none' || s.up === 'ribbon') f.win(a, y + (upper ? 0 : 0.02), 0.44, upper ? 0.56 : 0.6, s.trim, on);
+    // One level member between two rows of windows, and no more: under the cornice a window has no lintel of
+    // its own (the cornice is its lintel), and where a course runs along the floor line a window has no sill (the course is its sill).
+    const under = r.top && k === H - 1;
+    if (s.up === 'sash') f.sash(a, y, on, upper && front && hsh(r.x + i, r.y - i, k, 91) < s.ac, s.trim, false, !under);
+    else if (s.up === 'arch') f.sash(a, y, on, false, s.trim, true, !under);
+    else if (s.up === 'frame' || s.up === 'none' || s.up === 'ribbon') f.win(a, y + (upper ? 0 : 0.02), 0.44, upper ? 0.56 : 0.6, s.trim, on, true, !courseAt(k));
   };
   for (let j = 0; j < m; j++) {
     const a0 = cutAt(j), a1 = cutAt(j + 1), len = a1 - a0;
@@ -282,7 +289,7 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
       } else {
         // a door to each house, at one end of it
         const want = hsh(cx, cy, 9) < 0.5 ? a0 : a1 - 1, at = open(want) ? want : open(a0 + a1 - 1 - want) ? a0 + a1 - 1 - want : -1;
-        if (at >= 0) { f.door(at + 0.5, dc, s.hood || brick ? STONE : rim, { hood: s.hood, fan: true }); taken.add(at); if (doorA < 0) doorA = at + 0.5; }
+        if (at >= 0) { f.door(at + 0.5, dc, s.hood || brick ? STONE : rim, { hood: s.hood && !courseAt(1), fan: true }); taken.add(at); if (doorA < 0) doorA = at + 0.5; }
       }
     } else if (street && !front && len >= 2 && s.ground !== 'glass') {
       // round the back and the sides: a plainer door to each house (or one to a long plain wall), at street level, in a frame on a step
@@ -302,6 +309,7 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
         if (g && !front && hsh(r.x + i * 7, r.y + i * 3, r.d, 44) < 0.25) continue;                                 // (a blank bay here and there round the back)
         if (signHouse >= 0 && j >= signHouse && j < signHouse + signSpan && r.k0 + k === 1) continue;
         if (highSign && r.k0 + k === H - 1 && Math.abs(i + 0.5 - (doorA > 0 ? doorA : n / 2)) < 1.9) continue;      // (the name goes here)
+        if (midSign && r.k0 + k === 1 && Math.abs(i + 0.5 - (doorA > 0 ? doorA : n / 2)) < Math.min(n - 0.6, 2.6) / 2 + 0.3) continue; // (and here, on a lower front: a board across the bottoms of the windows is neither)
         if (s.up === 'ribbon' && !g) continue;
         if (s.up === 'none' && !g) continue;
         putWin(i + 0.5, k + 0.5, i, k, !g);
@@ -323,11 +331,12 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
     for (let i = 0; i < n; i++) if (lights(i, k)) f.q(Math.max(g0, i) + 0.02, k + 0.25, Math.min(g1, i + 1) - 0.02, k + 0.75, 0.036, LIT, 1, f.lit);
   }
   if (street) f.ledge(0, n, 0, s.plinth, 0.03, s.low, true);
-  if (s.courses !== 'none' && !(front && s.ground === 'shops')) for (let k = 1; k < H; k++) { if (s.courses === 'first' && r.k0 + k !== 1) continue; f.ledge(0, n, k - 0.03, k + 0.025, 0.035, s.trim, true); }
+  for (let k = 1; k < H; k++) if (courseAt(k)) f.ledge(0, n, k - 0.03, k + 0.025, 0.035, s.trim, true);
   if (r.top) {
     f.ledge(0, n, H - s.cornH, H, s.cornOut, s.corn, true);
     if (s.cornOut > 0.1) f.ledge(0, n, H - s.cornH - 0.1, H - s.cornH, s.cornOut * 0.5, s.corn, true);
-    if (s.brackets && front) for (let a = 0.25; a < n; a += 0.5) f.ledge(a - 0.045, a + 0.045, H - s.cornH - 0.26, H - s.cornH - 0.1, s.cornOut * 0.8, s.corn);
+    // (brackets on the bay lines, between the windows: one beside each window stood across its corner)
+    if (s.brackets && front) for (let i = 0; i <= n; i++) { const a = Math.max(0.06, Math.min(n - 0.06, i)); f.ledge(a - 0.045, a + 0.045, H - s.cornH - 0.26, H - s.cornH - 0.1, s.cornOut * 0.8, s.corn); }
   }
   if (front && s.extra) s.extra(f, r, doorA, H);
   // ---- the name

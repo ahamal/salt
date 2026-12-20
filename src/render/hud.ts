@@ -5,6 +5,14 @@ import type { Renderer } from './renderer';
 import { CARS, CAR_TANK } from '../sim/data/vehicles';
 import { Ev, KIND_COP, TEAMS, CALLS, MOVE } from '../sim/defs';
 import { WDEF, Wp, PT, WP_COUNT, ptName } from '../sim/data/weapons';
+import { icon, PICKUP_PIC } from './art/icons';
+
+// The picture set (art/icons.ts): the weapon on the panel is the same picture that is on its
+// pickup, and a kill in the feed shows what did it. Each picture is drawn once and kept.
+const PICS = new Map<string, string>();
+const pic = (name: string, px: number, style = '') => { let u = PICS.get(name); if (!u) { u = icon(name, 128, '', true).toDataURL(); PICS.set(name, u); } return `<img src="${u}" width="${px}" height="${px}" style="vertical-align:middle;${style}">`; };
+/** What picture stands for each way of dying. */
+const CAUSE_PIC: Record<string, string> = { shot: 'pistol', rocket: 'rocket', grenade: 'grenade', electro: 'electro', fire: 'fire', roadkill: 'car', carexp: 'car', mine: 'mine', fall: 'fall', water: 'water', busted: 'star', shell: 'rocket', flame: 'flamer', molotov: 'molotov' };
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const el = (tag: string, cls = '', parent?: HTMLElement): HTMLElement => {
@@ -36,6 +44,7 @@ export class Hud {
   /** Is the full map showing? The match carries on underneath it. */
   mapOpen = false;
   private arrows: HTMLElement[] = []; private tags: HTMLElement[] = [];
+  private weaponKey = ''; private buffKey = ''; private prizeKey = '';
   private prizeLine: HTMLElement | null = null; private prizeMark: HTMLElement | null = null;
   private feedItems: { e: HTMLElement; t: number }[] = [];
   private bigT = 0; private bigPri = 0;
@@ -134,8 +143,9 @@ export class Hud {
       if (e.t === 'call') { this.onCall(sim, e.player, e.n); continue; }
       if (e.t === 'hit' && e.kind === 1 && e.by === sim.human && sim.human >= 0) { this.pendingMarks.push({ x: e.x, y: e.y, z: e.z }); continue; }
       if (e.t === 'kill') {
-        if (e.killer >= 0) this.addFeed(`${name(e.killer)} ${VERB[e.cause] ?? 'killed'} ${name(e.victim)}`);
-        else this.addFeed(`${name(e.victim)} ${SELF[e.cause] ?? 'died'}`);
+        const how = pic(CAUSE_PIC[e.cause] ?? 'skull', 18, 'margin:0 3px');
+        if (e.killer >= 0) this.addFeed(`${name(e.killer)} ${how}<span style="opacity:.7">${VERB[e.cause] ?? 'killed'}</span> ${name(e.victim)}`);
+        else this.addFeed(`${how}${name(e.victim)} ${SELF[e.cause] ?? 'died'}`);
         // (an arrest was announced when it was made, while the player lay on the ground: not again here)
         if (e.victim === sim.human && e.cause !== 'busted') this.say('WASTED', e.killer >= 0 ? `by ${sim.players[e.killer].name}` : '', 2.6, 3);
         else if (e.killer === sim.human) this.say('FRAG', sim.players[e.victim].name, 1.2, 1);
@@ -145,7 +155,7 @@ export class Hud {
         if (e.player < 0 || e.player === sim.human) { if (e.text === 'BUSTED') this.say('BUSTED', 'face down, hands where they can see them', 3.4, 3); else this.say(e.text, '', 1.8, 2); }
       } else if (e.t === 'pickup' && e.player === sim.human) {
         const n = e.pt < WP_COUNT ? WDEF[e.pt].name : ({ [PT.Health]: 'Health', [PT.Armor]: 'Armor', [PT.Invuln]: 'Invulnerable', [PT.Invis]: 'Invisible', [PT.Double]: 'Double damage', [PT.CarMG]: 'Car guns', [PT.CarMines]: 'Car mines', [PT.CarOil]: 'Oil slicks' } as Record<number, string>)[e.pt];
-        this.hintT = 2; this.hint.textContent = `+ ${n}`;
+        this.hintT = 2; this.hint.innerHTML = `${pic(PICKUP_PIC[e.pt] ?? 'star', 26, 'margin-right:6px')}+ ${n}`;
       }
     }
   }
@@ -245,20 +255,21 @@ export class Hud {
         if (car.mg > 0 && !def.heli && !def.mount) parts.push(`${car.cwp === 0 ? '▸' : ''}GUNS ${car.mg}`);
         if (car.mines > 0) parts.push(`${car.cwp === 1 ? '▸' : ''}MINES ${car.mines}`);
         if (car.oil > 0) parts.push(`${car.cwp === 2 ? '▸' : ''}OIL ${car.oil}`);
-        this.weapon.innerHTML = `<span>${isIt ? 'NO WEAPONS' : parts.join(' · ') || 'No car weapons'}</span><span></span>`;
+        this.weaponKey = ''; this.weapon.innerHTML = `<span>${isIt ? 'NO WEAPONS' : parts.join(' · ') || 'No car weapons'}</span><span></span>`;
       } else {
         this.carinfo.style.display = 'none';
         const md = WDEF[c.wp];
         const a = c.reloadT > 0 ? 'reloading' : md.mag > 0 ? `${c.mag[c.wp]} / ${c.wp === Wp.Pistol ? '∞' : Math.max(0, Math.ceil(c.ammo[c.wp]) - c.mag[c.wp])}` : c.wp === Wp.Pistol ? '∞' : String(Math.ceil(c.ammo[c.wp]));
-        this.weapon.innerHTML = isIt ? '<span>NO WEAPONS</span><span></span>' : `<span>${WDEF[c.wp].name}</span><span>${a}</span>`;
+        const wkey = `${isIt}|${c.wp}|${a}`;
+        if (wkey !== this.weaponKey) { this.weaponKey = wkey; this.weapon.innerHTML = isIt ? '<span>NO WEAPONS</span><span></span>' : `<span>${pic(PICKUP_PIC[c.wp], 30, 'margin:-4px 6px -2px 0')}${WDEF[c.wp].name}</span><span>${a}</span>`; }
       }
       const b: string[] = [];
-      if (c.invulnT > 0) b.push(`INVULNERABLE ${c.invulnT.toFixed(0)}`);
-      if (c.invisT > 0) b.push(`INVISIBLE ${c.invisT.toFixed(0)}`);
-      if (c.ddT > 0) b.push(`DOUBLE DAMAGE ${c.ddT.toFixed(0)}`);
+      if (c.invulnT > 0) b.push(`${pic('invuln', 22)} INVULNERABLE ${c.invulnT.toFixed(0)}`);
+      if (c.invisT > 0) b.push(`${pic('invis', 22)} INVISIBLE ${c.invisT.toFixed(0)}`);
+      if (c.ddT > 0) b.push(`${pic('double', 22)} DOUBLE DAMAGE ${c.ddT.toFixed(0)}`);
       if (isIt) b.push('YOU ARE IT · SURVIVE');
       if (c.drownT > 0 && c.car < 0) b.push(`SWIMMING · ${Math.max(0, MOVE.swimSecs - c.drownT).toFixed(1)} s OF BREATH`);
-      this.buffs.textContent = b.join('  ');
+      const bk = b.join('  '); if (bk !== this.buffKey) { this.buffKey = bk; this.buffs.innerHTML = bk; }
     } else if (me) {
       this.hpBar.style.width = '0%';
       if (!sim.over) this.say(this.big.firstChild?.textContent || 'WASTED', me.out ? (sim.roundGap > 0 ? 'next round coming' : 'out until the round is over') : `respawn in ${Math.max(0, me.respawnT).toFixed(1)}`, 0.2, 3);
@@ -347,7 +358,8 @@ export class Hud {
       const show = !!pz && !!pw && !sim.over && (pz.active || due <= 20);
       this.prizeLine.style.display = show ? '' : 'none'; this.prizeMark!.style.display = show ? '' : 'none';
       if (show) {
-        this.prizeLine.textContent = pz!.active ? `${ptName(pz!.type).toUpperCase()} · ${pw!.name.toUpperCase()} · NOW` : `${ptName(pz!.type).toUpperCase()} · ${pw!.name.toUpperCase()} · ${Math.ceil(due)}`;
+        const pl = pz!.active ? `${ptName(pz!.type).toUpperCase()} · ${pw!.name.toUpperCase()} · NOW` : `${ptName(pz!.type).toUpperCase()} · ${pw!.name.toUpperCase()} · ${Math.ceil(due)}`;
+        if (pl !== this.prizeKey) { this.prizeKey = pl; this.prizeLine.innerHTML = pic(PICKUP_PIC[pz!.type] ?? 'double', 22, 'margin-right:6px') + pl; }
         const vis = r.project(pz!.x, pz!.y, pz!.z + 0.6, this.pt);
         let mx = this.pt.x, my = this.pt.y;
         if (!(vis && mx > 30 && mx < vw - 30 && my > 30 && my < vh - 30)) {

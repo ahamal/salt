@@ -46,6 +46,8 @@ ladders, the three steps at a car door, riding a roof, winded, helping, gawking,
 rest, a builder or mechanic at work and a skater are chosen from the character's state in
 `src/render/chars.ts`.
 
+Place buildings (2026-12-19): each named place that has a building now has its own, built by `hall()` in `src/render/art/places.ts` from the same parts as the flats and walk-ups (plinth, framed windows with sills and lintels, a real door and steps, courses, cornice, parapet, roof furniture, side and back windows, windows lit at night). The grey stand-in block is gone. The church is drawn by hand. The driver's door on vehicles is now the whole door with its window, and the doorway shows the inside.
+
 **Still not built:** only the passenger doors and a van's sliding door (one driver's door
 is all a car has); a bus's doors are painted on.
 

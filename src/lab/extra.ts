@@ -301,10 +301,11 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   // ---------------------------------------------------------------- 11. what dresses each kind of named place
   {
     const per = 6, pitch = 7.6, rowD = 9.6, nrow = Math.ceil(PLACES.length / per);
-    const y = yard('Places', 'PLACES: the sign and the things that say what each one is (the grey block stands in for the level\'s own building)', nrow * rowD + 10, 0x6d6a66);
+    const y = yard('Places', 'PLACES: each kind of named place, its own building and the things that say what it is', nrow * rowD + 10, 0x6d6a66);
     PLACES.forEach((p, i) => {
       const x = X0 + 3.9 + (i % per) * pitch, z = y.z0 + 5 + Math.floor(i / per) * rowD;
-      L.place(p.make(), x, z, 0, 0.005); L.label(p.name, x, z + 3.2);
+      const g = p.make(), lit = g.getObjectByName('lit'); L.place(g, x, z, 0, 0.005); L.label(p.name, x, z + 3.2);
+      if (lit) L.ticks.push(() => { lit.visible = L.isNight(); });
       items.push({ group: 'Place', name: p.name, make: p.make, loose: true, note: 'a lot with separate things on it' });
     });
     const bz = y.z0 + 5 + nrow * rowD; L.place(makeBeachSet(), X0 + 8, bz, 0, 0.005); L.label('The beach set: towels, parasols, loungers, a lifeguard tower, a net, boards, a shower', X0 + 8, bz + 3.9);

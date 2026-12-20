@@ -16,6 +16,7 @@ import { PAL } from './art/palette';
 import { Build } from './art/shapes';
 import { makeShrub, makeFlowerBed } from './art/ground';
 import { makeProp } from './art/props';
+import { makeMeter } from './art/street';
 
 /** A car ramp's own colours: dark, so that the yellow painted on it shows. */
 export const RAMP_TOP = 0x55585e, RAMP_SIDE = 0x4a4c52;
@@ -55,7 +56,7 @@ function surfaceTexture(m: number): { tex: THREE.Texture; tile: number } {
   ink(base); g.fillRect(0, 0, S, S);
   switch (pat) {
     case 'road':
-      for (let i = 0; i < 14; i++) { ink(r() < 0.5 ? PAL.roadPatchDark : PAL.roadPatchLight, 0.6); R(r() * S, r() * S, (0.5 + r() * 1.8) * u, (0.3 + r() * 0.9) * u); }
+      for (let i = 0; i < 14; i++) { ink(r() < 0.5 ? PAL.roadPatchDark : PAL.roadPatchLight, 0.32); R(r() * S, r() * S, (0.5 + r() * 1.8) * u, (0.3 + r() * 0.9) * u); }
       for (let i = 0; i < 700; i++) { ink(r() < 0.5 ? tone(base, 1.18) : tone(base, 0.86), 0.5); R(r() * S, r() * S, 2, 2); }
       break;
     case 'joints':
@@ -235,6 +236,10 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
 
   const top = (m: number, x: number, y: number, z: number, k: number) => {
     if (NOT_MINE.has(m)) return false;
+    // (the bed of the sea and of the canal lies under the water, which hides it: nothing is drawn there)
+    if (Number.isInteger(z) && z < LV && w.inb(x, y)) { const a = w.idx(x, y, z); if (w.shape[a] === Shape.Slab && w.mat[a] === Mat.Water) return true; }
+    // grass mown in stripes two blocks wide
+    if (m === Mat.Grass) k *= (x >> 1) % 2 ? 1.05 : 0.95;
     const t = picture(m).tile;
     // (the picture's left is west and its top is north)
     surf(m).quad([[x, z, y], [x, z, y + 1], [x + 1, z, y + 1], [x + 1, z, y]], [[x / t, -y / t], [x / t, -(y + 1) / t], [(x + 1) / t, -(y + 1) / t], [(x + 1) / t, -y / t]], 0, 1, 0, k);
@@ -343,6 +348,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     }
 
     // ------------------------------------------------------------ the water's edge: a coping stone along every bank, and under a pier its posts and edge boards
+    const moor: number[][] = [];
     const drop = (x: number, y: number, l: number) => { if (!w.inb(x, y)) return false; const s = w.shape[w.idx(x, y, l)]; return s === Shape.Empty || s === Shape.Slab; };
     for (let l = 0; l <= G - 1 && l < LV - 1; l++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const m = tops[w.idx(x, y, l)];
@@ -368,12 +374,20 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         else if (d === 2) { F.rect(x, y + 1 - k, x + 1, y + 1, zz, COPING); F.rect(x, y + 1 - k, x + 0.02, y + 1, zj, QUAY_JOINT); }
         else if (d === 1) { F.rect(x + 1 - k, y, x + 1, y + 1, zz, COPING); F.rect(x + 1 - k, y, x + 1, y + 0.02, zj, QUAY_JOINT); }
         else { F.rect(x, y, x + k, y + 1, zz, COPING); F.rect(x, y, x + k, y + 0.02, zj, QUAY_JOINT); }
+        // a short iron mooring bollard on the coping now and then, where the water comes to the wall and nothing else stands
+        if (isWater(nx, ny) && w.inb(nx, ny) && hash(x, y, d + 90) % 6 === 0 && !w.getShape(x, y, l + 1) && !w.edgeMask[w.idx(x, y, l + 1)] && !nearSocket(x + 0.5, y + 0.5, 1.2)) moor.push([x + 0.5 + DIRX[d] * 0.39, y + 0.5 + DIRY[d] * 0.39, z + 0.016]);
       }
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
         if (!bank(x + sx, y + sy) || bank(x + sx, y) || bank(x, y + sy) || !w.inb(x + sx, y + sy)) continue;
         const x0 = sx > 0 ? x + 0.78 : x, y0 = sy > 0 ? y + 0.78 : y;
         F.rect(x0, y0, x0 + 0.22, y0 + 0.22, z + 0.016, COPING);
       }
+    }
+    {
+      const b = new Build();
+      b.prism(8, 0.17, 0.2, 0, 0.1, 0, 0x2b2f33).prism(8, 0.24, 0.06, 0, 0.23, 0, 0x2b2f33).prism(8, 0.2, 0.015, 0, 0.2675, 0, 0x3a3f45);
+      const g = b.geometry();
+      for (const [x, y, z] of moor) put(g, x, y, z);
     }
     // mooring rings in the walls that stand in water
     {
@@ -391,12 +405,14 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       for (let d = 0; d < 4; d++) {
         const nx = x + DIRX[d], ny = y + DIRY[d];
         if (!w.inb(nx, ny) || w.shape[w.idx(nx, ny, l)] !== Shape.Cube) continue;
+        // (a pier stands on posts in open water: no shore under it)
+        if (w.mat[w.idx(nx, ny, w.topLevel(nx, ny))] === Mat.Wood) continue;
         const k = 0.42;
         if (d === 0) F.rect(x, y, x + 1, y + k, z + 0.004, PAL.waterShallow); else if (d === 2) F.rect(x, y + 1 - k, x + 1, y + 1, z + 0.004, PAL.waterShallow);
         else if (d === 1) F.rect(x + 1 - k, y, x + 1, y + 1, z + 0.004, PAL.waterShallow); else F.rect(x, y, x + k, y + 1, z + 0.004, PAL.waterShallow);
         const h = hash(x, y, d + 40);
         if (h % 5 < 3) {
-          const len = 0.3 + ((h >> 4) % 40) / 100, at = ((h >> 10) % 100) / 100 * (1 - len), off = 0.06 + ((h >> 17) % 8) / 100, ex = x + 0.5 + DIRX[d] * (0.5 - off - 0.035), ey = y + 0.5 + DIRY[d] * (0.5 - off - 0.035);
+          const len = 0.3 + ((h >>> 4) % 40) / 100, at = ((h >>> 10) % 100) / 100 * (1 - len), off = 0.06 + ((h >>> 17) % 8) / 100, ex = x + 0.5 + DIRX[d] * (0.5 - off - 0.035), ey = y + 0.5 + DIRY[d] * (0.5 - off - 0.035);
           const tx = Math.abs(DIRY[d]), ty = Math.abs(DIRX[d]), a0 = at - 0.5, a1 = a0 + len;
           F.rect(ex + tx * a0 - ty * 0.035, ey + ty * a0 - tx * 0.035, ex + tx * a1 + ty * 0.035, ey + ty * a1 + tx * 0.035, z + 0.008, PAL.foam);
         }
@@ -597,14 +613,14 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
             put(shrubs[h % 3 === 0 ? 1 : 0], x + 0.5 + DIRX[d] * 0.26, y + 0.5 + DIRY[d] * 0.26, z, (h % 628) / 100);
           }
         }
-      } else if (m === Mat.Cobble && h % 41 === 0 && clear(x, y, l)) {
-        // a drain grate set in the cobbles
+      } else if ((m === Mat.Cobble || m === Mat.Plaza || m === Mat.Stone) && h % 41 === 0 && clear(x, y, l)) {
+        // a drain grate set in the cobbles or the paving
         const F = flatAt(x, y), cx = x + 0.5, cy = y + 0.5;
         F.rect(cx - 0.2, cy - 0.2, cx + 0.2, cy + 0.2, z + 0.004, PAL.cover);
         for (let i = -2; i <= 2; i++) F.rect(cx - 0.15, cy + i * 0.07 - 0.015, cx + 0.15, cy + i * 0.07 + 0.015, z + 0.008, 0x111214);
       } else if (m === Mat.Parking && h % 47 === 0) {
         // tyre marks in the yards: a pair of dark curves where something heavy turned
-        const R = 1.3 + (h >> 6) % 10 / 10, a0 = ((h >> 10) % 628) / 100, sweep = 1.2 + ((h >> 16) % 8) / 10, ox = x + 0.5 - Math.cos(a0) * R, oy = y + 0.5 - Math.sin(a0) * R, n = 7;
+        const R = 1.3 + (h >>> 6) % 10 / 10, a0 = ((h >>> 10) % 628) / 100, sweep = 1.2 + ((h >>> 16) % 8) / 10, ox = x + 0.5 - Math.cos(a0) * R, oy = y + 0.5 - Math.sin(a0) * R, n = 7;
         for (let k = 0; k < n; k++) {
           const b0 = a0 + (sweep * k) / n, b1 = a0 + (sweep * (k + 1)) / n, mx = ox + Math.cos((b0 + b1) / 2) * R, my = oy + Math.sin((b0 + b1) / 2) * R;
           if (topM(Math.floor(mx), Math.floor(my), l) !== Mat.Parking || w.getShape(Math.floor(mx), Math.floor(my), G)) continue;
@@ -613,6 +629,60 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
             flatAt(mx, my).quad([ox + Math.cos(b0) * r0, oy + Math.sin(b0) * r0, z + 0.004], [ox + Math.cos(b0) * r1, oy + Math.sin(b0) * r1, z + 0.004], [ox + Math.cos(b1) * r1, oy + Math.sin(b1) * r1, z + 0.004], [ox + Math.cos(b1) * r0, oy + Math.sin(b1) * r0, z + 0.004], 0x393b40);
           }
         }
+      } else if (m === Mat.Parking && h % 13 === 5 && !w.getShape(x, y, G)) {
+        // an oil stain on the yard's concrete: an uneven dark blot
+        const r = rng(h % 100000), cx = x + 0.3 + r() * 0.4, cy = y + 0.3 + r() * 0.4, rad = 0.16 + r() * 0.16, pts: number[][] = [];
+        for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2, rr = rad * (0.6 + r() * 0.5); pts.push([cx + Math.cos(a) * rr * 1.3, cy + Math.sin(a) * rr, z + 0.005]); }
+        for (let k = 1; k < 8; k++) flatAt(x, y).tri(pts[0], pts[k], pts[k + 1], 0x3c3e43);
+      } else if (m === Mat.Sand && h % 8 === 0 && clear(x, y, l) && [0, 1, 2, 3].every(d => topM(x + DIRX[d], y + DIRY[d], l) === Mat.Sand && topM(x + DIRX[d] * 2, y + DIRY[d] * 2, l) === Mat.Sand)) {
+        // a beach towel, striped at its ends, laid out on the sand
+        const F = flatAt(x, y), alongX = hash(x, y, 14) % 3 === 0, hx = alongX ? 0.5 : 0.25, hy = alongX ? 0.25 : 0.5, cx = x + 0.5, cy = y + 0.5, c = [0xe74c3c, 0x2e86c1, 0xf1c40f, 0x16a085, 0xe84393][hash(x, y, 13) % 5];
+        F.rect(cx - hx, cy - hy, cx + hx, cy + hy, z + 0.006, c);
+        for (const s of [-1, 1]) {
+          const ex = alongX ? cx + s * 0.32 : cx, ey = alongX ? cy : cy + s * 0.32;
+          F.rect(ex - (alongX ? 0.05 : hx), ey - (alongX ? hy : 0.05), ex + (alongX ? 0.05 : hx), ey + (alongX ? hy : 0.05), z + 0.01, 0xf5f1e6);
+        }
+      }
+    }
+    // a beach parasol here and there at the edge of the sand, its shade well above head height
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const l = G - 1, h = hash(x, y, 9);
+      if (tops[w.idx(x, y, l)] !== Mat.Sand || h % 9 !== 0 || !clear(x, y, l)) continue;
+      // (at the edge of a beach, not of a sandy path: the sand runs on at least five blocks inland from the edge)
+      if (![0, 1, 2, 3].some(d => topM(x + DIRX[d], y + DIRY[d], l) !== Mat.Sand && [1, 2, 3, 4].every(k => topM(x - DIRX[d] * k, y - DIRY[d] * k, l) === Mat.Sand))) continue;
+      // (the lab's parasol, art/places.ts, on a longer pole)
+      const b = new Build();
+      b.prism(6, 0.05, 2.3, 0, 1.15, 0, 0xe8e8e8).prism(8, 1.5, 0.26, 0, 2.3, 0, [0xffd166, 0xff6a2b, 0x4ecdc4, 0xff6b6b][h % 4], { tx: 0.06, tz: 0.06 });
+      put(b, x + 0.5, y + 0.5, G);
+    }
+    // a parking meter on the kerb beside a bay
+    const meter = geoOf(makeMeter());
+    for (const s of map.parking) {
+      if (s.type !== undefined && CARS[s.type]?.heli) continue;
+      const ux = Math.cos(s.h), uy = Math.sin(s.h), l = Math.round(s.z) - 1;
+      for (const sd of [-1, 1]) {
+        // (out to the side until the road ends, and a little way on to the pavement)
+        let t = 0.45;
+        while (t < 1.6 && topM(Math.floor(s.x - uy * sd * t), Math.floor(s.y + ux * sd * t), l) === Mat.Road) t += 0.05;
+        if (t < 0.5) t = 0.52; // (a bay laid on the pavement itself: the meter stands just beside it)
+        const px = s.x - uy * sd * (t + 0.2) + ux * 0.8, py = s.y + ux * sd * (t + 0.2) + uy * 0.8, X = Math.floor(px), Y = Math.floor(py);
+        if (t >= 1.6 || topM(X, Y, l) !== Mat.Pavement || w.getShape(X, Y, l + 1) || w.edgeMask[w.idx(X, Y, l + 1)]) continue;
+        put(meter, px, py, l + 1, Math.atan2(uy * sd, -ux * sd));
+        break;
+      }
+    }
+
+    // ------------------------------------------------------------ the steps: a pale nosing along the front of every tread
+    for (let l = 0; l < LV; l++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const s = w.shape[w.idx(x, y, l)];
+      if (s < Shape.StairN || s > Shape.StairW) continue;
+      const d = rampDir(s), ux = DIRX[d], uy = DIRY[d], F = flatAt(x, y), col = 0xb9bcc0;
+      const P = (a: number, b: number, z: number) => [x + 0.5 + ux * a - uy * b, y + 0.5 + uy * a + ux * b, z];
+      for (let k = 0; k < 8; k++) { const a = k / 8 - 0.5, z = l + (k + 1) / 8 + 0.006; F.quad(P(a, -0.5, z), P(a, 0.5, z), P(a + 0.035, 0.5, z), P(a + 0.035, -0.5, z), col); }
+      // (and on a footbridge's flight, a chevron on every other tread pointing up the way)
+      if (l >= G) for (let k = 1; k < 8; k += 2) {
+        const a = k / 8 - 0.5 + 0.045, z = l + (k + 1) / 8 + 0.008;
+        for (const sd of [-1, 1]) F.quad(P(a, sd * 0.3, z), P(a + 0.035, sd * 0.3, z), P(a + 0.075, 0, z), P(a + 0.04, 0, z), YELLOW);
       }
     }
     // a compass rose set in the paving at the middle of a named place, where the middle is open paving

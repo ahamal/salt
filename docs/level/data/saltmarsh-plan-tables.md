@@ -75,7 +75,7 @@
 | 47, 42 | Clockgate |
 | 17.5, 30 | the ring, by Hill Yard (O2) |
 | 116, 34.5 | Station Yard (G1) |
-| 93.5, 38.5 | Exchange Street, by Stack Passage (G2) |
+| 93.5, 40.5 | Exchange Street, by Stack Passage (G2) |
 | 104, 70 | Market Street East, by the mews (G3) |
 | 29, 88.5 | Crane Yard (D1) |
 | 30, 124 | the ring, by Far Stacks (D2) |

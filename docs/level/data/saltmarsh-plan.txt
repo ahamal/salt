@@ -9,7 +9,7 @@ O1 North Court      |  19.0 |  15.4 |  2.2 s (7 blocks) |  3.5 s (11 blocks) | 2
 O2 Hill Yard        |  23.5 |  12.1 |  2.1 s (7 blocks) |  1.7 s (5 blocks) | 20 blocks
 O3 Cooper's Court   |  12.9 |  14.7 |  2.2 s (7 blocks) |  3.3 s (11 blocks) | 25 blocks
 G1 Station Yard     |  19.6 |   7.3 |  2.0 s (6 blocks) |  0.8 s (2 blocks) | 26 blocks
-G2 Stack Passage    |  16.5 |   7.7 |  3.4 s (11 blocks) |  2.1 s (7 blocks) | 26 blocks
+G2 Stack Passage    |  16.5 |   8.0 |  3.4 s (11 blocks) |  2.1 s (7 blocks) | 26 blocks
 G3 Exchange Mews    |  11.1 |   5.6 |  1.9 s (6 blocks) |  2.8 s (9 blocks) | 21 blocks
 D1 Crane Yard       |  21.9 |   8.2 |  2.7 s (9 blocks) |  1.7 s (5 blocks) | 21 blocks
 D2 Far Stacks       |  24.5 |   8.9 |  2.1 s (7 blocks) |  0.6 s (2 blocks) | 21 blocks

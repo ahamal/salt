@@ -382,8 +382,8 @@ export class Figure {
     if (hold) {
       // out of the aim (rolling, down, in the water) the gun is carried at the hip, pointing down
       const stow = 1 - w.aim;
-      // not firing: a low carry, the gun nearer the body and its muzzle tipped down, the hands still on it (the rocket stays on the shoulder)
-      const low = this.weapon === 'rocket' ? 0 : 1 - w.raise;
+      // a pistol not being fired is carried low, nearer the body and its muzzle tipped down; every other gun is held up all the time
+      const low = this.weapon === 'pistol' ? 1 - w.raise : 0;
       const ax = hold.at[0] - 0.05 * low, ay = hold.at[1] - 0.09 * low;
       this.gunG.position.set(lerp(ax - hold.kick * this.kick, 0.03, stow), lerp(ay - 0.05 * tilt, 0.0, stow), lerp(hold.at[2], 0.2, stow));
       this.gunG.rotation.z = lerp(-35 * DEG * tilt - 18 * DEG * low * (1 - tilt) + (this.weapon === 'shotgun' || this.weapon === 'rocket' ? 0.12 * this.kick : 0), -75 * DEG, stow);

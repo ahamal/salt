@@ -613,7 +613,9 @@ export class City {
           for (let d = 0; d < 4; d++) if (lane.has(this.i2(x + DIRX[d], y + DIRY[d]))) side = d;
           if (side < 0) continue;
           const ox = -DIRX[side] * 0.3, oy = -DIRY[side] * 0.3; // stand back from the kerb
-          if ((x * 3 + y * 5) % 9 === 0) out.push({ type: PropT.Lamp, x: cx + ox, y: cy + oy, z, h: 0 });
+          // (a lamp's arm, and a sign's face, turned to the road)
+          const face = Math.atan2(DIRY[side], DIRX[side]);
+          if ((x * 3 + y * 5) % 9 === 0) out.push({ type: PropT.Lamp, x: cx + ox, y: cy + oy, z, h: face });
           else { const r = this.rng.next(); if (r < 0.018) out.push({ type: PropT.Hydrant, x: cx + ox, y: cy + oy, z, h: 0 }); else if (r < 0.04) out.push({ type: PropT.Bin, x: cx + ox, y: cy + oy, z, h: 0 }); else if (r < 0.052) out.push({ type: PropT.Sign, x: cx + ox, y: cy + oy, z, h: 0 }); }
           continue;
         }

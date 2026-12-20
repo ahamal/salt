@@ -112,17 +112,17 @@ export type EdgeKind = 'rail' | 'fence' | 'mesh' | 'iron' | 'wall' | 'hedge' | '
  * a great many of them along every line a car may not cross, so each is six sides and a cap and nothing else.
  */
 function bollards(len: number): THREE.Mesh {
-  const pos: number[] = [], col: number[] = [], c = new THREE.Color(), n = Math.max(1, Math.round(len * 2));
+  const pos: number[] = [], col: number[] = [], c = new THREE.Color(), n = Math.max(1, Math.round(len * 2)), K = 0.6; // (slim and knee high: a row of them reads as a gap that is closed, not a fence)
   const ring = (x: number, r: number, y: number) => Array.from({ length: 6 }, (_, k) => [x + Math.cos((k * Math.PI) / 3) * r, y, Math.sin((k * Math.PI) / 3) * r]);
   const tri = (a: number[], b2: number[], d: number[], hex: number) => { c.setHex(hex); for (const q of [a, b2, d]) { pos.push(q[0], q[1], q[2]); col.push(c.r, c.g, c.b); } };
   for (let i = 0; i < n; i++) {
-    const x = -len / 2 + ((i + 0.5) * len) / n, r0 = ring(x, 0.11, 0), r1 = ring(x, 0.098, 0.46), r2 = ring(x, 0.108, 0.46), r3 = ring(x, 0.1, 0.62);
+    const x = -len / 2 + ((i + 0.5) * len) / n, r0 = ring(x, 0.11 * K, 0), r1 = ring(x, 0.098 * K, 0.46 * 0.75), r2 = ring(x, 0.108 * K, 0.46 * 0.75), r3 = ring(x, 0.1 * K, 0.62 * 0.75);
     for (let k = 0; k < 6; k++) {
       const j = (k + 1) % 6;
-      tri(r0[k], r1[k], r1[j], 0xd9a514); tri(r0[k], r1[j], r0[j], 0xd9a514);
-      tri(r2[k], r3[k], r3[j], 0x222222); tri(r2[k], r3[j], r2[j], 0x222222);
+      tri(r0[k], r1[k], r1[j], 0x4a4e54); tri(r0[k], r1[j], r0[j], 0x4a4e54);
+      tri(r2[k], r3[k], r3[j], 0x8d939a); tri(r2[k], r3[j], r2[j], 0x8d939a);
     }
-    for (let k = 1; k < 5; k++) tri(r3[0], r3[k + 1], r3[k], 0x222222);
+    for (let k = 1; k < 5; k++) tri(r3[0], r3[k + 1], r3[k], 0x8d939a);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));

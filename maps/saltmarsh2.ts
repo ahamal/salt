@@ -16,7 +16,7 @@ import PLAN from './saltmarsh2.plan';
 
 type R4 = [number, number, number, number];
 interface Plan {
-  grid: number; cls: string; mat: string; hgt: string; noCar: string; tow: string; roof: string; roofed: string; quarter: string;
+  grid: number; dupX: [number, number][]; dupY: [number, number][]; cls: string; mat: string; hgt: string; noCar: string; tow: string; roof: string; roofed: string; quarter: string;
   roads: { kind: 'avenue' | 'street' | 'ring'; r: R4; dir?: number }[];
   covers: { kind: 'stall' | 'planter' | 'trailer' | 'crate' | 'kiosk'; r: R4 }[];
   pockets: { id: string; name: string; x: number; y: number; face: string; team: string }[];
@@ -29,6 +29,14 @@ interface Plan {
 const P = PLAN as Plan;
 const N = P.grid, G = 3;
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0, y0, x1, y1 });
+// The plan is drawn on a first grid and laid down widened (every street inside the ring two lanes
+// each way, pavements two wide: tools/levelplan.ts). Coordinates written here are on the first
+// grid, and go through these on the way into the world.
+const fx = (x: number) => { let o = x; for (const [p, c] of P.dupX) if (p < x) o += c; return o; };
+const fy = (y: number) => { let o = y; for (const [p, c] of P.dupY) if (p < y) o += c; return o; };
+/** A rectangle on the first grid, on the widened one. */
+const MR = (x0: number, y0: number, x1: number, y1: number): Rect => R(fx(x0), fy(y0), fx(x1 + 1) - 1, fy(y1 + 1) - 1);
+const px = (x: number) => fx(Math.floor(x)) + (x - Math.floor(x)), py = (y: number) => fy(Math.floor(y)) + (y - Math.floor(y));
 const rect = (r: R4): Rect => R(r[0], r[1], r[2], r[3]);
 const at = (s: string, x: number, y: number) => (x < 0 || y < 0 || x >= N || y >= N ? 0 : s.charCodeAt(y * N + x) - 48);
 // what the plan calls each cell
@@ -54,7 +62,7 @@ const ART: Record<string, { art: string; place?: string; sign?: string }> = {
   'Bonded Store': { art: 'warehouse', sign: 'BONDED STORE' }, 'Rope Store': { art: 'warehouse' }, Crane: { art: 'crane' }, 'The Shed': { art: 'shed', sign: 'THE SHED' }, Containers: { art: 'container' },
   Diner: { art: 'hall', place: 'diner', sign: 'DINER' }, Motel: { art: 'hall', place: 'motel', sign: 'MOTEL' }, 'The Wheel': { art: 'wheel' },
 };
-const FLIGHTS: Record<string, { x: number; y: number; dir: number }> = { '53,35': { x: 53, y: 33, dir: 2 }, '57,57': { x: 55, y: 57, dir: 1 } };
+const FLIGHTS: Record<string, { x: number; y: number; dir: number }> = { [`${fx(53)},${fy(35)}`]: { x: fx(53), y: fy(33), dir: 2 }, [`${fx(57)},${fy(57)}`]: { x: fx(55), y: fy(57), dir: 1 } };
 
 export const saltmarsh2: Recipe = {
   id: 'saltmarsh2',
@@ -68,9 +76,10 @@ export const saltmarsh2: Recipe = {
     const cell = (x: number, y: number) => R(x, y, x, y);
 
     // ---------------------------------------------------------------- ground, water, the towpath
-    c.land(R(12, 12, 131, 131));
+    const LAND = MR(12, 12, 131, 131);
+    c.land(LAND);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (x < 12 || y < 12 || x > 131 || y > 131) { if (at(P.cls, x, y) !== WATER) c.land(cell(x, y), G, Mat.Wood); continue; } // (the pier)
+      if (x < LAND.x0 || y < LAND.y0 || x > LAND.x1 || y > LAND.y1) { if (at(P.cls, x, y) !== WATER) c.land(cell(x, y), G, Mat.Wood); continue; } // (the pier)
       if (at(P.cls, x, y) === WATER) c.water(cell(x, y));
       else if (at(P.tow, x, y)) c.walk(cell(x, y), Mat.Cobble, G - 1);
     }
@@ -88,11 +97,12 @@ export const saltmarsh2: Recipe = {
 
     // ---------------------------------------------------------------- footbridges: a hump each, so that the towpath runs on beneath
     for (let y = 0; y < N; y++) {
-      if (at(P.cls, 71, y) !== FOOTBRIDGE) continue;
-      for (let x = 69; x <= 73; x++) { w.set(x, y, G, Shape.Cube, Mat.Wood); c.use[c.i2(x, y)] = 4; }
-      c.stair(68, y, 1, G); c.stair(74, y, 3, G);
-      const outer = at(P.cls, 71, y - 1) !== FOOTBRIDGE ? 0 : at(P.cls, 71, y + 1) !== FOOTBRIDGE ? 2 : -1;
-      if (outer >= 0) for (let x = 69; x <= 73; x++) w.setEdge(x, y, G + 1, outer, Edge.Rail);
+      const c0 = fx(69), c1 = fx(73), mid = fx(71);
+      if (at(P.cls, mid, y) !== FOOTBRIDGE) continue;
+      for (let x = c0; x <= c1; x++) { w.set(x, y, G, Shape.Cube, Mat.Wood); c.use[c.i2(x, y)] = 4; }
+      c.stair(c0 - 1, y, 1, G); c.stair(c1 + 1, y, 3, G);
+      const outer = at(P.cls, mid, y - 1) !== FOOTBRIDGE ? 0 : at(P.cls, mid, y + 1) !== FOOTBRIDGE ? 2 : -1;
+      if (outer >= 0) for (let x = c0; x <= c1; x++) w.setEdge(x, y, G + 1, outer, Edge.Rail);
     }
 
     // ---------------------------------------------------------------- buildings
@@ -103,11 +113,11 @@ export const saltmarsh2: Recipe = {
       if (b.name === 'The Bowl' || b.name === 'The Stack') continue;
       if (b.name === 'The Shed') {
         c.warehouse(r, 6, 'The Shed');
-        for (const [x, y] of [[50, 88], [50, 103]]) w.set(x, y, G, Shape.Empty, Mat.None); // a door for people in each long wall
+        for (const [x, y] of [[fx(50), r.y0], [fx(50), r.y1]]) w.set(x, y, G, Shape.Empty, Mat.None); // a door for people in each long wall
         continue;
       }
       if (b.name === 'Dockside Body Shop') { pl.bodyShop(r, 0, b.name); continue; }
-      if (b.name === 'Boardwalk Gas kiosk') { pl.gas(R(88, 75, 99, 84), 0, 'Boardwalk Gas'); continue; }
+      if (b.name === 'Boardwalk Gas kiosk') { pl.gas(MR(88, 75, 99, 84), 0, 'Boardwalk Gas'); continue; }
       // roofs in play get a parapet; the rest are out of reach and have none
       c.building(r, b.h, tint, { access: 'none', roof: !!b.roofRun });
       // (a court or a passage cut into the block: open ground again, with the block's walls round it)
@@ -128,15 +138,17 @@ export const saltmarsh2: Recipe = {
     };
     for (const b of P.buildings) if (b.name !== 'The Bowl' && b.name !== 'The Stack' && b.name !== 'Dockside Body Shop' && b.name !== 'Boardwalk Gas kiosk') blockRec(b.name, rect(b.r), b.h, !!b.roofRun);
     for (const cv of P.covers) w.zones.push({ type: 'deco', name: cv.kind, x0: cv.r[0], y0: cv.r[1], x1: cv.r[2], y1: cv.r[3], l0: G, l1: G + 1, params: { kind: 'cover', art: cv.kind } });
-    w.zones.push({ type: 'deco', name: 'The Bowl', x0: 82, y0: 91, x1: 101, y1: 110, l0: G, l1: G + 2, params: { kind: 'block', art: 'stadium', storeys: 2, front: 0, play: 1, seed: 1 } });
-    w.zones.push({ type: 'deco', name: 'The Stack', x0: 95, y0: 21, x1: 108, y1: 35, l0: G, l1: G + 2, params: { kind: 'block', art: 'carpark', storeys: 1, front: 2, play: 1, seed: 1, sign: 'THE STACK' } });
+    { const b = MR(82, 91, 101, 110); w.zones.push({ type: 'deco', name: 'The Bowl', x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, l0: G, l1: G + 2, params: { kind: 'block', art: 'stadium', storeys: 2, front: 0, play: 1, seed: 1 } }); }
+    { const b = MR(95, 21, 108, 35); w.zones.push({ type: 'deco', name: 'The Stack', x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, l0: G, l1: G + 2, params: { kind: 'block', art: 'carpark', storeys: 1, front: 2, play: 1, seed: 1, sign: 'THE STACK' } }); }
     // the Stack: a deck of parked cars with a ramp, and steps at two corners
-    c.deckPark(R(95, 21, 108, 35));
-    c.stair(98, 22, 1, G); c.stair(104, 36, 0, G);
+    const STACK = MR(95, 21, 108, 35);
+    c.deckPark(STACK);
+    c.stair(px(98), py(22), 1, G); c.stair(px(104), STACK.y1 + 1, 0, G);
     // the Bowl: stands two thick round a pitch (the outer two storeys, the inner one), a gate in the middle of each side
     {
       const outer = c.newId(), inner = c.newId();
-      for (let y = 91; y <= 110; y++) for (let x = 82; x <= 101; x++) {
+      const bw = MR(82, 91, 101, 110);
+      for (let y = bw.y0; y <= bw.y1; y++) for (let x = bw.x0; x <= bw.x1; x++) {
         if (at(P.cls, x, y) !== BUILD) continue;
         const h = at(P.hgt, x, y);
         for (let l = G; l < G + h; l++) w.set(x, y, l, Shape.Cube, Mat.Wall, 9);
@@ -162,7 +174,7 @@ export const saltmarsh2: Recipe = {
       if (k.to === 'tow') { c.stair(k.x, k.y, (dir + 2) & 3, G - 1); continue; } // cut into the bank: its foot on the towpath, its head on the street
       if (k.kind === 'l') { c.ladder(k.x, k.y, dir); continue; }
       if (k.kind === 'r') continue; // (the Stack's own ramp)
-      if (k.tx >= 95 && k.tx <= 108 && k.ty >= 21 && k.ty <= 35) continue; // (the Stack's steps, above)
+      if (k.tx >= STACK.x0 && k.tx <= STACK.x1 && k.ty >= STACK.y0 && k.ty <= STACK.y1) continue; // (the Stack's steps, above)
       const f = FLIGHTS[`${k.x},${k.y}`];
       if (!f) { c.stair(k.x, k.y, dir, G); continue; } // one storey: a single flight
       for (let i = 0; i < 3; i++) {
@@ -178,7 +190,7 @@ export const saltmarsh2: Recipe = {
       w.set(x, y, G + h - 1, Shape.Grate, Mat.GrateMesh);
     });
     // the two car jumps over the Cut
-    c.kicker(67, 38, 1, 2); c.kicker(75, 113, 3, 2);
+    c.kicker(fx(68) - 1, fy(38), 1, fy(40) - fy(38)); c.kicker(fx(75), fy(113), 3, 2);
 
     // ---------------------------------------------------------------- edges
     // Where ground for people meets ground a car can use: posts, or round the market island a
@@ -188,24 +200,33 @@ export const saltmarsh2: Recipe = {
     const isStair = (x: number, y: number) => { const s = w.getShape(x, y, G - 1); return s >= Shape.StairN && s <= Shape.StairW; };
     for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
       if (!walk(x, y) || w.getShape(x, y, G) || isStair(x, y)) continue;
-      const mine = at(P.noCar, x, y) === 1, heart = at(P.quarter, x, y) === 5 || (x >= 60 && x <= 83 && y >= 60 && y <= 83);
+      const mine = at(P.noCar, x, y) === 1, heart = at(P.quarter, x, y) === 5 || (x >= fx(60) && x <= fx(84) - 1 && y >= fy(60) && y <= fy(84) - 1);
       for (let d = 0; d < 4; d++) {
         const nx = x + DIRX[d], ny = y + DIRY[d], nk = at(P.cls, nx, ny);
         if (nk === WATER || nk === VOID) { if (!isStair(nx, ny) && !(nk === VOID && w.getShape(nx, ny, G - 1) === Shape.Cube)) w.setEdge(x, y, G, d, Edge.Rail); continue; }
-        if (mine && walk(nx, ny) && at(P.noCar, nx, ny) === 0 && !w.getShape(nx, ny, G) && !w.edgeAt(x, y, G, d)) w.setEdge(x, y, G, d, heart ? Edge.Rail : Edge.Posts);
+        if (mine && walk(nx, ny) && at(P.noCar, nx, ny) === 0 && !w.getShape(nx, ny, G) && !w.edgeAt(x, y, G, d)) {
+          if (heart) { w.setEdge(x, y, G, d, Edge.Rail); continue; }
+          // Posts only across an opening (the mouth of an alley, the way into a court): a run of four
+          // cells or fewer along the edge. A long edge is left open: a fence of posts all along a
+          // street is clutter that does nothing a kerb does not.
+          const ax = d === 0 || d === 2 ? 1 : 0, ay = 1 - ax;
+          const cand = (k: number) => { const cx = x + ax * k, cy = y + ay * k, ox = cx + DIRX[d], oy = cy + DIRY[d]; return at(P.noCar, cx, cy) === 1 && walk(cx, cy) && walk(ox, oy) && at(P.noCar, ox, oy) === 0; };
+          let run = 1; for (let k = 1; k < 6 && cand(k); k++) run++; for (let k = -1; k > -6 && cand(k); k--) run++;
+          if (run <= 4) w.setEdge(x, y, G, d, Edge.Posts);
+        }
       }
     }
 
     // ---------------------------------------------------------------- names
     const zone = (name: string, r: Rect, type: 'district' | 'neighbourhood' = 'neighbourhood') => w.zones.push({ type, name, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, l0: 0, l1: 11 });
-    zone('Old Town', R(0, 0, 70, 70), 'district'); zone('Glass Row', R(71, 0, 143, 70), 'district');
-    zone('Docklands', R(0, 71, 70, 143), 'district'); zone('Boardwalk', R(71, 71, 143, 143), 'district');
-    zone('Market Square', R(57, 57, 86, 86));
-    zone('Clockgate', R(36, 33, 51, 44)); zone('Lane End', R(20, 57, 56, 58)); zone('North Row', R(20, 20, 66, 31));
-    zone('Exchange Plaza', R(79, 41, 108, 56)); zone('The Stack', R(95, 21, 108, 36)); zone('Exchange Walk', R(87, 57, 123, 58));
-    zone('Crane Yard', R(20, 87, 34, 104)); zone('The Stacks', R(22, 109, 62, 122)); zone('Shed Lane', R(20, 85, 56, 86));
-    zone('The Bowl', R(82, 91, 101, 110)); zone('Funfair', R(113, 87, 123, 123)); zone('The Beach', R(74, 87, 80, 123)); zone('The Pier', R(94, 131, 97, 141));
-    zone('The Cut', R(69, 20, 73, 56)); zone('The Cut', R(69, 87, 73, 123));
+    zone('Old Town', MR(0, 0, 70, 70), 'district'); zone('Glass Row', MR(71, 0, 143, 70), 'district');
+    zone('Docklands', MR(0, 71, 70, 143), 'district'); zone('Boardwalk', MR(71, 71, 143, 143), 'district');
+    zone('Market Square', MR(57, 57, 86, 86));
+    zone('Clockgate', MR(36, 33, 51, 44)); zone('Lane End', MR(20, 57, 56, 58)); zone('North Row', MR(20, 20, 66, 31));
+    zone('Exchange Plaza', MR(79, 41, 108, 56)); zone('The Stack', MR(95, 21, 108, 36)); zone('Exchange Walk', MR(87, 57, 123, 58));
+    zone('Crane Yard', MR(20, 87, 34, 104)); zone('The Stacks', MR(22, 109, 62, 122)); zone('Shed Lane', MR(20, 85, 56, 86));
+    zone('The Bowl', MR(82, 91, 101, 110)); zone('Funfair', MR(113, 87, 123, 123)); zone('The Beach', MR(74, 87, 80, 123)); zone('The Pier', MR(94, 131, 97, 141));
+    zone('The Cut', MR(69, 20, 73, 56)); zone('The Cut', MR(69, 87, 73, 123));
 
     // ---------------------------------------------------------------- sockets, every one from the plan
     const map = c.finish({ spawns: 0, street: 0, roof: 0, high: 0, car: 0 });
@@ -230,7 +251,7 @@ export const saltmarsh2: Recipe = {
     }
     map.parking = [...parking, ...deck];
     map.capZones = P.capZones.map(([, x, y]) => ({ x, y, z: G }));
-    map.arrivals = [{ x: 112.5, y: 98.5, z: G, h: Math.PI / 2, type: 11, at: 240, name: 'A tank at the funfair' }];
+    map.arrivals = [{ x: px(112.5), y: py(98.5), z: G, h: Math.PI / 2, type: 11, at: 240, name: 'A tank at the funfair' }];
     // props scattered by the builder that have landed on a socket or a parked car are taken away again
     map.props = map.props.filter(p => !map.spawns.some(s => Math.hypot(s.x - p.x, s.y - p.y) < 1.6) && !map.spots.some(s => Math.abs(s.z - p.z) < 0.6 && Math.hypot(s.x - p.x, s.y - p.y) < 1.2) && !map.parking.some(s => Math.abs(s.z - p.z) < 0.6 && Math.hypot(s.x - p.x, s.y - p.y) < 2.2));
     // nor is anything left standing in a way less than three blocks wide: a dumpster in the mouth of an alley shuts it

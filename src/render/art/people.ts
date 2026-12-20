@@ -124,9 +124,9 @@ export class Figure {
   private mat: THREE.MeshLambertMaterial;
   private guns = new Map<Weapon, THREE.Mesh>();
   // what the body is part-way through, each eased so that no change of state snaps
-  private w = { move: 0, run: 0, sprint: 0, air: 0, swim: 0, cower: 0, flee: 0, aim: 0, reload: 0, ready: 0, tuck: 0, dead: 0, stoop: 0, seat: 0 };
+  private w = { move: 0, run: 0, sprint: 0, air: 0, swim: 0, cower: 0, flee: 0, aim: 0, raise: 0, reload: 0, ready: 0, tuck: 0, dead: 0, stoop: 0, seat: 0 };
   private phase = 0; private hipYaw = 0; private back = false; private dirA = 0;
-  private kick = 0; private flinchT = 0; private flinchA = 0; private flashT = 0; private landT = 0; private throwT = -1; private wasAir = false; private t = 0;
+  private kick = 0; private hotT = 0; private flinchT = 0; private flinchA = 0; private flashT = 0; private landT = 0; private throwT = -1; private wasAir = false; private t = 0;
   private seed = Math.random() * 100;
   private aw: Record<string, number> = {};
   private swapT = 0; private pSpeed = 0; private accLean = 0;
@@ -211,7 +211,7 @@ export class Figure {
   /** How solid the figure is drawn: 1 as usual, less as a body fades away before it is removed. */
   fade(a: number) { this.mat.transparent = a < 1; this.mat.opacity = a; }
   /** A shot has just left the gun. */
-  fire() { this.kick = 1; }
+  fire() { this.kick = 1; this.hotT = 1.4; }
   /** Let go of what is in the throwing hand. */
   throwNow() { this.throwT = 0; }
   /** Hit by something coming from this direction (against the way they face). */
@@ -230,6 +230,9 @@ export class Figure {
     w.cower = ease(w.cower, s.cower ? 1 : 0, dt, 0.1);
     w.flee = ease(w.flee, s.flee ? 1 : 0, dt, 0.1);
     w.aim = ease(w.aim, gun && !fallen && !rolling && !s.swim ? 1 : 0, dt, 0.07);
+    // the gun comes up to the eye when it is fired, and down to a low carry a moment after
+    this.hotT = Math.max(0, this.hotT - dt);
+    w.raise = this.hotT > 0 ? ease(w.raise, 1, dt, 0.04) : ease(w.raise, 0, dt, 0.22);
     w.reload = ease(w.reload, s.reload >= 0 && s.reload < 0.9 ? 1 : 0, dt, 0.05);
     w.ready = ease(w.ready, s.throwReady && thrown ? 1 : 0, dt, 0.07);
     w.tuck = rolling ? 1 : ease(w.tuck, 0, dt, 0.05);
@@ -296,7 +299,7 @@ export class Figure {
     this.wasAir = s.air;
     if (this.landT > 0) { this.landT -= dt; const b = Math.sin(Math.PI * clamp(this.landT / 0.14, 0, 1)); for (const i of [0, 1]) { p.th[i] += 28 * DEG * b; p.kn[i] -= 50 * DEG * b; } p.chP += 10 * DEG * b; }
     // ---- a weapon in the hands: the off hand of a pistol, and the wind-up and release of a throw
-    if (this.weapon === 'pistol') over(p, { ap: [22, p.ap[1] / DEG], el: [72, 10] }, w.aim * (1 - w.reload));
+    if (this.weapon === 'pistol') over(p, { ap: [22, p.ap[1] / DEG], el: [72, 10] }, w.aim * (1 - w.reload) * w.raise);
     if (thrown) over(p, { ap: [p.ap[0] / DEG, 12], el: [p.el[0] / DEG, 35] }, 0.7);
     over(p, { ap: [78, 160], el: [8, 82], ao: [0, 12], chY: 22 }, w.ready);
     if (this.throwT >= 0) {
@@ -379,8 +382,11 @@ export class Figure {
     if (hold) {
       // out of the aim (rolling, down, in the water) the gun is carried at the hip, pointing down
       const stow = 1 - w.aim;
-      this.gunG.position.set(lerp(hold.at[0] - hold.kick * this.kick, 0.03, stow), lerp(hold.at[1] - 0.05 * tilt, 0.0, stow), lerp(hold.at[2], 0.2, stow));
-      this.gunG.rotation.z = lerp(-35 * DEG * tilt + (this.weapon === 'shotgun' || this.weapon === 'rocket' ? 0.12 * this.kick : 0), -75 * DEG, stow);
+      // not firing: a low carry, the gun nearer the body and its muzzle tipped down, the hands still on it (the rocket stays on the shoulder)
+      const low = this.weapon === 'rocket' ? 0 : 1 - w.raise;
+      const ax = hold.at[0] - 0.05 * low, ay = hold.at[1] - 0.09 * low;
+      this.gunG.position.set(lerp(ax - hold.kick * this.kick, 0.03, stow), lerp(ay - 0.05 * tilt, 0.0, stow), lerp(hold.at[2], 0.2, stow));
+      this.gunG.rotation.z = lerp(-35 * DEG * tilt - 18 * DEG * low * (1 - tilt) + (this.weapon === 'shotgun' || this.weapon === 'rocket' ? 0.12 * this.kick : 0), -75 * DEG, stow);
       // the off hand goes to the gun, down to the hip for a magazine, and back, through a reload
       const r = s.reload, toHip = r < 0 ? 0 : r < 0.2 ? 0 : r < 0.4 ? (r - 0.2) / 0.2 : r < 0.5 ? 1 : r < 0.65 ? 1 - (r - 0.5) / 0.15 : 0;
       lw = hold.l ? 1 : w.reload;

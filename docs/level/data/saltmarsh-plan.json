@@ -1,0 +1,1924 @@
+{
+ "grid": 144,
+ "pockets": [
+  {
+   "id": "O1",
+   "name": "North Court",
+   "x": 41.5,
+   "y": 25.5,
+   "face": "S",
+   "team": "-",
+   "q": "Old Town",
+   "why": "a court inside North Row; one passage out, on to the alley that leads to Clockgate"
+  },
+  {
+   "id": "O2",
+   "name": "Hill Yard",
+   "x": 22,
+   "y": 29.5,
+   "face": "E",
+   "team": "-",
+   "q": "Old Town",
+   "why": "a yard cut from the corner of North Row, open to the ring pavement and to the alley above Clock Street"
+  },
+  {
+   "id": "O3",
+   "name": "Cooper's Court",
+   "x": 42.5,
+   "y": 50.5,
+   "face": "S",
+   "team": "-",
+   "q": "Old Town",
+   "why": "a court with a passage north to Clockgate and south to Lane End"
+  },
+  {
+   "id": "G1",
+   "name": "Station Yard",
+   "x": 118,
+   "y": 33.5,
+   "face": "W",
+   "team": "A",
+   "q": "Glass Row",
+   "why": "the yard behind the police station, open to Exchange Street and the ring"
+  },
+  {
+   "id": "G2",
+   "name": "Stack Passage",
+   "x": 93.5,
+   "y": 25,
+   "face": "S",
+   "team": "A",
+   "q": "Glass Row",
+   "why": "the passage between the Glass Block and the Stack, the plaza ahead and the ring behind"
+  },
+  {
+   "id": "G3",
+   "name": "Exchange Mews",
+   "x": 100.5,
+   "y": 64,
+   "face": "N",
+   "team": "A",
+   "q": "Glass Row",
+   "why": "a passage between the arcade blocks, plaza one end and Market Street the other"
+  },
+  {
+   "id": "D1",
+   "name": "Crane Yard",
+   "x": 21.5,
+   "y": 103.5,
+   "face": "NE",
+   "team": "B",
+   "q": "Docklands",
+   "why": "the far corner of the yard, the crane behind and the ring pavement beside"
+  },
+  {
+   "id": "D2",
+   "name": "Far Stacks",
+   "x": 30.5,
+   "y": 122.5,
+   "face": "E",
+   "team": "B",
+   "q": "Docklands",
+   "why": "behind the last container row, by the ring"
+  },
+  {
+   "id": "D3",
+   "name": "Bonded Yard",
+   "x": 41,
+   "y": 86,
+   "face": "E",
+   "team": "B",
+   "q": "Docklands",
+   "why": "Shed Lane under the back wall of the Bonded Store, Dock Road two steps west"
+  },
+  {
+   "id": "B1",
+   "name": "Low Beach",
+   "x": 77,
+   "y": 121,
+   "face": "N",
+   "team": "-",
+   "q": "Boardwalk",
+   "why": "the foot of the beach under the ring bridge"
+  },
+  {
+   "id": "B2",
+   "name": "Under the Wheel",
+   "x": 118.5,
+   "y": 117.5,
+   "face": "NW",
+   "team": "-",
+   "q": "Boardwalk",
+   "why": "the back of the funfair, the Wheel behind"
+  },
+  {
+   "id": "B3",
+   "name": "Diner Yard",
+   "x": 104.5,
+   "y": 87.5,
+   "face": "SW",
+   "team": "-",
+   "q": "Boardwalk",
+   "why": "behind the diner, facing the Bowl"
+  },
+  {
+   "id": "N",
+   "name": "North Steps",
+   "x": 62.5,
+   "y": 21.5,
+   "face": "S",
+   "team": "-",
+   "q": "gate",
+   "why": "the head of the alley beside Quay House, the ring behind and the towpath steps beside"
+  },
+  {
+   "id": "E",
+   "name": "East Quay",
+   "x": 121,
+   "y": 66.5,
+   "face": "W",
+   "team": "A",
+   "q": "gate",
+   "why": "a recess in the Quay Offices at the end of Market Street East"
+  },
+  {
+   "id": "S",
+   "name": "South Stacks",
+   "x": 52.5,
+   "y": 123,
+   "face": "N",
+   "team": "-",
+   "q": "gate",
+   "why": "the lane behind the last container row, the ring behind"
+  },
+  {
+   "id": "W",
+   "name": "West Gate",
+   "x": 22,
+   "y": 66.5,
+   "face": "E",
+   "team": "B",
+   "q": "gate",
+   "why": "a recess in the Tannery at the end of Market Street West"
+  }
+ ],
+ "pickups": [
+  {
+   "kind": "Power",
+   "tier": "power",
+   "x": 71,
+   "y": 67.5,
+   "secs": 110,
+   "where": "the bridge over the Cut in Market Square",
+   "why": "the best thing on the map in its most exposed place: seen from both halves of the island, the towpaths and the lanes"
+  },
+  {
+   "kind": "Shotgun",
+   "tier": "basic",
+   "x": 41.5,
+   "y": 32.5,
+   "secs": 20,
+   "where": "the alley below North Court",
+   "why": "O1"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 27.5,
+   "y": 32.5,
+   "secs": 20,
+   "where": "the alley below Hill Yard",
+   "why": "O2"
+  },
+  {
+   "kind": "Shotgun",
+   "tier": "basic",
+   "x": 42.5,
+   "y": 57,
+   "secs": 20,
+   "where": "Lane End, below Cooper’s Court",
+   "why": "O3"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 112.5,
+   "y": 34,
+   "secs": 20,
+   "where": "the corner of Exchange Street",
+   "why": "G1"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 93.5,
+   "y": 36.5,
+   "secs": 20,
+   "where": "the mouth of Stack Passage",
+   "why": "G2"
+  },
+  {
+   "kind": "Shotgun",
+   "tier": "basic",
+   "x": 100.5,
+   "y": 58,
+   "secs": 20,
+   "where": "Exchange Walk, at the mews",
+   "why": "G3"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 26,
+   "y": 97,
+   "secs": 20,
+   "where": "Crane Yard, towards the trailers",
+   "why": "D1"
+  },
+  {
+   "kind": "Shotgun",
+   "tier": "basic",
+   "x": 34.5,
+   "y": 118,
+   "secs": 20,
+   "where": "the first lane of the Stacks",
+   "why": "D2"
+  },
+  {
+   "kind": "Shotgun",
+   "tier": "basic",
+   "x": 47,
+   "y": 86.5,
+   "secs": 20,
+   "where": "Shed Lane, towards the Shed door",
+   "why": "D3"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 77,
+   "y": 116,
+   "secs": 20,
+   "where": "the beach",
+   "why": "B1"
+  },
+  {
+   "kind": "Shotgun",
+   "tier": "basic",
+   "x": 116.5,
+   "y": 112.5,
+   "secs": 20,
+   "where": "the funfair boards",
+   "why": "B2"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 102,
+   "y": 89,
+   "secs": 20,
+   "where": "the grass north of the Bowl",
+   "why": "B3"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 62.5,
+   "y": 28,
+   "secs": 20,
+   "where": "the alley beside Quay House",
+   "why": "N"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 116,
+   "y": 70,
+   "secs": 20,
+   "where": "the pavement of Market Street East",
+   "why": "E"
+  },
+  {
+   "kind": "SMG",
+   "tier": "basic",
+   "x": 58,
+   "y": 118,
+   "secs": 20,
+   "where": "the lane between the container rows",
+   "why": "S"
+  },
+  {
+   "kind": "Shotgun",
+   "tier": "basic",
+   "x": 27,
+   "y": 70,
+   "secs": 20,
+   "where": "the pavement of Market Street West",
+   "why": "W"
+  },
+  {
+   "kind": "Health",
+   "tier": "basic",
+   "x": 69,
+   "y": 33,
+   "secs": 25,
+   "where": "the west towpath, north reach",
+   "why": "",
+   "level": "tow"
+  },
+  {
+   "kind": "Health",
+   "tier": "basic",
+   "x": 73,
+   "y": 110,
+   "secs": 25,
+   "where": "the east towpath, south reach",
+   "why": "",
+   "level": "tow"
+  },
+  {
+   "kind": "Health",
+   "tier": "basic",
+   "x": 46,
+   "y": 57.5,
+   "secs": 25,
+   "where": "Lane End",
+   "why": ""
+  },
+  {
+   "kind": "Health",
+   "tier": "basic",
+   "x": 56,
+   "y": 86.5,
+   "secs": 25,
+   "where": "Shed Lane",
+   "why": ""
+  },
+  {
+   "kind": "Health",
+   "tier": "basic",
+   "x": 94,
+   "y": 57.5,
+   "secs": 25,
+   "where": "Exchange Walk",
+   "why": ""
+  },
+  {
+   "kind": "Health",
+   "tier": "basic",
+   "x": 95,
+   "y": 87,
+   "secs": 25,
+   "where": "Bowl Walk",
+   "why": ""
+  },
+  {
+   "kind": "Health",
+   "tier": "basic",
+   "x": 95,
+   "y": 118,
+   "secs": 25,
+   "where": "the middle of the green",
+   "why": ""
+  },
+  {
+   "kind": "Armor",
+   "tier": "strong",
+   "x": 40.5,
+   "y": 38.5,
+   "secs": 35,
+   "where": "under the clock in Clockgate",
+   "why": "on the one street in Old Town a car can use"
+  },
+  {
+   "kind": "Flamer",
+   "tier": "strong",
+   "x": 52.5,
+   "y": 45,
+   "secs": 35,
+   "where": "the crossing of the alleys south-east of Clockgate",
+   "why": "a close-range weapon in the closest quarter, on the way to the square"
+  },
+  {
+   "kind": "Molotov",
+   "tier": "strong",
+   "x": 46,
+   "y": 22,
+   "secs": 35,
+   "where": "the roof of North Row",
+   "why": "thrown down from the roofline",
+   "level": "roof"
+  },
+  {
+   "kind": "Rocket",
+   "tier": "strong",
+   "x": 101.5,
+   "y": 28,
+   "secs": 40,
+   "where": "the top deck of the Stack",
+   "why": "the answer to a car, up a ramp, with nothing to hide behind",
+   "level": "roof"
+  },
+  {
+   "kind": "Electro",
+   "tier": "strong",
+   "x": 93,
+   "y": 49,
+   "secs": 35,
+   "where": "the middle of Exchange Plaza",
+   "why": "open paving on every side"
+  },
+  {
+   "kind": "Grenade",
+   "tier": "strong",
+   "x": 118,
+   "y": 48.5,
+   "secs": 35,
+   "where": "the passage beside the East Tower",
+   "why": ""
+  },
+  {
+   "kind": "Rocket",
+   "tier": "strong",
+   "x": 29.5,
+   "y": 96.5,
+   "secs": 40,
+   "where": "between the trailers in Crane Yard",
+   "why": "the answer to a car, in a yard cars cross"
+  },
+  {
+   "kind": "Grenade",
+   "tier": "strong",
+   "x": 42.5,
+   "y": 115.5,
+   "secs": 35,
+   "where": "on the middle container row",
+   "why": "the prize of the Stacks run",
+   "level": "roof"
+  },
+  {
+   "kind": "Shotgun",
+   "tier": "strong",
+   "x": 50.5,
+   "y": 95.5,
+   "secs": 20,
+   "where": "inside the Shed",
+   "why": "on the line cars drive"
+  },
+  {
+   "kind": "Rocket",
+   "tier": "strong",
+   "x": 95.5,
+   "y": 140,
+   "secs": 60,
+   "where": "the end of the pier",
+   "why": "three seconds out and three back with one way off; the open quarter is where cars hunt, so its answer is here, on a slower clock"
+  },
+  {
+   "kind": "Armor",
+   "tier": "strong",
+   "x": 91.5,
+   "y": 100.5,
+   "secs": 35,
+   "where": "the centre of the Bowl’s pitch",
+   "why": "the dare: four gates a car fits through, and stands to shoot down from"
+  },
+  {
+   "kind": "Flamer",
+   "tier": "strong",
+   "x": 117,
+   "y": 100,
+   "secs": 35,
+   "where": "among the funfair kiosks",
+   "why": ""
+  },
+  {
+   "kind": "Molotov",
+   "tier": "strong",
+   "x": 88,
+   "y": 92.5,
+   "secs": 35,
+   "where": "the Bowl’s north stand",
+   "why": "thrown down on to the pitch",
+   "level": "roof"
+  },
+  {
+   "kind": "Car guns",
+   "tier": "car",
+   "x": 16.5,
+   "y": 16.5,
+   "secs": 30,
+   "where": "the north-west corner of the ring",
+   "why": ""
+  },
+  {
+   "kind": "Oil",
+   "tier": "car",
+   "x": 127.5,
+   "y": 16.5,
+   "secs": 30,
+   "where": "the north-east corner",
+   "why": ""
+  },
+  {
+   "kind": "Car guns",
+   "tier": "car",
+   "x": 127.5,
+   "y": 127.5,
+   "secs": 30,
+   "where": "the south-east corner",
+   "why": ""
+  },
+  {
+   "kind": "Mines",
+   "tier": "car",
+   "x": 16.5,
+   "y": 127.5,
+   "secs": 30,
+   "where": "the south-west corner",
+   "why": ""
+  },
+  {
+   "kind": "Mines",
+   "tier": "car",
+   "x": 96,
+   "y": 80.5,
+   "secs": 30,
+   "where": "the forecourt of Boardwalk Gas",
+   "why": "beside pumps that burn"
+  },
+  {
+   "kind": "Car guns",
+   "tier": "car",
+   "x": 50.5,
+   "y": 99,
+   "secs": 30,
+   "where": "inside the Shed, off the centre line",
+   "why": ""
+  }
+ ],
+ "parked": [
+  [
+   38,
+   35,
+   "Clockgate (for O1 and O3: Old Town has one street)"
+  ],
+  [
+   47,
+   42,
+   "Clockgate"
+  ],
+  [
+   17.5,
+   30,
+   "the ring, by Hill Yard (O2)"
+  ],
+  [
+   116,
+   34.5,
+   "Station Yard (G1)"
+  ],
+  [
+   93.5,
+   38.5,
+   "Exchange Street, by Stack Passage (G2)"
+  ],
+  [
+   104,
+   70,
+   "Market Street East, by the mews (G3)"
+  ],
+  [
+   29,
+   88.5,
+   "Crane Yard (D1)"
+  ],
+  [
+   30,
+   124,
+   "the ring, by Far Stacks (D2)"
+  ],
+  [
+   38.5,
+   82,
+   "Dock Road, by Bonded Yard (D3)"
+  ],
+  [
+   80,
+   124,
+   "the ring, by Low Beach (B1)"
+  ],
+  [
+   112,
+   116,
+   "Bowl Drive, by the Wheel (B2)"
+  ],
+  [
+   108,
+   88,
+   "Bowl Drive, by Diner Yard (B3)"
+  ],
+  [
+   62,
+   19,
+   "the ring, by North Steps (N)"
+  ],
+  [
+   124,
+   64,
+   "the ring, by East Quay (E)"
+  ],
+  [
+   54,
+   124,
+   "the ring, by South Stacks (S)"
+  ],
+  [
+   19,
+   64,
+   "the ring, by West Gate (W)"
+  ],
+  [
+   99,
+   23,
+   "the Stack, lower floor"
+  ],
+  [
+   103,
+   23,
+   "the Stack, lower floor"
+  ],
+  [
+   99,
+   33,
+   "the Stack, lower floor"
+  ],
+  [
+   26,
+   102,
+   "Crane Yard"
+  ],
+  [
+   93,
+   81,
+   "Boardwalk Gas"
+  ],
+  [
+   86,
+   62,
+   "the square, north-east"
+  ],
+  [
+   57,
+   81,
+   "the square, south-west"
+  ],
+  [
+   44,
+   96,
+   "inside the Shed"
+  ]
+ ],
+ "buildings": [
+  {
+   "name": "North Row west",
+   "r": [
+    20,
+    20,
+    29,
+    26
+   ],
+   "h": 2,
+   "q": 1,
+   "roofRun": true
+  },
+  {
+   "name": "North Row west",
+   "r": [
+    25,
+    27,
+    29,
+    31
+   ],
+   "h": 2,
+   "q": 1,
+   "roofRun": true
+  },
+  {
+   "name": "North Row",
+   "r": [
+    32,
+    20,
+    51,
+    31
+   ],
+   "h": 2,
+   "q": 1,
+   "roofRun": true
+  },
+  {
+   "name": "North Row east",
+   "r": [
+    54,
+    20,
+    61,
+    31
+   ],
+   "h": 2,
+   "q": 1,
+   "roofRun": true
+  },
+  {
+   "name": "Quay House",
+   "r": [
+    64,
+    20,
+    66,
+    31
+   ],
+   "h": 2,
+   "q": 1,
+   "roofRun": true
+  },
+  {
+   "name": "Hill Row",
+   "r": [
+    20,
+    33,
+    29,
+    37
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Hill Row",
+   "r": [
+    20,
+    40,
+    29,
+    44
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Gate House",
+   "r": [
+    32,
+    33,
+    35,
+    37
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Gate House",
+   "r": [
+    32,
+    40,
+    35,
+    44
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Clock Tower",
+   "r": [
+    42,
+    37,
+    45,
+    40
+   ],
+   "h": 7,
+   "q": 1,
+   "note": "landmark"
+  },
+  {
+   "name": "Mercer Row",
+   "r": [
+    54,
+    33,
+    61,
+    37
+   ],
+   "h": 2,
+   "q": 1,
+   "roofRun": true
+  },
+  {
+   "name": "Mercer Row",
+   "r": [
+    54,
+    40,
+    61,
+    44
+   ],
+   "h": 2,
+   "q": 1,
+   "roofRun": true
+  },
+  {
+   "name": "Lock House",
+   "r": [
+    64,
+    33,
+    66,
+    37
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Lock House",
+   "r": [
+    64,
+    40,
+    66,
+    44
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "West Row",
+   "r": [
+    20,
+    46,
+    29,
+    56
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Cooper's Block",
+   "r": [
+    32,
+    46,
+    51,
+    56
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Lane End Row",
+   "r": [
+    54,
+    46,
+    61,
+    56
+   ],
+   "h": 2,
+   "q": 1,
+   "roofRun": true
+  },
+  {
+   "name": "Sluice House",
+   "r": [
+    64,
+    46,
+    66,
+    56
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Tannery",
+   "r": [
+    25,
+    59,
+    35,
+    69
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Tannery",
+   "r": [
+    20,
+    59,
+    24,
+    63
+   ],
+   "h": 2,
+   "q": 1
+  },
+  {
+   "name": "Guild Hall",
+   "r": [
+    38,
+    59,
+    51,
+    69
+   ],
+   "h": 3,
+   "q": 1
+  },
+  {
+   "name": "Toll House",
+   "r": [
+    54,
+    59,
+    56,
+    69
+   ],
+   "h": 1,
+   "q": 1
+  },
+  {
+   "name": "Glass Block",
+   "r": [
+    80,
+    21,
+    91,
+    35
+   ],
+   "h": 4,
+   "q": 2
+  },
+  {
+   "name": "The Stack",
+   "r": [
+    95,
+    21,
+    108,
+    35
+   ],
+   "h": 1,
+   "q": 2,
+   "note": "car park: cars below, an open deck on top reached by a ramp and two stairs"
+  },
+  {
+   "name": "Police Station",
+   "r": [
+    113,
+    21,
+    123,
+    31
+   ],
+   "h": 2,
+   "q": 2
+  },
+  {
+   "name": "East Tower",
+   "r": [
+    113,
+    36,
+    123,
+    47
+   ],
+   "h": 6,
+   "q": 2
+  },
+  {
+   "name": "Customs House",
+   "r": [
+    113,
+    50,
+    123,
+    56
+   ],
+   "h": 3,
+   "q": 2
+  },
+  {
+   "name": "The Needle",
+   "r": [
+    99,
+    44,
+    104,
+    49
+   ],
+   "h": 9,
+   "q": 2,
+   "note": "landmark"
+  },
+  {
+   "name": "Exchange Arcade",
+   "r": [
+    87,
+    59,
+    98,
+    69
+   ],
+   "h": 3,
+   "q": 2
+  },
+  {
+   "name": "Exchange Arcade",
+   "r": [
+    103,
+    59,
+    108,
+    69
+   ],
+   "h": 3,
+   "q": 2
+  },
+  {
+   "name": "Quay Offices",
+   "r": [
+    113,
+    59,
+    123,
+    63
+   ],
+   "h": 3,
+   "q": 2
+  },
+  {
+   "name": "Quay Offices",
+   "r": [
+    113,
+    64,
+    118,
+    69
+   ],
+   "h": 3,
+   "q": 2
+  },
+  {
+   "name": "Dockside Body Shop",
+   "r": [
+    20,
+    75,
+    33,
+    84
+   ],
+   "h": 1,
+   "q": 3,
+   "note": "drive-through repair"
+  },
+  {
+   "name": "Bonded Store",
+   "r": [
+    40,
+    75,
+    50,
+    84
+   ],
+   "h": 2,
+   "q": 3
+  },
+  {
+   "name": "Rope Store",
+   "r": [
+    53,
+    75,
+    56,
+    84
+   ],
+   "h": 2,
+   "q": 3
+  },
+  {
+   "name": "Crane",
+   "r": [
+    22,
+    90,
+    23,
+    91
+   ],
+   "h": 6,
+   "q": 3,
+   "note": "landmark"
+  },
+  {
+   "name": "Crane",
+   "r": [
+    22,
+    99,
+    23,
+    100
+   ],
+   "h": 6,
+   "q": 3,
+   "note": "landmark"
+  },
+  {
+   "name": "The Shed",
+   "r": [
+    40,
+    88,
+    61,
+    103
+   ],
+   "h": 3,
+   "q": 3,
+   "note": "interior, driven through east to west"
+  },
+  {
+   "name": "Containers",
+   "r": [
+    24,
+    110,
+    29,
+    111
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    32,
+    110,
+    37,
+    111
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    40,
+    110,
+    45,
+    111
+   ],
+   "h": 2,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    48,
+    110,
+    53,
+    111
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    56,
+    110,
+    61,
+    111
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    24,
+    115,
+    29,
+    116
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": true
+  },
+  {
+   "name": "Containers",
+   "r": [
+    32,
+    115,
+    37,
+    116
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": true
+  },
+  {
+   "name": "Containers",
+   "r": [
+    40,
+    115,
+    45,
+    116
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": true
+  },
+  {
+   "name": "Containers",
+   "r": [
+    48,
+    115,
+    53,
+    116
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": true
+  },
+  {
+   "name": "Containers",
+   "r": [
+    56,
+    115,
+    61,
+    116
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": true
+  },
+  {
+   "name": "Containers",
+   "r": [
+    24,
+    120,
+    29,
+    121
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    32,
+    120,
+    37,
+    121
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    40,
+    120,
+    45,
+    121
+   ],
+   "h": 2,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    48,
+    120,
+    53,
+    121
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Containers",
+   "r": [
+    56,
+    120,
+    61,
+    121
+   ],
+   "h": 1,
+   "q": 3,
+   "roofRun": false
+  },
+  {
+   "name": "Boardwalk Gas kiosk",
+   "r": [
+    88,
+    75,
+    91,
+    78
+   ],
+   "h": 1,
+   "q": 4
+  },
+  {
+   "name": "Diner",
+   "r": [
+    101,
+    75,
+    108,
+    84
+   ],
+   "h": 1,
+   "q": 4
+  },
+  {
+   "name": "Motel",
+   "r": [
+    113,
+    75,
+    123,
+    84
+   ],
+   "h": 2,
+   "q": 4
+  },
+  {
+   "name": "The Bowl",
+   "r": [
+    82,
+    91,
+    101,
+    110
+   ],
+   "h": 2,
+   "q": 4,
+   "note": "stands round a pitch; four gates a car fits through"
+  },
+  {
+   "name": "The Wheel",
+   "r": [
+    121,
+    113,
+    121,
+    121
+   ],
+   "h": 7,
+   "q": 4,
+   "note": "landmark"
+  }
+ ],
+ "links": [
+  {
+   "x": 68,
+   "y": 22,
+   "tx": 69,
+   "ty": 22,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 22,
+   "tx": 73,
+   "ty": 22,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 68,
+   "y": 34,
+   "tx": 69,
+   "ty": 34,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 34,
+   "tx": 73,
+   "ty": 34,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 68,
+   "y": 50,
+   "tx": 69,
+   "ty": 50,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 50,
+   "tx": 73,
+   "ty": 50,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 68,
+   "y": 56,
+   "tx": 69,
+   "ty": 56,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 56,
+   "tx": 73,
+   "ty": 56,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 68,
+   "y": 63,
+   "tx": 69,
+   "ty": 63,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 63,
+   "tx": 73,
+   "ty": 63,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 68,
+   "y": 78,
+   "tx": 69,
+   "ty": 78,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 78,
+   "tx": 73,
+   "ty": 78,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 68,
+   "y": 87,
+   "tx": 69,
+   "ty": 87,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 87,
+   "tx": 73,
+   "ty": 87,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 68,
+   "y": 104,
+   "tx": 69,
+   "ty": 104,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 104,
+   "tx": 73,
+   "ty": 104,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 68,
+   "y": 118,
+   "tx": 69,
+   "ty": 118,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 74,
+   "y": 118,
+   "tx": 73,
+   "ty": 118,
+   "to": "tow",
+   "kind": "s"
+  },
+  {
+   "x": 30,
+   "y": 26,
+   "tx": 29,
+   "ty": 26,
+   "to": "roof",
+   "kind": "l"
+  },
+  {
+   "x": 53,
+   "y": 35,
+   "tx": 54,
+   "ty": 35,
+   "to": "roof",
+   "kind": "s"
+  },
+  {
+   "x": 62,
+   "y": 50,
+   "tx": 61,
+   "ty": 50,
+   "to": "roof",
+   "kind": "l"
+  },
+  {
+   "x": 57,
+   "y": 57,
+   "tx": 57,
+   "ty": 56,
+   "to": "roof",
+   "kind": "s"
+  },
+  {
+   "x": 63,
+   "y": 22,
+   "tx": 64,
+   "ty": 22,
+   "to": "roof",
+   "kind": "l"
+  },
+  {
+   "x": 23,
+   "y": 117,
+   "tx": 24,
+   "ty": 116,
+   "to": "roof",
+   "kind": "l"
+  },
+  {
+   "x": 62,
+   "y": 117,
+   "tx": 61,
+   "ty": 116,
+   "to": "roof",
+   "kind": "l"
+  },
+  {
+   "x": 45,
+   "y": 117,
+   "tx": 45,
+   "ty": 116,
+   "to": "roof",
+   "kind": "s"
+  },
+  {
+   "x": 94,
+   "y": 35,
+   "tx": 95,
+   "ty": 35,
+   "to": "roof",
+   "kind": "s"
+  },
+  {
+   "x": 109,
+   "y": 21,
+   "tx": 108,
+   "ty": 21,
+   "to": "roof",
+   "kind": "s"
+  },
+  {
+   "x": 109,
+   "y": 28,
+   "tx": 108,
+   "ty": 28,
+   "to": "roof",
+   "kind": "r"
+  },
+  {
+   "x": 84,
+   "y": 96,
+   "tx": 83,
+   "ty": 96,
+   "to": "roof",
+   "kind": "s"
+  },
+  {
+   "x": 99,
+   "y": 96,
+   "tx": 100,
+   "ty": 96,
+   "to": "roof",
+   "kind": "s"
+  },
+  {
+   "x": 84,
+   "y": 105,
+   "tx": 83,
+   "ty": 105,
+   "to": "roof",
+   "kind": "s"
+  },
+  {
+   "x": 99,
+   "y": 105,
+   "tx": 100,
+   "ty": 105,
+   "to": "roof",
+   "kind": "s"
+  }
+ ],
+ "planks": [
+  [
+   30,
+   25,
+   31,
+   25
+  ],
+  [
+   52,
+   25,
+   53,
+   25
+  ],
+  [
+   62,
+   25,
+   63,
+   25
+  ],
+  [
+   57,
+   32,
+   57,
+   32
+  ],
+  [
+   57,
+   38,
+   57,
+   39
+  ],
+  [
+   57,
+   45,
+   57,
+   45
+  ],
+  [
+   30,
+   115,
+   31,
+   115
+  ],
+  [
+   38,
+   115,
+   39,
+   115
+  ],
+  [
+   46,
+   115,
+   47,
+   115
+  ],
+  [
+   54,
+   115,
+   55,
+   115
+  ]
+ ],
+ "kickers": [
+  {
+   "x": 67,
+   "y": 38,
+   "dir": "east",
+   "note": "Clock Street jump: lands on Canal Street and runs on into Exchange Street"
+  },
+  {
+   "x": 75,
+   "y": 113,
+   "dir": "west",
+   "note": "beach jump: lands in the lane between the container rows"
+  }
+ ],
+ "nodes": [
+  [
+   "Market Square (the bridge)",
+   71,
+   67
+  ],
+  [
+   "Clockgate",
+   40,
+   42
+  ],
+  [
+   "Exchange Plaza",
+   93,
+   50
+  ],
+  [
+   "The Shed (west door)",
+   39,
+   96
+  ],
+  [
+   "The Bowl (north gate)",
+   91,
+   90
+  ],
+  [
+   "North Gate",
+   76,
+   19
+  ],
+  [
+   "East Quay",
+   124,
+   71
+  ],
+  [
+   "South Gate",
+   66,
+   124
+  ],
+  [
+   "West Gate",
+   19,
+   72
+  ]
+ ],
+ "capZones": [
+  [
+   "A",
+   52.5,
+   39
+  ],
+  [
+   "B",
+   71,
+   67.5
+  ],
+  [
+   "C",
+   80.5,
+   100.5
+  ]
+ ],
+ "places": [
+  [
+   "OLD TOWN",
+   40,
+   16,
+   0
+  ],
+  [
+   "GLASS ROW",
+   100,
+   16,
+   0
+  ],
+  [
+   "DOCKLANDS",
+   40,
+   136,
+   0
+  ],
+  [
+   "BOARDWALK",
+   108,
+   136,
+   0
+  ],
+  [
+   "Clockgate",
+   44,
+   43.2,
+   1
+  ],
+  [
+   "North Court",
+   41.5,
+   23.4,
+   2
+  ],
+  [
+   "Cooper's Court",
+   43,
+   51,
+   2
+  ],
+  [
+   "Lane End",
+   30,
+   58,
+   2
+  ],
+  [
+   "Exchange Plaza",
+   90,
+   53,
+   1
+  ],
+  [
+   "The Stack",
+   101.5,
+   31,
+   1
+  ],
+  [
+   "The Needle",
+   101.5,
+   47,
+   2
+  ],
+  [
+   "Exchange Walk",
+   96,
+   58,
+   2
+  ],
+  [
+   "Crane Yard",
+   28,
+   103.5,
+   1
+  ],
+  [
+   "The Shed",
+   50.5,
+   92,
+   1
+  ],
+  [
+   "The Stacks",
+   43,
+   113.6,
+   1
+  ],
+  [
+   "Shed Lane",
+   28,
+   86,
+   2
+  ],
+  [
+   "The Bowl",
+   91.5,
+   97.5,
+   1
+  ],
+  [
+   "Funfair",
+   118,
+   95.6,
+   1
+  ],
+  [
+   "The Beach",
+   77.5,
+   98,
+   2
+  ],
+  [
+   "Boardwalk Gas",
+   95,
+   77,
+   2
+  ],
+  [
+   "The Pier",
+   101,
+   137,
+   2
+  ],
+  [
+   "MARKET SQUARE",
+   71.5,
+   55.2,
+   0
+  ],
+  [
+   "North Gate",
+   76.5,
+   11,
+   2
+  ],
+  [
+   "South Gate",
+   65.5,
+   134,
+   2
+  ],
+  [
+   "West Gate",
+   7,
+   71.5,
+   2
+  ],
+  [
+   "East Quay",
+   137,
+   71.5,
+   2
+  ],
+  [
+   "the Cut",
+   71.5,
+   30,
+   3
+  ]
+ ]
+}

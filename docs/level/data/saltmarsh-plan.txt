@@ -1,0 +1,62 @@
+grid 144 x 144; land 14164 blocks: buildings and cover 23%, road 22%, pavement 12%, other open ground 43%
+ground a person can walk that no car can reach: 19% of the walkable ground
+land per player at 8: 1771 blocks; nearest enemy if spread evenly: 21 blocks
+ring: 444 blocks round the centre line: a lap of 48 s in a saloon (9.2), 36 s in a sports car (12.5)
+
+from each spawn pocket (seconds; on foot at a run of 3.2, sprinting takes about 30% off the first 5 s)
+pocket | to the prize on foot | to the square by car (walk to the nearest car, 0.3 s to get in, drive) | nearest basic weapon | nearest parked car | nearest other pocket
+O1 North Court      |  19.0 |  15.4 |  2.2 s (7 blocks) |  3.5 s (11 blocks) | 20 blocks
+O2 Hill Yard        |  23.5 |  12.1 |  2.1 s (7 blocks) |  1.7 s (5 blocks) | 20 blocks
+O3 Cooper's Court   |  12.9 |  14.7 |  2.2 s (7 blocks) |  3.3 s (11 blocks) | 25 blocks
+G1 Station Yard     |  19.6 |   7.3 |  2.0 s (6 blocks) |  0.8 s (2 blocks) | 26 blocks
+G2 Stack Passage    |  16.5 |   7.7 |  3.4 s (11 blocks) |  2.1 s (7 blocks) | 26 blocks
+G3 Exchange Mews    |  11.1 |   5.6 |  1.9 s (6 blocks) |  2.8 s (9 blocks) | 21 blocks
+D1 Crane Yard       |  21.9 |   8.2 |  2.7 s (9 blocks) |  1.7 s (5 blocks) | 21 blocks
+D2 Far Stacks       |  24.5 |   8.9 |  2.1 s (7 blocks) |  0.6 s (2 blocks) | 21 blocks
+D3 Bonded Yard      |  12.9 |   5.8 |  1.9 s (6 blocks) |  1.8 s (6 blocks) | 26 blocks
+B1 Low Beach        |  18.0 |   7.9 |  1.6 s (5 blocks) |  1.3 s (4 blocks) | 25 blocks
+B2 Under the Wheel  |  22.4 |   9.5 |  1.8 s (6 blocks) |  2.0 s (6 blocks) | 33 blocks
+B3 Diner Yard       |  13.1 |   5.8 |  0.9 s (3 blocks) |  1.4 s (4 blocks) | 24 blocks
+N  North Steps      |  16.3 |   7.6 |  2.2 s (7 blocks) |  0.6 s (2 blocks) | 21 blocks
+E  East Quay        |  16.9 |   7.3 |  2.4 s (8 blocks) |  1.2 s (4 blocks) | 21 blocks
+S  South Stacks     |  20.9 |   6.6 |  2.9 s (9 blocks) |  0.8 s (2 blocks) | 22 blocks
+W  West Gate        |  16.6 |   7.3 |  2.4 s (8 blocks) |  1.2 s (4 blocks) | 26 blocks
+to the square by car: fastest 5.6 s, slowest 15.4 s
+to the prize on foot: fastest 11.1 s, slowest 24.5 s, spread 13.4 s
+
+between the named places, on foot (seconds)
+                                1    2    3    4    5    6    7    8    9
+1 Market Square (the bridge)    -   15    9   15   10   16   17   19   17
+2 Clockgate                    15    -   18   19   26   17   32   30   15
+3 Exchange Plaza                9   18    -   25   14   12   14   27   26
+4 The Shed (west door)         15   19   25    -   18   31   30   14   12
+5 The Bowl (north gate)        10   26   14   18    -   24   14   16   25
+6 North Gate                   16   17   12   31   24    -   26   35   31
+7 East Quay                    17   32   14   30   14   26    -   28   34
+8 South Gate                   19   30   27   14   16   35   28    -   25
+9 West Gate                    17   15   26   12   25   31   34   25    -
+and by car (seconds, at an average of 8; the bridge in the square cannot be driven, so its row is to the lane beside it)
+1 Market Square (the bridge)    -   12    3    4    3    5    5    5    5
+2 Clockgate                    12    -   17   12   17   12   22   17    7
+3 Exchange Plaza                3   17    -   11    6    5    6   11   11
+4 The Shed (west door)          4   12   11    -    8   13   12    6    5
+5 The Bowl (north gate)         3   17    6    8    -   10    6    6   10
+6 North Gate                    5   12    5   13   10    -   10   15   13
+7 East Quay                     5   22    6   12    6   10    -   11   15
+8 South Gate                    5   17   11    6    6   15   11    -   10
+9 West Gate                     5    7   11    5   10   13   15   10    -
+
+from anywhere at street level to the nearest rocket: mean 13 s, worst 29 s on foot
+to the nearest pickup of any kind: worst 11 s; to the nearest health: mean 9 s, worst 22 s
+from anywhere at street level to the prize: mean 17 s, worst 30 s on foot
+
+capture and team sides (seconds on foot from the nearest of a side's pockets)
+zone A: side A 18.5, side B 17.8, difference 0.7
+zone B: side A 11.1, side B 12.9, difference 1.8
+zone C: side A 13.8, side B 14.4, difference 0.5
+
+checks
+  none found
+cells where ground for people only meets ground a car can use (each needs posts, a step or a rail): 813
+
+counts: pockets 16, pickups 43 (basic 23, strong 13, power 1, car 6), parked cars 24, buildings 58, ways up or down 33

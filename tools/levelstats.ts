@@ -44,7 +44,7 @@ const districtAt = (x: number, y: number) => { for (const z of w.zones) if (z.ty
     for (const [dx, dy] of [[1, 0], [0, 1]]) { let n = 1; for (let k = 1; clear(x + dx * k, y + dy * k); k++) n++; for (let k = 1; clear(x - dx * k, y - dy * k); k++) n++; best = Math.max(best, n); }
     runs.push(best);
   }
-  console.log(`   longest straight open run through a street-level cell: median ${pct(runs, 0.5)}, 90th ${pct(runs, 0.9)}, longest ${pct(runs, 0.999)} blocks (a pistol reaches 9, a rocket 14, the screen shows about 28)`);
+  console.log(`   longest straight open run through a street-level cell: median ${pct(runs, 0.5)}, 90th ${pct(runs, 0.9)}, longest ${pct(runs, 0.999)} blocks (a pistol reaches 9, a rocket 14; a player on foot sees about 19 x 15)`);
   const sp = map0.spawns, spots = map0.spots;
   const nn = sp.map(s => Math.min(...sp.filter(o => o !== s).map(o => dist(s, o))));
   console.log(`   spawns ${sp.length}: nearest other spawn median ${f1(pct(nn, 0.5))}, smallest ${f1(Math.min(...nn))}`);
@@ -70,6 +70,13 @@ const seeds = [11, 22, 33, 44];
 const causes: Record<string, number> = {}, killDistrict: Record<string, number> = {}, timeDistrict: Record<string, number> = {};
 const toContact: number[] = [], toHurt: number[] = [], lives: number[] = [], killDist: number[] = [], gap: number[] = [], lifeMove: number[] = [];
 let kills = 0, deaths = 0, carTicks = 0, aliveTicks = 0, carKills = 0, highKills = 0, noContact = 0, lifeCount = 0, alone = 0;
+const fightLen: number[] = [], crowd: number[] = [];
+let spawnKills = 0, roofTicks = 0, swimTicks = 0, victimInCar = 0;
+// (written out with OUT=file.json, for tools/leveldraw.ts)
+const deathPts: number[] = [], bornPts: number[] = [], fine = new Float64Array(Math.ceil(w.w / 4) * Math.ceil(w.h / 4));
+const takenAll = new Map<string, number>();
+// Saltmarsh only: who uses the river crossings and the far corners
+const cross: Record<string, number> = {}; let farTicks: Record<string, number> = {};
 let used = new Map<string, number>(); let pickupTotal = 0; const usedCat: Record<string, [number, number]> = {};
 for (const seed of seeds) {
   const gm = decodeMap(bytes);
@@ -77,11 +84,12 @@ for (const seed of seeds) {
   if (process.env.AREA) { const [ax0, ay0, ax1, ay1] = process.env.AREA.split(',').map(Number); const inA = (o: { x: number; y: number }) => o.x >= ax0 && o.x <= ax1 && o.y >= ay0 && o.y <= ay1; gm.spawns = gm.spawns.filter(inA); gm.spots = gm.spots.filter(inA); }
   const sim = new Sim(gm, { ...defaultCfg(), mode, human: false, bots: seats, timeLimit: 1e9, fragLimit: 1e9, pointLimit: 1e12, tagLimit: 1e9, capLimit: 1e9, roundLimit: 1e9, copCap: Number(process.env.COPS ?? 2), seed });
   const n = sim.players.length;
-  const st = sim.players.map(() => ({ char: -1, born: 0, contact: -1, hurt: -1, x: 0, y: 0, moved: 0, lastKill: -1 }));
+  const st = sim.players.map(() => ({ char: -1, born: 0, contact: -1, hurt: -1, x: 0, y: 0, moved: 0, lastKill: -1, eng: 0, lastHurt: -99 }));
   const taken = new Map<number, number>();
   sim.onHurt = (c, _d, by) => {
     if (c.player < 0 || by < 0 || by === c.player) return;
     for (const i of [c.player, by]) { const s = st[i]; if (s && s.hurt < 0 && s.char >= 0) s.hurt = sim.time - s.born; }
+    const v = st[c.player]; if (sim.time - v.lastHurt > 4) v.eng = sim.time; v.lastHurt = sim.time;
   };
   for (let i = 0; i < mins * 60 * TICK; i++) {
     sim.step();
@@ -94,10 +102,14 @@ for (const seed of seeds) {
       const vx = vp.dx, vy = vp.dy;
       killGrid[Math.floor(vy / CELL) * GW + Math.floor(vx / CELL)]++;
       const d = districtAt(vx, vy); killDistrict[d] = (killDistrict[d] ?? 0) + 1;
+      deathPts.push(vx, vy);
+      if (sim.time - st[e.victim].born < 5) spawnKills++;
+      { let nearby = 0; for (const q of sim.players) { const qc = sim.playerChar(q); if (qc && q.idx !== e.victim && Math.hypot(qc.x - vx, qc.y - vy) < 14) nearby++; } crowd.push(nearby); }
       if (e.killer >= 0 && e.killer !== e.victim) {
         kills++;
         const k = sim.playerChar(sim.players[e.killer]);
         if (k) { killDist.push(Math.hypot(k.x - vx, k.y - vy)); if (k.car >= 0) carKills++; if (k.z > G + 0.6) highKills++; }
+        fightLen.push(sim.time - st[e.victim].eng);
         const s = st[e.killer]; if (s.lastKill >= 0) gap.push(sim.time - s.lastKill); s.lastKill = sim.time;
       }
     }
@@ -107,9 +119,12 @@ for (const seed of seeds) {
     for (let k = 0; k < n; k++) {
       const c = cs[k], s = st[k];
       if (!c) { if (s.char >= 0) { lives.push(sim.time - s.born); lifeMove.push(s.moved); lifeCount++; if (s.contact < 0) noContact++; else toContact.push(s.contact); if (s.hurt >= 0) toHurt.push(s.hurt); s.char = -1; } continue; }
-      if (c.id !== s.char) { s.char = c.id; s.born = sim.time; s.contact = -1; s.hurt = -1; s.x = c.x; s.y = c.y; s.moved = 0; if (sim.time > 1) { born++; bornGrid[Math.floor(c.y / CELL) * GW + Math.floor(c.x / CELL)]++; if (doors.some(d => Math.hypot(d.x - c.x, d.y - c.y) < 3)) bornAtDoor++; } }
-      const dm = Math.hypot(c.x - s.x, c.y - s.y); if (dm < 8) s.moved += dm; s.x = c.x; s.y = c.y;
-      aliveTicks++; if (c.car >= 0) carTicks++;
+      if (c.id !== s.char) { s.char = c.id; s.born = sim.time; s.contact = -1; s.hurt = -1; s.x = c.x; s.y = c.y; s.moved = 0; if (sim.time > 1) { born++; bornGrid[Math.floor(c.y / CELL) * GW + Math.floor(c.x / CELL)]++; if (doors.some(d => Math.hypot(d.x - c.x, d.y - c.y) < 3)) bornAtDoor++; bornPts.push(c.x, c.y); } }
+      const dm = Math.hypot(c.x - s.x, c.y - s.y), wasY = s.y; if (dm < 8) s.moved += dm; s.x = c.x; s.y = c.y;
+      if (id === 'saltmarsh' && (wasY < 101.5) !== (c.y < 101.5) && dm < 8 && dm > 0) { const k2 = c.x < 90 ? 'West Bridge' : c.x < 118 ? 'footbridge' : c.x < 150 ? 'Iron Bridge' : 'Shore Road and expressway'; cross[k2] = (cross[k2] ?? 0) + 1; }
+      aliveTicks++; if (c.car >= 0) carTicks++; else if (c.z > G + 0.6) roofTicks++; else if (c.z < G - 0.6) swimTicks++;
+      fine[Math.floor(c.y / 4) * Math.ceil(w.w / 4) + Math.floor(c.x / 4)]++;
+      if (id === 'saltmarsh') { const k3 = c.z > G + 2.5 && c.x >= 171 && c.x <= 178 && c.car >= 0 ? 'expressway' : c.y > 160 && c.x < 60 ? 'Gull Island and causeway' : c.y > 158 && c.x > 150 ? 'Funfair Pier' : c.y >= 108 ? 'south bank' : ''; if (k3) farTicks[k3] = (farTicks[k3] ?? 0) + 1; }
       timeGrid[Math.floor(c.y / CELL) * GW + Math.floor(c.x / CELL)]++;
       const dn = districtAt(c.x, c.y); timeDistrict[dn] = (timeDistrict[dn] ?? 0) + 1;
       let near = 1e9; for (let j = 0; j < n; j++) if (j !== k && cs[j] && (!sim.teams || sim.players[j].team !== sim.players[k].team)) near = Math.min(near, Math.hypot(cs[j]!.x - c.x, cs[j]!.y - c.y));
@@ -118,7 +133,7 @@ for (const seed of seeds) {
     }
   }
   for (const p of sim.pickups) if (!p.temp) {
-    pickupTotal++; const t = taken.get(p.id) ?? 0; used.set(ptName(p.type), (used.get(ptName(p.type)) ?? 0) + t);
+    pickupTotal++; const t = taken.get(p.id) ?? 0; { const key = `${p.x},${p.y},${p.z},${p.type}`; takenAll.set(key, (takenAll.get(key) ?? 0) + t); } used.set(ptName(p.type), (used.get(ptName(p.type)) ?? 0) + t);
     const cat = Math.abs(p.z - G) < 0.1 ? (p.type >= PT.CarMG ? 'car' : 'ground') : p.z - G < 3 ? 'roof 1-2 up' : 'roof 3+ up';
     const u = (usedCat[cat] ??= [0, 0]); u[1]++; if (t > 0) u[0]++;
   }
@@ -132,6 +147,9 @@ console.log(`spawn to an enemy within 12 blocks: median ${f1(pct(toContact, 0.5)
 console.log(`spawn to first blow given or taken: median ${f1(pct(toHurt, 0.5))} s, 90th ${f1(pct(toHurt, 0.9))} s`);
 console.log(`time with no enemy within 28 blocks (nobody on screen): ${(alone / aliveTicks * 100).toFixed(0)}%`);
 console.log(`one player's kills come ${f1(pct(gap, 0.5))} s apart (median); killer to victim: median ${f1(pct(killDist, 0.5))} blocks, 90th ${f1(pct(killDist, 0.9))}`);
+console.log(`from the first blow of a fight to the death that ends it: median ${f1(pct(fightLen, 0.5))} s, 90th ${f1(pct(fightLen, 0.9))} s; other players within 14 blocks of a death: none ${(crowd.filter(x => x === 0).length / crowd.length * 100).toFixed(0)}%, one ${(crowd.filter(x => x === 1).length / crowd.length * 100).toFixed(0)}%, two ${(crowd.filter(x => x === 2).length / crowd.length * 100).toFixed(0)}%, three or more ${(crowd.filter(x => x >= 3).length / crowd.length * 100).toFixed(0)}%`);
+console.log(`deaths within 5 s of coming back: ${(spawnKills / deaths * 100).toFixed(1)}%; time on foot above street level ${(roofTicks / aliveTicks * 100).toFixed(0)}%, below it (towpath, water) ${(swimTicks / aliveTicks * 100).toFixed(0)}%`);
+if (id === 'saltmarsh') { const tc = Object.values(cross).reduce((a, b) => a + b, 0); console.log(`river crossings per player per 10 min: ${f1(tc / (N * seats) * 10 / mins)}; by way: ${Object.entries(cross).map(([k, v]) => `${k} ${(v / tc * 100).toFixed(0)}%`).join(', ')}`); console.log('share of time:', Object.entries(farTicks).map(([k, v]) => `${k} ${(v / aliveTicks * 100).toFixed(1)}%`).join(', ')); }
 console.log(`time in a vehicle ${(carTicks / aliveTicks * 100).toFixed(0)}%; kills from a vehicle ${(carKills / Math.max(1, kills) * 100).toFixed(0)}%; kills from above street level ${(highKills / Math.max(1, kills) * 100).toFixed(0)}%`);
 const share = (o: Record<string, number>) => { const t = Object.values(o).reduce((a, b) => a + b, 0); return Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / t * 100).toFixed(0)}%`).join(', '); };
 console.log('deaths by district:', share(killDistrict));
@@ -149,3 +167,14 @@ console.log(`respawns at a hospital or police station door: ${(bornAtDoor / Math
 grid(bornGrid, 'where players come back');
 grid(killGrid, 'where players die');
 grid(timeGrid, 'where players are');
+
+if (process.env.OUT) {
+  const cls: number[] = [];
+  for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
+    const t = w.topLevel(x, y), m = w.mat[w.idx(x, y, t)];
+    cls.push(m === Mat.Water || t < G - 1 ? 0 : built0.world.bId[w.i2(x, y)] || (t >= G + 1 && m === Mat.Wall) ? 2 + Math.min(7, t - G + 1) : m === Mat.Road ? 1 : m === Mat.Grass || m === Mat.Tree ? 10 : m === Mat.Sand || m === Mat.Dirt ? 11 : m === Mat.Wood ? 12 : m === Mat.Cobble ? 13 : m === Mat.Parking ? 14 : 15);
+  }
+  const fs = await import('node:fs');
+  fs.writeFileSync(process.env.OUT, JSON.stringify({ id, mode, seats, mins, matches: N, w: w.w, h: w.h, cls, spawns: map0.spawns, doors, deaths: deathPts.map(v => +v.toFixed(1)), born: bornPts.map(v => +v.toFixed(1)), fine: [...fine], pickups: [...takenAll.entries()].map(([k, v]) => { const [x, y, z, type] = k.split(',').map(Number); return { x, y, up: z - G, type, name: ptName(type), taken: v / N }; }), zones: w.zones.filter(z => z.type === 'district' || z.type === 'neighbourhood').map(z => ({ type: z.type, name: z.name, x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1 })) }));
+  console.log('wrote', process.env.OUT);
+}

@@ -453,14 +453,12 @@ export class CarArt {
       if (!wreck) w.spin.rotation.z -= (d.speed / WR) * dt * (w.side < 0 ? -1 : 1);
       w.steer.rotation.y = (w.steer.userData.base as number) + (w.front && !wreck ? -this.st * 28 * DEG : 0);
     }
-    // the body leans out of a turn, dips under the brakes, and shivers at rest
+    // the body leans out of a turn and dips under the brakes; a standing car is still
     this.roll = ease(this.roll, clamp(-d.lat * 0.011, -0.075, 0.075), dt, 0.12);
     this.pitch = ease(this.pitch, clamp(d.accel * 0.0045, -0.055, 0.035), dt, 0.1);
     this.bv += (-this.by * 220 - this.bv * 16) * dt; this.by += this.bv * dt;
-    // (a slow rock of a running engine at a standstill, not a buzz: a fast one read as the whole car shaking)
-    const idle = wreck || d.engine === false ? 0 : Math.sin(this.t * 18) * 0.0025 * clamp(1 - Math.abs(d.speed), 0, 1);
     this.body.rotation.set(this.roll, 0, this.pitch);
-    this.body.position.y = this.by + idle - Math.abs(this.roll) * 0.1;
+    this.body.position.y = this.by - Math.abs(this.roll) * 0.1;
     // lights
     const lit = d.night && !wreck;
     this.head[0].color.setHex(lit ? PAL.headlight : PAL.headlightOff);

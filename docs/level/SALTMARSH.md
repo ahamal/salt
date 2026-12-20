@@ -951,6 +951,24 @@ Other modes:
 
 ![Where players are and what they take on the new map](saltmarsh2-built-use.svg)
 
+## 16.6a After the second round of bot fixes
+
+Bots that were boxed in mid-fight now walk round; the straight-walk test allows for the body's width; pickups sit in the middle of their cells; nothing stands in a way under three blocks wide; cars far from any lane are left alone.
+
+| Measure | First build | Now |
+|---|---|---|
+| Deaths a minute | 9.8 | 10.6 |
+| First blow, median / slowest tenth | 19 s / 52 s | 19 s / 52 s |
+| Each quarter's share of deaths | 22% to 28% | 16% to 33% |
+| Deaths within 14 blocks of the prize | 18% | 13% |
+| Pickups taken at least once (street / roofs / car) | 93% / 64% / 79% | 93% / 75% / 67% |
+| Time in a vehicle | 56% | 53% |
+| Bots standing still for 12 s | 1.5 a match | 1.0 a match |
+
+## 16.6b The look
+
+The whole map is drawn in the lab's style: buildings fitted to their cells (`src/render/blocks.ts`), the ground with its patterns, kerbs, paint, quay walls, posts and low walls, stalls and planters (`src/render/ground.ts`), the lab's vehicles, props, pickups and effects (`src/render/cars.ts`, `props.ts`, `items.ts`, `effects.ts`), and the picture set on the interface. The prize is shown under the clock, at the bridge (or the screen's edge) and on the minimap from the call until it is taken.
+
 ## 16.7 What is still short, and what to try
 
 1. **The first blow is at 19 s, not 12 to 15.** A bot appears, fetches a weapon, and then walks to somebody. Next to try: a second standing point in each pocket nearer its named place; a basic weapon at the pocket's mouth and not three seconds off; and the same match with people, who may simply go for the nearest arrow.

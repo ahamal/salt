@@ -705,6 +705,8 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
   // ---- one mesh of walls and one of lit windows to each patch of the map
   const group = new THREE.Group();
   const patches = new Map<string, { b: Build; lit: Build; g: THREE.Group }>();
+  /** What casts a solid building's shadow: a plain box inside each of its volumes. Never drawn. (The walls are a shell of single faces, and light got through the seams between them.) */
+  const shade = new Build();
   const patchOf = (rec: Rec) => {
     const key = Math.floor((rec.x0 + rec.x1) / 2 / PATCH) + ':' + Math.floor((rec.y0 + rec.y1) / 2 / PATCH);
     let p = patches.get(key); if (!p) { p = { b: new Build(), lit: new Build(), g: new THREE.Group() }; patches.set(key, p); group.add(p.g); }
@@ -774,6 +776,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         for (let yy = y; yy <= y1; yy++) for (let q = x; q <= x1; q++) done.add(yy * W + q);
         rects.push({ x0: x, y0: y, x1: x1 + 1, y1: y1 + 1, h });
       } }
+    if (!rec.hollow) for (const q of rects) shade.box(q.x1 - q.x0 - 0.04, q.h - 0.02, q.y1 - q.y0 - 0.04, (q.x0 + q.x1) / 2, B + (q.h - 0.02) / 2, (q.y0 + q.y1) / 2, 0);
     /** Cells of a roof that have roof of the same height on all four sides: where something can stand clear of the edge. */
     const inner: number[][] = [];
     for (const [key, h] of tops) { const x = key % W, y = (key - x) / W; if ([0, 1, 2, 3].every(d => tops.get((y + DIRY[d]) * W + x + DIRX[d]) === h)) inner.push([x, y, h]); }
@@ -801,10 +804,14 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
       for (const q of rects) {
         const y = B + q.h, wx = q.x1 - q.x0, wz = q.y1 - q.y0;
         // patches where it has been mended, on the bigger roofs
+        const laid: number[][] = [];
         for (let i = 0, m = Math.floor((wx * wz) / 14); i < m; i++) {
           const pw = 0.8 + hsh(q.x0, q.y0, i, 1) * 1.4, pd = 0.7 + hsh(q.x0, q.y0, i, 2) * 1.0;
           if (wx < pw + 0.9 || wz < pd + 0.9) continue;
           const px = q.x0 + 0.45 + hsh(q.x0, q.y0, i, 3) * (wx - pw - 0.9), pz = q.y0 + 0.45 + hsh(q.x0, q.y0, i, 4) * (wz - pd - 0.9);
+          // (two patches never share ground: they lie at the same height, and where they overlapped the two colours flickered)
+          if (laid.some(o => px < o[2] + 0.1 && px + pw > o[0] - 0.1 && pz < o[3] + 0.1 && pz + pd > o[1] - 0.1)) continue;
+          laid.push([px, pz, px + pw, pz + pd]);
           roofQuad(px, pz, px + pw, pz + pd, y + 0.004, patchC[i % 2]);
         }
         // the seams, a block apart, running the long way
@@ -1142,6 +1149,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
     if (p.b.tris) { const m = p.b.mesh(solid); m.receiveShadow = true; m.castShadow = true; m.customDepthMaterial = depth; p.g.add(m); tris += p.b.tris; meshes++; }
     if (p.lit.tris) { const m = new THREE.Mesh(p.lit.geometry(), glow); m.name = 'lit'; m.visible = false; p.g.add(m); lits.push(m); }
   }
+  if (shade.tris) { const m = shade.mesh(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; group.add(m); }
   for (const t of texts) tris += 2;
   return { group, owns, update: time => { for (const m of moving) m(time); }, setNight: on => { for (const m of lits) m.visible = on; }, tris, meshes };
 }

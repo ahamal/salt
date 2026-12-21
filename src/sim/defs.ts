@@ -239,6 +239,8 @@ export const TEAMS = [
 ];
 
 export interface MatchCfg {
+  /** A map being looked round, not played: nothing hurts the person at the keyboard. */
+  safe?: boolean;
   mode: Mode; fragLimit: number; pointLimit: number; tagLimit: number; timeLimit: number;
   bots: number; copCap: number; difficulty: number; seed: number; playerName: string; human: boolean; aimAssist: number;
   /** Survivor: rounds to win the match. Capture: points to win it (a held zone is a point a second). */

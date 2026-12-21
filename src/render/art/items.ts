@@ -30,7 +30,8 @@ export function makePickup(type: number): PickupArt {
   box.add(b.mesh());
   const face = new THREE.Mesh(new THREE.PlaneGeometry(s - 0.03, s - 0.03).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: iconTexture(PICKUP_PIC[type] ?? 'star', '#f3efe6') }));
   face.position.y = 0.172; box.add(face);
-  g.add(box, glowBlot(col, s * 2.2, 0.55));
+  g.add(box);
+  if (type >= 20) g.add(glowBlot(col, s * 2.2, 0.55)); // (a weapon has no glow under it; health, armour and the rest keep theirs)
   return { group: g, box, tris: b.tris + 2 };
 }
 

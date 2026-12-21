@@ -224,6 +224,7 @@ export function hurt(sim: Sim, c: Char, dmg: number, by: number, cause: string) 
   if (sim.predicting) return; // a network client rerunning its own movement decides nothing
   sim.onHurt?.(c, dmg, by, cause);
   if (c.dead || c.invulnT > 0) return;
+  if (sim.cfg.safe && c.player >= 0 && !sim.players[c.player].bot) return;
   if (sim.sameTeam(by, c.player)) return; // nobody is hurt by their own side
   if (by >= 0 && by !== c.player) { c.lastBy = by; c.lastByT = sim.time; }
   if (by >= 0 && c.kind !== KIND_PLAYER) sim.players[by].heat += c.kind === KIND_COP ? dmg * 0.5 : dmg * 0.12;

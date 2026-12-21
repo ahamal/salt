@@ -504,26 +504,27 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         continue;
       }
       const dx = DIRX[sg.dir], dy = DIRY[sg.dir], lx = dy, ly = -dx; // (lx, ly): left of the way the lane runs
+      const LW = sg.wid ?? 1; // the lane's width: its lines lie half of it out from its middle
       const cellOf = (a: number) => w.i2(Math.floor(sg.ax + dx * a), Math.floor(sg.ay + dy * a));
       const zOf = (a: number) => lg.zAt(sg, a);
       for (let i = 0; i < sg.len; i++) {
         const cx = sg.ax + dx * (i + 0.5), cy = sg.ay + dy * (i + 0.5), zr = zOf(i + 0.5);
         if (crossing.has(w.i2(Math.floor(cx), Math.floor(cy)))) continue;
-        const nb = lg.segAt(cx + lx, cy + ly, Math.max(zOf(i), zOf(i + 1)) + 0.015);
+        const nb = lg.segAt(cx + lx * LW, cy + ly * LW, Math.max(zOf(i), zOf(i + 1)) + 0.015);
         if (!nb || nb.pts) continue;
-        const ex = cx + lx * 0.5, ey = cy + ly * 0.5; // the middle of the line the two lanes share
+        const ex = cx + lx * LW / 2, ey = cy + ly * LW / 2; // the middle of the line the two lanes share
         // lanes that run the same way are parted by white dashes; lanes that run against each other, by a double yellow line
         if (nb.dir === sg.dir) mark(ex, ey, dx, dy, -0.25, 0.25, -0.03, 0.03, zr, WHITE);
         else if (nb.dir === ((sg.dir + 2) & 3) && sg.id < nb.id) for (const o of [-0.0525, 0.0525]) mark(ex + lx * o, ey + ly * o, dx, dy, -0.5, 0.5, -0.0175, 0.0175, zr, YELLOW);
       }
+      const mid = sg.len / 2, beside = (k: number) => { const o = lg.segAt(sg.ax + dx * mid + lx * k * LW, sg.ay + dy * mid + ly * k * LW, zOf(mid) + 0.015); return !!o && o !== sg && !o.pts && o.dir === sg.dir; };
       const nWays = sg.to >= 0 ? ways[sg.to] : 0, held = sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields));
       const zebra = sg.len >= 1 && crossing.has(cellOf(sg.len - 0.5));
       // a stop line where the lane is held at a junction, behind the crossing if there is one
-      if (sg.to >= 0 && (held || nWays >= 3)) { const a = sg.len - (zebra ? 1.12 : 0.08); mark(sg.ax + dx * a, sg.ay + dy * a, dx, dy, -0.06, 0.06, -0.47, 0.47, zOf(a), WHITE); }
+      if (sg.to >= 0 && (held || nWays >= 3)) { const a = sg.len - (zebra ? 1.12 : 0.08); mark(sg.ax + dx * a, sg.ay + dy * a, dx, dy, -0.06, 0.06, -LW / 2 + 0.03, LW / 2 - 0.03, zOf(a), WHITE); }
       // arrows for the turns the lane allows, a little way back from the line
       const turnAt = sg.len - (zebra ? 3.3 : 2.3);
       // (on a hand-placed map, only where there is a lane to choose: a road with one lane each way has no arrows)
-      const mid = sg.len / 2, beside = (k: number) => { const o = lg.segAt(sg.ax + dx * mid + lx * k, sg.ay + dy * mid + ly * k, zOf(mid) + 0.015); return !!o && o !== sg && !o.pts && o.dir === sg.dir; };
       const choice = !manual || beside(1) || beside(-1);
       if (nWays >= 3 && sg.len >= 7 && choice) {
         const turns = new Set(sg.out.map(c => lg.conns[c].turn));
@@ -553,8 +554,10 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     for (const s of map.parking) {
       if (s.type !== undefined && (CARS[s.type]?.heli || CARS[s.type]?.boat)) continue;
       const ux = Math.cos(s.h), uy = Math.sin(s.h);
-      for (const b of [-0.445, 0.445]) mark(s.x - uy * b, s.y + ux * b, ux, uy, -1.15, 1.15, -0.025, 0.025, s.z, WHITE);
-      for (const a of [-1.125, 1.125]) mark(s.x + ux * a, s.y + uy * a, ux, uy, -0.025, 0.025, -0.42, 0.42, s.z, WHITE);
+      // (a hand-placed map's bays are roomier: 1.3 by 2.6 for a car 0.85 by 1.8)
+      const bw = manual ? 0.65 : 0.445, bl = manual ? 1.3 : 1.15;
+      for (const b of [-bw, bw]) mark(s.x - uy * b, s.y + ux * b, ux, uy, -bl, bl, -0.025, 0.025, s.z, WHITE);
+      for (const a of [-bl + 0.025, bl - 0.025]) mark(s.x + ux * a, s.y + uy * a, ux, uy, -0.025, 0.025, -bw + 0.025, bw - 0.025, s.z, WHITE);
     }
 
     // ------------------------------------------------------------ car ramps: a yellow line down each open edge, and chevrons on a ramp that ends in the air

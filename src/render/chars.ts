@@ -52,8 +52,6 @@ export function makeCharArt(c: Char, models: Models, scene: THREE.Scene): THREE.
   if (who && c.ai.towel) { const tw = models.part(g, 1.0, 0.02, 0.52, 0.1, 0.012, 0, TOWEL[c.ai.towel] ?? 0xf5f1e6, false); tw.name = 'towel'; tw.visible = false; }
   if (c.kind === KIND_PLAYER) {
     const ring = ringMesh(c.color); ring.name = 'ring'; g.add(ring);
-    // while nothing can hurt them: a pale ring outside their own (the figure itself stays drawn)
-    const shield = ringMesh(0xdff3ff); shield.name = 'shield'; shield.scale.setScalar(1.45); shield.position.y = 0.035; shield.visible = false; g.add(shield);
     // A silhouette that draws only where a wall is in the way: for the local player alone, once
     // the camera's own test says their body has been hidden for a moment.
     const sil = new THREE.Mesh(models.box, models.xrayMat(c.color));
@@ -123,10 +121,7 @@ export function poseChar(c: Char, g: THREE.Group, dt: number, time: number, loca
   if (s.act === 'help') s.cower = false;
   if (ring) ring.visible = !c.dead;
   if (sil) sil.visible = local && hidden && !c.dead;
-  // (the pale ring is steady, and blinks through its last second as a warning)
-  const shield = g.getObjectByName('shield');
-  if (shield) shield.visible = !c.dead && c.invulnT > 0 && (c.invulnT > 1 || Math.floor(time * 8) % 2 === 0);
-  fig.root.visible = c.dead || !(c.invisT > 0 && Math.floor(time * 8) % 2 !== 0);
+  fig.root.visible = c.dead || !((c.invulnT > 0 && Math.floor(time * 12) % 2 === 0) || (c.invisT > 0 && Math.floor(time * 8) % 2 !== 0));
   if (far) { ud.skip ^= 1; if (ud.skip) { ud.owed = dt; return; } dt += ud.owed ?? 0; ud.owed = 0; }
   fig.update(dt);
 }

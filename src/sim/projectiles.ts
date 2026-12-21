@@ -185,7 +185,7 @@ export function updateHazards(sim: Sim) {
     f.life -= DT;
     if (sim.tick % 6 !== 0) continue;
     for (const c of sim.chars) {
-      if (c.dead || c.car >= 0 || c.invulnT > 0) continue;
+      if (c.dead || c.car >= 0 || c.invulnT > 0 || (sim.cfg.safe && c.player >= 0 && !sim.players[c.player].bot)) continue;
       if (Math.abs(c.z - f.z) > 0.8 || Math.hypot(c.x - f.x, c.y - f.y) > f.r) continue;
       c.burnT = 2.5; c.burnBy = f.by;
       if (c.player !== f.by) { c.lastBy = f.by; c.lastByT = sim.time; }

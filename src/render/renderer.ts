@@ -31,6 +31,9 @@ const COVER_PTS = [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3], [0.92, 0.92
 /** Chase camera tilts to try, lowest first, when looking for a clear view of the player. */
 const TILTS = [0.7, 0.62, 0.54, 0.46, 0.38, 0.3, 0.22, 0.14];
 
+// the sun: the way its light travels, the two directions across its shadow map, and how far off it stands
+const SUN_F = new THREE.Vector3(14, -34, 20).normalize(), SUN_R = new THREE.Vector3().crossVectors(SUN_F, new THREE.Vector3(0, 1, 0)).normalize(), SUN_U = new THREE.Vector3().crossVectors(SUN_R, SUN_F).normalize();
+const SUN_D = Math.hypot(14, 34, 20), SUN_T = new THREE.Vector3();
 export class Renderer {
   three: THREE.WebGLRenderer;
   /** A camera set by hand from the console (window.__game.renderer.debugCam = { x, y, h, tilt }): where it looks, how far off it is, and how far it leans from straight down. */
@@ -314,8 +317,17 @@ export class Renderer {
       cu.uOverR.value = zone && typeof zone.params?.radius === 'number' ? zone.params.radius : 7;
       cu.uLineR.value = 1.9;
     }
-    this.sun.position.set(this.cam.x - 14, this.cam.z + 34, this.cam.y - 20);
-    this.sun.target.position.set(this.cam.x, this.cam.z, this.cam.y);
+    // The shadow map follows the camera. Moved freely, its grid of dots slides under the world and every shadow edge is
+    // sampled afresh each frame, which shows as a flicker along edges and at corners. So it moves only in whole dots:
+    // the point it looks at is rounded, across and up as the sun sees it, to the size of one dot of the map.
+    {
+      const sc = this.sun.shadow.camera, dot = (sc.right - sc.left) / this.sun.shadow.mapSize.x;
+      const f = SUN_F, r = SUN_R, u = SUN_U, t = SUN_T.set(this.cam.x, this.cam.z, this.cam.y);
+      const a = t.dot(r), b2 = t.dot(u);
+      t.addScaledVector(r, Math.round(a / dot) * dot - a).addScaledVector(u, Math.round(b2 / dot) * dot - b2);
+      this.sun.target.position.copy(t);
+      this.sun.position.copy(t).addScaledVector(f, -SUN_D);
+    }
     this.world.update(time);
     // soft-lock bracket: four corners that spin slowly round the locked target
     {

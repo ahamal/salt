@@ -12,6 +12,8 @@ export interface RoadOpts {
   z?: number;
   /** Travel direction for one-way and ring roads (0 N, 1 E, 2 S, 3 W). */
   dir?: number;
+  /** The width of a lane, where it is not one block (1.25 makes a road five blocks wide carry two lanes each way with no median: the lanes then share out the whole width, and each one's line is moved over from the middle of its cells to the middle of the lane). */
+  lane?: number;
   /** Elevated decks get solid piers every this many blocks (0 for none). */
   piers?: number;
 }
@@ -37,7 +39,7 @@ export class RoadNet {
    * Mark one block of carriageway (dir -1 for a median strip). Where a road
    * crosses one running the other way on the same level, the cell becomes junction area.
    */
-  private mark(x: number, y: number, z: number, dir: number, prio: number, flat: boolean, vert: boolean) {
+  private mark(x: number, y: number, z: number, dir: number, prio: number, flat: boolean, vert: boolean, off = 0, wid?: number) {
     const key = this.k(x, y, z);
     this.foot.add(y * this.world.w + x);
     if (flat) {
@@ -53,7 +55,7 @@ export class RoadNet {
     }
     if (dir < 0) return;
     const prev = this.lane.get(key);
-    this.lane.set(key, { x, y, z, dir, prio: prev ? Math.max(prev.prio, prio) : prio });
+    this.lane.set(key, { x, y, z, dir, prio: prev ? Math.max(prev.prio, prio) : prio, ...(wid && wid !== 1 ? { off, wid } : {}) });
   }
 
   /**
@@ -74,14 +76,17 @@ export class RoadNet {
         const across = vert ? x - x0 : y - y0;
         // a median is paved differently, except where another road already crosses it
         const crossed = this.axis.get(this.k(x, y, z)) === (vert ? 1 : 0) || this.junc.has(this.k(x, y, z));
-        w.set(x, y, z - 1, Shape.Cube, across === median && !crossed ? Mat.Plaza : Mat.Road);
+        w.set(x, y, z - 1, Shape.Cube, across === median && !crossed && !opts.lane ? Mat.Plaza : Mat.Road);
         for (let l = z; l < w.lv && l < z + 2; l++) if (w.getShape(x, y, l) && z === w.ground) w.set(x, y, l, Shape.Empty, 0);
         let dir: number;
         if (across === median) dir = -1;
         else if (oneWay) dir = opts.dir ?? (vert ? 2 : 1);
         else if (vert) dir = across < half ? 2 : 0;
         else dir = across < half ? 3 : 1;
-        this.mark(x, y, z, dir, PRIO[kind], true, vert);
+        // (a lane wider than a block: how far this cell's middle is from the middle of the road, less how far its lane's should be)
+        let off = 0;
+        if (opts.lane && dir >= 0 && !oneWay) { const from = Math.abs(across + 0.5 - width / 2), j = Math.floor(from - (median >= 0 ? 0.5 : 0)); off = from - (j + 0.5) * opts.lane; }
+        this.mark(x, y, z, dir, PRIO[kind], true, vert, off, opts.lane);
       }
     // piers under an elevated deck, kept clear of any lane below
     const every = opts.piers ?? 8;

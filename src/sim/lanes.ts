@@ -6,12 +6,15 @@ import { DIRX, DIRY, DIRH } from './world';
 import type { Rng } from './rng';
 
 /** One block of lane, as produced by a map recipe before the graph is built. */
-export interface LaneCell { x: number; y: number; z: number; dir: number; prio: number }
+/** `wid`: the lane's width where it is not one block; `off`: how far its middle line lies to the left of the cell's middle, as it is driven. */
+export interface LaneCell { x: number; y: number; z: number; dir: number; prio: number; off?: number; wid?: number }
 /** One block of junction area. */
 export interface JuncCell { x: number; y: number; z: number }
 
 export interface LaneSeg {
   id: number; dir: number; len: number; prio: number;
+  /** The lane's width, where it is not one block (a straight lane only): its line is then not down the middle of its cells. */
+  wid?: number;
   ax: number; ay: number; az: number; bx: number; by: number; bz: number;
   /** Junction this segment leaves / arrives at, or -1 when it simply continues into another segment. */
   from: number; to: number;
@@ -128,11 +131,14 @@ export function buildLaneData(cells: LaneCell[], jcells: JuncCell[], width: numb
       const fromJ = prevSeg < 0 ? jFind(first.x - dx, first.y - dy, first.z) : null;
       const toJ = nextStart ? null : jFind(end.x + dx, end.y + dy, end.z);
       const id = segs.length;
+      // (a lane wider than its cells has its line moved over: to the left of travel is (dy, -dx))
+      const ox = dy * (first.off ?? 0), oy = -dx * (first.off ?? 0);
       segs.push({
         id, dir: d, len: n, prio: first.prio,
-        ax: first.x + 0.5 - dx * 0.5, ay: first.y + 0.5 - dy * 0.5, az: first.z - sl / 2,
-        bx: end.x + 0.5 + dx * 0.5, by: end.y + 0.5 + dy * 0.5, bz: end.z + sl / 2,
+        ax: first.x + 0.5 - dx * 0.5 + ox, ay: first.y + 0.5 - dy * 0.5 + oy, az: first.z - sl / 2,
+        bx: end.x + 0.5 + dx * 0.5 + ox, by: end.y + 0.5 + dy * 0.5 + oy, bz: end.z + sl / 2,
         from: fromJ ? fromJ.id : -1, to: toJ ? toJ.id : -1, fj: -1, tj: -1, clen: 0, out: [],
+        ...(first.wid ? { wid: first.wid } : {}),
       });
       if (prevSeg >= 0) links.push([prevSeg, id]);
       if (!nextStart) break;
@@ -361,10 +367,16 @@ export class LaneGraph {
         this.cum.push(this.totalLen);
         continue;
       }
+      // every cell the lane covers: its own, and for a lane wider than a block the ones its edges reach into
+      const hw = s.wid ? s.wid / 2 - 1e-6 : 0, px = DIRY[s.dir], py = -DIRX[s.dir];
       for (let i = 0; i < s.len; i++) {
-        const k = Math.floor(s.ay + DIRY[s.dir] * (i + 0.5)) * width + Math.floor(s.ax + DIRX[s.dir] * (i + 0.5));
-        const a = this.segIndex.get(k);
-        if (a) a.push(s.id); else this.segIndex.set(k, [s.id]);
+        const mx = s.ax + DIRX[s.dir] * (i + 0.5), my = s.ay + DIRY[s.dir] * (i + 0.5), seen: number[] = [];
+        for (const o of hw ? [0, -hw, hw] : [0]) {
+          const k = Math.floor(my + py * o) * width + Math.floor(mx + px * o);
+          if (seen.includes(k)) continue; seen.push(k);
+          const a = this.segIndex.get(k);
+          if (a) a.push(s.id); else this.segIndex.set(k, [s.id]);
+        }
       }
       this.totalLen += s.len;
       this.cum.push(this.totalLen);
@@ -445,9 +457,10 @@ export class LaneGraph {
     for (const id of a) {
       const s = this.segs[id];
       if (Math.abs(this.zAt(s, this.along(s, x, y)) - z) >= 0.9) continue;
-      if (!s.pts) return s;
-      // bent lanes share cells with their neighbours: the one whose centre line is nearest
+      if (!s.pts && !s.wid) return s;
+      // bent lanes, and lanes wider than a block, share cells with their neighbours: the one whose centre line is nearest
       const d = Math.abs(this.lateral(s, x, y));
+      if (s.wid && d > s.wid / 2 + 1e-6) continue;
       if (d < nd) { nd = d; near = s; }
     }
     return near;

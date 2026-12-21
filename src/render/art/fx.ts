@@ -244,7 +244,8 @@ export class FX {
   /** Behind a rocket in flight: call every frame. */
   rocketTrail(x: number, y: number, z: number, dir: number, dt: number) {
     const c = Math.cos(dir), sn = Math.sin(dir);
-    this.flash(x - c * 0.2, y, z - sn * 0.2, 0.16, 0.03, 0xffc247);
+    // a jet of fire out of its tail: small hot puffs thrown backwards, white at the nozzle and cooling to dark red as they shrink
+    for (let i = 0; i < 2; i++) if (R() < 90 * dt) this.puff(x - c * rr(0.18, 0.26), y + rr(-0.02, 0.02), z - sn * rr(0.18, 0.26), { vx: -c * rr(2.2, 3.4) + rr(-0.25, 0.25), vy: rr(-0.15, 0.15), vz: -sn * rr(2.2, 3.4) + rr(-0.25, 0.25), life: rr(0.1, 0.18), size: rr(0.11, 0.16), grow: -0.5, ramp: [0xfff1b8, 0xffc247, 0xff8a1f, 0xff5a1a, 0x8a2a12], hot: true });
     if (R() < 45 * dt) this.puff(x - c * 0.25, y, z - sn * 0.25, { vx: -c * 0.8 + rr(-0.2, 0.2), vy: rr(0, 0.3), vz: -sn * 0.8 + rr(-0.2, 0.2), life: rr(0.5, 0.8), size: 0.13, grow: 1.6, ramp: PAL.smokePale, soft: this.softSmoke });
   }
   /** A pane breaking: pale pieces falling, a sparkle of streaks. */

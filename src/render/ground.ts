@@ -229,9 +229,6 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   // A map whose objects are all placed by hand says so with a 'manual' zone: then nothing is sprinkled on the ground here
   // (covers, drains, stains, shrubs, flower beds, towels, parasols, meters, mooring posts, chevrons on steps, the compass rose).
   const manual = w.zones.some(z => z.type === 'deco' && z.params?.kind === 'manual');
-  // (and a road it marks 'broad' is painted as one broad lane each way, however many lanes of traffic it carries)
-  const broadZ = w.zones.filter(z => z.type === 'deco' && z.params?.kind === 'paint' && z.params.lanes === 'broad');
-  const broad = (x: number, y: number) => broadZ.some(z => x >= z.x0 && x < z.x1 + 1 && y >= z.y0 && y < z.y1 + 1);
   const covers = w.zones.filter(z => z.type === 'deco' && z.params && z.params.kind === 'cover' && (z.params.art === 'stall' || z.params.art === 'planter' || z.params.art === 'crate'));
   const hidden = new Set<number>();
   for (const z of covers) for (let y = z.y0; y <= z.y1; y++) for (let x = z.x0; x <= z.x1; x++) if (w.inb(x, y)) hidden.add(w.idx(x, y, z.l0));
@@ -460,7 +457,18 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       F.rect(cx - 0.15, cy - 0.015, cx + 0.15, cy + 0.015, z + 0.012, PAL.cover); F.rect(cx - 0.015, cy - 0.15, cx + 0.015, cy + 0.15, z + 0.012, PAL.cover);
     };
     // junctions where three or more ways meet get a crossing on each arm; a bend in one road gets none
-    const ways = lg.juncs.map(j => (j.ins.some(o => lg.segs[o].pts) ? 0 : new Set(j.ins.map(o => lg.segs[o].dir)).size));
+    // (the ways are the sides a road leaves the junction by, whichever way its traffic runs: two one-way roads crossing make four)
+    const ways = lg.juncs.map(j => {
+      if (j.ins.some(o => lg.segs[o].pts)) return 0;
+      let n = 0;
+      for (let d = 0; d < 4; d++) {
+        let arm = false;
+        if (d === 0 || d === 2) for (let x = j.x0; x <= j.x1 && !arm; x++) { const sg = lg.segAt(x + 0.5, (d === 0 ? j.y0 - 1 : j.y1 + 1) + 0.5, j.z); arm = !!sg && !sg.pts; }
+        else for (let y = j.y0; y <= j.y1 && !arm; y++) { const sg = lg.segAt((d === 1 ? j.x1 + 1 : j.x0 - 1) + 0.5, y + 0.5, j.z); arm = !!sg && !sg.pts; }
+        if (arm) n++;
+      }
+      return n;
+    });
     const crossing = new Set<number>();
     lg.juncs.forEach((j, ji) => {
       if (ways[ji] < 3) return;
@@ -505,7 +513,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         if (!nb || nb.pts) continue;
         const ex = cx + lx * 0.5, ey = cy + ly * 0.5; // the middle of the line the two lanes share
         // lanes that run the same way are parted by white dashes; lanes that run against each other, by a double yellow line
-        if (nb.dir === sg.dir) { if (!broad(cx, cy)) mark(ex, ey, dx, dy, -0.25, 0.25, -0.03, 0.03, zr, WHITE); }
+        if (nb.dir === sg.dir) mark(ex, ey, dx, dy, -0.25, 0.25, -0.03, 0.03, zr, WHITE);
         else if (nb.dir === ((sg.dir + 2) & 3) && sg.id < nb.id) for (const o of [-0.0525, 0.0525]) mark(ex + lx * o, ey + ly * o, dx, dy, -0.5, 0.5, -0.0175, 0.0175, zr, YELLOW);
       }
       const nWays = sg.to >= 0 ? ways[sg.to] : 0, held = sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields));
@@ -514,11 +522,16 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       if (sg.to >= 0 && (held || nWays >= 3)) { const a = sg.len - (zebra ? 1.12 : 0.08); mark(sg.ax + dx * a, sg.ay + dy * a, dx, dy, -0.06, 0.06, -0.47, 0.47, zOf(a), WHITE); }
       // arrows for the turns the lane allows, a little way back from the line
       const turnAt = sg.len - (zebra ? 3.3 : 2.3);
-      // (on a hand-placed map, only where there is a lane to choose: a road with one lane each way has no arrows, nor has a broad one)
+      // (on a hand-placed map, only where there is a lane to choose: a road with one lane each way has no arrows)
       const mid = sg.len / 2, beside = (k: number) => { const o = lg.segAt(sg.ax + dx * mid + lx * k, sg.ay + dy * mid + ly * k, zOf(mid) + 0.015); return !!o && o !== sg && !o.pts && o.dir === sg.dir; };
-      const choice = !manual || ((beside(1) || beside(-1)) && !broad(sg.ax + dx * mid, sg.ay + dy * mid));
+      const choice = !manual || beside(1) || beside(-1);
       if (nWays >= 3 && sg.len >= 7 && choice) {
         const turns = new Set(sg.out.map(c => lg.conns[c].turn));
+        // (two lanes side by side share the turns out, one plain arrow each, as the lab's junction has them: the kerb lane turns right, the other goes on, or left where there is no going on)
+        if (beside(1) || beside(-1)) {
+          const kerb = beside(1), keep = kerb ? (turns.has(TURN_RIGHT) ? TURN_RIGHT : TURN_STRAIGHT) : (turns.has(TURN_STRAIGHT) ? TURN_STRAIGHT : TURN_LEFT);
+          if (turns.has(keep)) { turns.clear(); turns.add(keep); }
+        }
         arrow(sg.ax + dx * turnAt, sg.ay + dy * turnAt, dx, dy, zOf(turnAt), turns.has(TURN_STRAIGHT) || turns.size === 0, turns.has(TURN_RIGHT), turns.has(TURN_LEFT));
         painted.add(cellOf(turnAt)); painted.add(cellOf(turnAt - 0.6)); painted.add(cellOf(turnAt + 0.6));
       }

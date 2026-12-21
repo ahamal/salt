@@ -1,5 +1,6 @@
 // Weapons: what is held, where the muzzle is, aim assist, and firing on foot and from vehicles.
 import { Shape } from './world';
+import { SIZE } from './tuning';
 import { angDiff, clamp, Rng } from './rng';
 import { DT, Char, Car, Proj, KIND_PLAYER, KIND_COP, PK_BULLET, PK_ROCKET, PK_FLAME, PK_GRENADE, PK_MOLOTOV, PK_SHELL } from './defs';
 import { Wp, WP_COUNT, WDEF } from './data/weapons';
@@ -88,7 +89,7 @@ export function bestWeapon(sim: Sim, c: Char) {
 }
 
 export function muzzle(sim: Sim, c: Char): [number, number, number] {
-  let ox = c.x + Math.cos(c.h) * 0.32, oy = c.y + Math.sin(c.h) * 0.32;
+  let ox = c.x + Math.cos(c.h) * 0.32 * SIZE, oy = c.y + Math.sin(c.h) * 0.32 * SIZE;
   const oz = c.z + 0.5;
   if (sim.world.solidAt(ox, oy, oz)) { ox = c.x; oy = c.y; }
   return [ox, oy, oz];

@@ -1,5 +1,6 @@
 // Character physics: thin edges never trap you, shoves respect them, jumps reach car roofs.
 import { World, Shape, Mat, Edge } from '../src/sim/world';
+import { CHAR_R, ROOF_BASE, SIZE } from '../src/sim/tuning';
 import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
@@ -50,7 +51,7 @@ function canLeave(sim: Sim, c: Char): boolean {
   }
   const { sim, c } = make(rails);
   put(c, 23.05, 20.5); step(sim, c, 1.0);
-  check('standing astride a rail, you are eased out of it', Math.abs(c.x - 23) >= 0.19, `x ${f(c.x)}`);
+  check('standing astride a rail, you are eased out of it', Math.abs(c.x - 23) >= CHAR_R - 0.01, `x ${f(c.x)}`);
   put(c, 22.2, 20.5); step(sim, c, 1.0, 1, 0);
   check('walking at a rail still stops you', c.x < 22.85 && c.x > 22.7, `x ${f(c.x)}`);
   put(c, 22.2, 20.5); step(sim, c, 1.2, 1, 0, { rollAt: 18 });
@@ -112,15 +113,15 @@ function canLeave(sim: Sim, c: Char): boolean {
   let peak = 0; c.input.jump = true; for (let i = 0; i < 60; i++) { sim.step(); c.input.jump = false; peak = Math.max(peak, c.z - G); }
   check('a standing jump rises about 0.8 of a block', peak > 0.75 && peak < 0.9, `peak ${f(peak)}`);
   const car = sim.addCar(1, 24, 20.5, G, Math.PI / 2); // a parked sedan, side on
-  const roof = G + 0.14 + CARS[1].hgt;
+  const roof = G + ROOF_BASE + CARS[1].hgt;
   put(c, 21.6, 20.5); step(sim, c, 0.72, 1, 0, { jumpAt: 14 }); c.vx = 0; step(sim, c, 0.5);
   check('a running jump lands on a parked car\'s roof', Math.abs(c.z - roof) < 0.02 && c.grounded && c.onCar === car.id, `z ${f(c.z)} roof ${f(roof)} x ${f(c.x)}`);
   put(c, 22.6, 20.5); step(sim, c, 0.6, 1, 0);
-  check('walking into a car does not climb it', c.z === G && c.x < 23.5, `x ${f(c.x)} z ${f(c.z)}`);
+  check('walking into a car does not climb it', c.z === G && c.x < 24 - CARS[1].wid / 2 - CHAR_R + 0.11, `x ${f(c.x)} z ${f(c.z)}`);
   // ride it
-  put(c, 24, 20.5); c.z = roof; car.vx = 0; car.vy = 3; const y0 = c.y;
+  put(c, 24, 20.5); c.z = roof; c.onCar = car.id; car.vx = 0; car.vy = 3; const y0 = c.y;
   for (let i = 0; i < 30; i++) { car.vy = 3; sim.step(); sim.events.length = 0; }
-  check('a moving car carries the person on its roof', c.y - y0 > 1 && c.onCar === car.id && Math.abs(c.z - (car.z + 0.14 + CARS[1].hgt)) < 0.05, `carried ${f(c.y - y0)} z ${f(c.z)}`);
+  check('a moving car carries the person on its roof', c.y - y0 > 1 && c.onCar === car.id && Math.abs(c.z - (car.z + ROOF_BASE + CARS[1].hgt)) < 0.05, `carried ${f(c.y - y0)} z ${f(c.z)}`);
   step(sim, c, 0.8, 1, 0);
   check('walking off the roof drops you to the ground', c.z === G && c.onCar === -1, `z ${f(c.z)}`);
 }
@@ -151,23 +152,24 @@ function canLeave(sim: Sim, c: Char): boolean {
 // ---- props are solid over their whole shape, and running into one slides you round it
 {
   const { sim, c } = make(() => {}, [{ type: PropT.Dumpster, x: 24, y: 20.5, z: G, h: 0 }, { type: PropT.Planter, x: 24, y: 25.5, z: G, h: 0 }]);
-  // nearest the character's centre gets to the dumpster's centre line (a bar from x 23.65 to 24.35) and to the planter
+  // nearest the character's centre gets to the dumpster's centre line (a bar half its length less half its width each way) and to the planter
+  const BAR = 0.35 * SIZE;
   const track = (secs: number, mx: number, my: number) => {
     let bar = 9, pl = 9;
     for (let i = 0; i < Math.round(secs * 60); i++) {
       step(sim, c, 1 / 60, mx, my);
-      bar = Math.min(bar, Math.hypot(c.x - Math.max(23.65, Math.min(24.35, c.x)), c.y - 20.5));
+      bar = Math.min(bar, Math.hypot(c.x - Math.max(24 - BAR, Math.min(24 + BAR, c.x)), c.y - 20.5));
       pl = Math.min(pl, Math.hypot(c.x - 24, c.y - 25.5));
     }
     return { bar, pl };
   };
   put(c, 21.5, 20.5); let m = track(2.0, 1, 0);
-  check('running at the end of a dumpster: never inside it', m.bar > 0.58, `closest ${f(m.bar)} (body 0.2 + half-width 0.4)`);
+  check('running at the end of a dumpster: never inside it', m.bar > 0.6 * SIZE - 0.02, `closest ${f(m.bar)} (body ${CHAR_R} + half-width ${0.4 * SIZE})`);
   check('and you slide round it and carry on', c.x > 25, `x ${f(c.x)}`);
   put(c, 24.1, 19.0); m = track(2.0, 0, 1);
-  check('running at its side: never inside it, and round you go', m.bar > 0.58 && c.y > 21.2, `closest ${f(m.bar)} y ${f(c.y)}`);
+  check('running at its side: never inside it, and round you go', m.bar > 0.6 * SIZE - 0.02 && c.y > 21.2, `closest ${f(m.bar)} y ${f(c.y)}`);
   put(c, 24, 23.5); m = track(2.0, 0, 1);
-  check('a planter is never walked on to or through', c.z === G && m.pl > 0.48, `closest ${f(m.pl)} z ${f(c.z)}`);
+  check('a planter is never walked on to or through', c.z === G && m.pl > 0.5 * SIZE - 0.02, `closest ${f(m.pl)} z ${f(c.z)}`);
   put(c, 24, 23.5); step(sim, c, 1.5);
   check('standing beside a prop does not move you', Math.abs(c.x - 24) < 0.01 && Math.abs(c.y - 23.5) < 0.01);
 }
@@ -205,13 +207,13 @@ function canLeave(sim: Sim, c: Char): boolean {
   put(c, 20.5, 20.5);
   let min = 9;
   for (let i = 0; i < 120; i++) { c.input.mx = 1; c.input.my = 0; sim.step(); sim.events.length = 0; min = Math.min(min, Math.hypot(ped.x - c.x, ped.y - c.y)); }
-  check('walking at a pedestrian never passes through them', min > 0.36, `closest ${f(min)}`);
+  check('walking at a pedestrian never passes through them', min > 2 * CHAR_R - 0.04, `closest ${f(min)}`);
   check('and you slide round and carry on', c.x > 22.6, `x ${f(c.x)}`);
   // a pedestrian walking into a standing player
   put(c, 20.5, 20.5); c.input.mx = 0; ped.x = 22; ped.y = 20.5;
   min = 9;
   for (let i = 0; i < 150; i++) { ped.x -= 0.02; sim.step(); sim.events.length = 0; min = Math.min(min, Math.hypot(ped.x - c.x, ped.y - c.y)); }
-  check('a pedestrian walking at you does not pass through you', min > 0.33 && ped.x > c.x, `closest ${f(min)}`);
+  check('a pedestrian walking at you does not pass through you', min > 2 * CHAR_R - 0.07 && ped.x > c.x, `closest ${f(min)}`);
   check('and gives more ground than you do', Math.abs(c.x - 20.5) < 1.2, `you moved ${f(Math.abs(c.x - 20.5))}`);
   // a roll goes through
   put(c, 20.5, 20.5); ped.x = 21.2; ped.y = 20.5;

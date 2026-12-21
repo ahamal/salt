@@ -288,7 +288,8 @@ export class Places {
     for (const u of [0, L.W - 1]) for (const v of [cv0, cv1]) this.blk(L.rect(u, v, u, v), G, 1, 17, id);
     const mv = (cv0 + cv1 + 1) / 2;
     for (let u = 1.5; u <= L.W - 1.5; u += L.W >= 6 ? 2 : 1.01) { const [x, y] = L.pt(u, mv); this.prop(PropT.FuelBarrel, x, y); }
-    if (L.W >= 6) { const [x, y] = L.pt(L.W / 2, L.D - kd - 0.6); this.park(x, y, L.along, CAR_TANKER); }
+    // (the tanker stands a clear block off the kiosk wall: at 0.6 its side was a tenth of a block from it and it could not pull away)
+    if (L.W >= 6) { const [x, y] = L.pt(L.W / 2, L.D - kd - (L.D - kd - 4 >= 2 ? 1.5 : 0.6)); this.park(x, y, L.along, CAR_TANKER); }
     const [px, py] = L.pt(0.5, L.D - kd - 0.5);
     this.zone('gas', name, r, [...this.mid(L.rect(0, cv0, L.W - 1, cv1)), G + 2], { px, py });
   }

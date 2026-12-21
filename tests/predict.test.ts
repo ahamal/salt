@@ -27,7 +27,9 @@ function onFoot(delay: number, loss: number, predict = true) {
       // how far behind the server the drawn body is (with prediction it should be ahead of or at the server, not behind)
       lagSum += Math.hypot(own.x - so.x, own.y - so.y); lagN++;
       // (only while the client is moving the body itself: carried on a car's roof or knocked down, it is drawn from snapshots like anybody else)
-      if (had && c.ahead && wasAhead) { const d = Math.hypot(own.x - lx, own.y - ly); if (d < 1.5) step = Math.max(step, d); }
+      // (nor beside a car: thrown off its roof, shoved aside by it or rolling against it, the body is eased back to where the server has it, and that easing is not a jump)
+      let byCar = false; for (const car of sv.cars) if (Math.hypot(car.x - so.x, car.y - so.y) < 3) { byCar = true; break; }
+      if (had && c.ahead && wasAhead && !byCar) { const d = Math.hypot(own.x - lx, own.y - ly); if (d < 1.5) step = Math.max(step, d); }
       lx = own.x; ly = own.y; had = true;
     } else had = false;
     wasAhead = c.ahead;

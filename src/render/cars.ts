@@ -8,6 +8,7 @@
 // against each other are joined into one, and everything is then drawn through the pools of
 // pool.ts, so that cars of a kind and colour share their draws.
 import * as THREE from 'three';
+import { SIZE } from '../sim/tuning';
 import type { Car } from '../sim/defs';
 import type { Sim } from '../sim/sim';
 import { CARS, CAR_BICYCLE, CAR_SCOOTER, CAR_POLICEBIKE } from '../sim/data/vehicles';
@@ -163,7 +164,7 @@ export class Cars {
     // The models have the driver's door on their left; the simulation has it on the other side
     // (doorPoint in src/sim/doors.ts), and what kerb a bus's doors face goes with it. So the
     // model is drawn mirrored, and what it is told about turning is mirrored to match.
-    art.group.scale.z = -1;
+    art.group.scale.set(SIZE, SIZE, -SIZE); // (and drawn at the size the simulation has it: see sim/tuning.ts)
     const g = new THREE.Group(), tilt = new THREE.Group();
     tilt.add(art.group); g.add(tilt);
     const view: CarView = { g, tilt, art, people, key, color, stage, burnt, speed: 0, accel: 0, steer: 0, at: -1, skidX: car.x, skidY: car.y };
@@ -205,7 +206,7 @@ export class Cars {
     v.g.rotation.y = -h;
     const s = car.sinkT > 0 ? Math.max(0.2, 1 - car.sinkT * 0.5) : 1; v.g.scale.set(s, s, s);
     // turned about its own middle, not about the road under it, so a roll does not dig it into the ground
-    const t = v.tilt, mid = 0.14 + def.hgt * 0.5;
+    const t = v.tilt, mid = 0.14 * SIZE + def.hgt * 0.5;
     t.rotation.set(-car.roll, 0, car.pitch);
     this.v.set(0, mid, 0).applyEuler(t.rotation);
     t.position.set(-this.v.x, mid - this.v.y, -this.v.z);

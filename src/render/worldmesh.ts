@@ -652,13 +652,14 @@ export function buildWorld(map: GameMap): WorldMeshes {
     if (!roof(cx, cy)) continue;
     // forward to the front edge of this roof, then as wide as the roof allows
     let k = 0; while (k < 12 && roof(cx + fx * (k + 1), cy + fy * (k + 1))) k++;
-    cx += fx * Math.max(0, k - 0.15); cy += fy * Math.max(0, k - 0.15);
+    // (to the middle of the roof's front cell, then back a little: clear of the parapet or rail along that edge)
+    cx += fx * (k - 0.2); cy += fy * (k - 0.2);
     let a0 = 0, a1 = 0;
     while (a0 < 5 && roof(cx - lx * (a0 + 0.5), cy - ly * (a0 + 0.5))) a0 += 0.5;
     while (a1 < 5 && roof(cx + lx * (a1 + 0.5), cy + ly * (a1 + 0.5))) a1 += 0.5;
     cx += lx * (a1 - a0) / 2; cy += ly * (a1 - a0) / 2;
     const text = zn.name.toUpperCase();
-    const bw = Math.max(1.6, Math.min(a0 + a1 - 0.2, 5, 1.5 + text.length * 0.3)), bh = bw < 2.4 ? 0.8 : 1.05, lean = 0.6;
+    const bw = Math.max(1.6, Math.min(a0 + a1 - 0.7, 5, 1.5 + text.length * 0.3)), bh = bw < 2.4 ? 0.8 : 1.05, lean = 0.6;
     const tex = signTexture(text, sg, bw / bh);
     const mats = ([0, 1, 2, 3].map(() => new THREE.MeshLambertMaterial({ color: 0x2b2f33 })) as THREE.Material[]).concat([new THREE.MeshBasicMaterial({ map: tex }), new THREE.MeshBasicMaterial({ map: tex })]);
     const tent = new THREE.Group();

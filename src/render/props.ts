@@ -9,6 +9,7 @@ import { Mat } from '../sim/world';
 import { PropT } from '../sim/data/props';
 import { makeProp } from './art/props';
 import { makeSign, makePlanter, makeBarrel, makeDumpster, makeBroken, makeBusStop, makePhoneBox, makePostBox, makeNewsBox, makeLounger, makeLifeguardTower } from './art/street';
+import { SIZE } from '../sim/tuning';
 import { makeConifer } from './art/ground';
 
 /** A model drawn many times over: each of its meshes becomes one instanced mesh, filled afresh whenever what is in view changes. */
@@ -67,7 +68,7 @@ export class PropViews {
   private cx = 1e9; private cy = 1e9; private cr = 0;
   /** Something has changed (a prop broken, pushed or put back): stamp them again. */
   dirty = true;
-  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private one = new THREE.Vector3(SIZE, SIZE, SIZE);
   constructor(private scene: THREE.Scene) {}
 
   /** Which stamp a prop is drawn with: its kind and look while whole, its broken self once broken, none (-1) when it is gone. */

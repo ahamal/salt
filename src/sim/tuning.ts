@@ -4,7 +4,14 @@
 import type { Zone } from './world';
 import { Hit, newHit, roundBoxContact } from './collide';
 
-export const CHAR_R = 0.2;
+/**
+ * How big everything that moves or stands is, against a block: people, vehicles, props and pickups, in how they are drawn
+ * and in what they collide as. At 1 a car was 0.8 to 1 block wide, and everything a map is made of is whole blocks, so
+ * every lane, gap and doorway was a tight fit. Lengths across the ground only: heights, speeds, ranges and jumps are in
+ * blocks as before, because maps are built round them.
+ */
+export const SIZE = 0.8;
+export const CHAR_R = 0.2 * SIZE;
 // Getting into a car, dragging its driver out first, and getting out all take a moment (seconds).
 // Rolling over. A car thrown into the air by a blast can be turned over. A landing within LAND_ROLL / LAND_PITCH of level is clean; past OVER the car
 // is on its roof, and after ROOF_FIRE seconds there it catches fire.
@@ -32,10 +39,10 @@ export const WRIGGLE = 0.9;
 /** Collision spin: the closing speed below which there is none, how strongly a blow turns a car, the fastest it may spin (rad/s), and how quickly tyres scrub it off. */
 export const SPIN_RAMP = 3;
 export const SPIN_MIN = 1.5, SPIN_GAIN = 0.42, SPIN_MAX = 5, SPIN_DAMP = 3.5;
-export const ROOF_BASE = 0.14, ROOF_STEP = 0.3;
+export const ROOF_BASE = 0.14 * SIZE, ROOF_STEP = 0.3;
 
 /** How much a car body's corners are rounded off when two cars meet, in blocks. */
-export const CORNER = 0.2;
+export const CORNER = 0.2 * SIZE;
 /** And when a car meets the world: much smaller, so the drawn corner shows past it by no more than 0.025. */
 export const CAR_ROUND = 0.06;
 export const BOX_HIT: Hit = newHit();

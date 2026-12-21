@@ -1,5 +1,6 @@
 // Car physics: walls, thin edges, shoves between cars, ground following, and a random-driving fuzz.
 import { World, Shape, Mat, Edge } from '../src/sim/world';
+import { CHAR_R } from '../src/sim/tuning';
 import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
@@ -118,7 +119,7 @@ for (const type of [1, 3, 7]) {
     const c0 = Math.cos(car.h), s0 = Math.sin(car.h), lx = (h.x - car.x) * c0 + (h.y - car.y) * s0, ly = -(h.x - car.x) * s0 + (h.y - car.y) * c0;
     const gapX = Math.abs(lx) - CARS[1].len / 2, gapY = Math.abs(ly) - CARS[1].wid / 2;
     const dist = gapX > 0 || gapY > 0 ? Math.hypot(Math.max(gapX, 0), Math.max(gapY, 0)) : Math.max(gapX, gapY);
-    deep = Math.max(deep, 0.2 - dist);
+    deep = Math.max(deep, CHAR_R - dist);
   }
   check('a person shoved by a slow car stays outside its body, corners included', deep < 0.06, `deepest ${f(deep)} blocks into the car's outline`);
 }

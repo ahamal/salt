@@ -1,4 +1,5 @@
 // Every vehicle: size, handling, toughness, what it looks like and what is special about it (docs/VEHICLES.md, docs/CITY_LIFE.md part 2).
+import { SIZE } from '../tuning';
 
 export interface CarDef {
   name: string; len: number; wid: number; hgt: number; max: number; accel: number; brake: number;
@@ -68,6 +69,9 @@ export const CARS: CarDef[] = [
   { name: 'Speedboat', len: 2.2, wid: 0.8, hgt: 0.4, max: 11.5, accel: 6.5, brake: 5, turn: 1.9, grip: 2.2, mass: 1.4, hp: 110, colors: [0xf5f1e6, 0xe74c3c, 0x2e86c1], weight: 0, body: 'boat', boat: true, open: true },
   { name: 'Dinghy', len: 1.3, wid: 0.6, hgt: 0.3, max: 6.5, accel: 5, brake: 5, turn: 2.6, grip: 2.6, mass: 0.5, hp: 60, colors: [0xf39c12, 0x7f8c8d], weight: 0, body: 'boat', boat: true, open: true },
 ];
+// (sizes are written above as they were drawn; in the game everything is SIZE of that: see sim/tuning.ts)
+for (const c of CARS) { c.len *= SIZE; c.wid *= SIZE; c.hgt *= SIZE; }
+
 
 export const CAR_SUV = 15, CAR_CONVERTIBLE = 16, CAR_LOWRIDER = 17, CAR_LIMO = 18, CAR_SCOOTER = 19, CAR_BOXTRUCK = 20, CAR_TANKER = 21, CAR_GARBAGE = 22,
   CAR_SCHOOLBUS = 23, CAR_ICECREAM = 24, CAR_NEWS = 25, CAR_ARMOURED = 26, CAR_AMBULANCE = 27, CAR_FIRE = 28, CAR_GUNTRUCK = 29, CAR_TOW = 30, CAR_FORKLIFT = 31,

@@ -1,5 +1,6 @@
 // Getting into and out of vehicles: doors, dragging drivers out, boats, and where people are put down.
 import { Mat, MOVER_CHAR } from './world';
+import { SIZE } from './tuning';
 import { DT, Input, Char, Car, KIND_PLAYER, KIND_PED } from './defs';
 import { CAR_AMBULANCE, CAR_TANK } from './data/vehicles';
 import { CARS } from './data/vehicles';
@@ -70,7 +71,8 @@ export function doorPoint(sim: Sim, car: Car, side: number, c: Char | null = nul
   if (side === 0) return c ? [c.x, c.y] : [car.x, car.y];
   const def = CARS[car.type];
   const fx = Math.cos(car.h), fy = Math.sin(car.h);
-  const out = side * (def.wid / 2 + 0.3), along = def.len * 0.05;
+  // (a lorry or a bus is got into at its cab, at the front; a car at its middle)
+  const out = side * (def.wid / 2 + 0.3 * SIZE), along = def.len * (def.len > 2.3 * SIZE && !def.heli && !def.boat ? 0.32 : 0.05);
   return [car.x + fx * along - fy * out, car.y + fy * along + fx * out];
 }
 

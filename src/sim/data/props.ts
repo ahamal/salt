@@ -1,4 +1,5 @@
 // Street props: lamp posts, bins, benches, barrels and the rest, and how each takes a knock.
+import { SIZE } from '../tuning';
 
 export enum PropT { Lamp, Sign, Bin, Bench, Hydrant, Planter, Bollard, Crate, Barrel, FuelBarrel, Dumpster, Cone, BusStop, PhoneBox, PostBox, NewsBox, Lounger, Conifer, Tower }
 
@@ -36,3 +37,6 @@ export const PROPS: PropDef[] = [
   { name: 'Conifer', cls: PC_SOLID, r: 0.3, box: [0.6, 2.0, 0.6], color: 0x2f6b2a, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
   { name: 'Lifeguard tower', cls: PC_SOLID, r: 0.75, box: [1.5, 2.1, 1.4], color: 0xf2efe6, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
 ];
+// (sizes are written above as they were drawn; in the game everything is SIZE of that: see sim/tuning.ts)
+for (const p of PROPS) { p.r *= SIZE; p.box = [p.box[0] * SIZE, p.box[1] * SIZE, p.box[2] * SIZE]; }
+

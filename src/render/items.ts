@@ -1,6 +1,7 @@
 // Things that lie about or fly about in the game, drawn with the models of the art direction
 // (src/render/art/items.ts): pickups, shots in flight, mines and oil on the road.
 import * as THREE from 'three';
+import { SIZE } from '../sim/tuning';
 import type { Sim } from '../sim/sim';
 import { PK_BULLET, PK_ROCKET, PK_GRENADE, PK_MOLOTOV, PK_SHELL, Proj } from '../sim/defs';
 import { CARS } from '../sim/data/vehicles';
@@ -41,7 +42,7 @@ export class Items {
       this.seen.add(pk.id);
       let a = this.pickups.get(pk.id);
       if (a && a.group.userData.type !== pk.type) { this.dropPickup(a); a = undefined; }
-      if (!a) { a = { ...makePickup(pk.type), lift: -1 }; a.group.userData.type = pk.type; this.scene.add(a.group); this.pickups.set(pk.id, a); }
+      if (!a) { a = { ...makePickup(pk.type), lift: -1 }; a.group.userData.type = pk.type; a.group.scale.setScalar(SIZE); this.scene.add(a.group); this.pickups.set(pk.id, a); }
       // a car standing over a pickup would swallow it: it rises to hover above the roof instead
       let lift = 0;
       for (const car of sim.cars) {
@@ -81,7 +82,7 @@ export class Items {
       const sp = Math.hypot(pr.vx, pr.vy, pr.vz) || 1;
       this.q.setFromUnitVectors(X, this.d.set(pr.vx / sp, pr.vz / sp, pr.vy / sp));
     }
-    st.put(this.m.compose(this.p.set(x, z, y), this.q, this.s.set(1, 1, 1)));
+    st.put(this.m.compose(this.p.set(x, z, y), this.q, this.s.set(SIZE, SIZE, SIZE)));
     return true;
   }
 

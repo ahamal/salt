@@ -3,6 +3,7 @@
 // pose is worked out from is something a network client is also sent about other people, so
 // somebody else's player moves the same as your own.
 import * as THREE from 'three';
+import { SIZE } from '../sim/tuning';
 import { Char, KIND_PLAYER, KIND_PED, KIND_COP } from '../sim/defs';
 import { PEOPLE } from '../sim/data/people';
 import { Wp, WDEF } from '../sim/data/weapons';
@@ -46,6 +47,7 @@ const HELD: Weapon[] = ['pistol', 'smg', 'shotgun', 'rocket', 'flamer', 'molotov
 /** Somebody new to draw: their figure, and for a player the ring under them and the outline that shows through walls. */
 export function makeCharArt(c: Char, models: Models, scene: THREE.Scene): THREE.Group {
   const g = new THREE.Group(), fig = new Figure(lookFor(c));
+  g.scale.setScalar(SIZE); // (the figure, its ring and whatever it carries: see sim/tuning.ts)
   g.add(fig.root);
   const who = c.kind === KIND_PED && c.ai && c.ai.role != null ? PEOPLE[c.ai.role] : null;
   if (who && who.name === 'Skater') models.part(g, 0.42, 0.03, 0.13, 0, 0.02, 0, 0x8e5a2b, false);

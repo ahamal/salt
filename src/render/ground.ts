@@ -12,6 +12,7 @@ import { Shape, Mat, DIRX, DIRY, rampT, rampDir } from '../sim/world';
 import type { GameMap } from '../sim/gamemap';
 import { LanePt, TURN_STRAIGHT, TURN_RIGHT, TURN_LEFT } from '../sim/lanes';
 import { CARS } from '../sim/data/vehicles';
+import { SIZE as K } from '../sim/tuning'; // what is painted on the ground is sized to the people and cars that use it
 import { PAL } from './art/palette';
 import { Build } from './art/shapes';
 import { makeShrub, makeFlowerBed } from './art/ground';
@@ -152,7 +153,8 @@ function surfaceTexture(m: number): { tex: THREE.Texture; tile: number } {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  return { tex, tile };
+  // (grain with no grid to keep to is as fine as the people are small; joints, bays, slabs and boards stay on the blocks)
+  return { tex, tile: ['road', 'stain', 'cobble', 'speckle', 'grass', 'sand'].includes(pat) ? tile * K : tile };
 }
 
 /** The faces of one surface: each corner carries where it is in the surface's picture, and a shade. */
@@ -433,15 +435,16 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     };
     /** An arrow painted in a lane, pointing along (ux, uy): straight on, and a branch to the right or left for each turn the lane allows. */
     const arrow = (cx: number, cy: number, ux: number, uy: number, zr: number, straight: boolean, right: boolean, left: boolean) => {
-      const P = frame(cx, cy, ux, uy, zr, E), F = flatAt(cx, cy);
+      const P0 = frame(cx, cy, ux, uy, zr, E), P = (a: number, b: number) => P0(a * K, b * K), F = flatAt(cx, cy);
       const q = (a0: number, a1: number, b0: number, b1: number) => F.quad(P(a0, b0), P(a0, b1), P(a1, b1), P(a1, b0), WHITE);
       q(-0.6, straight ? 0.14 : 0.05, -0.05, 0.05);
-      if (straight) F.tri(P(0.14, -0.18), P(0.14, 0.18), P(0.58, 0), WHITE);
+      // (one size of head on every arrow: 0.36 across its base, 0.3 from base to tip)
+      if (straight) F.tri(P(0.14, -0.18), P(0.14, 0.18), P(0.44, 0), WHITE);
       for (const sd of [right ? 1 : 0, left ? -1 : 0]) {
         if (!sd) continue;
         const a = straight ? -0.14 : 0;
-        q(a - 0.05, a + 0.05, sd > 0 ? 0.05 : -0.2, sd > 0 ? 0.2 : -0.05);
-        F.tri(P(a - 0.18, sd * 0.2), P(a + 0.18, sd * 0.2), P(a, sd * 0.44), WHITE);
+        q(a - 0.05, a + 0.05, sd > 0 ? 0.05 : -0.14, sd > 0 ? 0.14 : -0.05);
+        F.tri(P(a - 0.18, sd * 0.14), P(a + 0.18, sd * 0.14), P(a, sd * 0.44), WHITE);
       }
     };
     /** A round cover in the road, or a slotted drain at the kerb: the lab's (art/street.ts makeCover), laid flat. */
@@ -482,7 +485,8 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         for (const [x, y] of cells) {
           if (topM(x, y, l) !== Mat.Road) continue;
           crossing.add(w.i2(x, y));
-          for (const b of [-0.25, 0.25]) mark(x + 0.5, y + 0.5, DIRX[d], DIRY[d], -0.36, 0.36, b - 0.13, b + 0.13, j.z, WHITE);
+          // (three stripes to a block, each 0.17 wide and 0.58 long: the old two, 0.26 by 0.72, at the size people are now)
+          for (const b of [-1 / 3, 0, 1 / 3]) mark(x + 0.5, y + 0.5, DIRX[d], DIRY[d], -0.29, 0.29, b - 0.087, b + 0.087, j.z, WHITE);
         }
       }
     });
@@ -497,10 +501,10 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
           const nb = lg.segAt(px + lx, py + ly, LP.z + 0.015);
           if (!nb || nb === sg) continue;
           const nh = lg.headingAt(nb, lg.along(nb, px + lx, py + ly)), dot = Math.cos(nh) * hx + Math.sin(nh) * hy;
-          if (dot > 0.7) mark(px + lx * 0.5, py + ly * 0.5, hx, hy, -0.25, 0.25, -0.03, 0.03, LP.z, WHITE);
-          else if (dot < -0.7 && sg.id < nb.id) for (const o of [-0.0525, 0.0525]) mark(px + lx * (0.5 + o), py + ly * (0.5 + o), hx, hy, -0.52, 0.52, -0.0175, 0.0175, LP.z, YELLOW);
+          if (dot > 0.7) mark(px + lx * 0.5, py + ly * 0.5, hx, hy, -0.25 * K, 0.25 * K, -0.03 * K, 0.03 * K, LP.z, WHITE);
+          else if (dot < -0.7 && sg.id < nb.id) for (const o of [-0.0525 * K, 0.0525 * K]) mark(px + lx * (0.5 + o), py + ly * (0.5 + o), hx, hy, -0.52, 0.52, -0.0175 * K, 0.0175 * K, LP.z, YELLOW);
         }
-        if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) { lg.pointAt(sg, sg.len - 0.07, LP); mark(LP.x, LP.y, LP.hx, LP.hy, -0.06, 0.06, -0.45, 0.45, LP.z, WHITE); }
+        if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) { lg.pointAt(sg, sg.len - 0.07, LP); mark(LP.x, LP.y, LP.hx, LP.hy, -0.06 * K, 0.06 * K, -0.45, 0.45, LP.z, WHITE); }
         continue;
       }
       const dx = DIRX[sg.dir], dy = DIRY[sg.dir], lx = dy, ly = -dx; // (lx, ly): left of the way the lane runs
@@ -514,14 +518,14 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         if (!nb || nb.pts) continue;
         const ex = cx + lx * LW / 2, ey = cy + ly * LW / 2; // the middle of the line the two lanes share
         // lanes that run the same way are parted by white dashes; lanes that run against each other, by a double yellow line
-        if (nb.dir === sg.dir) mark(ex, ey, dx, dy, -0.25, 0.25, -0.03, 0.03, zr, WHITE);
-        else if (nb.dir === ((sg.dir + 2) & 3) && sg.id < nb.id) for (const o of [-0.0525, 0.0525]) mark(ex + lx * o, ey + ly * o, dx, dy, -0.5, 0.5, -0.0175, 0.0175, zr, YELLOW);
+        if (nb.dir === sg.dir) mark(ex, ey, dx, dy, -0.25 * K, 0.25 * K, -0.03 * K, 0.03 * K, zr, WHITE);
+        else if (nb.dir === ((sg.dir + 2) & 3) && sg.id < nb.id) for (const o of [-0.0525 * K, 0.0525 * K]) mark(ex + lx * o, ey + ly * o, dx, dy, -0.5, 0.5, -0.0175 * K, 0.0175 * K, zr, YELLOW);
       }
       const mid = sg.len / 2, beside = (k: number) => { const o = lg.segAt(sg.ax + dx * mid + lx * k * LW, sg.ay + dy * mid + ly * k * LW, zOf(mid) + 0.015); return !!o && o !== sg && !o.pts && o.dir === sg.dir; };
       const nWays = sg.to >= 0 ? ways[sg.to] : 0, held = sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields));
       const zebra = sg.len >= 1 && crossing.has(cellOf(sg.len - 0.5));
       // a stop line where the lane is held at a junction, behind the crossing if there is one
-      if (sg.to >= 0 && (held || nWays >= 3)) { const a = sg.len - (zebra ? 1.12 : 0.08); mark(sg.ax + dx * a, sg.ay + dy * a, dx, dy, -0.06, 0.06, -LW / 2 + 0.03, LW / 2 - 0.03, zOf(a), WHITE); }
+      if (sg.to >= 0 && (held || nWays >= 3)) { const a = sg.len - (zebra ? 1.12 : 0.08); mark(sg.ax + dx * a, sg.ay + dy * a, dx, dy, -0.06 * K, 0.06 * K, -LW / 2 + 0.03, LW / 2 - 0.03, zOf(a), WHITE); }
       // arrows for the turns the lane allows, a little way back from the line
       const turnAt = sg.len - (zebra ? 3.3 : 2.3);
       // (on a hand-placed map, only where there is a lane to choose: a road with one lane each way has no arrows)
@@ -554,10 +558,10 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     for (const s of map.parking) {
       if (s.type !== undefined && (CARS[s.type]?.heli || CARS[s.type]?.boat)) continue;
       const ux = Math.cos(s.h), uy = Math.sin(s.h);
-      // (a hand-placed map's bays are roomier: 1.3 by 2.6 for a car 0.85 by 1.8)
-      const bw = manual ? 0.65 : 0.445, bl = manual ? 1.3 : 1.15;
-      for (const b of [-bw, bw]) mark(s.x - uy * b, s.y + ux * b, ux, uy, -bl, bl, -0.025, 0.025, s.z, WHITE);
-      for (const a of [-bl + 0.025, bl - 0.025]) mark(s.x + ux * a, s.y + uy * a, ux, uy, -0.025, 0.025, -bw + 0.025, bw - 0.025, s.z, WHITE);
+      // (sized to what stands in it, with room round it: a bay for whatever car turns up is a sedan's)
+      const cd = CARS[s.type ?? 1], bw = cd.wid / 2 + 0.16, bl = cd.len / 2 + 0.22;
+      for (const b of [-bw, bw]) mark(s.x - uy * b, s.y + ux * b, ux, uy, -bl, bl, -0.025 * K, 0.025 * K, s.z, WHITE);
+      for (const a of [-bl + 0.02, bl - 0.02]) mark(s.x + ux * a, s.y + uy * a, ux, uy, -0.025 * K, 0.025 * K, -bw + 0.02, bw - 0.02, s.z, WHITE);
     }
 
     // ------------------------------------------------------------ car ramps: a yellow line down each open edge, and chevrons on a ramp that ends in the air

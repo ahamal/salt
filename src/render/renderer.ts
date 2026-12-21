@@ -34,6 +34,8 @@ const TILTS = [0.7, 0.62, 0.54, 0.46, 0.38, 0.3, 0.22, 0.14];
 // the sun: the way its light travels, the two directions across its shadow map, and how far off it stands
 const SUN_F = new THREE.Vector3(14, -34, 20).normalize(), SUN_R = new THREE.Vector3().crossVectors(SUN_F, new THREE.Vector3(0, 1, 0)).normalize(), SUN_U = new THREE.Vector3().crossVectors(SUN_R, SUN_F).normalize();
 const SUN_D = Math.hypot(14, 34, 20), SUN_T = new THREE.Vector3();
+/** People and cars are four-fifths the size they were (sim/tuning.ts SIZE): the camera comes in by as much, so they are the size on screen they always were and the ground is a quarter bigger round them. */
+const CAM_IN = 0.8;
 export class Renderer {
   three: THREE.WebGLRenderer;
   /** A camera set by hand from the console (window.__game.renderer.debugCam = { x, y, h, tilt }): where it looks, how far off it is, and how far it leans from straight down. */
@@ -221,7 +223,7 @@ export class Renderer {
       this.cam.z = lerp(this.cam.z, focus.z, 1 - Math.exp(-4 * dt));
       // close on foot, pulling back with speed in a car (the signature top-down zoom)
       // (further back still in a helicopter, to see where it is going and what is below)
-      const th = (focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) + (focus.flying ? 7 : 0) : 12.8) * this.tune.dist * (window.innerHeight < 520 ? 0.8 : 1); // (closer on a phone's short screen, where everything is drawn small)
+      const th = (focus.inCar ? 14.7 + Math.min(10.9, sp * 0.9) + (focus.flying ? 7 : 0) : 12.8) * CAM_IN * this.tune.dist * (window.innerHeight < 520 ? 0.8 : 1); // (closer on a phone's short screen, where everything is drawn small)
       this.cam.h = lerp(this.cam.h, th, 1 - Math.exp(-2.2 * dt));
       {
         // The camera has its own heading. It is not locked to the character: it eases

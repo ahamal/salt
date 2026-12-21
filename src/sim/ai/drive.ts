@@ -202,7 +202,8 @@ export function driveStep(sim: Sim, car: Car, d: Drive, max: number, careful: bo
       // is what is on this lane's own line ahead, measured along the lane.
       const ahead = g.along(bentLane, o.x, o.y) - myAlong;
       if (ahead < 0.3 || ahead > probe + od.len / 2) continue;
-      if (Math.abs(g.lateral(bentLane, o.x, o.y)) < (def.wid + od.wid) / 4 + 0.2) { blocked = true; break; }
+      // (in the way if this car would touch it going by: their half widths together, less a little for a near miss)
+      if (Math.abs(g.lateral(bentLane, o.x, o.y)) < (def.wid + od.wid) / 2 - 0.06) { blocked = true; break; }
       continue;
     }
     const ahead = dx * fx + dy * fy;

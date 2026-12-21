@@ -1,6 +1,7 @@
 // Test room for world model v2: every new block shape and edge type, checked
 // against the tables in docs/PHASE2_CITY_SPEC.md section 3.
 import { World, Shape, Mat, Edge, gripOf } from '../src/sim/world';
+import { SIZE } from '../src/sim/tuning';
 import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
@@ -201,7 +202,7 @@ const f = (n: number) => n.toFixed(2);
   // walking
   const sim = room(() => {}, [P(PropT.Planter, 13.5, 20.5)]);
   const c = put(sim, 11.5, 20.5); walk(sim, 1, 0, 1.4);
-  check('a character cannot walk through a planter', c.x < 13.3 || Math.abs(c.y - 20.5) > 0.4, `x ${f(c.x)} y ${f(c.y)}`);
+  check('a character cannot walk through a planter', c.x < 13.5 - 0.5 * SIZE + 0.1 || Math.abs(c.y - 20.5) > 0.5 * SIZE - 0.02, `x ${f(c.x)} y ${f(c.y)}`);
 }
 
 // ---- bot traversal course: stairs, a one-block gap, a rail

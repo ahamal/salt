@@ -41,6 +41,9 @@ interface Rec {
   hollow?: boolean;
 }
 /** A stretch of wall that shows: `n` cells along one side, from storey k0 up to k1, starting at cell (x, y) and running to the right as seen from outside. */
+/** Doors are drawn this much smaller than they were first sized: people are four-fifths the size they were (sim/tuning.ts SIZE), and a door is as big as the people who use it. */
+const DOOR_K = 1; // (a front is now drawn whole at the size of the people who use it: see `fit` where fronts are drawn)
+import { SIZE as FRONT } from '../sim/tuning';
 interface Run { rec: Rec; d: number; x: number; y: number; n: number; k0: number; k1: number; inside: boolean; top: boolean; front: boolean; sign: boolean; blank: boolean[] }
 
 /**
@@ -49,11 +52,18 @@ interface Run { rec: Rec; d: number; x: number; y: number; n: number; k0: number
  */
 class Fr {
   constructor(readonly b: Build, readonly lit: Build, readonly ox: number, readonly oy: number, readonly oz: number, readonly ux: number, readonly uz: number, readonly nx: number, readonly nz: number) {}
-  wx(a: number, o: number) { return this.ox + this.ux * a + this.nx * o; }
-  wz(a: number, o: number) { return this.oz + this.uz * a + this.nz * o; }
+  /**
+   * A front drawn at a size of its own: `sa` along and `sy` up are how big one unit of the drawing is, in blocks (the same
+   * number, so nothing is stretched). Where the storeys so drawn do not come to the wall's full height, what is left is
+   * `lift`: a plain band of wall over the ground floor, with everything from the first floor up (y from liftAt) raised by it.
+   */
+  sa = 1; sy = 1; lift = 0; liftAt = 0.955;
+  wx(a: number, o: number) { return this.ox + this.ux * a * this.sa + this.nx * o; }
+  wz(a: number, o: number) { return this.oz + this.uz * a * this.sa + this.nz * o; }
+  Y(y: number) { return this.oy + y * this.sy + (this.lift && y >= this.liftAt ? this.lift : 0); }
   /** Four corners, anticlockwise as seen from the side they face. */
   g(p0: P3, p1: P3, p2: P3, p3: P3, c: number, t = 1, bb = this.b) {
-    bb.quad(this.wx(p0[0], p0[2]), this.oy + p0[1], this.wz(p0[0], p0[2]), this.wx(p1[0], p1[2]), this.oy + p1[1], this.wz(p1[0], p1[2]), this.wx(p2[0], p2[2]), this.oy + p2[1], this.wz(p2[0], p2[2]), this.wx(p3[0], p3[2]), this.oy + p3[1], this.wz(p3[0], p3[2]), c, t);
+    bb.quad(this.wx(p0[0], p0[2]), this.Y(p0[1]), this.wz(p0[0], p0[2]), this.wx(p1[0], p1[2]), this.Y(p1[1]), this.wz(p1[0], p1[2]), this.wx(p2[0], p2[2]), this.Y(p2[1]), this.wz(p2[0], p2[2]), this.wx(p3[0], p3[2]), this.Y(p3[1]), this.wz(p3[0], p3[2]), c, t);
   }
   /** A flat rectangle on the wall, `o` proud of it. */
   q(a0: number, y0: number, a1: number, y1: number, o: number, c: number, t = 1, bb = this.b) { this.g([a0, y0, o], [a1, y0, o], [a1, y1, o], [a0, y1, o], c, t, bb); }
@@ -61,7 +71,7 @@ class Fr {
   p(a: number, y: number, sw: number, sh: number, c: number, o: number, bb = this.b) { this.q(a - sw / 2, y - sh / 2, a + sw / 2, y + sh / 2, o, c, 1, bb); }
   /** Something that stands out from the wall and is seen from above: its face, its top and its two ends. `ext` carries it round the corners of the block. */
   ledge(a0: number, a1: number, y0: number, y1: number, o: number, c: number, ext = false, o0 = 0) {
-    if (ext) { a0 -= o; a1 += o; }
+    if (ext) { a0 -= o / this.sa; a1 += o / this.sa; }
     this.q(a0, y0, a1, y1, o, c);
     this.g([a0, y1, o0], [a0, y1, o], [a1, y1, o], [a1, y1, o0], c);
     this.g([a1, y0, o0], [a1, y1, o0], [a1, y1, o], [a1, y0, o], c);
@@ -69,7 +79,7 @@ class Fr {
   }
   /** A box, by its middle and its sizes along, up and out. */
   box(a: number, y: number, o: number, sa: number, sy: number, so: number, c: number, t = 1) {
-    this.b.box(Math.abs(this.ux) * sa + Math.abs(this.nx) * so, sy, Math.abs(this.uz) * sa + Math.abs(this.nz) * so, this.wx(a, o), this.oy + y, this.wz(a, o), c, t === 1 ? undefined : { tone: t });
+    this.b.box(Math.abs(this.ux) * sa * this.sa + Math.abs(this.nx) * so, sy * this.sy, Math.abs(this.uz) * sa * this.sa + Math.abs(this.nz) * so, this.wx(a, o), this.Y(y), this.wz(a, o), c, t === 1 ? undefined : { tone: t });
   }
   /** A thin straight stroke on the wall from one point to another. */
   line(a0: number, y0: number, a1: number, y1: number, th: number, o: number, c: number) {
@@ -100,7 +110,7 @@ class Fr {
   }
   /** A door at street level: a leaf in a frame, a light over it, a step. */
   door(a: number, c: number, rim: number, o: { wd?: number; ht?: number; fan?: boolean; hood?: boolean; pane?: boolean } = {}) {
-    const wd = o.wd ?? 0.5, ht = o.ht ?? 0.78, fan = o.fan !== false;
+    const wd = (o.wd ?? 0.5) * DOOR_K, ht = (o.ht ?? 0.78) * DOOR_K, fan = o.fan !== false;
     this.p(a, (ht + (fan ? 0.16 : 0.04)) / 2, wd + 0.12, ht + (fan ? 0.16 : 0.04), rim, 0.026); this.p(a, ht / 2, wd, ht, c, 0.04);
     this.p(a + wd / 2 - 0.08, ht * 0.5, 0.03, 0.06, PAL.brass, 0.052);
     if (o.pane) this.p(a, ht * 0.66, wd * 0.56, ht * 0.4, GLASS_PALE, 0.052);
@@ -110,11 +120,12 @@ class Fr {
   }
   /** A pair of doors with a light over them and a lamp each side: the way in to a public building. */
   doors(a: number, c: number, rim: number) {
-    this.p(a, 0.47, 1.02, 0.94, rim, 0.026);
-    for (const s of [-1, 1]) { this.p(a + s * 0.21, 0.4, 0.4, 0.8, c, 0.04); this.p(a + s * 0.21, 0.52, 0.24, 0.36, GLASS_PALE, 0.052); this.p(a + s * 0.05, 0.38, 0.03, 0.12, PAL.brass, 0.058); }
-    this.p(a, 0.87, 0.82, 0.09, GLASS_PALE, 0.04);
-    for (const s of [-1, 1]) { this.box(a + s * 0.66, 0.7, 0.04, 0.05, 0.05, 0.08, DARK); this.box(a + s * 0.66, 0.79, 0.05, 0.09, 0.14, 0.1, 0xfff2c0); }
-    this.box(a, 0.025, 0.14, 1.5, 0.05, 0.28, STEP);
+    const D = DOOR_K;
+    this.p(a, 0.47 * D, 1.02 * D, 0.94 * D, rim, 0.026);
+    for (const s of [-1, 1]) { this.p(a + s * 0.21 * D, 0.4 * D, 0.4 * D, 0.8 * D, c, 0.04); this.p(a + s * 0.21 * D, 0.52 * D, 0.24 * D, 0.36 * D, GLASS_PALE, 0.052); this.p(a + s * 0.05 * D, 0.38 * D, 0.03, 0.12 * D, PAL.brass, 0.058); }
+    this.p(a, 0.87 * D, 0.82 * D, 0.09 * D, GLASS_PALE, 0.04);
+    for (const s of [-1, 1]) { this.box(a + s * 0.66 * D, 0.7 * D, 0.04, 0.05, 0.05, 0.08, DARK); this.box(a + s * 0.66 * D, 0.79 * D, 0.05, 0.09, 0.14, 0.1, 0xfff2c0); }
+    this.box(a, 0.025, 0.14, 1.5 * D, 0.05, 0.28, STEP);
   }
   /** A sloping awning over a shop: high at the wall, low at its outer edge, plain or striped, with a valance. */
   awning(a0: number, a1: number, y: number, out: number, c: number, striped: boolean) {
@@ -127,7 +138,8 @@ class Fr {
     const dx = doorAtEnd ? a1 - 0.3 : a0 + 0.3, w0 = doorAtEnd ? a0 + 0.1 : a0 + 0.6, w1 = doorAtEnd ? a1 - 0.6 : a1 - 0.1;
     this.q(w0 - 0.05, 0.16, w1 + 0.05, 0.86, 0.022, rim); this.q(w0, 0.21, w1, 0.81, 0.034, GLASS); this.q(w0, 0.21, w1, 0.81, 0.04, LIT, 1, this.lit);
     for (let i = 1, m = Math.max(1, Math.round((w1 - w0) / 0.7)); i < m; i++) this.p(w0 + ((w1 - w0) * i) / m, 0.51, 0.03, 0.6, rim, 0.046);
-    this.p(dx, 0.41, 0.4, 0.82, tone(c, 0.55), 0.034); this.p(dx, 0.55, 0.26, 0.3, GLASS_PALE, 0.046);
+    this.p(dx, 0.41 * DOOR_K, 0.4 * DOOR_K, 0.82 * DOOR_K, tone(c, 0.55), 0.034); this.p(dx, 0.55 * DOOR_K, 0.26 * DOOR_K, 0.3 * DOOR_K, GLASS_PALE, 0.046);
+    this.q(dx - 0.2 * DOOR_K, 0.82 * DOOR_K, dx + 0.2 * DOOR_K, 0.86, 0.03, rim); // (the frame carries on over the door to the head of the window beside it)
     this.box(dx, 0.02, 0.09, 0.56, 0.04, 0.18, STEP);
   }
   /** The board over a shop: a coloured board with a row of pale letters. */
@@ -272,7 +284,7 @@ function masonry(f: Fr, r: Run, s: Style, text: (f: Fr, t: string, a: number, y:
       if (g1 - g0 > 0.5) {
         f.q(g0, 0.14, g1, 0.9, 0.03, GLASS_PALE); f.q(g0, 0.14, g1, 0.9, 0.036, LIT, 1, f.lit); f.q(g0 - 0.05, 0.9, g1 + 0.05, 0.95, 0.045, rim); f.q(g0, 0.74, g1, 0.77, 0.042, rim);
         for (let i = 0; i <= np; i++) f.p(g0 + ((g1 - g0) * i) / np, 0.52, 0.05, 0.76, rim, 0.048);
-        if (g1 - g0 > 1.4) { f.p(mid, 0.42, 0.9, 0.84, GLASS, 0.056); f.p(mid, 0.42, 0.03, 0.84, rim, 0.066); for (const q of [-1, 1]) f.p(mid + q * 0.47, 0.42, 0.05, 0.84, DARK, 0.066); f.p(mid, 0.865, 0.99, 0.05, DARK, 0.066); f.box(mid, 0.02, 0.1, 1.2, 0.04, 0.2, STEP); doorA = mid; }
+        if (g1 - g0 > 1.4) { const D = DOOR_K; f.p(mid, 0.42 * D, 0.9 * D, 0.84 * D, GLASS, 0.056); f.p(mid, 0.42 * D, 0.03, 0.84 * D, rim, 0.066); for (const q of [-1, 1]) f.p(mid + q * 0.47 * D, 0.42 * D, 0.05, 0.84 * D, DARK, 0.066); f.p(mid, 0.865 * D, 0.99 * D, 0.05, DARK, 0.066); f.box(mid, 0.02, 0.1, 1.2, 0.04, 0.2, STEP); doorA = mid; }
       }
       for (let i = a0; i < a1; i++) taken.add(i);
     } else if (front && s.ground === 'rooms') {
@@ -441,7 +453,7 @@ function dinerCar(f: Fr, r: Run) {
   const g0 = 0.3, g1 = door >= 0 ? n - 1.15 : n - 0.3;
   f.q(g0, 0.51, g1, 0.9, 0.03, GLASS_PALE); f.q(g0, 0.51, g1, 0.9, 0.036, LIT, 1, f.lit); f.q(g0 - 0.04, 0.9, g1 + 0.04, 0.95, 0.045, M);
   for (let i = 0, m = Math.max(1, Math.round((g1 - g0) / 0.58)); i <= m; i++) f.p(g0 + ((g1 - g0) * i) / m, 0.705, 0.04, 0.39, M, 0.042);
-  if (door >= 0) { f.p(door + 0.5, 0.45, 0.52, 0.9, M, 0.05); f.p(door + 0.5, 0.43, 0.42, 0.86, RED, 0.062); f.p(door + 0.5, 0.58, 0.26, 0.36, GLASS_PALE, 0.074); f.box(door + 0.5, 0.02, 0.09, 0.8, 0.04, 0.18, STEP); }
+  if (door >= 0) { const D = DOOR_K; f.p(door + 0.5, 0.45 * D, 0.52 * D, 0.9 * D, M, 0.05); f.p(door + 0.5, 0.43 * D, 0.42 * D, 0.86 * D, RED, 0.062); f.p(door + 0.5, 0.58 * D, 0.26 * D, 0.36 * D, GLASS_PALE, 0.074); f.box(door + 0.5, 0.02, 0.09, 0.8, 0.04, 0.18, STEP); }
 }
 
 // ------------------------------------------------------------------------------------------------ landmarks, each drawn for itself
@@ -716,9 +728,9 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
   let into: THREE.Group = group;
   const text = (f: Fr, t: string, a: number, y: number, o: number, wd: number, ht: number, bg: number, fg: number, lit: boolean) => {
     if (!t || wd < 0.5) return;
-    const m = board(t, wd, ht, css(bg), css(fg), { lit, font: '900' });
+    const m = board(t, wd * f.sa, ht * f.sy, css(bg), css(fg), { lit, font: '900' });
     cutMat(m.material as THREE.Material);
-    m.position.set(f.wx(a, o), f.oy + y, f.wz(a, o)); m.rotation.y = Math.atan2(f.nx, f.nz);
+    m.position.set(f.wx(a, o), f.Y(y), f.wz(a, o)); m.rotation.y = Math.atan2(f.nx, f.nz);
     into.add(m); texts.push(m);
   };
   /** Words lying flat on a roof, read from the south. */
@@ -844,8 +856,21 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
     const BOX = [0xb03a2e, 0x2471a3, 0x239b56, 0xd68910, 0x7d3c98, 0xcaa20c], boxCols = [BOX[rec.seed % 6], BOX[(rec.seed * 5 + 2) % 6]];
     const fair = pickH([0xc0392b, 0x2471a3, 0xd68910, 0xe84393, 0x16a085, 0x7d3c98], hsh(rec.x0, rec.y0, 31));
     const SHED = 0x7d8a99;
-    for (const r of runs) {
-      const f = frame(r);
+    /**
+     * A front of windows and doors is drawn at the size people are (sim/tuning.ts SIZE), not a block to a storey: so a wall
+     * holds more windows than it has blocks, and more storeys where they come out whole. Along and up by the same number.
+     * The windows share the wall's length evenly, which may differ from that number by a few hundredths.
+     */
+    const fit = (f: Fr, r: Run): Run => {
+      const H = r.k1 - r.k0;
+      let M = Math.floor(H / FRONT + 1e-6), sc = FRONT, lift = 0;
+      if (H / FRONT - M >= 0.7) { M++; sc = H / M; } else lift = H - M * FRONT;
+      const m = Math.max(1, Math.round(r.n / sc));
+      f.sa = r.n / m; f.sy = sc; f.lift = lift;
+      return { ...r, n: m, k1: r.k0 + M, blank: Array.from({ length: m }, (_, j) => r.blank[Math.min(r.n - 1, Math.floor(((j + 0.5) * r.n) / m))]) };
+    };
+    for (const r0 of runs) {
+      const f = frame(r0), r = art === 'warehouse' || art === 'office' || !['clocktower', 'needle', 'crane', 'container', 'trailer', 'kiosk', 'wheel', 'stadium', 'carpark', 'shed'].includes(art) ? fit(f, r0) : r0;
       switch (art) {
         case 'clocktower': clockTower(f, r); break;
         case 'needle': needle(f, r); break;
@@ -875,6 +900,8 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         case 'office': if (officeKind === 1) masonry(f, r, style, text); else glassOffice(f, r, officeKind === 2, officeWall); break;
         default:
           if (art === 'hall' && rec.place === 'diner') { dinerCar(f, r); break; }
+          // (a gas station's canopy is a roof on posts: its edge is a plain band with the stripe round it, not a storey of windows)
+          if (rec.place === 'gas' && r.k0 > 0) { const H = r.k1 - r.k0; f.q(0, 0, r.n, H, 0, 0xf2efe6); f.ledge(0, r.n, H * 0.3, H * 0.7, 0.03, RED, true); break; }
           masonry(f, r, style, text);
       }
     }

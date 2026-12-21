@@ -318,27 +318,22 @@ export function updateChar(sim: Sim, c: Char) {
     }
   } else { mx = 0; my = 0; }
   let sp = c.speed;
-  // sprint and stamina (players and bots; other characters set their own speed)
+  // up to speed (players and bots): the same pace kept up, on the ground, in a fairly straight line, for a second
   c.sprinting = false;
   if (c.kind === KIND_PLAYER) {
-    if (inp.sprint && ml > 0.1 && !c.winded && c.grounded && c.rollT <= 0 && c.stunT <= 0 && !swim) {
-      c.sprinting = true;
-      sp = MOVE.sprint;
-      c.stamina -= DT / MOVE.sprintSecs;
-      c.stamDelay = MOVE.refillDelay;
-      if (c.stamina <= 0) { c.stamina = 0; c.winded = true; }
-    } else if (c.stamDelay > 0) c.stamDelay -= DT;
-    else if (c.stamina < 1) {
-      c.stamina = Math.min(1, c.stamina + DT / MOVE.refillSecs);
-      if (c.winded && c.stamina >= MOVE.windedUntil) c.winded = false;
+    const going = ml > 0.1 && c.grounded && c.rollT <= 0 && c.stunT <= 0 && !swim && c.climb === 0 && Math.hypot(c.vx, c.vy) > MOVE.run * 0.7;
+    if (!going) c.paceT = 0;
+    else {
+      const a = Math.atan2(my, mx);
+      if (c.paceT <= 0 || Math.abs(angDiff(a, c.paceA)) > MOVE.paceTurn) { c.paceA = a; c.paceT = DT; } else c.paceT += DT;
+      c.sprinting = c.paceT >= MOVE.paceSecs;
     }
   }
   if (swim) sp = MOVE.swim;
   // roll: a quick dodge that also carries you over a rail and puts out fire
-  if (rollEdge && !swim && c.kind === KIND_PLAYER && c.rollT <= 0 && c.rollCd <= 0 && c.grounded && c.stunT <= 0 && c.climb === 0 && c.stamina >= MOVE.rollCost * 0.5) {
+  if (rollEdge && !swim && c.kind === KIND_PLAYER && c.rollT <= 0 && c.rollCd <= 0 && c.grounded && c.stunT <= 0 && c.climb === 0) {
     c.rollT = MOVE.rollSecs; c.rollCd = MOVE.rollCooldown;
     c.rollA = ml > 0.1 ? Math.atan2(my, mx) : c.h;
-    c.stamina = Math.max(0, c.stamina - MOVE.rollCost); c.stamDelay = MOVE.refillDelay;
     c.burnT = 0;
   }
   if (c.rollT > 0) {
@@ -362,9 +357,12 @@ export function updateChar(sim: Sim, c: Char) {
       c.vy += (my * sp - c.vy) * a;
     }
     if (jumpEdge && c.stunT <= 0 && !swim) {
-      c.vz = c.sprinting ? MOVE.sprintJumpVz : MOVE.jumpVz; c.grounded = false; c.fallFrom = c.z; c.climb = 0;
-      const f = c.sprinting ? MOVE.sprintJumpSpeed : Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
-      const ja = c.sprinting && ml > 0.1 ? Math.atan2(my, mx) : c.h;
+      // (the long jump: for somebody up to speed. Whatever walks by the map's own paths asks for it outright where its way is over a gap,
+      //  with the input that used to be the sprint key: the gaps it is sent over are measured for this jump. No key of a player's sets it.)
+      const runJump = c.sprinting || (inp.sprint && ml > 0.1);
+      c.vz = runJump ? MOVE.sprintJumpVz : MOVE.jumpVz; c.grounded = false; c.fallFrom = c.z; c.climb = 0;
+      const f = runJump ? MOVE.sprintJumpSpeed : Math.max(Math.hypot(c.vx, c.vy), sp * 0.9);
+      const ja = runJump ? Math.atan2(my, mx) : c.h;
       c.vx = Math.cos(ja) * f; c.vy = Math.sin(ja) * f;
       // jumping off a moving car keeps its speed
       const under = c.onCar >= 0 ? sim.carMap.get(c.onCar) : undefined;
@@ -484,7 +482,7 @@ export function updateChar(sim: Sim, c: Char) {
   if (nextEdge) cycleWeapon(sim, c, inp.wnext);
   if (c.kind === KIND_PLAYER) reloadStep(sim, c, DT);
   const heavy = c.wp === Wp.Rocket || c.wp === Wp.Grenade || c.wp === Wp.Molotov;
-  if (inp.fire && !swim && c.stunT <= 0 && c.climb === 0 && c.rollT <= 0 && !(c.sprinting && heavy) && canAttack(sim, c)) {
+  if (inp.fire && !swim && c.stunT <= 0 && c.climb === 0 && c.rollT <= 0 && canAttack(sim, c)) {
     if (c.wp === Wp.Electro) fireElectro(sim, c);
     else if (c.cd <= 0 && loaded(c)) fireChar(sim, c);
   }
@@ -516,13 +514,13 @@ function climbOut(sim: Sim, c: Char, dx: number, dy: number): boolean {
   return false;
 }
 
-/** a, sprinting, has run into b (n points from a to b). True if it was a tackle. */
+/** a, up to speed, has run into b (n points from a to b). True if it was a tackle. */
 function tackle(sim: Sim, a: Char, b: Char, nx: number, ny: number): boolean {
   if (a.kind !== KIND_PLAYER || !a.sprinting || a.tackleCd > 0 || b.stunT > 0 || b.invulnT > 0 || !b.grounded || sim.sameTeam(a.player, b.player)) return false;
   const sp = Math.hypot(a.vx, a.vy);
-  if (sp < MOVE.sprint * 0.8 || (a.vx * nx + a.vy * ny) / sp < 0.6) return false;
+  if (sp < MOVE.run * 0.8 || (a.vx * nx + a.vy * ny) / sp < 0.6) return false;
   if (a.player >= 0) sim.players[a.player].tackles++;
-  a.tackleCd = 1.5; a.stamina = Math.max(0, a.stamina - 0.25); a.stamDelay = MOVE.refillDelay;
+  a.tackleCd = 1.5; a.paceT = 0;
   b.stunT = 0.8; b.vx = a.vx * 0.9; b.vy = a.vy * 0.9;
   a.vx *= 0.35; a.vy *= 0.35;
   sim.events.push({ t: 'crash', x: b.x, y: b.y, z: b.z, v: 2 });
@@ -575,7 +573,7 @@ export function slideRound(sim: Sim, c: Char, nx: number, ny: number, dflt = c.i
   const tx = -ny, ty = nx;
   const lean = mx * tx + my * ty;
   const side = c.slideT > 0 && c.slide !== 0 ? c.slide : Math.abs(lean) > 0.15 ? Math.sign(lean) : dflt;
-  const run = (c.sprinting ? MOVE.sprint : c.speed) * DT * into * 0.85;
+  const run = c.speed * DT * into * 0.85;
   for (const sd of [side, -side]) {
     const sx = c.x + tx * sd * run, sy = c.y + ty * sd * run;
     if (canMove(sim, c, sx, sy)) { c.x = sx; c.y = sy; c.slide = sd; c.slideT = 2; break; }

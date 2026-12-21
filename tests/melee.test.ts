@@ -9,7 +9,7 @@ function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 
 const map = loadMap('roadtest');
 
 /** Two players alone on open ground, 4 blocks apart along x; the first runs at the second. */
-function scene(mode: 'dm' | 'tdm', sprint: boolean) {
+function scene(mode: 'dm' | 'tdm', gap: number) {
   const sim = new Sim(map, { ...defaultCfg(), mode, human: false, bots: 2, seats: 2, copCap: 0, seed: 9, timeLimit: 1e9 });
   sim.seatTake(0, 'A'); sim.seatTake(1, 'B');
   if (mode === 'tdm') { sim.players[1].team = 0; }
@@ -23,28 +23,28 @@ function scene(mode: 'dm' | 'tdm', sprint: boolean) {
     if (ok) { S = { x: x + 0.5, y: y + 0.5, z }; break find; }
   }
   const a = sim.playerChar(sim.players[0])!, b = sim.playerChar(sim.players[1])!;
-  a.x = S.x; a.y = S.y; a.z = S.z; b.x = S.x + 4; b.y = S.y; b.z = S.z; a.invulnT = b.invulnT = 0;
+  a.x = S.x; a.y = S.y; a.z = S.z; b.x = S.x + gap; b.y = S.y; b.z = S.z; a.invulnT = b.invulnT = 0;
   let hit = 0, down = 0;
   for (let t = 0; t < 150; t++) {
     for (const c of sim.chars) if (c !== a && c !== b && !c.dead) sim.removeChar(c);
     for (const c of sim.cars) if (!c.dead) sim.removeCar(c);
-    const i = emptyInput(); i.mx = 1; i.sprint = sprint; a.input = i; b.input = emptyInput();
+    const i = emptyInput(); i.mx = 1; a.input = i; b.input = emptyInput();
     sim.step();
     if (b.stunT > down) down = b.stunT;
     hit = 100 - b.hp;
   }
-  const res = { hit, down, stamina: a.stamina, bx: b.x - (S.x + 4) };
+  const res = { hit, down, stamina: a.stamina, bx: b.x - (S.x + gap) };
   sim.restoreWorld();
   return res;
 }
 {
-  const r = scene('dm', true);
-  check('sprinting into somebody knocks them down and hurts a little', r.down > 0.6 && r.hit > 5 && r.hit < 30, `down for ${r.down.toFixed(2)} s, ${r.hit.toFixed(0)} damage, carried ${r.bx.toFixed(2)} blocks`);
-  check('and takes it out of the runner', r.stamina < 0.75, `stamina ${r.stamina.toFixed(2)}`);
-  const w = scene('dm', false);
-  check('walking into them does not', w.down === 0 && w.hit === 0, `down ${w.down}, damage ${w.hit}`);
-  const t = scene('tdm', true);
-  check('nor does sprinting into a team-mate', t.down === 0 && t.hit === 0, `down ${t.down}, damage ${t.hit}`);
+  // (a second at full pace in a straight line is what it takes: seven blocks is a run-up of nearly two; two blocks is not one)
+  const r = scene('dm', 7);
+  check('running into somebody at full pace knocks them down and hurts a little', r.down > 0.6 && r.hit > 5 && r.hit < 30, `down for ${r.down.toFixed(2)} s, ${r.hit.toFixed(0)} damage, carried ${r.bx.toFixed(2)} blocks`);
+  const w = scene('dm', 2);
+  check('from a start two blocks away it does not', w.down === 0 && w.hit === 0, `down ${w.down}, damage ${w.hit}`);
+  const t = scene('tdm', 7);
+  check('nor does running into a team-mate', t.down === 0 && t.hit === 0, `down ${t.down}, damage ${t.hit}`);
 }
 {
   // the path shown for a throw is the path the grenade takes

@@ -174,7 +174,7 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
   if (wp === Wp.Pistol || wp === Wp.SMG || wp === Wp.Shotgun) {
     for (let i = 0; i < d.pellets; i++) {
       const sp = d.speed * r.range(0.9, 1.1);
-      const p = addProj(sim, PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * loose * (c.sprinting ? 2 : 1), sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp);
+      const p = addProj(sim, PK_BULLET, ox, oy, oz, aim + (r.next() - 0.5) * 2 * d.spread * loose, sp, d.life, d.dmg * mul, by, c.id, srcCar, slope * sp);
       p.max = d.life; p.shot = shot;
     }
   } else if (wp === Wp.Rocket) {

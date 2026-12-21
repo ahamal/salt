@@ -36,13 +36,13 @@ const N = -Math.PI / 2, S = Math.PI / 2, E = 0, WEST = Math.PI;
 const BOAT = 34;
 
 /** A building: where, how many storeys, its wall colour, its art, the side its front is on (0 north, 1 east, 2 south, 3 west). Never less than two blocks between two of them, unless they share a wall. */
-const BUILDINGS: { name: string; r: Rect; h: number; tint: number; art: string; front: number; place?: string; sign?: string }[] = [
+const BUILDINGS: { name: string; r: Rect; h: number; tint: number; art: string; front: number; place?: string; sign?: string; /** its roof can be reached: it gets a rail, and nothing is drawn standing on it */ play?: boolean }[] = [
   // north-west: a row on the middle street (with an alley through it), a back lane, a row on the north street
   { name: 'Tenement', r: R(11, 18, 16, 22), h: 3, tint: 2, art: 'tenement', front: 2 },
   { name: 'Townhouse', r: R(17, 18, 21, 22), h: 2, tint: 5, art: 'townhouse', front: 2 },
   { name: 'Corner Shop', r: R(24, 18, 28, 22), h: 2, tint: 7, art: 'shops', front: 2, sign: 'CORNER SHOP' },
   { name: 'Office', r: R(11, 11, 17, 15), h: 4, tint: 3, art: 'office', front: 0 },
-  { name: 'Store', r: R(20, 11, 28, 15), h: 2, tint: 6, art: 'warehouse', front: 0, sign: 'STORE' },
+  { name: 'Store', r: R(20, 11, 28, 15), h: 2, tint: 6, art: 'warehouse', front: 0, sign: 'STORE', play: true }, // (the ladder in the back lane goes up to its roof)
   // north: the hall on the square
   { name: 'Town Hall', r: R(35, 18, 39, 22), h: 2, tint: 0, art: 'hall', front: 2, place: 'cityhall', sign: 'TOWN HALL' },
   // north-east: the places, one of each, and a block of flats
@@ -106,7 +106,7 @@ const TREES: [number, number][] = [[37, 30], [40, 30], [46, 30], [51, 39]];
 export const micro: Recipe = {
   id: 'micro',
   title: 'The Yard',
-  players: [1, 8],
+  players: [1, 12],
   hidden: true,
   build: () => {
     const c = new City(W, H, 12, 7, G);
@@ -148,8 +148,8 @@ export const micro: Recipe = {
 
     // ---------------------------------------------------------------- buildings and cover
     for (const b of BUILDINGS) {
-      c.building(b.r, b.h, b.tint, { access: 'none', roof: false });
-      w.zones.push({ type: 'deco', name: b.name, x0: b.r.x0, y0: b.r.y0, x1: b.r.x1, y1: b.r.y1, l0: G, l1: G + b.h, params: { kind: 'block', art: b.art, storeys: b.h, front: b.front, play: 0, seed: (b.r.x0 * 31 + b.r.y0 * 17) % 97, ...(b.place ? { place: b.place } : {}), ...(b.sign ? { sign: b.sign } : {}) } });
+      c.building(b.r, b.h, b.tint, { access: 'none', roof: !!b.play });
+      w.zones.push({ type: 'deco', name: b.name, x0: b.r.x0, y0: b.r.y0, x1: b.r.x1, y1: b.r.y1, l0: G, l1: G + b.h, params: { kind: 'block', art: b.art, storeys: b.h, front: b.front, play: b.play ? 1 : 0, seed: (b.r.x0 * 31 + b.r.y0 * 17) % 97, ...(b.place ? { place: b.place } : {}), ...(b.sign ? { sign: b.sign } : {}) } });
     }
     for (const cv of COVERS) {
       const r = cv.r;
@@ -162,6 +162,13 @@ export const micro: Recipe = {
       });
     }
     for (const [x, y] of TREES) c.tree(x, y);
+
+    // ---------------------------------------------------------------- the Store's saw-tooth roof, which can be walked: four teeth, each two blocks long,
+    // rising 0.6 at its west end (a step to jump) and sloping down to the roof at its east. A flat walk is left along the south and east edges.
+    { const st = BUILDINGS.find(q => q.name === 'Store')!, l = G + st.h;
+      for (let y = st.r.y0; y <= st.r.y1 - 1; y++) for (let x = st.r.x0; x + 1 <= st.r.x1 - 1; x += 2) {
+        w.setSlope(x, y, l, 0.6, 0.3, 0.3, 0.6, Mat.MetalDeck); w.setSlope(x + 1, y, l, 0.3, 0, 0, 0.3, Mat.MetalDeck);
+      } }
 
     // ---------------------------------------------------------------- the gravel yard: a shed to drive through, and a gas station
     const SHED = R(59, 29, 64, 35), GAS = R(67, 29, 76, 40);
@@ -186,7 +193,7 @@ export const micro: Recipe = {
 
     // ---------------------------------------------------------------- sockets
     const map = c.finish({ spawns: 0, street: 0, roof: 0, high: 0, car: 0 });
-    map.spawns = [[15.5, 28.5, E], [47.5, 28.5, WEST], [10.5, 34.5, E], [20.5, 16.5, E], [41.5, 14.5, E], [20.5, 35.5, N], [46.5, 32.5, WEST], [70.5, 16.5, WEST]].map(([x, y, h]) => ({ x, y, z: G, h }));
+    map.spawns = [[15.5, 28.5, E], [47.5, 28.5, WEST], [10.5, 34.5, E], [20.5, 16.5, E], [41.5, 14.5, E], [20.5, 35.5, N], [46.5, 32.5, WEST], [70.5, 16.5, WEST], [12.5, 23.5, E], [25.5, 28.5, WEST], [38.5, 28.5, E], [50.5, 23.5, WEST]].map(([x, y, h]) => ({ x, y, z: G, h }));
     const spots: Spot[] = [
       { x: 51.5, y: 16.5, z: G, cat: 'street', type: Wp.Shotgun, secs: 20 }, { x: 21.5, y: 35.5, z: G, cat: 'street', type: Wp.SMG, secs: 20 },
       { x: 45.5, y: 16.5, z: G + 1, cat: 'street', type: PT.Health, secs: 20 }, { x: 43.5, y: 39.5, z: G, cat: 'street', type: Wp.Rocket, secs: 20 },

@@ -88,6 +88,8 @@ const HOLD: Record<string, { at: [number, number, number]; r: [number, number, n
   rocket: { at: [0.06, 0.25, 0.17], r: [0.1, -0.07, 0], l: [0.17, -0.07, -0.06], kick: 0.08, rock: 5, back: 0.18 },
 };
 
+/** How far the end of each gun's barrel is from where it is held, along the gun. */
+const TIP: Partial<Record<Weapon, number>> = { pistol: 0.13, smg: 0.25, shotgun: 0.32, rocket: 0.25, flamer: 0.28, electro: 0.24 };
 function weaponMesh(w: Weapon, mat: THREE.Material): THREE.Mesh | null {
   const b = new Build(), G = PAL.gun, L = PAL.gunLight;
   switch (w) {
@@ -215,6 +217,14 @@ export class Figure {
   /** Let go of what is in the throwing hand. */
   throwNow() { this.throwT = 0; }
   /** Hit by something coming from this direction (against the way they face). */
+  /** Where the end of the barrel is, in the world, as the figure is posed now. False if nothing with a barrel is held. */
+  muzzleWorld(out: THREE.Vector3): boolean {
+    const len = TIP[this.weapon];
+    if (!len) return false;
+    this.gunG.updateWorldMatrix(true, false);
+    this.gunG.localToWorld(out.set(len, 0.02, 0));
+    return true;
+  }
   flinch(fromA: number) { this.flinchT = 0.1; this.flinchA = fromA; this.flashT = 0.06; }
 
   update(dt: number) {

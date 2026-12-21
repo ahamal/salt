@@ -98,6 +98,7 @@ export class PropViews {
     for (const s of this.stamps.values()) s.begin();
     for (const p of props) {
       if (Math.abs(p.x - x) > r || Math.abs(p.y - y) > r) continue;
+      if (p.type === PropT.SignalPole) continue; // (drawn with the traffic lights: render/worldmesh.ts)
       const k = this.slot(p, world), s = k >= 0 ? this.stamps.get(k) : undefined;
       if (!s) continue;
       // (broken, it lies where it fell: a client is not told which way it was knocked, so each lies its own way)

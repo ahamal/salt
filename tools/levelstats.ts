@@ -36,7 +36,7 @@ const districtAt = (x: number, y: number) => { for (const z of w.zones) if (z.ty
     else open++;
   }
   console.log(`== ${id}: ${w.w} x ${w.h} blocks; land ${land} (${(land / (w.w * w.h) * 100).toFixed(0)}%), of it buildings ${(built / land * 100).toFixed(0)}%, road ${(road / land * 100).toFixed(0)}%, other open ground ${(open / land * 100).toFixed(0)}%`);
-  console.log(`   land per player at ${seats} players: ${(land / seats).toFixed(0)} blocks; edge to edge on foot ${(Math.sqrt(land) / MOVE.run).toFixed(0)} s running, ${(Math.sqrt(land) / MOVE.sprint).toFixed(0)} s sprinting`);
+  console.log(`   land per player at ${seats} players: ${(land / seats).toFixed(0)} blocks; edge to edge on foot ${(Math.sqrt(land) / MOVE.run).toFixed(0)} s running`);
   // open runs: from every street-level open cell, how far one can see along the four axes
   const clear = (x: number, y: number) => w.inb(x, y) && w.topLevel(x, y) === G - 1 && w.mat[w.idx(x, y, G - 1)] !== Mat.Water;
   const runs: number[] = [];

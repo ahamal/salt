@@ -1,7 +1,7 @@
 // Street props: lamp posts, bins, benches, barrels and the rest, and how each takes a knock.
 import { SIZE } from '../tuning';
 
-export enum PropT { Lamp, Sign, Bin, Bench, Hydrant, Planter, Bollard, Crate, Barrel, FuelBarrel, Dumpster, Cone, BusStop, PhoneBox, PostBox, NewsBox, Lounger, Conifer, Tower }
+export enum PropT { Lamp, Sign, Bin, Bench, Hydrant, Planter, Bollard, Crate, Barrel, FuelBarrel, Dumpster, Cone, BusStop, PhoneBox, PostBox, NewsBox, Lounger, Conifer, Tower, SignalPole }
 
 export const PC_SOLID = 0, PC_BREAK = 1, PC_PUSH = 2, PC_VOLATILE = 3;
 
@@ -36,6 +36,8 @@ export const PROPS: PropDef[] = [
   { name: 'Sun lounger', cls: PC_PUSH, r: 0.3, box: [0.9, 0.35, 0.4], color: 0xf2efe6, breakAt: 0, slow: 0, dmg: 0, mass: 0.08 },
   { name: 'Conifer', cls: PC_SOLID, r: 0.3, box: [0.6, 2.0, 0.6], color: 0x2f6b2a, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
   { name: 'Lifeguard tower', cls: PC_SOLID, r: 0.75, box: [1.5, 2.1, 1.4], color: 0xf2efe6, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
+  // (a traffic light's post: never in a map's list. The simulation stands one wherever the lane graph has a signal, and the lights are drawn there)
+  { name: 'Signal post', cls: PC_SOLID, r: 0.11, box: [0.12, 2.4, 0.12], color: 0x2b2f33, breakAt: 0, slow: 0, dmg: 0, mass: 0 },
 ];
 // (sizes are written above as they were drawn; in the game everything is SIZE of that: see sim/tuning.ts)
 for (const p of PROPS) { p.r *= SIZE; p.box = [p.box[0] * SIZE, p.box[1] * SIZE, p.box[2] * SIZE]; }

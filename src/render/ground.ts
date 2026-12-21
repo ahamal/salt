@@ -38,6 +38,8 @@ const PATTERN: Record<number, string> = {
   [Mat.Pool]: 'pool', [QUAY]: 'quay',
 };
 
+/** How far road paint is faded towards the road's colour: 0 fresh, 1 gone. */
+const PAINT_WEAR = 0.4;
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const tone = (c: number, k: number) => (Math.min(255, Math.round(((c >> 16) & 255) * k)) << 16) | (Math.min(255, Math.round(((c >> 8) & 255) * k)) << 8) | Math.min(255, Math.round((c & 255) * k));
 function rng(seed: number) { let s = (seed * 9301 + 49297) % 2147483647; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
@@ -425,7 +427,9 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     }
 
     // ------------------------------------------------------------ paint on the roads, from the lane graph
-    const lg = map.lanes, E = 0.008, WHITE = PAL.paint, YELLOW = PAL.paintYellow;
+    // (road paint is worn: each colour is taken two fifths of the way to the road's own, so that it marks the road without shouting)
+    const worn = (c: number) => { const r = PAL.road, k = PAINT_WEAR, ch = (sh: number) => Math.round(((c >> sh) & 255) * (1 - k) + ((r >> sh) & 255) * k); return (ch(16) << 16) | (ch(8) << 8) | ch(0); };
+    const lg = map.lanes, E = 0.008, WHITE = worn(PAL.paint), YELLOW = worn(PAL.paintYellow);
     const hAt = (x: number, y: number, zr: number) => { const g = w.surface(x, y, zr + 0.6); return Math.abs(g - zr) < 1.2 ? g : zr; };
     /** Points on the road round (cx, cy), measured along the way (ux, uy) and across it to the right; each takes the height of the road under it. */
     const frame = (cx: number, cy: number, ux: number, uy: number, zr: number, lift: number) => (a: number, b: number) => { const x = cx + ux * a - uy * b, y = cy + uy * a + ux * b; return [x, y, hAt(x + (cx - x) * 0.04, y + (cy - y) * 0.04, zr) + lift]; };
@@ -461,16 +465,28 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     };
     // junctions where three or more ways meet get a crossing on each arm; a bend in one road gets none
     // (the ways are the sides a road leaves the junction by, whichever way its traffic runs: two one-way roads crossing make four)
-    const ways = lg.juncs.map(j => {
-      if (j.ins.some(o => lg.segs[o].pts)) return 0;
-      let n = 0;
+    const arms = lg.juncs.map(j => {
+      const out: number[] = [];
+      if (j.ins.some(o => lg.segs[o].pts)) return out;
       for (let d = 0; d < 4; d++) {
         let arm = false;
         if (d === 0 || d === 2) for (let x = j.x0; x <= j.x1 && !arm; x++) { const sg = lg.segAt(x + 0.5, (d === 0 ? j.y0 - 1 : j.y1 + 1) + 0.5, j.z); arm = !!sg && !sg.pts; }
         else for (let y = j.y0; y <= j.y1 && !arm; y++) { const sg = lg.segAt((d === 1 ? j.x1 + 1 : j.x0 - 1) + 0.5, y + 0.5, j.z); arm = !!sg && !sg.pts; }
-        if (arm) n++;
+        if (arm) out.push(d);
       }
-      return n;
+      return out;
+    });
+    const ways = arms.map(a => a.length);
+    // a road that turns a corner carries its lines round it: the double line down its middle and the dashes between its
+    // lanes, each a quarter circle about the inside of the bend
+    lg.juncs.forEach((j, ji) => {
+      const a = arms[ji], S = j.x1 - j.x0 + 1;
+      if (a.length !== 2 || (a[0] + a[1]) % 2 === 0 || S !== j.y1 - j.y0 + 1 || S < 2) return;
+      const east = a.includes(1), south = a.includes(2), cx = east ? j.x1 + 1 : j.x0, cy = south ? j.y1 + 1 : j.y0, ux = east ? -1 : 1, uy = south ? -1 : 1;
+      const at = (r: number, t: number, len: number, hw: number, col: number) => mark(cx + ux * r * Math.cos(t), cy + uy * r * Math.sin(t), -ux * Math.sin(t), uy * Math.cos(t), -len / 2, len / 2, -hw, hw, j.z, col);
+      const N = 6 * S;
+      for (let k = 0; k < N; k++) for (const o of [-0.0525 * K, 0.0525 * K]) at(S / 2 + o, ((k + 0.5) / N) * Math.PI / 2, ((S / 2 + o) * Math.PI) / 2 / N + 0.01, 0.0175 * K, YELLOW);
+      for (let r = 1; r < S; r++) { if (r * 2 === S) continue; const n = Math.max(1, Math.round((r * Math.PI) / 2)); for (let k = 0; k < n; k++) at(r, ((k + 0.5) / n) * Math.PI / 2, 0.5 * K, 0.03 * K, WHITE); }
     });
     const crossing = new Set<number>();
     lg.juncs.forEach((j, ji) => {

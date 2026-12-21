@@ -472,6 +472,42 @@ export class LaneGraph {
     return null;
   }
 
+  /**
+   * Where the traffic lights stand: at each junction with signals, one post for each way traffic arrives, on the kerb
+   * to the right of the rightmost lane, just short of the junction. (ux, uy) is the way that traffic is going.
+   */
+  signalPoles(): { x: number; y: number; z: number; ux: number; uy: number; inter: number; seg: number; bent: boolean }[] {
+    const out: { x: number; y: number; z: number; ux: number; uy: number; inter: number; seg: number; bent: boolean }[] = [];
+    const LP: LanePt = { x: 0, y: 0, z: 0, hx: 0, hy: 0 };
+    for (const j of this.juncs) {
+      if (!j.signal) continue;
+      if (j.ins.some(o => this.segs[o].pts)) {
+        // a junction with a bent approach: by the heading each lane arrives on
+        const head = (t: LaneSeg) => { this.pointAt(t, t.len - 0.01, LP); return [LP.hx, LP.hy]; };
+        const done: number[][] = [];
+        for (const sid of j.ins) {
+          const sg = this.segs[sid], [ux, uy] = head(sg);
+          if (done.some(q => q[0] * ux + q[1] * uy > 0.9)) continue;
+          done.push([ux, uy]);
+          let right = sg;
+          for (const o of j.ins) { const t = this.segs[o], [tx, ty] = head(t); if (tx * ux + ty * uy <= 0.9) continue; if ((t.bx - right.bx) * -uy + (t.by - right.by) * ux > 0) right = t; }
+          out.push({ x: right.bx - uy * 0.8 - ux * 0.2, y: right.by + ux * 0.8 - uy * 0.2, z: right.bz, ux, uy, inter: j.id, seg: sg.id, bent: true });
+        }
+        continue;
+      }
+      const seen = new Set<number>();
+      for (const sid of j.ins) {
+        const sg = this.segs[sid];
+        if (seen.has(sg.dir)) continue;
+        let right = sg;
+        const rx = -DIRY[sg.dir], ry = DIRX[sg.dir];
+        for (const o of j.ins) { const t = this.segs[o]; if (t.dir !== sg.dir) continue; if ((t.bx - right.bx) * rx + (t.by - right.by) * ry > 0) right = t; }
+        seen.add(sg.dir);
+        out.push({ x: right.bx + rx * 0.8 - DIRX[sg.dir] * 0.2, y: right.by + ry * 0.8 - DIRY[sg.dir] * 0.2, z: right.bz, ux: DIRX[sg.dir], uy: DIRY[sg.dir], inter: j.id, seg: sg.id, bent: false });
+      }
+    }
+    return out;
+  }
   /** Nearest lane point within a radius: used to get an off-road car back onto a lane. */
   nearby(x: number, y: number, z: number, radius: number): { seg: LaneSeg; x: number; y: number; d: number }[] {
     const out: { seg: LaneSeg; x: number; y: number; d: number }[] = [];

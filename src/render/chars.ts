@@ -81,7 +81,7 @@ export function poseChar(c: Char, g: THREE.Group, dt: number, time: number, loca
   const sit = !c.dead && !!pa && pa.mode === 'post' && !!pa.sit && !pa.back;
   s.dead = c.dead; s.deadPose = c.id % 3;
   s.speed = sit || c.door === 4 ? 0 : sp; s.moveA = sp > 0.05 ? going : 0;
-  s.sprint = c.sprinting && sp > 3;
+  s.sprint = c.sprinting && sp > 3; // (up to speed: the figure leans into its run, which is the only sign of it)
   s.swim = swim;
   s.air = !c.dead && !c.grounded && c.climb === 0 && !swim && c.mantleT <= 0 && c.onCar < 0;
   s.rollT = c.dead ? 0 : c.rollT; if (c.rollT > 0 && sp > 0.2) s.rollA = going;

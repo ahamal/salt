@@ -111,6 +111,12 @@ export class Sim {
       this.props.push(p);
       bucket(this, p);
     }
+    // traffic lights are solid: a post where each stands (not in the map's own list of props: the lane graph says where)
+    for (const q of map.lanes.signalPoles()) {
+      const p: Prop = { type: PropT.SignalPole, x: q.x, y: q.y, z: q.z, h: 0, id: this.props.length, st: 0, vx: 0, vy: 0, vz: 0, hx: q.x, hy: q.y, t: 0, fuse: 0, by: -1, cell: -1, moved: false };
+      this.props.push(p);
+      bucket(this, p);
+    }
     if (cfg.mode === 'cap') this.makeZones();
     if (replica) return;
     for (const p of this.players) this.spawnPlayer(p);
@@ -128,7 +134,7 @@ export class Sim {
       burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, door: 0, doorT: 0, doorCar: -1, doorSide: 0, arrestT: 0, arrestBy: -1, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
+      stamina: 1, winded: false, stamDelay: 0, sprinting: false, paceT: 0, paceA: 0, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, door: 0, doorT: 0, doorCar: -1, doorSide: 0, arrestT: 0, arrestBy: -1, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);

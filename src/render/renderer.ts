@@ -3,6 +3,7 @@
 // direction (src/render/art): vehicles (cars.ts), people (chars.ts), street props (props.ts),
 // pickups and shots (items.ts), effects (effects.ts).
 import { World, Shape } from '../sim/world';
+import { SIZE } from '../sim/tuning';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
 import { CARS } from '../sim/data/vehicles';
@@ -37,6 +38,18 @@ const SUN_D = Math.hypot(14, 34, 20), SUN_T = new THREE.Vector3();
 /** People and cars are four-fifths the size they were (sim/tuning.ts SIZE): the camera comes in by as much, so they are the size on screen they always were and the ground is a quarter bigger round them. */
 const CAM_IN = 0.8;
 export class Renderer {
+  /** Where a character's shots start in the simulation (the middle of the body, at head height), and how far from there the end of the barrel they are drawn holding is. */
+  private gunAt = new THREE.Vector3(); private gunOff = new THREE.Vector3();
+  private gunOffset(id: number): boolean {
+    const c = this.sim.charMap.get(id), g = this.charMeshes.get(id);
+    if (!c || !g || c.dead || c.car >= 0 || !g.visible) return false;
+    const fig = g.userData.fig as { muzzleWorld(out: THREE.Vector3): boolean } | undefined;
+    if (!fig || !fig.muzzleWorld(this.gunOff)) return false;
+    this.gunAt.set(c.x + Math.cos(c.h) * 0.32 * SIZE, c.z + 0.5, c.y + Math.sin(c.h) * 0.32 * SIZE);
+    this.gunOff.sub(this.gunAt);
+    // (a pose caught half way through something else is not to throw a shot wide)
+    return this.gunOff.length() < 0.6;
+  }
   three: THREE.WebGLRenderer;
   /** A camera set by hand from the console (window.__game.renderer.debugCam = { x, y, h, tilt }): where it looks, how far off it is, and how far it leans from straight down. */
   debugCam: { x: number; y: number; h: number; tilt?: number; /** the height looked at (the ground is at the map's ground level, not 0) */ z?: number } | null = null;
@@ -194,6 +207,12 @@ export class Renderer {
       // (things far out of sight are not shown: an effect nobody can see would only use up the caps)
       const at = e as { x?: number; y?: number };
       if (at.x !== undefined && at.y !== undefined && e.t !== 'break' && (Math.abs(at.x - this.cam.x) > this.viewW * 1.5 + 14 || Math.abs(at.y - this.cam.y) > this.viewW * 1.5 + 14)) continue;
+      // (the flash of a shot is at the end of the barrel that fired it)
+      if (e.t === 'shot') {
+        let who = -1;
+        for (const c of this.sim.chars) { if (c.dead || c.car >= 0 || Math.abs(c.x - e.x) > 0.6 || Math.abs(c.y - e.y) > 0.6) continue; if (Math.hypot(c.x + Math.cos(c.h) * 0.32 * SIZE - e.x, c.y + Math.sin(c.h) * 0.32 * SIZE - e.y) < 0.08) { who = c.id; break; } }
+        if (who >= 0 && this.gunOffset(who)) { this.effects.event({ ...e, x: e.x + this.gunOff.x, y: e.y + this.gunOff.z, z: e.z + this.gunOff.y }, this.sim, this.cars); continue; }
+      }
       this.effects.event(e, this.sim, this.cars);
     }
   }
@@ -419,7 +438,9 @@ export class Renderer {
     this.items.begin();
     for (const p of sim.projs) {
       if (!near(p.x, p.y)) continue;
-      const x = lerp(p.px, p.x, alpha), y = lerp(p.py, p.y, alpha), z = lerp(p.pz, p.z, alpha);
+      let x = lerp(p.px, p.x, alpha), y = lerp(p.py, p.y, alpha), z = lerp(p.pz, p.z, alpha);
+      // (a shot is drawn leaving the gun that fired it, and comes on to its true line over its first three blocks)
+      if (p.srcCar < 0 && this.gunOffset(p.src)) { const k = Math.max(0, 1 - Math.hypot(x - this.gunAt.x, y - this.gunAt.z) / 3); x += this.gunOff.x * k; y += this.gunOff.z * k; z += this.gunOff.y * k; }
       this.items.shot(p, x, y, z, time);
       if (dt > 0 && !p.rest) this.effects.shot(p, x, y, z, dt);
     }

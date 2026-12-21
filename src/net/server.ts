@@ -381,7 +381,8 @@ export class MatchServer {
     // props that moved since the last snapshot are said to have moved for the next three
     for (let i = 0; i < sim.props.length; i++) {
       const p = sim.props[i];
-      if (p.x !== this.propSeen[i * 2] || p.y !== this.propSeen[i * 2 + 1]) { this.propSeen[i * 2] = p.x; this.propSeen[i * 2 + 1] = p.y; this.propDirty.set(i, 3); }
+      // (what was seen is kept in single precision: so must what it is compared with be, or a prop standing at 21.4 is thought to have moved every time, and is sent again for ever)
+      if (Math.fround(p.x) !== this.propSeen[i * 2] || Math.fround(p.y) !== this.propSeen[i * 2 + 1]) { this.propSeen[i * 2] = p.x; this.propSeen[i * 2 + 1] = p.y; this.propDirty.set(i, 3); }
     }
     const players = this.playersBlock();
     for (const cl of this.clients) if (cl.welcomed && cl.seat >= 0) this.sendSnap(cl, players);

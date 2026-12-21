@@ -184,6 +184,9 @@ export function charProps(sim: Sim, c: Char) {
     const nx = ex / d, ny = ey / d;
     const px = qx + nx * r, py = qy + ny * r;
     if (canMove(sim, c, px, py)) { c.x = px; c.y = py; }
+    // (no room to be put outside it, a wall being in the way: then this step is not taken at all. Without this a body
+    //  stayed where it had got to, inside the prop, and could work its way down a gap far narrower than itself)
+    else { const bx = c.x - c.vx * DT, by = c.y - c.vy * DT; if (canMove(sim, c, bx, by)) { c.x = bx; c.y = by; } }
     // pushing straight at it gets you nowhere, so slide round
     slideRound(sim, c, nx, ny);
   });

@@ -696,38 +696,10 @@ export function buildWorld(map: GameMap): WorldMeshes {
   }
 
   // traffic lights: one lamp per approach lane group, on the kerb beside the stop line
+  // (where each stands is the lane graph's to say, sim/lanes.ts signalPoles: the simulation has a solid post at the same spot)
   const lightInfo: { inter: number; dir: number }[] = [];
   const lpos: number[][] = [];
-  for (const j of lg.juncs) {
-    if (!j.signal) continue;
-    const seen = new Set<number>();
-    if (j.ins.some(o => lg.segs[o].pts)) {
-      // a junction with a bent approach: lamps go by the heading each lane arrives on
-      const head = (t: typeof lg.segs[0]) => { lg.pointAt(t, t.len - 0.01, LP); return [LP.hx, LP.hy]; };
-      const done: number[][] = [];
-      for (const sid of j.ins) {
-        const sg = lg.segs[sid], [ux, uy] = head(sg);
-        if (done.some(q => q[0] * ux + q[1] * uy > 0.9)) continue;
-        done.push([ux, uy]);
-        let right = sg;
-        for (const o of j.ins) { const t = lg.segs[o], [tx, ty] = head(t); if (tx * ux + ty * uy <= 0.9) continue; if ((t.bx - right.bx) * -uy + (t.by - right.by) * ux > 0) right = t; }
-        lightInfo.push({ inter: j.id, dir: sigDir(sg) });
-        lpos.push([right.bx - uy * 0.8 - ux * 0.2, right.by + ux * 0.8 - uy * 0.2, right.bz, ux, uy]);
-      }
-      continue;
-    }
-    for (const sid of j.ins) {
-      const sg = lg.segs[sid];
-      if (seen.has(sg.dir)) continue;
-      // the rightmost lane of each approach carries the lamp
-      let right = sg;
-      for (const o of j.ins) { const t = lg.segs[o]; if (t.dir !== sg.dir) continue; const rx = -DIRY[sg.dir], ry = DIRX[sg.dir]; if ((t.bx - right.bx) * rx + (t.by - right.by) * ry > 0) right = t; }
-      seen.add(sg.dir);
-      const rx = -DIRY[sg.dir], ry = DIRX[sg.dir];
-      lightInfo.push({ inter: j.id, dir: sg.dir });
-      lpos.push([right.bx + rx * 0.8 - DIRX[sg.dir] * 0.2, right.by + ry * 0.8 - DIRY[sg.dir] * 0.2, right.bz, DIRX[sg.dir], DIRY[sg.dir]]);
-    }
-  }
+  for (const q of lg.signalPoles()) { const sg = lg.segs[q.seg]; lightInfo.push({ inter: q.inter, dir: q.bent ? sigDir(sg) : sg.dir }); lpos.push([q.x, q.y, q.z, q.ux, q.uy]); }
   // Each is the lab's traffic light: a post on the kerb, an arm out over the lane, and a head of
   // three lamps facing the traffic that waits at it. The lamps are one instanced mesh, three to a
   // light (red, amber, green), lit or dim by colour.

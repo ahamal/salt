@@ -114,9 +114,11 @@ function canLeave(sim: Sim, c: Char): boolean {
   check('a standing jump rises about 0.8 of a block', peak > 0.75 && peak < 0.9, `peak ${f(peak)}`);
   const car = sim.addCar(1, 24, 20.5, G, Math.PI / 2); // a parked sedan, side on
   const roof = G + ROOF_BASE + CARS[1].hgt;
-  put(c, 21.6, 20.5); step(sim, c, 0.72, 1, 0, { jumpAt: 14 }); c.vx = 0; step(sim, c, 0.5);
-  check('a running jump lands on a parked car\'s roof', Math.abs(c.z - roof) < 0.02 && c.grounded && c.onCar === car.id, `z ${f(c.z)} roof ${f(roof)} x ${f(c.x)}`);
-  put(c, 22.6, 20.5); step(sim, c, 0.6, 1, 0);
+  // (set off from where a jump at the fourteenth tick comes down on the roof, at the pace people run)
+  put(c, 21.05, 20.5); step(sim, c, 0.72, 1, 0, { jumpAt: 14 }); c.vx = 0; step(sim, c, 0.5);
+  check('a running jump lands on a parked car\'s roof', Math.abs(c.z - roof) < 0.02 && c.grounded && c.onCar === car.id, `z ${f(c.z)} roof ${f(roof)} x ${f(c.x)} grounded ${c.grounded} on ${c.onCar} vz ${f(c.vz)} vx ${f(c.vx)}`);
+  // (0.4 s: long enough to reach it and be stopped, not so long as to have slid round the end of it and gone on)
+  put(c, 22.6, 20.5); step(sim, c, 0.4, 1, 0);
   check('walking into a car does not climb it', c.z === G && c.x < 24 - CARS[1].wid / 2 - CHAR_R + 0.11, `x ${f(c.x)} z ${f(c.z)}`);
   // ride it
   put(c, 24, 20.5); c.z = roof; c.onCar = car.id; car.vx = 0; car.vy = 3; const y0 = c.y;

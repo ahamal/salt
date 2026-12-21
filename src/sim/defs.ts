@@ -5,11 +5,13 @@ import type { P3 } from './nav';
 
 /** Movement tuning (blocks, seconds). */
 export const MOVE = {
-  run: 3.2, sprint: 4.5, sprintSecs: 5, refillSecs: 3.5, refillDelay: 0.8, windedUntil: 0.25,
+  // On foot there is one pace. Somebody who has kept it up in a fairly straight line for paceSecs is up to speed: running into
+  // another then knocks them down (a turn of more than paceTurn radians starts the count again). There is no sprint key and no stamina.
+  run: 3.9, paceSecs: 1.0, paceTurn: 0.6,
   jumpVz: 4.9, sprintJumpVz: 5.0, sprintJumpSpeed: 4.8,
   // Falls: nothing below fallSafe blocks; then fallBase damage plus fallPer for each block more; fatal past fallFatal.
   fallSafe: 2.2, fallBase: 8, fallPer: 22, fallFatal: 6, fallStun: 0.25,
-  rollSecs: 0.35, rollDist: 3, rollImmune: 0.2, rollCooldown: 1.2, rollCost: 0.2,
+  rollSecs: 0.35, rollDist: 3, rollImmune: 0.2, rollCooldown: 1.2,
   // Swimming: how fast, how long before drowning, and climbing out on to a bank no higher than swimReach above the water, which takes swimOut seconds.
   swim: 1.4, swimSecs: 8, swimReach: 1.7, swimOut: 0.7,
 };
@@ -25,7 +27,7 @@ export interface Input {
   mx: number; my: number; face: number | null;
   fire: boolean; jump: boolean; enter: boolean; wnext: number; special: boolean;
   throttle: number; steer: number; handbrake: boolean; horn: boolean;
-  /** Hold to sprint on foot (uses stamina); tap roll to dodge, vault a rail, or put out fire. */
+  /** `sprint` does nothing now (kept so that what is sent between machines has not changed); tap roll to dodge, vault a rail, or put out fire. */
   sprint: boolean; roll: boolean;
   /** Tap to reload the weapon in hand (it reloads by itself when the magazine is empty). */
   reload: boolean;
@@ -84,8 +86,8 @@ export interface Char {
   color: number; walk: number; swat: boolean;
   /** 1 climbing a ladder, -1 climbing down, 0 not on one. */
   climb: number;
-  /** Stamina 0..1, whether it ran out (must recover to 25%), and the pause before it refills. */
-  stamina: number; winded: boolean; stamDelay: number; sprinting: boolean;
+  /** `sprinting`: up to speed (see MOVE.paceSecs). `paceT` and `paceA` are how long this run has been kept up, and the way it set off. Stamina is not used now: it stays full, and nobody is winded. */
+  stamina: number; winded: boolean; stamDelay: number; sprinting: boolean; paceT: number; paceA: number;
   /** Time left in a roll, its cooldown, and its direction. */
   rollT: number; rollCd: number; rollA: number; pRoll: boolean;
   /**

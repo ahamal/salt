@@ -23,7 +23,115 @@ export interface PickupArt { group: THREE.Group; box: THREE.Group; tris: number 
  * A pickup: a low dark box with the thing's picture on top and a rim in the colour of its
  * family, over a faint glow on the ground. `box` is the part that turns and bobs.
  */
+/**
+ * A closed wooden crate for a weapon to hang over: pine boards, a darker lid proud of them, two iron straps over it
+ * and down the front and back, a rope handle at each end. `tris` is added to.
+ */
+function weaponCrate(count: { tris: number }): THREE.Mesh {
+  const c = new Build(), WOOD = 0xa67c4e, LID = 0x8f6a40, IRON = 0x4a3a28, L = 0.74, D = 0.46, H = 0.2;
+  c.box(L, H, D, 0, H / 2, 0, WOOD).box(L + 0.04, 0.045, D + 0.04, 0, H + 0.0225, 0, LID);
+  for (const x of [-0.3, 0.3]) c.box(0.05, 0.012, D + 0.05, x, H + 0.051, 0, IRON).box(0.05, H + 0.04, 0.012, x, (H + 0.04) / 2, D / 2 + 0.026, IRON).box(0.05, H + 0.04, 0.012, x, (H + 0.04) / 2, -D / 2 - 0.026, IRON);
+  for (const s of [-1, 1]) c.box(0.03, 0.05, 0.16, s * (L / 2 + 0.012), 0.11, 0, 0xcfc3a0);
+  // the boards the sides are made of: a dark line between each
+  for (const y of [0.07, 0.135]) for (const s of [-1, 1]) c.box(L + 0.004, 0.008, 0.004, 0, y, s * (D / 2 + 0.001), 0x7a5a36);
+  count.tris += c.tris;
+  return c.mesh();
+}
+
+/**
+ * A weapon shown as itself: half as big again as it is carried, hanging over a closed wooden crate. `box` (the part that turns
+ * and bobs) is the weapon; the crate stands still.
+ */
+function weaponPickup(build: (b: Build) => void, flat: boolean): PickupArt {
+  const g = new THREE.Group(), box = new THREE.Group(), n = { tris: 0 };
+  g.add(weaponCrate(n));
+  const b = new Build(); build(b);
+  const m = b.mesh(); m.position.y = 0.22;
+  // (a gun with a grip and a magazine is laid on its side, so that its outline is what is seen from above)
+  if (flat) m.rotation.x = -Math.PI / 2;
+  box.add(m); g.add(box);
+  return { group: g, box, tris: n.tris + b.tris };
+}
+const ALONG = { rz: -Math.PI / 2 };
+/** The rocket launcher: a long olive tube, a red warhead at one end, a flared black exhaust at the other. */
+const rocketPickup = () => weaponPickup(b => {
+  const OLIVE = 0x5b6b2e, DARK = 0x2b2f17, RED = 0xd22b2b, WHITE = 0xf2efe6;
+  b.prism(8, 0.17, 0.62, 0, 0, 0, OLIVE, ALONG)
+    .prism(8, 0.25, 0.1, -0.36, 0, 0, DARK, ALONG).prism(8, 0.2, 0.04, -0.29, 0, 0, DARK, ALONG)
+    .prism(8, 0.2, 0.05, 0.3, 0, 0, PAL.gun, ALONG)
+    .prism(8, 0.15, 0.05, 0.35, 0, 0, WHITE, ALONG)
+    .prism(8, 0.15, 0.2, 0.47, 0, 0, RED, { ...ALONG, tx: 0.25, tz: 0.25 })
+    .box(0.1, 0.07, 0.05, 0.08, 0.115, 0, PAL.gunLight).box(0.03, 0.05, 0.03, 0.2, 0.11, 0, PAL.gunLight)
+    .box(0.05, 0.13, 0.05, 0.02, -0.13, 0, PAL.gun).box(0.05, 0.1, 0.05, -0.16, -0.12, 0, PAL.gun)
+    .box(0.16, 0.03, 0.19, -0.1, 0.085, 0, DARK);
+}, false);
+/** The pistol: small and L-shaped, a pale steel slide over a black frame and grip. */
+const pistolPickup = () => weaponPickup(b => {
+  const G = PAL.gun, S = PAL.gunLight;
+  b.box(0.34, 0.06, 0.07, 0.04, 0.065, 0, S).box(0.34, 0.05, 0.065, 0.04, 0.015, 0, G)      // the slide, and the frame under it
+    .box(0.1, 0.2, 0.065, -0.08, -0.1, 0, G, { rz: -0.22 })                               // the grip
+    .box(0.09, 0.025, 0.03, 0.04, -0.045, 0, G).box(0.025, 0.05, 0.03, 0.085, -0.025, 0, G) // the trigger guard
+    .box(0.03, 0.03, 0.03, 0.19, 0.105, 0, G).box(0.03, 0.03, 0.04, -0.11, 0.105, 0, G);    // the sights
+}, true);
+/** The shotgun: the longest of them, a black barrel over a magazine tube, a wooden pump and a wooden stock. */
+const shotgunPickup = () => weaponPickup(b => {
+  const G = PAL.gun, S = PAL.gunLight, WOOD = 0x6b4526;
+  b.box(0.6, 0.05, 0.05, 0.18, 0.045, 0, G).box(0.48, 0.04, 0.04, 0.14, -0.005, 0, S)       // the barrel, and the tube under it
+    .box(0.17, 0.075, 0.075, 0.2, -0.005, 0, WOOD)                                        // the pump
+    .box(0.22, 0.11, 0.07, -0.2, 0.02, 0, G).box(0.07, 0.03, 0.03, -0.2, -0.05, 0, G)       // the receiver and its trigger guard
+    .box(0.3, 0.11, 0.06, -0.44, -0.025, 0, WOOD, { rz: 0.16 });                           // the stock
+}, true);
+/** The flamethrower: two red tanks side by side, a black pipe out over them to a steel nozzle with a flame at its tip. */
+const flamerPickup = () => weaponPickup(b => {
+  const G = PAL.gun, S = PAL.gunLight, RED = 0xc0392b;
+  for (const z of [-0.085, 0.085]) b.prism(8, 0.15, 0.36, -0.14, -0.02, z, RED, ALONG).prism(8, 0.08, 0.04, 0.06, -0.02, z, 0x8a2a20, ALONG);
+  b.box(0.06, 0.03, 0.26, -0.14, 0.06, 0, G)                                               // the strap that holds the tanks together
+    .prism(8, 0.07, 0.52, 0.2, 0.07, 0, G, ALONG).prism(8, 0.11, 0.1, 0.48, 0.07, 0, S, ALONG) // the pipe and its nozzle
+    .prism(6, 0.09, 0.12, 0.59, 0.07, 0, PAL.fire[1], { ...ALONG, tx: 0.2, tz: 0.2 })        // the pilot flame
+    .box(0.05, 0.12, 0.05, 0.12, -0.02, 0, G);                                             // the grip
+}, false);
+/** The petrol bomb: a green bottle lying on its side, a white rag in its neck, the rag alight. */
+const molotovPickup = () => weaponPickup(b => {
+  const GLASS = 0x3f7a4a;
+  b.prism(8, 0.19, 0.3, -0.08, 0, 0, GLASS, ALONG).prism(8, 0.19, 0.06, 0.1, 0, 0, GLASS, { ...ALONG, tx: 0.45, tz: 0.45 }) // the body and its shoulder
+    .prism(8, 0.08, 0.12, 0.18, 0, 0, GLASS, ALONG)                                        // the neck
+    .box(0.22, 0.012, 0.2, -0.08, 0.096, 0, 0xe8dcc0)                                      // a label
+    .box(0.1, 0.06, 0.06, 0.28, 0.01, 0, 0xf5f1e6).box(0.07, 0.09, 0.05, 0.34, 0.05, 0, 0xf5f1e6, { rz: 0.5 }) // the rag
+    .prism(6, 0.09, 0.14, 0.38, 0.14, 0, PAL.fire[1], { tx: 0.2, tz: 0.2 }).prism(6, 0.05, 0.08, 0.38, 0.13, 0, PAL.fire[0], { tx: 0.2, tz: 0.2 }); // its flame
+}, false);
+/** The grenade: a fat green egg cut into squares, a steel cap and lever on top, a red ring through the pin. */
+const grenadePickup = () => weaponPickup(b => {
+  const GREEN = 0x35502a, DARK = 0x243a1c, S = PAL.gunLight;
+  b.prism(8, 0.3, 0.2, 0, 0.02, 0, GREEN).prism(8, 0.3, 0.07, 0, 0.155, 0, GREEN, { tx: 0.6, tz: 0.6 }).prism(8, 0.18, 0.07, 0, -0.115, 0, GREEN, { tx: 1.66, tz: 1.66 });
+  for (const y of [-0.03, 0.06]) b.prism(8, 0.31, 0.012, 0, y, 0, DARK);                    // the grooves round it
+  for (let i = 0; i < 4; i++) b.box(0.012, 0.2, 0.31, 0, 0.02, 0, DARK, { ry: (i * Math.PI) / 4 }); // and down it
+  b.prism(8, 0.11, 0.07, 0, 0.225, 0, S).box(0.05, 0.02, 0.26, 0, 0.27, 0.08, S).box(0.05, 0.16, 0.02, 0, 0.19, 0.2, S) // the cap, and the lever over and down one side
+    .box(0.1, 0.02, 0.1, -0.11, 0.24, 0, 0xd22b2b);                                        // the ring
+}, false);
+/** The shock gun: a blue body wound with three brass coils, two prongs at the front with a pale spark between their tips. */
+const electroPickup = () => weaponPickup(b => {
+  const BLUE = 0x2f5f8a, S = PAL.gunLight, G = PAL.gun;
+  b.box(0.42, 0.16, 0.12, 0, 0.01, 0, BLUE);
+  for (const x of [-0.1, 0.02, 0.14]) b.box(0.06, 0.2, 0.16, x, 0.01, 0, PAL.brass);
+  for (const y of [-0.045, 0.065]) b.box(0.24, 0.035, 0.035, 0.32, y, 0, S);
+  b.box(0.04, 0.15, 0.04, 0.45, 0.01, 0, 0x9fe8ff)                                          // the spark
+    .box(0.09, 0.18, 0.07, -0.1, -0.15, 0, G, { rz: -0.25 }).box(0.1, 0.1, 0.1, -0.25, 0.02, 0, G); // the grip, and a battery at the back
+}, true);
+/** The submachine gun: a short black body, a long steel magazine straight down from it, a wire stock folded out behind. */
+const smgPickup = () => weaponPickup(b => {
+  const G = PAL.gun, S = PAL.gunLight, W = 0.08;
+  b.box(0.46, 0.13, W, 0, 0, 0, G)                                                         // the body
+    .box(0.2, 0.05, 0.05, 0.32, 0.02, 0, S).box(0.05, 0.08, 0.07, 0.43, 0.02, 0, G)        // the barrel and its muzzle
+    .box(0.09, 0.3, 0.06, 0.07, -0.2, 0, S, { rz: 0.12 })                                  // the magazine
+    .box(0.08, 0.17, 0.07, -0.13, -0.13, 0, G, { rz: -0.3 })                               // the grip
+    .box(0.3, 0.03, 0.03, -0.37, 0.045, 0, S).box(0.3, 0.03, 0.03, -0.37, -0.045, 0, S).box(0.035, 0.15, 0.05, -0.53, 0, 0, S) // the stock: two wires and a butt plate
+    .box(0.04, 0.04, 0.03, 0.18, 0.085, 0, S).box(0.04, 0.05, 0.03, -0.18, 0.09, 0, S);    // the sights
+}, true);
+
 export function makePickup(type: number): PickupArt {
+  // every weapon is shown as itself (the numbers are sim/data/weapons.ts Wp)
+  const own = [pistolPickup, smgPickup, shotgunPickup, rocketPickup, flamerPickup, molotovPickup, grenadePickup, electroPickup][type];
+  if (own) return own();
   const s = type >= 20 ? 0.75 : 0.5, col = familyColor(type), g = new THREE.Group(), box = new THREE.Group();
   const b = new Build();
   b.box(s, 0.14, s, 0, 0.07, 0, 0x0f1826).box(s + 0.05, 0.035, s + 0.05, 0, 0.15, 0, col);

@@ -74,7 +74,7 @@ for (let t = 0; t < CARS.length; t++) {
   const r0 = c.x; c.h = 0; c.input.face = 0; c.input.roll = true; sim.step(); c.input.roll = false;
   let rt = 0; while (c.rollT > 0) { only(); sim.step(); rt += DT; }
   for (let i = 0; i < 20; i++) { only(); sim.step(); }
-  console.log(`ROLL: distance ${(c.x - r0).toFixed(2)} blocks in ${rt.toFixed(2)}s, bullets pass for the first ${MOVE.rollImmune}s, cooldown ${MOVE.rollCooldown}s, costs ${MOVE.rollCost * 100}% stamina`);
+  console.log(`ROLL: distance ${(c.x - r0).toFixed(2)} blocks in ${rt.toFixed(2)}s, bullets pass for the first ${MOVE.rollImmune}s, cooldown ${MOVE.rollCooldown}s`);
 }
 
 // steering assist: a hands-off car, nudged off line, should come back to its lane

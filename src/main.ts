@@ -94,7 +94,7 @@ const viewing = new URLSearchParams(location.search).get('view') === '1';
 
 function makeCfg(human: boolean): MatchCfg {
   const L = settings.length;
-  if (viewing && human) return { ...defaultCfg(), safe: true, mode: 'dm', human: true, bots: settings.bots, difficulty: 0, copCap: 0, fragLimit: 1e9, timeLimit: 1e9, seed: 1, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: 28, steerAssist: settings.assist, autoTarget: settings.autoTarget, still: true, quiet: true };
+  if (viewing && human) return { ...defaultCfg(), safe: true, mode: 'dm', human: true, bots: 11, difficulty: 0, copCap: 0, fragLimit: 1e9, timeLimit: 1e9, seed: 1, playerName: settings.name || 'You', aimAssist: scheme() === 'mouse' ? 0.06 : 0.17, viewRange: 28, steerAssist: settings.assist, autoTarget: settings.autoTarget, still: true, quiet: true };
   return {
     ...defaultCfg(), mode: settings.mode, human, bots: human ? settings.bots : 6, difficulty: settings.difficulty, copCap: settings.cops,
     roundLimit: [2, 3, 5][L], capLimit: [250, 500, 800][L],
@@ -254,7 +254,7 @@ function applySticks(c: Char, st: Sticks) {
   if (faceChar !== c.id) { faceChar = c.id; face = c.h; aim.ang = c.h; aim.dist = 5; }
   const driving = c.car >= 0;
   inp.jump = st.jump; inp.handbrake = st.jump; inp.enter = st.enter; inp.horn = st.horn;
-  inp.roll = !driving && st.roll; inp.sprint = !driving && st.sprint; inp.special = driving && st.special; inp.reload = st.reload;
+  inp.roll = !driving && st.roll; inp.sprint = false; inp.special = driving && st.special; inp.reload = st.reload;
   inp.fire = driving ? st.carFire : st.fire;
   inp.wnext = st.next ? 1 : st.prev ? -1 : 0;
   // no cursor to pick with: the game takes whoever is ahead
@@ -298,7 +298,7 @@ function applyInput(c: Char) {
   inp.handbrake = k('Space');
   inp.enter = k('KeyE', 'Enter', 'KeyF');
   inp.special = k('ShiftLeft', 'ShiftRight', 'KeyK');
-  inp.sprint = k('ShiftLeft', 'ShiftRight');
+  inp.sprint = false; // (there is no sprint: one pace on foot. The input is only for what walks the map's own paths, to ask for the long jump)
   inp.roll = k('KeyQ') || mouse.right;
   inp.reload = k('KeyR');
   inp.lockDir = null; inp.aimId = -2; inp.aimCar = false;
@@ -513,7 +513,7 @@ function buildMenu() {
       sc === 'direct' ? '<b>W A S D or arrows</b> run that way, facing where you run' : '<b>W A S D</b> move · the character always faces the reticle',
       sc === 'direct' ? '<b>Mouse</b> point and hold fire to turn and shoot there · on someone, it locks on' : '<b>Mouse</b> steers the reticle · put it on someone and hold fire to lock on',
       '<b>J, Ctrl or click</b> fire', '<b>Space</b> jump · handbrake in a car',
-      '<b>Shift</b> sprint (uses stamina)', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
+      '<b>Run into somebody</b> after a second at full pace: knocks them down', '<b>Q or right click</b> roll: dodge, vault a rail, put out fire',
       '<b>R</b> reload (it also reloads by itself when empty)',
       '<b>E or Enter</b> get in / out of a car · in a team match, beside a team-mate who is driving: ride with them and shoot', '<b>Helicopter</b>: Space climbs, Shift sinks, W S A D fly and turn, fire for the nose gun', '<b>X / Z or wheel</b> switch weapon',
       '<b>Shift</b> drop mine or oil (in a car)', '<b>H</b> horn · <b>M</b> mute · <b>Esc</b> pause',

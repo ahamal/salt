@@ -8,6 +8,7 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import { WDEF, Wp, PT, WP_COUNT, ptName } from '../sim/data/weapons';
 import { icon, PICKUP_PIC, PICKUP_NAME } from './art/icons';
+import { takeRise, TAKE_SECS } from './items';
 
 // The picture set (art/icons.ts): the weapon on the panel is the same picture that is on its
 // pickup, and a kill in the feed shows what did it. Each picture is drawn once and kept.
@@ -43,7 +44,7 @@ export class Hud {
   private scores: HTMLElement; private timer: HTMLElement; private wanted: HTMLElement; private feed: HTMLElement;
   private hpBar: HTMLElement; private arBar: HTMLElement; private arWrap: HTMLElement; private hpWrap: HTMLElement; private buffs: HTMLElement;
   private card: HTMLElement; private ammo: HTMLElement; private rank: HTMLElement; private race: HTMLElement; private top: HTMLElement;
-  private world: HTMLElement; private got: HTMLElement; private gotT = 0; private capCar = -1; private capKey = '';
+  private world: HTMLElement; private got: HTMLElement; private gotT = 0; private gotAt: { x: number; y: number; z: number } | null = null; private capCar = -1; private capKey = '';
   private cardKey = ''; private wantedKey = ''; private hpFlash = 0; private buffMax: Record<string, number> = {};
   private keep: DOMRect[] = [];
   private big: HTMLElement; private hint: HTMLElement; private mini: CanvasRenderingContext2D;
@@ -168,7 +169,8 @@ export class Hud {
       } else if (e.t === 'msg') {
         if (e.player < 0 || e.player === sim.human) { if (e.text === 'BUSTED') this.say('BUSTED', 'face down, hands where they can see them', 3.4, 3); else this.say(e.text, '', 1.8, 2); }
       } else if (e.t === 'pickup' && e.player === sim.human) {
-        this.gotT = 1.3; this.got.innerHTML = `${pic(PICKUP_PIC[e.pt] ?? 'star', 30, 'margin-right:4px')}${PICKUP_NAME[e.pt] ?? ''}`;
+        // (the thing itself is seen lifting away, in render/items.ts: its name goes up under it)
+        this.gotT = 0; this.gotAt = { x: e.x, y: e.y, z: e.z }; this.got.textContent = PICKUP_NAME[e.pt] ?? '';
       }
     }
   }
@@ -349,10 +351,15 @@ export class Hud {
       const car = c && this.capKey ? sim.cars[this.capCar] : null;
       if (car && r.project(car.x, car.y, car.z + 1.1, this.pt)) { this.hint.style.display = ''; this.hint.style.left = this.pt.x + 'px'; this.hint.style.top = this.pt.y + 'px'; }
       else this.hint.style.display = 'none';
-      if (this.gotT > 0 && c && r.project(c.x, c.y, c.z + 1.5, this.pt)) {
-        this.gotT -= dt;
-        this.got.style.display = ''; this.got.style.left = this.pt.x + 'px'; this.got.style.top = this.pt.y - (1.3 - this.gotT) * 34 + 'px'; this.got.style.opacity = String(Math.min(1, this.gotT * 3));
-      } else { this.gotT = 0; this.got.style.display = 'none'; }
+      // the name of what was just picked up: it goes with the thing as that lifts away, over the top of it, growing and fading in step with it
+      const ga = this.gotAt;
+      if (ga && this.gotT < TAKE_SECS && r.project(ga.x, ga.y, ga.z + 1.15 + takeRise(this.gotT) * 1.6, this.pt)) {
+        const k = this.gotT / TAKE_SECS;
+        this.got.style.display = ''; this.got.style.left = this.pt.x + 'px'; this.got.style.top = this.pt.y + 'px';
+        this.got.style.opacity = String(Math.min(1, 1.6 * (1 - k)));
+        this.got.style.transform = `translate(-50%, -100%) scale(${1 + 0.5 * k})`;
+        this.gotT += dt;
+      } else { this.gotAt = null; this.got.style.display = 'none'; }
     }
     // (where the display's own pieces are, so that nothing pointing off the screen is drawn over them)
     if (this.frame % 30 === 1) this.keep = ['mini', 'feed', 'top', 'you'].map(id => document.getElementById(id)!.getBoundingClientRect());

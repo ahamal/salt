@@ -20,8 +20,17 @@ function tracer(): THREE.Mesh {
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffe9a8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide }));
 }
 
+/** How long something just picked up is still seen, lifting away: it rises fast and slows, growing and fading as it goes. */
+export const TAKE_SECS = 0.45;
+/** How far it has risen (blocks) and how large it has grown, `t` seconds after it was taken. */
+export function takeRise(t: number): number { const k = Math.min(1, t / TAKE_SECS); return 0.45 * (1 - (1 - k) * (1 - k)); }
+const takeGrow = (t: number) => 1 + 0.9 * Math.min(1, t / TAKE_SECS);
+const takeFade = (t: number) => Math.min(1, 1.6 * (1 - Math.min(1, t / TAKE_SECS)));
+
 export class Items {
   private pickups = new Map<number, PickupArt & { lift: number }>();
+  /** Pickups just taken, playing out: the thing itself lifts, grows and fades; what it lay on is gone at once. */
+  private taken: { a: PickupArt; t0: number; y0: number }[] = [];
   private seen = new Set<number>();
   private shots: Record<number, Stamp> = {};
   private bullets: Stamp; private mines: Stamp; private oils: Stamp;
@@ -54,12 +63,29 @@ export class Items {
       a.box.position.y = 0.3 + a.lift + Math.sin(time * 3 + pk.id) * 0.07;
       a.box.rotation.y = Math.sin(time * 1.5 + pk.id) * 0.5;
     }
-    for (const [id, a] of this.pickups) if (!this.seen.has(id)) { this.dropPickup(a); this.pickups.delete(id); }
+    for (const [id, a] of this.pickups) if (!this.seen.has(id)) {
+      this.pickups.delete(id);
+      // gone from under our eyes (taken, not merely out of sight): it plays out. Its own see-through copies of its materials, to fade with.
+      const pk = sim.pickups.find(q => q.id === id);
+      if (pk && !pk.active && near(pk.x, pk.y)) {
+        for (const ch of a.group.children) if (ch !== a.box) ch.visible = false;
+        a.box.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const mat = (m.material as THREE.Material).clone(); mat.transparent = true; mat.depthWrite = false; m.material = mat; m.castShadow = false; m.userData.own = true; } });
+        this.taken.push({ a, t0: time, y0: a.box.position.y });
+      } else this.dropPickup(a);
+    }
+    for (let i = this.taken.length - 1; i >= 0; i--) {
+      const k = this.taken[i], t = time - k.t0;
+      if (t >= TAKE_SECS || t < 0) { this.dropPickup(k.a); this.taken.splice(i, 1); continue; }
+      k.a.box.position.y = k.y0 + takeRise(t) / SIZE;
+      k.a.box.scale.setScalar(takeGrow(t));
+      const f = takeFade(t);
+      k.a.box.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) (m.material as THREE.Material).opacity = f; });
+    }
   }
   private dropPickup(a: PickupArt) {
     this.scene.remove(a.group);
     // (the picture on its face is shared with every other pickup of the kind, and is kept)
-    a.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.Material; if (mat.type === 'MeshBasicMaterial') mat.dispose(); } });
+    a.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.Material; if (mat.type === 'MeshBasicMaterial' || m.userData.own) mat.dispose(); } });
   }
 
   begin() { for (const k in this.shots) this.shots[k].begin(); this.bullets.begin(); this.mines.begin(); this.oils.begin(); }
@@ -100,5 +126,5 @@ export class Items {
     const lamp = this.mines.parts[1]; if (lamp) lamp.visible = lamp.count > 0 && time % 1 < 0.5;
   }
 
-  clear() { for (const a of this.pickups.values()) this.dropPickup(a); this.pickups.clear(); }
+  clear() { for (const a of this.pickups.values()) this.dropPickup(a); this.pickups.clear(); for (const k of this.taken) this.dropPickup(k.a); this.taken = []; }
 }

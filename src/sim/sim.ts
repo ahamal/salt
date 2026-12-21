@@ -73,8 +73,9 @@ export class Sim {
     this.world = map.world;
     this.nav = map.nav;
     this.rng = new Rng(cfg.seed);
-    const names = ['Vex', 'Rook', 'Jinx', 'Moss', 'Dax', 'Kira', 'Bolt', 'Nyx'];
-    const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa];
+    const names = ['Vex', 'Rook', 'Jinx', 'Moss', 'Dax', 'Kira', 'Bolt', 'Nyx', 'Pike', 'Echo', 'Suds', 'Flint', 'Odie', 'Wren', 'Tack', 'Brine'];
+    // (twelve, so that in a full match no two players share one: a name plate is in its player's colour)
+    const colors = [0xffd23f, 0xff5e5b, 0x3ec1d3, 0x7bd389, 0xc77dff, 0xff9f1c, 0xf8f9fa, 0x4d7dff, 0xff7ad9, 0xb5651d, 0x1f9d55, 0x8d99a6];
     const mk = (name: string, bot: boolean) => {
       const idx = this.players.length;
       this.players.push({ idx, name, color: colors[idx % colors.length], bot, team: -1, run: 0, bestRun: 0, roadkills: 0, blasts: 0, tackles: 0, air: 0, wins: 0, out: false, roundKills: 0, char: -1, frags: 0, points: 0, tagT: 0, kills: 0, deaths: 0, heat: 0, wanted: 0, wrecks: 0, probT: 0, probHeat: 0, respawnT: 0, streak: 0, streakT: 0, dx: 0, dy: 0, dcause: '', sprayT: 0, brain: null, opts: { steerAssist: cfg.steerAssist, autoTarget: cfg.autoTarget, aimAssist: cfg.aimAssist }, botName: bot ? name : names[idx % names.length] });
@@ -93,7 +94,7 @@ export class Sim {
     const tables: Record<string, number[]> = {
       street: [Wp.SMG, Wp.Shotgun, PT.Health, Wp.SMG, PT.Armor, Wp.Molotov, Wp.Grenade, Wp.Shotgun, PT.Health, Wp.SMG],
       roof: [Wp.Rocket, Wp.Flame, Wp.Electro, PT.Armor, Wp.Rocket, Wp.Grenade, Wp.Flame, PT.Health, Wp.Electro, Wp.Molotov, Wp.Rocket, PT.Double],
-      high: [PT.Invuln, PT.Invis, PT.Double, Wp.Rocket, Wp.Electro, PT.Invis, PT.Double, Wp.Flame],
+      high: [PT.Invuln, PT.Armor, PT.Double, Wp.Rocket, Wp.Electro, PT.Invuln, PT.Double, Wp.Flame],
       car: [PT.CarMG, PT.CarMines, PT.CarOil, PT.CarMG, PT.CarMines, PT.CarMG, PT.CarOil, PT.CarMG, PT.CarMines, PT.CarOil],
     };
     const count: Record<string, number> = {};

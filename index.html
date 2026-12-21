@@ -15,67 +15,111 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <style>
-  :root { --ink: #f3efe6; --dim: #9fb0c3; --panel: rgba(9, 15, 26, 0.8); --line: rgba(243, 239, 230, 0.16); --hot: #ff6a2b; --deep: #0b1320; --lift: #17243a; --bad: #ff5e5b; --hotdeep: #96360d; --display: "Arial Black", Impact, "Helvetica Neue", system-ui, sans-serif; }
+  :root { --ink: #f3efe6; --dim: #9fb0c3; --panel: rgba(9, 15, 26, 0.8); --line: rgba(243, 239, 230, 0.16); --hot: #ff6a2b; --deep: #0b1320; --lift: #17243a; --bad: #ff5e5b; --hotdeep: #96360d; --display: "Arial Black", Impact, "Helvetica Neue", system-ui, sans-serif; --body: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", system-ui, sans-serif; --ol: -1.5px -1.5px 0 #0b1320, 1.5px -1.5px 0 #0b1320, -1.5px 1.5px 0 #0b1320, 1.5px 1.5px 0 #0b1320, 0 2px 0 #0b1320, 2px 4px 0 rgba(0, 0, 0, 0.5); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--deep); color: var(--ink); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; user-select: none; -webkit-user-select: none; }
   canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-  #hud { position: fixed; inset: 0; pointer-events: none; font-size: 13px; }
+  /* The match display. No panels: each piece sits on the scene with a dark edge and a short hard shadow.
+     You are in the top right corner, the map in the top left, the match in the top middle; the bottom is the game's. */
+  #hud { position: fixed; inset: 0; pointer-events: none; font: 600 16px/1.1 var(--body); letter-spacing: 0.02em; color: var(--ink); text-shadow: var(--ol); }
   #hud > div { position: absolute; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
-  #scores { top: 12px; left: 12px; min-width: 190px; }
-  #scores h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); font-weight: 600; text-transform: uppercase; }
-  #scores .row { display: flex; align-items: center; gap: 8px; padding: 1px 0; font-variant-numeric: tabular-nums; }
-  #scores .row.me { color: var(--hot); font-weight: 700; }
-  #scores .dot { width: 9px; height: 9px; border-radius: 2px; flex: none; }
-  #scores .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #scores .tag { font-size: 10px; background: var(--bad); color: var(--deep); border-radius: 3px; padding: 0 4px; font-weight: 700; }
-  #scores .dead { opacity: 0.45; }
-  #scores .zones { display: flex; gap: 12px; font-weight: 700; margin: 0 0 4px; letter-spacing: 0.04em; }
-  #scores .row.team { font-weight: 700; border-top: 1px solid var(--line); margin-top: 3px; padding-top: 3px; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; }
-  #top { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
-  #timer { font-family: var(--display); font-style: italic; font-size: 22px; font-weight: 900; text-shadow: 0 2px 0 #000; font-variant-numeric: tabular-nums; }
-  #wanted { margin-top: 2px; font-size: 20px; letter-spacing: 3px; color: var(--hot); text-shadow: 0 2px 0 #000; min-height: 24px; }
-  #wanted .off { color: rgba(243, 239, 230, 0.2); }
-  #wanted .prob { color: var(--dim); animation: prob 0.5s steps(2) infinite; }
-  #wanted .wrecks { margin-left: 10px; font-size: 14px; letter-spacing: 2px; color: var(--bad); vertical-align: 3px; }
-  #wanted .wrecks i { font-style: normal; color: rgba(255, 255, 255, 0.22); }
-  @keyframes prob { 50% { opacity: 0.45; } }
-  #feed { top: 12px; right: 12px; text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
-  #feed .f { background: var(--panel); border-radius: 4px; padding: 3px 8px; font-size: 12px; white-space: nowrap; }
-  #status { left: 12px; bottom: 12px; min-width: 230px; }
-  .bar { height: 10px; background: rgba(243, 239, 230, 0.12); border-radius: 3px; overflow: hidden; margin: 3px 0 6px; }
-  .bar > i { display: block; height: 100%; width: 100%; background: var(--bad); transition: width 0.12s; }
-  .bar.armor > i { background: var(--dim); }
-  .bar.car > i { background: var(--ink); }
-  .bar.stam { height: 4px; margin: -3px 0 6px; }
-  .bar.stam > i { transition: none; }
-  #status .lbl { font-size: 10px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; display: flex; justify-content: space-between; }
-  #weapon { font-family: var(--display); font-style: italic; text-transform: uppercase; font-size: 17px; font-weight: 900; margin-top: 2px; display: flex; justify-content: space-between; gap: 12px; }
-  #weapon span:last-child { color: var(--hot); font-variant-numeric: tabular-nums; }
-  #buffs { margin-top: 4px; font-size: 11px; color: var(--hot); min-height: 14px; }
-  #carinfo { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
-  #mini { right: 12px; bottom: 12px; padding: 4px; border-radius: 50%; }
-  #mini canvas { display: block; width: 176px; height: 176px; border-radius: 50%; image-rendering: pixelated; }
-  #mini { pointer-events: auto; cursor: pointer; }
-  .mapbtn { pointer-events: auto; cursor: pointer; font: inherit; font-size: 14px; line-height: 1; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; width: 24px; height: 24px; padding: 0; }
+  #hud img { filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.5)); }
+  #world { inset: 0; overflow: hidden; }
+  #world > div { position: absolute; }
+  .num { font-family: var(--display); font-style: italic; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  .chip { display: inline-block; width: 11px; height: 11px; transform: skewX(-12deg); margin-right: 5px; box-shadow: 0 0 0 2px var(--deep); vertical-align: 0; }
+  .panel { background: rgba(9, 15, 26, 0.94); border: 2px solid var(--ink); box-shadow: 0 0 0 2px var(--deep), 6px 7px 0 rgba(0, 0, 0, 0.5); padding: 10px; text-shadow: none; }
+  /* the map */
+  #mini { top: 12px; left: 12px; border: 2px solid var(--ink); box-shadow: 0 0 0 2px var(--deep), 4px 5px 0 rgba(0, 0, 0, 0.5); pointer-events: auto; cursor: pointer; line-height: 0; }
+  #mini canvas { display: block; width: 200px; height: 140px; image-rendering: pixelated; }
+  /* the news, under the map */
+  #feed { top: 172px; left: 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: 15px; font-weight: 700; }
+  #feed .f { white-space: nowrap; }
+  #feed .f.me { font-size: 18px; }
+  /* the match, top middle: these lie one under another, so none can cover the next */
+  #top { top: 10px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; white-space: nowrap; }
+  #timer { font-family: var(--display); font-style: italic; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  #race { display: flex; gap: 14px; align-items: baseline; font-size: 17px; font-weight: 700; }
+  #race .r { display: flex; align-items: baseline; gap: 2px; }
+  #race .r.me { color: var(--hot); }
+  #race .num { font-size: 19px; margin-left: 5px; }
+  #race .goal { color: var(--dim); font-size: 14px; font-weight: 600; }
+  #race .it { font-style: normal; background: var(--bad); color: var(--deep); padding: 0 5px; margin-left: 4px; text-shadow: none; }
+  #net { color: var(--hot); font-weight: 700; }
+  #prize { color: #ffd23f; font-weight: 700; font-size: 16px; }
+  #prize .num { margin-left: 6px; }
+  /* you, top right */
+  #you { top: 12px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #you .main { display: flex; align-items: flex-start; gap: 14px; }
+  #you .left { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; padding-top: 8px; }
+  .blk { width: 150px; height: 15px; transform: skewX(-12deg); background: rgba(11, 19, 32, 0.72); box-shadow: 0 0 0 2px var(--deep), 3px 4px 0 rgba(0, 0, 0, 0.45); position: relative; overflow: hidden; }
+  .blk > i { display: block; height: 100%; width: 100%; background: var(--bad); transition: width 0.12s; }
+  .blk::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 13px, var(--deep) 13px 15px); }
+  .blk.ar > i { background: var(--dim); }
+  .blk.car > i { background: var(--ink); }
+  .blk.hit > i { background: #fff; }
+  #ammo { font-family: var(--display); font-style: italic; font-weight: 900; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: 0; min-height: 32px; }
+  #ammo.low { color: var(--bad); }
+  #ammo.dim, #ammo.low.dim { opacity: 0.45; }
+  #ammo small { font: 700 16px var(--body); color: var(--dim); margin-left: 6px; }
+  #card { width: 96px; height: 82px; margin: 4px 4px 0 0; transform: rotate(-6deg); background: rgba(11, 19, 32, 0.82); border: 3px solid var(--ink); box-shadow: 0 0 0 2px var(--deep), 4px 5px 0 rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; }
+  #card.flip { animation: flip 0.15s ease-out; }
+  #card.dim img { opacity: 0.4; }
+  @keyframes flip { from { transform: rotate(-6deg) scaleX(0.1); } to { transform: rotate(-6deg) scaleX(1); } }
+  #stars { display: flex; gap: 2px; align-items: center; }
+  #stars .prob { animation: prob 0.5s steps(2) infinite; }
+  #stars .pip { width: 9px; height: 9px; margin-left: 5px; transform: skewX(-12deg); background: var(--bad); box-shadow: 0 0 0 2px var(--deep); }
+  #stars .pip.off { background: #3a4252; }
+  @keyframes prob { 50% { opacity: 0.35; } }
+  #rank { font-size: 18px; font-weight: 700; color: var(--hot); text-transform: uppercase; }
+  #rank .num { font-size: 22px; margin-left: 8px; color: var(--ink); }
+  #buffs { display: flex; gap: 7px; }
+  .buff { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--deep); }
+  .buff img { background: var(--deep); border-radius: 50%; padding: 2px; box-sizing: content-box; filter: none !important; }
+  .buff.it { width: auto; height: auto; border-radius: 0; transform: skewX(-12deg); background: var(--bad); color: var(--deep); padding: 3px 10px; font-weight: 700; text-shadow: none; }
+  /* the whole map, with the whole table of scores beside it */
+  #mini, .mapbtn { pointer-events: auto; }
+  .mapbtn { cursor: pointer; font: 700 18px/1 var(--body); color: var(--ink); background: none; border: 2px solid var(--ink); border-radius: 0; width: 26px; height: 26px; padding: 0; }
   .mapbtn:hover { background: var(--hot); color: var(--deep); }
-  #fullmap { pointer-events: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px; z-index: 6; }
-  #fullmap canvas { display: block; width: min(78vh, 78vw); height: min(78vh, 78vw); border-radius: 3px; image-rendering: pixelated; }
-  #fullmap .fmhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
-  #fullmap .fmlegend { margin-top: 8px; font-size: 11px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
-  #fullmap .fmlegend i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
+  #fullmap { pointer-events: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; }
+  #fullmap .fmrow { display: flex; gap: 14px; align-items: flex-start; }
+  #fullmap canvas { display: block; width: min(74vh, 60vw); height: min(74vh, 60vw); image-rendering: pixelated; }
+  #fullmap .fmhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 18px; font-weight: 700; text-transform: uppercase; }
+  #fullmap .fmlegend { margin-top: 8px; font-size: 14px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+  #fullmap .fmlegend i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: 0; }
+  #scores { min-width: 200px; font-size: 16px; }
+  #scores h4 { margin: 0 0 8px; font-size: 14px; letter-spacing: 0.08em; color: var(--dim); font-weight: 700; text-transform: uppercase; }
+  #scores .row { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+  #scores .row.me { color: var(--hot); font-weight: 700; }
+  #scores .dot { width: 10px; height: 10px; flex: none; transform: skewX(-12deg); }
+  #scores .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #scores .tag { font-size: 12px; background: var(--bad); color: var(--deep); padding: 0 4px; font-weight: 700; }
+  #scores .dead { opacity: 0.45; }
+  #scores .zones { display: flex; gap: 12px; font-weight: 700; margin: 0 0 4px; }
+  #scores .row.team { font-weight: 700; border-top: 2px solid var(--line); margin-top: 4px; padding-top: 4px; text-transform: uppercase; }
+  /* the large words, and the name of a place for a moment in the bottom left */
   #big { left: 50%; top: 27%; transform: translate(-50%, -50%); text-align: center; font-family: var(--display); font-style: italic; text-transform: uppercase; font-size: 50px; font-weight: 900; line-height: 0.95; letter-spacing: -0.01em; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.6); white-space: nowrap; }
-  #big small { display: block; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-style: normal; font-size: 13px; font-weight: 700; color: var(--hot); letter-spacing: 0.24em; margin-top: 10px; text-shadow: 0 2px 0 #000; }
-  #zone { left: 50%; top: 74px; transform: translateX(-50%); text-align: center; font-family: var(--display); font-style: italic; font-size: 22px; font-weight: 900; text-transform: uppercase; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 12px rgba(0,0,0,0.7); opacity: 0; white-space: nowrap; }
-  #zone small { display: block; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-style: normal; font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: 0.16em; margin-top: 2px; }
-  #hint { left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 12px; color: var(--dim); text-shadow: 0 1px 0 #000; text-align: center; }
+  #big small { display: block; font: 700 18px var(--body); color: var(--hot); letter-spacing: 0.14em; margin-top: 10px; text-shadow: var(--ol); }
+  #place { left: 16px; bottom: 14px; font-family: var(--display); font-style: italic; font-size: 22px; font-weight: 900; text-transform: uppercase; letter-spacing: 0; opacity: 0; white-space: nowrap; }
+  #place small { display: block; font: 700 14px var(--body); color: var(--dim); letter-spacing: 0.12em; margin-top: 2px; }
   #hurt { inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(200, 0, 0, 0) 58%, rgba(200, 0, 0, 0.6) 100%); }
-  .hitmark { position: absolute; transform: translate(-50%, -50%); font-size: 20px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 0 6px var(--hot); }
+  /* at a place in the world */
+  .cap { transform: translate(-50%, -100%); display: flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 700; white-space: nowrap; }
+  .cap b { min-width: 26px; padding: 3px 7px 2px; background: var(--ink); color: var(--deep); text-shadow: none; text-align: center; border-radius: 4px; box-shadow: 0 0 0 2px var(--deep), 0 4px 0 2px #6f6c66; font: 900 14px var(--display); }
+  .cap b + b, .cap b:not(:first-child) { margin-left: 8px; }
+  .got { transform: translate(-50%, -100%); display: flex; align-items: center; font-family: var(--display); font-style: italic; font-weight: 900; font-size: 18px; text-transform: uppercase; white-space: nowrap; }
+  .hitmark { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
+  .hitmark::before, .hitmark::after { content: ''; position: absolute; left: 10px; top: 0; width: 4px; height: 24px; background: #fff; box-shadow: 0 0 0 2px var(--deep); transform: rotate(45deg); }
+  .hitmark::after { transform: rotate(-45deg); box-shadow: none; }
   #reticle { position: fixed; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; z-index: 5; }
   #reticle::before { content: ''; position: absolute; left: -11px; top: -11px; width: 18px; height: 18px; border: 2px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; }
   #reticle::after { content: ''; position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; background: var(--hot); border-radius: 50%; box-shadow: 0 0 0 1px #000; }
-  .arrow { position: absolute; width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 20px solid #fff; margin: -10px 0 0 -9px; filter: drop-shadow(0 1px 1px #000); }
-  .ntag { position: absolute; transform: translate(-50%, -100%); font-size: 11px; font-weight: 700; text-shadow: 0 1px 0 #000, 0 0 4px #000; white-space: nowrap; }
+  .arrow { width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 17px solid #fff; margin: -9px 0 0 -8px; filter: drop-shadow(0 0 1px #000) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)); }
+  /* a player's name: a plate in their colour over the head, a bare mark when they are far off */
+  .ntag { transform: translate(-50%, -100%); background: var(--c); font: 700 17px/1 var(--body); letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 8px 2px; white-space: nowrap; text-shadow: none; box-shadow: 0 0 0 2px var(--deep), 3px 4px 0 rgba(0, 0, 0, 0.45); }
+  .ntag::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top: 7px solid var(--c); filter: drop-shadow(0 2px 0 var(--deep)); }
+  .ntag.far { width: 11px; height: 11px; padding: 0; transform: translate(-50%, -100%) rotate(45deg); }
+  .ntag.far::after { display: none; }
   .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(6, 11, 20, 0.74); backdrop-filter: blur(3px); z-index: 10; }
   .overlay.hidden { display: none; }
   .card { width: min(720px, 94vw); max-height: 94vh; overflow: auto; background: rgba(9, 15, 26, 0.96); border: 1px solid var(--line); border-radius: 10px; padding: 24px 28px; user-select: none; box-shadow: 0 10px 0 rgba(0, 0, 0, 0.35); }
@@ -150,8 +194,7 @@
   table.res .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; vertical-align: 0; }
   .bot { font-size: 10px; color: var(--dim); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-weight: 400; }
   .hosttag { font-size: 10px; background: var(--hot); color: #0b1320; border-radius: 3px; padding: 0 4px; font-weight: 700; }
-  #scores .ping { font-size: 10px; color: var(--dim); min-width: 22px; text-align: right; font-weight: 400; }
-  #net { top: 64px; left: 50%; transform: translateX(-50%); color: var(--hot); font-weight: 700; }
+  #scores .ping { font-size: 13px; color: var(--dim); min-width: 22px; text-align: right; font-weight: 600; }
   input[type=text] { font: inherit; color: var(--ink); background: var(--deep); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; min-width: 0; user-select: text; -webkit-user-select: text; }
   input[type=text]:focus { outline: 1px solid var(--hot); }
   button:disabled, input:disabled { opacity: 0.4; cursor: default; }
@@ -177,41 +220,26 @@
   #touch.drive .t-special { right: calc(150px + env(safe-area-inset-right)); bottom: calc(92px + env(safe-area-inset-bottom)); }
   #touch.drive .t-next { right: calc(14px + env(safe-area-inset-right)); bottom: calc(180px + env(safe-area-inset-bottom)); }
   #touch.drive .t-enter { right: calc(82px + env(safe-area-inset-right)); bottom: calc(168px + env(safe-area-inset-bottom)); }
-  .t-pause { right: calc(104px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); width: 38px; height: 38px; }
+  .t-pause { left: calc(142px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); width: 38px; height: 38px; }
   /* a phone held upright: the game is played sideways */
   #turn { display: none; position: fixed; inset: 0; z-index: 30; background: var(--deep); flex-direction: column; gap: 18px; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); line-height: 1.5; }
   #turn .logo { transform: none; filter: none; width: 72px; height: 72px; }
   #turn .wordmark { font-size: 40px; }
   @media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) { #turn { display: flex; } }
-  /* On a touch screen (body.touching) the corners belong to the thumbs and the middle to the player:
-     the map sits in the top right corner (touch it for the whole map), the scores shrink to the leader
-     and you, the news goes under them, and health and the weapon become one slim strip at the bottom. */
-  body.touching #hint { display: none; }
-  body.touching #scores { top: 6px; left: calc(6px + env(safe-area-inset-left)); min-width: 132px; max-width: 150px; font-size: 10px; padding: 5px 7px; background: rgba(9, 15, 26, 0.55); }
-  body.touching #scores h4 { font-size: 8px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  body.touching #scores .row:not(.me):not(.team) ~ .row:not(.me):not(.team) { display: none; }
-  body.touching #scores .ping { display: none; }
-  body.touching #feed { top: 62px; right: auto; left: calc(6px + env(safe-area-inset-left)); align-items: flex-start; text-align: left; gap: 2px; }
-  body.touching #feed .f { font-size: 10px; padding: 2px 6px; background: rgba(9, 15, 26, 0.55); }
-  body.touching #feed .f:nth-child(n+4) { display: none; }
-  body.touching #mini { top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); bottom: auto; padding: 3px; }
-  body.touching #mini canvas { width: 84px; height: 84px; }
-  body.touching #top { top: 4px; }
-  body.touching #timer { font-size: 17px; }
-  body.touching #wanted { font-size: 14px; min-height: 16px; margin-top: 0; }
-  body.touching #zone { top: 46px; font-size: 14px; }
-  body.touching #zone small { display: none; }
-  body.touching #net { top: 44px; font-size: 11px; }
-  body.touching #big { top: 30%; font-size: clamp(22px, 9vh, 40px); }
-  body.touching #big small { font-size: 10px; margin-top: 5px; }
-  body.touching #status { left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-width: 0; width: 190px; padding: 0; background: none; border: 0; font-size: 10px; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
-  body.touching #status .lbl { display: none; }
-  body.touching #status .bar { height: 5px; margin: 2px 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
-  body.touching #status .bar.stam { height: 3px; margin: 0 0 2px; }
-  body.touching #weapon { font-size: 12px; margin-top: 1px; }
-  body.touching #buffs { margin-top: 0; font-size: 9px; min-height: 0; }
-  body.touching #carinfo { margin-top: 2px; border-top: 0; padding-top: 0; }
-  body.touching #fullmap canvas { width: min(74vh, 74vw); height: min(74vh, 74vw); }
+  /* On a touch screen (body.touching) the arrangement is the same, only smaller: the top of the screen is
+     free of thumbs, and the bottom holds no display at all. */
+  body.touching .cap, body.touching #place { display: none !important; }
+  body.touching #mini { top: calc(6px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); }
+  body.touching #mini canvas { width: 120px; height: 84px; }
+  body.touching #feed { top: calc(102px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); font-size: 12px; gap: 2px; }
+  body.touching #feed .f.me { font-size: 13px; }
+  body.touching #feed .f:nth-child(n+3) { display: none; }
+  body.touching #top { top: 4px; transform: translateX(-50%) scale(0.78); transform-origin: top center; }
+  body.touching #you { top: calc(6px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); transform: scale(0.66); transform-origin: top right; }
+  body.touching #big { top: 34%; font-size: clamp(22px, 9vh, 40px); }
+  body.touching #big small { font-size: 12px; margin-top: 5px; }
+  body.touching .ntag { font-size: 13px; }
+  body.touching #fullmap canvas { width: min(70vh, 56vw); height: min(70vh, 56vw); }
   body.touching #fullmap .fmlegend { display: none; }
   /* a short screen (a phone on its side): smaller buttons, closer together */
   @media (max-height: 460px) {

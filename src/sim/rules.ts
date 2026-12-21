@@ -1,6 +1,7 @@
 // Match rules: pickups, the wanted level, scores and how a match ends.
 import { DT, Char, Pickup, Player, KIND_COP, TEAMS, CAP_SECS, ROUND_SECS, ROUND_GAP } from './defs';
 import { Wp, WP_COUNT, WDEF, PT, ptName } from './data/weapons';
+import { CARS } from './data/vehicles';
 import type { Sim } from './sim';
 import { WANTED_AT } from './tuning';
 
@@ -78,6 +79,8 @@ export function collect(sim: Sim, p: Player, c: Char, pk: Pickup): boolean {
   }
   const car = sim.charCar(c);
   if (!car) return false;
+  // (a two-wheeler has nowhere to carry guns: it leaves them where they lie)
+  if (t === PT.CarMG && CARS[car.type].bike) return false;
   if (t === PT.CarMG) { car.mg = Math.min(400, car.mg + 150); car.cwp = 0; }
   else if (t === PT.CarMines) { car.mines = Math.min(10, car.mines + 5); if (car.mg <= 0) car.cwp = 1; }
   else { car.oil = Math.min(10, car.oil + 5); if (car.mg <= 0 && car.mines <= 0) car.cwp = 2; }

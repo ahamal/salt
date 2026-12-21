@@ -275,11 +275,12 @@ export function fireCar(sim: Sim, c: Char, car: Car) {
   if (car.cwp === 0 && car.mg <= 0) cycleCarWeapon(sim, car);
   if (car.cwp === 0 && car.mg > 0) {
     car.cd = 0.1; car.mg--;
-    const side = (car.mg & 1) ? 0.3 : -0.3;
-    const ox = car.x + fx * (def.len / 2 + 0.15) - fy * side, oy = car.y + fy * (def.len / 2 + 0.15) + fx * side;
-    const p = addProj(sim, PK_BULLET, ox, oy, car.z + 0.45, car.h + (sim.rng.next() - 0.5) * 0.06, 26, 0.45, 12, c.player, c.id, car.id);
+    // out of the muzzles of the pair on the roof (drawn in render/cars.ts: these are its barrels' tips), one barrel then the other
+    const side = ((car.mg & 1) ? 0.08 : -0.08) * SIZE, fwd = 0.44 * SIZE, oz = car.z + 0.24 * SIZE + def.hgt;
+    const ox = car.x + fx * fwd - fy * side, oy = car.y + fy * fwd + fx * side;
+    const p = addProj(sim, PK_BULLET, ox, oy, oz, car.h + (sim.rng.next() - 0.5) * 0.06, 26, 0.45, 12, c.player, c.id, car.id);
     p.vx += car.vx * 0.5; p.vy += car.vy * 0.5;
-    if (car.mg % 2 === 0) { sim.events.push({ t: 'shot', x: ox, y: oy, z: car.z + 0.45, wp: Wp.SMG, h: car.h }); scarePeds(sim, car.x, car.y, 8, c.player); }
+    if (car.mg % 2 === 0) { sim.events.push({ t: 'shot', x: ox, y: oy, z: oz, wp: Wp.SMG, h: car.h }); scarePeds(sim, car.x, car.y, 8, c.player); }
   } else if (car.cwp > 0) dropCarItem(sim, c, car);
 }
 

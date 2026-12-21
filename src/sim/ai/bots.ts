@@ -121,7 +121,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     /** What a pickup is worth to this bot as it stands now (nothing, if it has no use for it). */
     const worth = (pk: Pickup): number => {
       const t = pk.type;
-      if (t >= PT.CarMG) return !car ? 0 : t === PT.CarMG ? (car.mg < 40 ? 26 : 0) : t === PT.CarMines ? (car.mines < 2 ? 14 : 0) : 6;
+      if (t >= PT.CarMG) return !car ? 0 : t === PT.CarMG ? (car.mg < 40 && !CARS[car.type].bike ? 26 : 0) : t === PT.CarMines ? (car.mines < 2 ? 14 : 0) : 6;
       if (inCar && bd < 14) return 0;
       if (t < WP_COUNT) return c.ammo[t] < WDEF[t].pickup * 0.5 ? PK_VALUE[t] * (armed ? 0.6 : 1) + (armed ? 0 : 26) : 0;
       // (with one life a round, health and armour are worth going out of the way for)
@@ -130,8 +130,10 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
       return 44;
     };
     // (still wanted, that is: a bot that had healed on the way stood on the medkit it could no longer take)
-    want = !!had && (had.type >= PT.CarMG ? !!car : worth(had) > 0);
-    if (!fighting && had && had.active && (b.bad.get(had.id) ?? 0) <= sim.time && (had.type >= PT.CarMG ? !!car : inCar || worth(had) > 0)) b.pk = had;
+    // (car guns are no use to somebody on a two-wheeler: rules.ts)
+    const carCan = !!had && !!car && !(had.type === PT.CarMG && CARS[car.type].bike);
+    want = !!had && (had.type >= PT.CarMG ? carCan : worth(had) > 0);
+    if (!fighting && had && had.active && (b.bad.get(had.id) ?? 0) <= sim.time && (had.type >= PT.CarMG ? carCan : inCar || worth(had) > 0)) b.pk = had;
     else if (!fighting) {
       // (in tag and in capture there is something better to do than collect: only what is well worth it)
       let best = tag ? 12 : sim.cfg.mode === 'cap' ? (armed ? 30 : 4) : 0;

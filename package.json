@@ -15,6 +15,7 @@
     "netsoak": "tsx tools/netsoak.ts"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "three": "^0.170.0"
   },
   "devDependencies": {

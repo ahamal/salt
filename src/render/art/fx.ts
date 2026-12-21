@@ -141,7 +141,7 @@ export class FX {
   /** A mark left on the ground: a scorch, a stain, a wet patch. An uneven blot with a soft edge, never a neat disc. */
   scorch(x: number, y: number, z: number, r: number, color = 0x1a1816, life = 25, strength = 0.62) {
     const m = new THREE.Mesh(blotGeo(color), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: strength, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    m.scale.set(r, 1, r); m.position.set(x, y + 0.012, z); m.rotation.y = Math.random() * 6.3; m.renderOrder = 6; m.userData.k = strength;
+    m.scale.set(r, 1, r); m.position.set(x, y + 0.026, z); m.rotation.y = Math.random() * 6.3; m.renderOrder = 6; m.userData.k = strength;
     this.scene.add(m); this.decals.push({ mesh: m, life });
     if (this.decals.length > 40) this.dropDecal(this.decals.shift()!.mesh);
   }
@@ -399,7 +399,7 @@ export class FX {
     this.strips = this.strips.filter(t => {
       t.life -= dt; if (t.life <= 0) return false;
       const f = clamp(t.life / 2, 0, 1);
-      m4.compose(p.set(t.x, t.y + 0.012, t.z), q.setFromAxisAngle(Y, -t.ang), s.set(t.len, 1, t.wid * f));
+      m4.compose(p.set(t.x, t.y + 0.023, t.z), q.setFromAxisAngle(Y, -t.ang), s.set(t.len, 1, t.wid * f));
       this.mStrip.setMatrixAt(nT++, m4);
       return true;
     });

@@ -14,7 +14,7 @@ import type { Sim } from '../sim/sim';
 import { CARS, CAR_BICYCLE, CAR_SCOOTER, CAR_POLICEBIKE } from '../sim/data/vehicles';
 import { VEHICLES, VehicleArt, CarArt, BikeArt, CarDrive } from './art/vehicles';
 import type { Look } from './art/people';
-import { SOLID } from './art/shapes';
+import { SOLID, Build } from './art/shapes';
 import { PAL } from './art/palette';
 import { Pools, POOLED } from './pool';
 
@@ -138,6 +138,22 @@ export interface CarView {
   speed: number; accel: number; steer: number; at: number; mark?: THREE.Mesh;
   /** Where the last piece of its skid mark ended (see effects.ts). */
   skidX: number; skidY: number;
+  /** The guns on its roof, shown while it has rounds for them. */
+  guns?: THREE.Mesh;
+}
+
+/** The guns a car carries once it has picked some up: a pair of barrels out of a black breech on a post, an ammunition box at its side. Built once; it stands on the roof, pointing forward. */
+let GUNS: THREE.Mesh | null = null;
+function carGuns(): THREE.Mesh {
+  if (!GUNS) {
+    const b = new Build(), G = PAL.gun, S = PAL.gunLight, ALONG = { rz: -Math.PI / 2 };
+    b.prism(8, 0.1, 0.18, 0, -0.03, 0, S).box(0.2, 0.1, 0.26, -0.04, 0.1, 0, G).box(0.12, 0.1, 0.1, -0.04, 0.1, 0.19, 0x5b6b2e);
+    for (const z of [-0.08, 0.08]) b.prism(8, 0.08, 0.16, 0.14, 0.1, z, S, ALONG).prism(8, 0.05, 0.22, 0.33, 0.1, z, G, ALONG);
+    GUNS = b.mesh();
+  }
+  const m = new THREE.Mesh(GUNS.geometry, GUNS.material);
+  m.castShadow = true; m.layers.set(POOLED); m.scale.setScalar(SIZE);
+  return m;
 }
 
 const MARK_GEO = new THREE.RingGeometry(0.55, 0.7, 28).rotateX(-Math.PI / 2);
@@ -168,6 +184,8 @@ export class Cars {
     const g = new THREE.Group(), tilt = new THREE.Group();
     tilt.add(art.group); g.add(tilt);
     const view: CarView = { g, tilt, art, people, key, color, stage, burnt, speed: 0, accel: 0, steer: 0, at: -1, skidX: car.x, skidY: car.y };
+    // (anything that can take the car guns pickup, and has no gun of its own, shows them on its roof)
+    if (!def.bike && !def.heli && !def.boat && !def.mount) { const m = view.guns = carGuns(); m.position.set(0, 0.14 * SIZE + def.hgt, 0); m.visible = false; tilt.add(m); }
     if (def.heli) {
       // where a helicopter would come down: a ring on the ground straight below, drawn only in flight
       const mark = view.mark = new THREE.Mesh(MARK_GEO, MARK_MAT); mark.visible = false; g.add(mark);
@@ -217,6 +235,7 @@ export class Cars {
     }
     const occupied = !car.dead && (car.driver >= 0 || car.npc);
     for (const p of v.people) p.visible = occupied;
+    if (v.guns) v.guns.visible = car.mg > 0 && !car.dead;
     if (!onScreen) return v;
 
     // what it is doing, from how it moves: speed along its heading, how hard that is changing, and how tightly it turns
@@ -235,6 +254,7 @@ export class Cars {
     });
     v.g.updateMatrixWorld(true);
     this.draw(v.art.group, v.burnt ? BURNT : undefined);
+    if (v.guns && v.guns.visible) this.pools.add(v.guns, false);
     return v;
   }
 

@@ -80,7 +80,7 @@ try {
 }
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const mapImg = minimapCanvas(map.world);
-const hud = new Hud(mapImg);
+const hud = new Hud(mapImg, minimapCanvas(map.world, true));
 const sound = new Sound();
 sound.muted = settings.muted;
 

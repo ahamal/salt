@@ -486,6 +486,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
   if (w.solids.length) {
     const col = new THREE.Color();
     for (const s of w.solids) {
+      // (a tree's trunk: the tree is drawn where it stands, not the post that stops you)
+      if (s.mat === Mat.Tree) { trees.push({ x: s.px.reduce((a, b) => a + b, 0) / s.px.length, y: s.py.reduce((a, b) => a + b, 0) / s.py.length, z: s.z0 }); continue; }
       const n = s.px.length, sideC = matColor(s.mat, s.tint, false);
       const up = s.z1 - G;
       col.setHex(matColor(s.mat, s.tint, true)); if (up > 0 && s.top === TOP_FLAT) col.multiplyScalar(Math.min(1.3, 0.9 + up * 0.05));
@@ -840,14 +842,17 @@ export function buildWorld(map: GameMap): WorldMeshes {
   return { cut, group, water, lights, lightInfo, update, onBreak, mend, blocks: skins };
 }
 
-/** Top-down colour image of the map for the minimap. */
-export function minimapCanvas(w: World): HTMLCanvasElement {
+/**
+ * Top-down colour image of the map. `quiet` is the small corner map's own version: three flat grey tones (ground, road,
+ * building) and water, darker than the world, so that the marks drawn over it are the only bright things on it.
+ */
+export function minimapCanvas(w: World, quiet = false): HTMLCanvasElement {
   const W = w.w, H = w.h, G = w.ground;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d')!;
   const img = g.createImageData(W, H);
-  const col = new THREE.Color();
+  const col = new THREE.Color(), quietC = new THREE.Color();
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const l = w.topLevel(x, y);
@@ -856,9 +861,14 @@ export function minimapCanvas(w: World): HTMLCanvasElement {
       if (m === Mat.Tree) col.setHex(0x2f6b2a);
       else col.setHex(matColor(m, w.tint[i], true));
       if (l >= G && m !== Mat.Tree) col.multiplyScalar(0.7 + (l - G) * 0.06);
+      // (the corner map: the world's colour drawn half way to one of three flat greys, or to a dull blue for water)
+      if (quiet) col.lerp(quietC.setHex(m === Mat.Water || m === Mat.Pool ? 0x24455c : l >= G && m !== Mat.Tree ? 0x1a1f28 : m === Mat.Road || m === Mat.Parking || m === Mat.Alley ? 0x3a404a : 0x5a626d), 0.5);
       const o = (y * W + x) * 4;
       img.data[o] = col.r * 255; img.data[o + 1] = col.g * 255; img.data[o + 2] = col.b * 255; img.data[o + 3] = 255;
     }
   g.putImageData(img, 0, 0);
+  // trees that stand as trunks (free-form solids) are not in the grid: a green cell each
+  g.fillStyle = quiet ? '#3a5a3c' : '#2f6b2a';
+  for (const t of w.solids) if (t.mat === Mat.Tree) g.fillRect(Math.floor(t.px[0]), Math.floor(t.py[0]), 1, 1);
   return c;
 }

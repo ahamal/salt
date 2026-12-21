@@ -24,8 +24,10 @@ const DRAW: Record<string, (q: Pic) => void> = {
   pistol: q => q.p([[22, 50], [42, 50], [39, 78], [21, 78]], WOOD).r(44, 51, 12, 9, DARK, 3).r(16, 32, 62, 19, STEEL, 3).r(20, 35, 50, 4, HI, 2, true).r(72, 37, 10, 6, DARK, 1),
   smg: q => q.r(4, 38, 12, 9, DARK, 2).p([[42, 54], [56, 54], [53, 84], [39, 84]], DARK).p([[20, 54], [32, 54], [29, 72], [17, 72]], STEEL).r(66, 41, 24, 7, DARK, 1).r(14, 34, 54, 21, STEEL, 3).r(18, 37, 44, 4, HI, 2, true),
   shotgun: q => q.p([[2, 40], [28, 38], [28, 54], [2, 66]], WOOD).r(30, 37, 66, 8, STEEL, 2).r(52, 47, 26, 9, WOOD, 2).r(24, 36, 24, 18, DARK, 3).r(34, 39, 56, 2.5, HI, 1, true),
-  rocket: q => q.r(40, 54, 9, 18, DARK, 2).p([[3, 30], [16, 38], [16, 56], [3, 64]], '#39451f').p([[76, 37], [97, 47], [76, 57]], '#c0392b').r(12, 36, 66, 22, '#5b6b2e', 4).r(48, 27, 10, 10, DARK, 2).r(16, 39, 56, 4, HI, 2, true),
-  flamer: q => q.r(34, 60, 34, 6, DARK, 2).r(8, 28, 28, 46, '#c0392b', 9).r(12, 34, 5, 32, HI, 2, true).r(38, 40, 42, 11, STEEL, 2).r(46, 51, 9, 14, DARK, 2).p([[80, 42], [97, 33], [90, 45], [99, 54], [80, 51]], '#ff8a1f').p([[82, 44], [91, 41], [87, 46], [92, 50], [82, 49]], '#ffd166', true),
+  // as the pickup is built: a flared dark exhaust, an olive tube with a sight over it and two grips under, a steel collar, a white band and a red warhead
+  rocket: q => q.r(28, 54, 8, 15, DARK, 2).r(47, 54, 8, 18, DARK, 2).r(44, 25, 13, 12, LIGHT, 2).r(61, 28, 5, 9, LIGHT, 1).p([[3, 30], [14, 35], [14, 57], [3, 62]], '#2b2f17').p([[79, 37], [89, 38], [97, 46], [89, 54], [79, 55]], '#d22b2b').r(12, 36, 60, 20, '#5b6b2e', 3).r(20, 32, 18, 6, '#2b2f17', 2).r(68, 34, 7, 24, STEEL, 2).r(75, 37, 5, 18, '#f2efe6', 1).r(16, 40, 50, 4, HI, 2, true),
+  // as the pickup is built: a long lance with a pale nozzle and a flame at its tip, a fat red tank with a yellow band slung under it
+  flamer: q => q.p([[12, 46], [24, 46], [21, 68], [9, 68]], DARK).r(58, 46, 7, 12, LIGHT, 1).r(28, 54, 44, 24, '#c0392b', 11).r(46, 54, 7, 24, '#f1c40f', 1, true).r(33, 59, 34, 4, HI, 2, true).r(4, 34, 68, 13, STEEL, 3).r(8, 37, 58, 3, HI, 1, true).p([[70, 35], [80, 30], [80, 51], [70, 46]], LIGHT).p([[82, 31], [98, 34], [91, 41], [99, 50], [82, 50]], '#ff8a1f').p([[83, 36], [92, 38], [88, 41], [93, 46], [83, 46]], '#ffd166', true),
   molotov: q => q.p([[45, 26], [55, 26], [60, 10], [49, 15]], '#f5f1e6').p([[44, 14], [53, -2], [64, 12], [56, 20], [50, 12]], '#ff8a1f').r(43, 24, 14, 20, '#3f7a4a', 2).r(33, 40, 34, 50, '#3f7a4a', 8).r(38, 56, 24, 16, '#f5f1e6', 2, true).r(37, 44, 4, 40, HI, 2, true),
   grenade: q => q.c(30, 26, 9, '#d9a514').c(30, 26, 4.5, INK, true).p([[56, 22], [78, 32], [74, 58], [67, 55], [69, 38], [56, 32]], LIGHT).r(39, 20, 22, 16, LIGHT, 3).c(50, 60, 27, '#4f7a3a').r(48, 34, 3, 52, 'rgba(0,0,0,0.22)', 1, true).r(24, 58, 52, 3, 'rgba(0,0,0,0.22)', 1, true).c(40, 50, 7, HI, true),
   electro: q => q.p([[22, 56], [36, 56], [32, 78], [18, 78]], DARK).r(58, 34, 32, 6, LIGHT, 2).r(58, 54, 32, 6, LIGHT, 2).r(12, 34, 48, 26, '#2f5f8a', 6).r(30, 32, 5, 30, '#d9a514', 1, true).r(40, 32, 5, 30, '#d9a514', 1, true).p([[66, 42], [78, 45], [72, 47], [86, 52], [84, 54], [66, 49], [74, 46], [66, 44]], '#7fe3ff', true),
@@ -77,7 +79,10 @@ export function icon(name: string, size = 128, back = '', halo = false): HTMLCan
   const g = c.getContext('2d')!, q = new Pic();
   (DRAW[name] ?? DRAW.star)(q);
   if (back) { g.fillStyle = back; g.fillRect(0, 0, size, size); }
-  g.scale(size / 100, size / 100); g.lineJoin = 'round'; g.lineCap = 'round';
+  // (with the pale edge the picture is drawn smaller, a margin of ten all round, so that the edge is never cut by the square)
+  const k = halo ? 100 / 120 : 1;
+  if (halo) g.translate(size * (1 - k) / 2, size * (1 - k) / 2);
+  g.scale(size / 100 * k, size / 100 * k); g.lineJoin = 'round'; g.lineCap = 'round';
   // the dark edge first, round the whole outline, then the colours over it
   if (halo) { g.strokeStyle = '#f3efe6'; g.lineWidth = 15; for (const o of q.ops) if (!o.bare && !o.dash) { path(g, o); g.stroke(); } }
   g.strokeStyle = INK; g.lineWidth = 9;

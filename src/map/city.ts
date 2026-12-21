@@ -123,7 +123,11 @@ export class City {
   }
   tree(x: number, y: number) {
     const z = this.base[this.i2(x, y)];
-    if (z > 0 && !this.w.getShape(x, y, z)) this.w.set(x, y, z, Shape.Cube, Mat.Tree);
+    if (z <= 0 || this.w.getShape(x, y, z)) return;
+    // solid only where the trunk is: an eight-sided post in the middle of the cell, tall enough that nobody lands on it
+    const px: number[] = [], py: number[] = [], R = 0.14;
+    for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4; px.push(x + 0.5 + Math.cos(a) * R); py.push(y + 0.5 + Math.sin(a) * R); }
+    this.w.addSolid({ px, py, z0: z, z1: z + 2, mat: Mat.Tree });
   }
 
   /** After all roads are drawn: mark them, and lay pavements along them. */

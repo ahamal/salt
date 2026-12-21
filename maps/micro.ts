@@ -197,6 +197,10 @@ export const micro: Recipe = {
     const spots: Spot[] = [
       { x: 51.5, y: 16.5, z: G, cat: 'street', type: Wp.Shotgun, secs: 20 }, { x: 21.5, y: 35.5, z: G, cat: 'street', type: Wp.SMG, secs: 20 },
       { x: 45.5, y: 16.5, z: G + 1, cat: 'street', type: PT.Health, secs: 20 }, { x: 43.5, y: 39.5, z: G, cat: 'street', type: Wp.Rocket, secs: 20 },
+      // one of everything else that can be picked up, in a row behind the middle street's south pavement: car items in the yard (where a car can
+      // reach them), then two weapons; the powers on the green; three more weapons on the sand
+      ...([[22.5, PT.CarMG], [14.5, PT.CarMines], [16.5, PT.CarOil], [18.5, Wp.Pistol], [20.5, Wp.Flame], [36.5, PT.Armor], [38.5, PT.Invuln], [40.5, PT.Double], [45.5, Wp.Molotov], [47.5, Wp.Grenade], [49.5, Wp.Electro]] as [number, number][])
+        .map(([x, type]): Spot => ({ x, y: 29.5, z: G, cat: 'street', type, secs: 20 })),
     ];
     map.spots = spots;
     const parking: ParkSpot[] = [

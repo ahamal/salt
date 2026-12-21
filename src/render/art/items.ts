@@ -81,21 +81,24 @@ const shotgunPickup = () => weaponPickup(b => {
     .box(0.22, 0.11, 0.07, -0.2, 0.02, 0, G).box(0.07, 0.03, 0.03, -0.2, -0.05, 0, G)       // the receiver and its trigger guard
     .box(0.3, 0.11, 0.06, -0.44, -0.025, 0, WOOD, { rz: 0.16 });                           // the stock
 }, true);
-/** The flamethrower: two red tanks side by side, a black pipe out over them to a steel nozzle with a flame at its tip. */
+/** The flamethrower: a long black lance with a steel shroud and a flared nozzle, a big flame at its tip, and a fat red fuel tank with a yellow band slung under it. */
 const flamerPickup = () => weaponPickup(b => {
-  const G = PAL.gun, S = PAL.gunLight, RED = 0xc0392b;
-  for (const z of [-0.085, 0.085]) b.prism(8, 0.15, 0.36, -0.14, -0.02, z, RED, ALONG).prism(8, 0.08, 0.04, 0.06, -0.02, z, 0x8a2a20, ALONG);
-  b.box(0.06, 0.03, 0.26, -0.14, 0.06, 0, G)                                               // the strap that holds the tanks together
-    .prism(8, 0.07, 0.52, 0.2, 0.07, 0, G, ALONG).prism(8, 0.11, 0.1, 0.48, 0.07, 0, S, ALONG) // the pipe and its nozzle
-    .prism(6, 0.09, 0.12, 0.59, 0.07, 0, PAL.fire[1], { ...ALONG, tx: 0.2, tz: 0.2 })        // the pilot flame
-    .box(0.05, 0.12, 0.05, 0.12, -0.02, 0, G);                                             // the grip
-}, false);
+  const G = PAL.gun, S = PAL.gunLight, RED = 0xc0392b, BACK = { rz: Math.PI / 2 };
+  b.box(0.3, 0.11, 0.09, -0.28, 0.05, 0, G).prism(8, 0.06, 0.5, 0.05, 0.06, 0, G, ALONG)       // the body, and the lance out of it
+    .prism(8, 0.1, 0.2, 0.3, 0.06, 0, S, ALONG).prism(8, 0.1, 0.07, 0.435, 0.06, 0, G, { ...ALONG, tx: 1.5, tz: 1.5 }) // the shroud and the flared nozzle
+    .prism(6, 0.15, 0.22, 0.58, 0.06, 0, PAL.fire[1], { ...ALONG, tx: 0.15, tz: 0.15 })        // the flame
+    .prism(8, 0.2, 0.34, -0.02, -0.12, 0, RED, ALONG)                                       // the tank, with a dome at each end
+    .prism(8, 0.2, 0.05, 0.175, -0.12, 0, RED, { ...ALONG, tx: 0.5, tz: 0.5 }).prism(8, 0.2, 0.05, -0.215, -0.12, 0, RED, { ...BACK, tx: 0.5, tz: 0.5 })
+    .prism(8, 0.212, 0.05, -0.02, -0.12, 0, 0xf1c40f, ALONG)                                // its yellow band
+    .box(0.04, 0.09, 0.04, 0.1, -0.005, 0, S)                                               // the feed from tank to lance
+    .box(0.08, 0.17, 0.07, -0.36, -0.08, 0, G, { rz: -0.25 });                              // the grip
+}, true);
 /** The petrol bomb: a green bottle lying on its side, a white rag in its neck, the rag alight. */
 const molotovPickup = () => weaponPickup(b => {
   const GLASS = 0x3f7a4a;
   b.prism(8, 0.19, 0.3, -0.08, 0, 0, GLASS, ALONG).prism(8, 0.19, 0.06, 0.1, 0, 0, GLASS, { ...ALONG, tx: 0.45, tz: 0.45 }) // the body and its shoulder
     .prism(8, 0.08, 0.12, 0.18, 0, 0, GLASS, ALONG)                                        // the neck
-    .box(0.22, 0.012, 0.2, -0.08, 0.096, 0, 0xe8dcc0)                                      // a label
+    .prism(8, 0.2, 0.17, -0.08, 0, 0, 0xe8dcc0, ALONG)                                       // a label, wrapped round the bottle
     .box(0.1, 0.06, 0.06, 0.28, 0.01, 0, 0xf5f1e6).box(0.07, 0.09, 0.05, 0.34, 0.05, 0, 0xf5f1e6, { rz: 0.5 }) // the rag
     .prism(6, 0.09, 0.14, 0.38, 0.14, 0, PAL.fire[1], { tx: 0.2, tz: 0.2 }).prism(6, 0.05, 0.08, 0.38, 0.13, 0, PAL.fire[0], { tx: 0.2, tz: 0.2 }); // its flame
 }, false);
@@ -128,18 +131,136 @@ const smgPickup = () => weaponPickup(b => {
     .box(0.04, 0.04, 0.03, 0.18, 0.085, 0, S).box(0.04, 0.05, 0.03, -0.18, 0.09, 0, S);    // the sights
 }, true);
 
+/**
+ * Anything that is not a hand weapon, shown as itself: turning over a dark steel plate with an edge in its family's colour (a car item's
+ * plate is the larger). `still` is built on the plate itself and does not turn; `flat` lays an upright shape on its back, so that its
+ * outline is what is seen from above.
+ */
+/** A steel ammunition case for the car items to hang over: olive drab, a darker ribbed lid, steel corners, latches and end handles. Returns its height. */
+function ammoCase(c: Build): number {
+  const OLIVE = 0x4b5a2a, LID = 0x39451f, STEEL = 0x8d99a6, L = 0.9, D = 0.56, H = 0.24;
+  c.box(L, H, D, 0, H / 2, 0, OLIVE).box(L + 0.03, 0.05, D + 0.03, 0, H + 0.025, 0, LID);
+  for (const x of [-0.28, 0, 0.28]) c.box(0.05, 0.014, D - 0.06, x, H + 0.057, 0, OLIVE);                                         // the ribs on the lid
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) c.box(0.06, H, 0.06, sx * (L / 2 - 0.022), H / 2, sz * (D / 2 - 0.022), STEEL)                      // a corner
+      .box(0.06, 0.09, 0.014, sx * 0.2, H - 0.02, sz * (D / 2 + 0.014), STEEL);                                                  // a latch
+    c.box(0.014, 0.03, 0.2, sx * (L / 2 + 0.014), 0.17, 0, STEEL);                                                               // a handle
+  }
+  return H + 0.064;
+}
+function platePickup(type: number, build: (b: Build) => void, o: { still?: (b: Build) => void; flat?: boolean; crate?: boolean; wood?: boolean } = {}): PickupArt {
+  const g = new THREE.Group(), box = new THREE.Group(), s = type >= 20 ? 0.8 : 0.6, col = familyColor(type);
+  const base = new Build();
+  let top = 0.07, woodTris = 0;
+  if (o.crate) top = ammoCase(base);
+  else if (o.wood) { const n = { tris: 0 }; g.add(weaponCrate(n)); top = 0.26; woodTris = n.tris; } // (the same wooden crate the weapons hang over)
+  else base.box(s + 0.08, 0.04, s + 0.08, 0, 0.02, 0, col).box(s, 0.05, s, 0, 0.045, 0, 0x0f1826);
+  if (o.still) o.still(base);
+  if (base.tris) g.add(base.mesh());
+  const b = new Build(); build(b);
+  const m = b.mesh(); m.position.y = top + 0.13;
+  if (o.flat) m.rotation.x = -Math.PI / 2;
+  box.add(m); g.add(box);
+  return { group: g, box, tris: base.tris + b.tris + woodTris };
+}
+const carPickup = (build: (b: Build) => void, still?: (b: Build) => void, crate = false) => platePickup(20, build, { still, crate });
+/** Health: a white first-aid case with a red cross on its lid, a grey handle and two clasps on the front. */
+const healthPickup = () => platePickup(10, b => {
+  const WHITE = 0xf5f1e6, RED = 0xd22b2b, GREY = 0x8d99a6;
+  b.box(0.46, 0.2, 0.34, 0, 0.1, 0, WHITE).box(0.47, 0.02, 0.35, 0, 0.13, 0, GREY)            // the case, and the line where it opens
+    .box(0.26, 0.012, 0.085, 0, 0.206, 0, RED).box(0.085, 0.016, 0.26, 0, 0.208, 0, RED)    // the cross
+    .box(0.16, 0.04, 0.035, 0, 0.15, 0.19, GREY);                                           // the handle
+  for (const x of [-0.14, 0.14]) b.box(0.05, 0.06, 0.02, x, 0.13, 0.178, GREY);
+}, { wood: true });
+/**
+ * Armour: a plate carrier standing up, empty: the inside shows dark down the neck and through the arm holes. The body narrows to the waist; three paler plates curve round the chest, a wide one covers the back
+ * under a drag handle; padded straps over the shoulders with a paler pad on each; dark bands down the sides with a buckle; a belt with a
+ * steel buckle and a pouch either side of it; a radio with its aerial on one shoulder.
+ */
+const armourPickup = () => platePickup(11, b => {
+  const BLUE = 0x5d7c9c, PALE = 0x8fb0cc, DARK = 0x2c3e50, POUCH = 0x3d5166, STEEL = 0xc9d3dc, BLACK = 0x1c1f24;
+  // an empty garment: a front and a back, a lower wall at each side under the arm, and the dark of the inside seen down the neck and through the arm holes
+  for (const z of [-0.08, 0.08]) b.box(0.33, 0.34, 0.03, 0, 0.23, z, BLUE, { tx: 1.1 });
+  b.box(0.3, 0.26, 0.13, 0, 0.19, 0, 0x141a22);
+  for (const s of [-1, 1]) {
+    b.box(0.03, 0.24, 0.13, s * 0.158, 0.18, 0, BLUE, { dx: s * 0.012 })                                                           // the side, up to the arm hole
+      .box(0.1, 0.1, 0.03, s * 0.135, 0.445, 0.08, BLUE).box(0.1, 0.1, 0.03, s * 0.135, 0.445, -0.08, BLUE).box(0.1, 0.025, 0.19, s * 0.135, 0.5, 0, BLUE) // a strap: up the front, over the shoulder, down the back
+      .box(0.14, 0.03, 0.2, s * 0.16, 0.522, 0, PALE, { rz: -s * 0.35 })                                                          // its pad
+      .box(0.03, 0.2, 0.14, s * 0.19, 0.18, 0, DARK).box(0.02, 0.035, 0.05, s * 0.209, 0.22, 0, STEEL)                            // the band down the side, and its buckle
+      .box(0.085, 0.09, 0.045, s * 0.11, 0.1, 0.116, POUCH).box(0.085, 0.022, 0.05, s * 0.11, 0.136, 0.116, DARK);               // a pouch and its flap
+  }
+  for (const k of [-1, 0, 1]) b.box(0.095, 0.19, 0.02, k * 0.092, 0.3, 0.102 - Math.abs(k) * 0.01, PALE, { ry: k * 0.3 });        // the chest plates
+  b.box(0.25, 0.05, 0.016, 0, 0.17, 0.098, PALE, { tone: 0.88 })                                                                 // a lower plate
+    .box(0.27, 0.24, 0.02, 0, 0.28, -0.105, PALE).box(0.1, 0.025, 0.03, 0, 0.425, -0.118, DARK)                                  // the back plate and the drag handle
+    .box(0.14, 0.07, 0.03, 0, 0.44, -0.08, DARK)                                                                                // the collar at the back of the neck
+    .box(0.37, 0.055, 0.215, 0, 0.055, 0, DARK).box(0.06, 0.04, 0.02, 0, 0.055, 0.115, STEEL)                                    // the belt and its buckle
+    .box(0.045, 0.09, 0.035, 0.125, 0.39, 0.118, BLACK).box(0.01, 0.11, 0.01, 0.138, 0.49, 0.118, BLACK);                        // the radio and its aerial
+}, { wood: true });
+/**
+ * Invulnerable: a gold shield standing on its point, curved like a real one: six upright boards, each turned a little further round than
+ * the last and cut on the slant at the bottom so that together they come to the point. A darker rim shows behind them and along the top
+ * and sides, a pale band runs across near the top, there is a round boss in the middle and a rivet at each side, and two
+ * leather straps on the back.
+ */
+const invulnPickup = () => platePickup(12, b => {
+  const RIM = 0xb8860b, GOLD = 0xf1c40f, PALE = 0xfff3a0, LEATHER = 0x5b3a1e, TOP = 0.5;
+  const edge = [0, 0.075, 0.15, 0.225], bot = [0.02, 0.09, 0.18, 0.3], bend = 1.6, back = (x: number) => -0.8 * x * x;
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = s * (edge[i] + edge[i + 1]) / 2, z = back(x), h = TOP - bot[i], cut = bot[i + 1] - bot[i];
+      // (upside down, so that the slanted end is the bottom one: the slant rises towards the shield's edge)
+      const o = { rz: Math.PI, ry: bend * x, ...(s > 0 ? { dropBack: cut } : { drop: cut }) };
+      b.box(0.079, h, 0.05, x, (TOP + bot[i]) / 2, z, GOLD, o).box(0.088, h + 0.03, 0.036, x, (TOP + bot[i] - 0.03) / 2, z - 0.014, RIM, o) // the board, and the rim behind it
+        .box(0.082, 0.035, 0.066, x, TOP, z, RIM, { ry: bend * x })                                                               // the rim along the top
+        .box(0.08, 0.045, 0.012, x, 0.43, z + 0.029, PALE, { ry: bend * x });                                                     // the band
+    }
+    b.box(0.026, 0.2, 0.066, s * 0.229, 0.4, back(0.225), RIM, { ry: bend * s * 0.19 })                                           // the rim down the side
+      .box(0.028, 0.028, 0.02, s * 0.185, 0.35, back(0.185) + 0.03, RIM);                                                        // a rivet
+  }
+  b.prism(8, 0.15, 0.04, 0, 0.32, 0.036, RIM, { rx: Math.PI / 2 }) // the boss
+    .box(0.17, 0.035, 0.02, 0, 0.38, -0.05, LEATHER).box(0.17, 0.035, 0.02, 0, 0.26, -0.05, LEATHER);                             // the straps
+}, { wood: true });
+/** Double damage: two big brass cartridges standing side by side, each with a copper bullet and a darker rim. */
+const doublePickup = () => platePickup(14, b => {
+  for (const x of [-0.11, 0.11]) b.prism(8, 0.17, 0.3, x, 0.15, 0, PAL.brass).prism(8, 0.19, 0.035, x, 0.0175, 0, 0xa67c00).prism(8, 0.17, 0.17, x, 0.385, 0, 0xb87333, { tx: 0.25, tz: 0.25 });
+}, { wood: true });
+/** Car guns: a pair of long barrels in steel jackets out of one black breech, on a post, an olive ammunition box at its side with a brass belt across. */
+const carGunPickup = () => carPickup(b => {
+  const G = PAL.gun, S = PAL.gunLight;
+  b.prism(8, 0.14, 0.14, -0.08, -0.06, 0, S)                                                 // the post
+    .box(0.28, 0.15, 0.34, -0.24, 0.09, 0, G).box(0.2, 0.012, 0.24, -0.24, 0.171, 0, 0x2a9d8f) // the breech, and a plate on it in the family's colour
+    .box(0.2, 0.17, 0.15, -0.24, 0.085, 0.27, 0x5b6b2e).box(0.1, 0.03, 0.07, -0.24, 0.185, 0.17, PAL.brass); // the ammunition box and the belt
+  for (const z of [-0.09, 0.09]) b.prism(8, 0.11, 0.26, 0.03, 0.09, z, S, ALONG).prism(8, 0.065, 0.3, 0.31, 0.09, z, G, ALONG).prism(8, 0.095, 0.06, 0.47, 0.09, z, G, ALONG); // jacket, barrel, muzzle
+}, undefined, true);
+/** A car mine: a wide dark disc with a yellow band round it, six studs on top and a red plunger in the middle. */
+const carMinePickup = () => carPickup(b => {
+  const STEEL = 0x3b4048;
+  b.prism(12, 0.6, 0.11, 0, 0.055, 0, STEEL).prism(12, 0.6, 0.04, 0, 0.13, 0, 0x4a505a, { tx: 0.8, tz: 0.8 }) // the body and its shoulder
+    .prism(12, 0.615, 0.035, 0, 0.055, 0, 0xd9a514)                                            // the band
+    .prism(8, 0.17, 0.06, 0, 0.18, 0, 0xd22b2b);                                               // the plunger
+  for (let i = 0; i < 6; i++) b.box(0.06, 0.035, 0.06, Math.cos(i * 1.047) * 0.17, 0.167, Math.sin(i * 1.047) * 0.17, 0x8d99a6, { ry: i * 1.047 });
+}, undefined, true);
+/** An oil slick: a black drum with two yellow hoops, on its side. */
+const carOilPickup = () => carPickup(b => {
+  b.prism(10, 0.34, 0.5, -0.06, 0.15, 0, 0x1f2933, ALONG)
+    .prism(10, 0.36, 0.035, -0.2, 0.15, 0, 0xd9a514, ALONG).prism(10, 0.36, 0.035, 0.08, 0.15, 0, 0xd9a514, ALONG) // the hoops
+    .prism(10, 0.27, 0.012, 0.196, 0.15, 0, 0x3b4048, ALONG).prism(8, 0.07, 0.03, 0.21, 0.24, 0, 0x8d99a6, ALONG); // the lid and its open bung
+}, undefined, true);
+
 export function makePickup(type: number): PickupArt {
   // every weapon is shown as itself (the numbers are sim/data/weapons.ts Wp)
   const own = [pistolPickup, smgPickup, shotgunPickup, rocketPickup, flamerPickup, molotovPickup, grenadePickup, electroPickup][type];
   if (own) return own();
-  const s = type >= 20 ? 0.75 : 0.5, col = familyColor(type), g = new THREE.Group(), box = new THREE.Group();
+  const other: Record<number, () => PickupArt> = { 10: healthPickup, 11: armourPickup, 12: invulnPickup, 14: doublePickup, 20: carGunPickup, 21: carMinePickup, 22: carOilPickup };
+  if (other[type]) return other[type]();
+  // (anything else: a low box with its picture on the lid)
+  const s = 0.5, col = familyColor(type), g = new THREE.Group(), box = new THREE.Group();
   const b = new Build();
   b.box(s, 0.14, s, 0, 0.07, 0, 0x0f1826).box(s + 0.05, 0.035, s + 0.05, 0, 0.15, 0, col);
   box.add(b.mesh());
   const face = new THREE.Mesh(new THREE.PlaneGeometry(s - 0.03, s - 0.03).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: iconTexture(PICKUP_PIC[type] ?? 'star', '#f3efe6') }));
   face.position.y = 0.172; box.add(face);
   g.add(box);
-  if (type >= 20) g.add(glowBlot(col, s * 2.2, 0.55)); // (a weapon has no glow under it; health, armour and the rest keep theirs)
   return { group: g, box, tris: b.tris + 2 };
 }
 

@@ -55,13 +55,14 @@ export function throwPath(sim: Sim, c: Char, ang: number, out: number[]): number
   sim.predicting = true;
   const p = addProj(sim, c.wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, ang, throwSpeed(c), d.life, 0, -1, c.id, -1, 4.2);
   sim.projs.length = np;
-  p.vx += c.vx * 0.6; p.vy += c.vy * 0.6;
   for (let i = 0; i < 200; i++) { out.push(p.x, p.y, p.z); if (stepProj(sim, p) || p.rest) break; }
   out.push(p.x, p.y, p.z);
   sim.predicting = was; sim.events.length = ne;
   return out;
 }
 
+/** How far in front of somebody a shot or a throw starts. */
+const THROW_FWD = 0.32 * SIZE;
 /**
  * How hard a grenade or a petrol bomb leaves the hand. A player who says how far off they are
  * aiming (input.td, with no height given) throws to land about there, between a lob at the
@@ -69,9 +70,10 @@ export function throwPath(sim: Sim, c: Char, ang: number, out: number[]): number
  */
 export function throwSpeed(c: Char): number {
   const d = WDEF[c.wp], td = c.input.tz == null ? c.input.td : 0;
-  // (blocks covered for each unit of speed, measured on flat ground: a grenade bounces and rolls on before it bursts, a petrol bomb breaks where it lands)
-  const reach = c.wp === Wp.Grenade ? 0.96 : 0.73;
-  return td > 0 ? clamp(td / reach, d.speed * 0.25, d.speed * 1.6) : d.speed;
+  // On flat ground it leaves the hand THROW_FWD in front of the thrower and, for each unit of speed, comes to rest this many blocks on:
+  // a petrol bomb breaks where it first lands (0.70 s in the air), a grenade bounces once more before it lies still (0.90 in all).
+  const reach = c.wp === Wp.Grenade ? 0.915 : 0.684; // (as measured in the game)
+  return td > 0 ? clamp((td - THROW_FWD) / reach, d.speed * 0.25, d.speed * 1.6) : d.speed;
 }
 
 export function cycleWeapon(sim: Sim, c: Char, dir: number) {
@@ -89,7 +91,7 @@ export function bestWeapon(sim: Sim, c: Char) {
 }
 
 export function muzzle(sim: Sim, c: Char): [number, number, number] {
-  let ox = c.x + Math.cos(c.h) * 0.32 * SIZE, oy = c.y + Math.sin(c.h) * 0.32 * SIZE;
+  let ox = c.x + Math.cos(c.h) * THROW_FWD, oy = c.y + Math.sin(c.h) * THROW_FWD;
   const oz = c.z + 0.5;
   if (sim.world.solidAt(ox, oy, oz)) { ox = c.x; oy = c.y; }
   return [ox, oy, oz];
@@ -183,8 +185,8 @@ export function fireChar(sim: Sim, c: Char, srcCar = -1) {
     const p = addProj(sim, PK_FLAME, ox, oy, oz, c.h + (r.next() - 0.5) * 2 * d.spread, d.speed, d.life, d.dmg * mul, by, c.id, -1, slope * d.speed);
     p.vx += c.vx * 0.5; p.vy += c.vy * 0.5;
   } else {
-    const p = addProj(sim, wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, c.h, throwSpeed(c), d.life, d.dmg * mul, by, c.id, -1, 4.2);
-    p.vx += c.vx * 0.6; p.vy += c.vy * 0.6;
+    // (it takes none of the thrower's own speed with it: thrown on the run, it lands where it was aimed all the same)
+    addProj(sim, wp === Wp.Grenade ? PK_GRENADE : PK_MOLOTOV, ox, oy, oz, c.h, throwSpeed(c), d.life, d.dmg * mul, by, c.id, -1, 4.2);
   }
   if (wp !== Wp.Flame || sim.tick % 6 === 0) {
     sim.events.push(numbered ? { t: 'shot', x: ox, y: oy, z: oz, wp, h: c.h, seat: c.player, n: shot } : { t: 'shot', x: ox, y: oy, z: oz, wp, h: c.h });

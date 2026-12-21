@@ -285,11 +285,16 @@ function applySticks(c: Char, st: Sticks) {
   aim.ang = face;
 }
 
+/**
+ * The height at which the cursor is read as a place in the world: chest height for a gun (what the cursor is on is what gets shot), the
+ * ground for something thrown (where the cursor lies on the ground is where it lands).
+ */
+const aimHeight = (c: Char) => c.z + (c.car < 0 && (c.wp === Wp.Grenade || c.wp === Wp.Molotov) ? 0.05 : 0.5);
 function applyInput(c: Char) {
   if (sticks) { applySticks(c, sticks); return; }
   const inp = c.input;
   // how far off the player is aiming (a grenade or a petrol bomb is thrown to land about there)
-  inp.td = captured() ? aim.dist : renderer.groundPoint(mouse.x, mouse.y, c.z + 0.5, gp) ? Math.min(AIM_MAX, Math.hypot(gp.x - c.x, gp.y - c.y)) : 0;
+  inp.td = captured() ? aim.dist : renderer.groundPoint(mouse.x, mouse.y, aimHeight(c), gp) ? Math.min(AIM_MAX, Math.hypot(gp.x - c.x, gp.y - c.y)) : 0;
   const up = k('ArrowUp', 'KeyW') ? 1 : 0, down = k('ArrowDown', 'KeyS') ? 1 : 0;
   const left = k('ArrowLeft', 'KeyA') ? 1 : 0, right = k('ArrowRight', 'KeyD') ? 1 : 0;
   if (faceChar !== c.id) { faceChar = c.id; face = c.h; aim.ang = c.h; aim.dist = 5; }
@@ -331,7 +336,7 @@ function applyInput(c: Char) {
     inp.mx = Math.cos(yaw) * f - Math.sin(yaw) * r;
     inp.my = Math.sin(yaw) * f + Math.cos(yaw) * r;
     pickUnder(c, mouse.x, mouse.y);
-    if (inp.fire) { face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); inp.face = face; }
+    if (inp.fire) { face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, aimHeight(c)); inp.face = face; }
     else { inp.face = null; face = c.h; }
     aim.ang = face;
   } else {
@@ -358,7 +363,7 @@ function applyInput(c: Char) {
       if (renderer.project(c.x + Math.cos(aim.ang) * aim.dist, c.y + Math.sin(aim.ang) * aim.dist, c.z + 0.5, pt2)) pickUnder(c, pt2.x, pt2.y); else inp.aimId = -1;
     }
     else {
-      face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, c.z + 0.5); aim.ang = face;
+      face = renderer.aimAngle(mouse.x, mouse.y, c.x, c.y, aimHeight(c)); aim.ang = face;
       pickUnder(c, mouse.x, mouse.y);
     }
     inp.face = face;
@@ -949,7 +954,7 @@ function frame(now: number) {
   {
     const hc = state === 'play' ? sim.humanChar() : null;
     if (hc && hc.car < 0 && (hc.wp === Wp.Grenade || hc.wp === Wp.Molotov)) {
-      const ang = sticks ? face : captured() ? aim.ang : renderer.aimAngle(mouse.x, mouse.y, hc.x, hc.y, hc.z + 0.5);
+      const ang = sticks ? face : captured() ? aim.ang : renderer.aimAngle(mouse.x, mouse.y, hc.x, hc.y, aimHeight(hc));
       sim.throwPath(hc, ang, renderer.throwPts);
       const n = renderer.throwPts.length;
       renderer.throwClose = n >= 3 && Math.hypot(renderer.throwPts[n - 3] - hc.x, renderer.throwPts[n - 2] - hc.y) < 2.7;

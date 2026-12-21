@@ -70,6 +70,18 @@ export const SPECS: Record<string, CarSpec> = {
 };
 
 /** What a vehicle is doing this frame, as the renderer would work it out from the simulation's car. */
+/** A copy of a shape reflected in the plane z = 0, its faces still the right way out. */
+function mirrorZ(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geo.clone(); g.scale(1, 1, -1);
+  const ix = g.getIndex();
+  if (ix) { for (let i = 0; i < ix.count; i += 3) { const b = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, b); } ix.needsUpdate = true; }
+  else for (const name of Object.keys(g.attributes)) {
+    const at = g.getAttribute(name) as THREE.BufferAttribute, n = at.itemSize, arr = at.array as unknown as number[];
+    for (let v = 0; v < at.count; v += 3) for (let k2 = 0; k2 < n; k2++) { const p1 = (v + 1) * n + k2, p2 = (v + 2) * n + k2, t = arr[p1]; arr[p1] = arr[p2]; arr[p2] = t; }
+    at.needsUpdate = true;
+  }
+  return g;
+}
 export interface CarDrive {
   /** Speed along its heading, blocks a second; the wheel, -1 to 1; forward and sideways acceleration. */
   speed: number; steer: number; accel: number; lat: number;
@@ -80,6 +92,8 @@ export interface CarDrive {
   turret?: number; rotor?: number;
   /** How far the driver's door stands open, 0 shut to 1 wide; and how far a working part is raised or turned (a fire engine's ladder, a tow truck's boom, a news van's dish), 0 to 1. */
   door?: number; work?: number;
+  /** The same for the door on the other side. */
+  door2?: number;
 }
 
 /** Anything in the car park: it stands at its own middle, facing +x, and is told each frame what it is doing. */
@@ -110,6 +124,8 @@ export class CarArt {
   group = new THREE.Group();
   body = new THREE.Group();
   tris = 0;
+  private bayG = new THREE.Group(); private bay: THREE.Mesh | null = null;
+  private inside: THREE.Mesh | null = null; private inside2: THREE.Mesh | null = null; private doorG2: THREE.Group | null = null;
   private doorG = new THREE.Group(); private workG?: THREE.Group; private hookG?: THREE.Group; private workKind = '';
   private topG = new THREE.Group(); private lidG = new THREE.Group(); private dents = new THREE.Group();
   private wheels: { steer: THREE.Group; spin: THREE.Mesh; front: boolean; side: number }[] = [];
@@ -128,8 +144,10 @@ export class CarArt {
     const add = (parent: THREE.Object3D, b: Build, mat: THREE.Material = SOLID) => { const m = b.mesh(mat); parent.add(m); this.tris += b.tris; return m; };
     this.group.add(this.body);
     const bonL = L * s.bonnet, bootL = L * s.boot, midL = L - bonL - bootL, xMid = -L / 2 + bootL + midL / 2, xBoot = -L / 2 + bootL / 2;
-    const flat = bonL < 0.12, bonTop = belt - s.bonnetDrop, bootTop = belt - s.bootDrop, WH = 0xffffff, tz = s.tz ?? 0.86;
-    const plainBoot = bootL > 0.1 && !s.bed && !s.load;
+    // (the bonnet and the boot are level with the foot of the windows: they used to sit a step below it, by each car's bonnetDrop and bootDrop)
+    const flat = bonL < 0.12, bonTop = belt, bootTop = belt, WH = 0xffffff, tz = s.tz ?? 0.86;
+    // (a hatchback's short tail is body too: left out, the cabin stopped short of the car's own end, and the bumper and the tail lamps hung behind it)
+    const plainBoot = bootL > 0.001 && !s.bed && !s.load;
     // where the axles are: a lorry has three, and long vehicles carry theirs further in from the ends
     const wx = L / 2 - (L < 1.6 ? 0.27 : 0.3);
     const heavy = s.load === 'canvas' || s.load === 'box' || s.load === 'tank' || s.load === 'hopper' || s.load === 'ladder';
@@ -137,7 +155,7 @@ export class CarArt {
     // a lorry's cab is lower than its load
     const cabTop = s.load && s.load !== 'ladder' && s.load !== 'boom' ? top - 0.14 : top, cabH = cabTop - 0.03 - belt, cabW = W * 0.92;
     // the bonnet slopes down to the front, and the boot a little to the back
-    const SLOPE = 0.03, big = L > 2.3, DARK = 0x16181b;
+    const SLOPE = 0, /* (the bonnet is level, as the boot is: it used to fall 0.03 to the nose) */  big = L > 2.3, DARK = 0x16181b;
 
     // ---- everything in the car's own paint: one mesh
     const pb = new Build();
@@ -145,7 +163,7 @@ export class CarArt {
     if (s.sill !== undefined) two.box(L * 0.98, 0.07, W + 0.02, 0, 0.135, 0, s.sill); else pb.box((s.load ? L - bootL : L) * 0.98, 0.07, W + 0.02, s.load ? bootL / 2 : 0, 0.135, 0, WH, { tone: 0.7 });   // the sill, a tone darker (bright metal on a lowrider)
     pb.box(midL, belt - y0, W, xMid, (belt + y0) / 2, 0, WH);
     if (!flat) pb.box(bonL, bonTop - y0, W * 0.96, L / 2 - bonL / 2, (bonTop + y0) / 2, 0, WH, { drop: SLOPE });
-    if (plainBoot) pb.box(bootL, bootTop - y0, W * 0.96, xBoot, (bootTop + y0) / 2, 0, WH, { dropBack: 0.02 });
+    if (plainBoot) pb.box(bootL, bootTop - y0, W * 0.96, xBoot, (bootTop + y0) / 2, 0, WH); // (its top level from the back window to the tail: it used to fall away by 0.02 at the back, and what lies on it did not)
     if (s.bed) {
       // an open bed: a floor, two low sides and a tailgate, dark inside
       pb.box(bootL, 0.1, W * 0.96, xBoot, y0 + 0.05, 0, WH);
@@ -208,8 +226,9 @@ export class CarArt {
       }
     }
     two.box(0.06, 0.08, W * 0.98, -L / 2 - 0.012, 0.19, 0, PAL.trim);                           // rear bumper
-    two.box(0.02, 0.06, W * 0.5, L / 2 + 0.004, flat ? y0 + 0.14 : bonTop - 0.07, 0, PAL.trim); // grille
-    for (const ax of axles) two.box(0.36, 0.13, W + 0.03, ax, 0.2, 0, PAL.trim);                // dark over each wheel
+    // (the grille stops short of the lamps: at half the width it ran 0.006 under each, its face a thousandth behind theirs)
+    two.box(0.02, 0.06, W * 0.44, L / 2 + 0.004, flat ? y0 + 0.14 : bonTop - 0.07, 0, PAL.trim);
+    // (no dark arch over the wheels: the wheel stands against the body's own colour)
     const glass = new Build(), roof = new Build();
     const roofCol = s.roofCol ?? WH;
     let roofX = xMid - s.roofShift, roofLen = (midL - 0.02) * s.roofK, barX = roofX, cabFront = xMid + midL / 2;
@@ -262,15 +281,15 @@ export class CarArt {
     if (!s.bus && !s.open && !s.armour) {
       // The door is the whole door: its panel and its window together, so that the window swings out with it.
       // (It was only the panel below the glass, which opened like a flap.)
-      const db = new Build(), dg = new Build(), by = y0 + 0.05, IN = 0x231e1b, SEAT = 0x54432f;
+      const db = new Build(), dg = new Build(), by = y0 + 0.05, IN = 0x231e1b, SEAT = 0x54432f, ins = new Build();
       // (what is seen through the open door is the inside, not glass: a dim wall, and the side of the driver's seat)
       if (s.tall) {
         // a van's door is as tall as its side, from the line behind the cab to the foot of the windscreen
         const h = top - belt, run = 0.2, xf = xMid + midL / 2, sw = L * (s.cab ?? 0.22) * 0.7;
         const hx = xf - run - 0.01, dl = sw + 0.11, dh = top - 0.05 - by;
-        two.box(dl - 0.04, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.007), IN);                         // the way in, over the body's own window
-        two.box(dl * 0.5, dh * 0.5, 0.006, hx - dl * 0.55, by + dh * 0.33, -(W / 2 + 0.012), SEAT).box(dl * 0.16, dh * 0.34, 0.006, hx - dl * 0.72, by + dh * 0.66, -(W / 2 + 0.012), SEAT);
-        db.box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH);
+        ins.box(dl - 0.04, dh - 0.04, 0.008, hx - dl / 2, by + dh / 2, -(W / 2 + 0.007), IN);                         // the way in, over the body's own window
+        ins.box(dl * 0.5, dh * 0.5, 0.006, hx - dl * 0.55, by + dh * 0.33, -(W / 2 + 0.012), SEAT).box(dl * 0.16, dh * 0.34, 0.006, hx - dl * 0.72, by + dh * 0.66, -(W / 2 + 0.012), SEAT);
+        db.box(dl, dh, 0.006, -dl / 2, dh / 2, 0.008, WH); // (the panel is thin and set in towards the side; the door's window and handle stay where they were, clear of the body's own glass)
         dg.box(sw, h * 0.46, 0.008, -0.04 - sw / 2, belt + h * 0.6 - by, -0.012, PAL.glass);                          // its window
         dg.box(0.05, 0.02, 0.012, -dl + 0.07, belt - by - 0.04, -0.014, DARK);                                        // its handle
         this.doorG.position.set(hx, by, -(W / 2 + 0.024));
@@ -282,12 +301,13 @@ export class CarArt {
         // and the door carries that shoulder away with it: left in place it read as a rail across the doorway, as if
         // only a skin had opened and the car behind it were whole.
         const lw = W * 0.04 + 0.017;
-        two.box(dl - 0.05, dh - 0.02, 0.008, hx - dl / 2, by + 0.02 + (dh - 0.02) / 2, -(W / 2 + 0.003), IN);
-        two.box(dl - 0.05, 0.008, lw, hx - dl / 2, belt + 0.001, -(W / 2 + 0.007 - lw / 2), IN);
-        db.box(dl, 0.008, W * 0.04 + 0.023, -dl / 2, dh + 0.01, (W * 0.04 + 0.003) / 2, WH);
-        two.box(dl * 0.5, dh * 0.62, 0.006, hx - dl * 0.56, by + dh * 0.42, -(W / 2 + 0.009), SEAT);                   // the seat's cushion, from the side
-        db.box(dl, dh, 0.02, -dl / 2, dh / 2, 0, WH);
-        dg.box(0.05, 0.02, 0.012, -dl + 0.08, dh * 0.72, -0.014, DARK);
+        ins.box(dl - 0.05, dh - 0.02, 0.008, hx - dl / 2, by + 0.02 + (dh - 0.02) / 2, -(W / 2 + 0.003), IN);
+        ins.box(dl - 0.05, 0.008, lw, hx - dl / 2, belt + 0.001, -(W / 2 + 0.007 - lw / 2), IN);
+        // (the cap along the door's top ends at the door's own face: it was left 0.012 out beyond it when the door was set in)
+        db.box(dl, 0.008, W * 0.04 + 0.011, -dl / 2, dh + 0.01, (W * 0.04 + 0.015) / 2, WH);
+        ins.box(dl * 0.5, dh * 0.62, 0.006, hx - dl * 0.56, by + dh * 0.42, -(W / 2 + 0.009), SEAT);                   // the seat's cushion, from the side
+        db.box(dl, dh, 0.006, -dl / 2, dh / 2, 0.005, WH); // (its face 0.011 out from the side: as near level as leaves 0.004 over the bands some cars carry there)
+        dg.box(0.05, 0.02, 0.012, -dl + 0.08, dh * 0.72, -0.004, DARK); // (the handle is on the door's face, not 0.003 off it)
         // its window: a pane standing on the panel and leaning in as the cab's glass does, kept behind the slope of the windscreen
         const topFront = xMid - s.roofShift + (midL - 0.02) * s.roofK / 2 - 0.03, x1 = Math.min(topFront, hx) - hx, x0 = -dl + 0.02;
         if (x1 - x0 > 0.08) {
@@ -300,10 +320,12 @@ export class CarArt {
           two.box(lb, len, 0.004, hx + (x0 + xb) / 2, belt + wh / 2, gz, IN, sl);
           two.box(lb * 0.3, len * 0.6, 0.004, hx + x0 + lb * 0.32, belt + wh * 0.3, gz + (zt - zb) * 0.2 - 0.005, SEAT, { rx });
         }
-        this.doorG.position.set(hx, by, -(W / 2 + 0.013));
+        this.doorG.position.set(hx, by, -(W / 2 + 0.013)); // (where it always was: its window is set to clear the cab's own glass from here)
         door = { x0: hx - dl, x1: hx, hx, by, dg };
       }
       add(this.doorG, db, paint); this.doorG.name = "door"; this.body.add(this.doorG);
+      // (the way in and the seat behind the door are only there to be seen while it is open: shut, the door lies level with the side, where they would show through it)
+      if (ins.tris) { this.inside = add(this.body, ins); this.inside.visible = false; }
     }
     // What is painted or fixed along the sides (a band, chequers, white doors) goes on the door where the door is, so
     // that it swings out with it and none of it is left standing in the doorway.
@@ -312,13 +334,13 @@ export class CarArt {
       if (!door || x1 <= door.x0 || x0 >= door.x1) { for (const z of [-1, 1]) plate(x0, x1, z * (W / 2 + 0.003)); return; }
       const a = Math.max(x0, door.x0), c = Math.min(x1, door.x1);
       for (const z of [-1, 1]) { plate(x0, door.x0, z * (W / 2 + 0.003)); plate(door.x1, x1, z * (W / 2 + 0.003)); }   // (cut at the same places on both sides)
-      plate(a, c, W / 2 + 0.003);
-      door.dg.box(c - a, hh, 0.006, (a + c) / 2 - door.hx, yc - door.by, -0.013, col);
+      door.dg.box(c - a, hh, 0.006, (a + c) / 2 - door.hx, yc - door.by, -0.002, col);
     };
     // ---- the small things every vehicle has: mirrors, number plates, indicators, the line of a door
     for (const z of [-1, 1]) {
       if (big) two.box(0.04, 0.14, 0.05, cabFront - 0.05, belt + 0.1, z * (W / 2 + 0.05), DARK).box(0.03, 0.025, 0.16, cabFront - 0.05, belt + 0.05, z * (W / 2 - 0.005), DARK); // (the arm reaches in to the glass, which is narrower than the body)
-      else two.box(0.05, 0.05, 0.07, cabFront - 0.09, belt + 0.035, z * (W / 2 + 0.02), DARK);
+      // (a mirror stands on the body's shoulder just ahead of the door: it was a hundredth above it, and over the door, where it stayed in the air when the door opened)
+      else two.box(0.05, 0.05, 0.07, cabFront - 0.025, belt + 0.025, z * (W / 2 + 0.02), DARK);
       two.box(0.06, 0.05, 0.045, L / 2 - 0.03, (flat ? belt - 0.07 : bonTop - 0.028 - SLOPE), z * (flat ? W / 2 - 0.01 : W * 0.48), 0xff9f1c);
     }
     two.box(0.012, 0.05, 0.2, -L / 2 - 0.046, 0.19, 0, 0xf2f2f2);
@@ -360,6 +382,15 @@ export class CarArt {
     if (s.cross) two.box(0.36, 0.012, 0.12, roofX - 0.12, top + 0.006, 0, 0xd22b2b).box(0.12, 0.013, 0.36, roofX - 0.12, top + 0.0065, 0, 0xd22b2b); // a red cross on the roof
     if (s.slits) for (const q of [-0.3, 0.02]) two.box(0.3, 0.07, W + 0.014, roofX + roofLen * q, belt + (top - belt) * 0.5, 0, PAL.glass);
     if (door) add(this.doorG, door.dg);
+    // the door on the other side: the same door, made again as its mirror image, for whoever gets in from there
+    // (made, not the first one turned inside out with a scale of -1: that left its faces the wrong way round, and it was lit wrongly)
+    if (door) {
+      const twin = (m: THREE.Mesh) => new THREE.Mesh(mirrorZ(m.geometry), m.material);
+      this.doorG2 = new THREE.Group(); this.doorG2.name = 'door2';
+      for (const ch of this.doorG.children) this.doorG2.add(twin(ch as THREE.Mesh));
+      this.doorG2.position.set(this.doorG.position.x, this.doorG.position.y, -this.doorG.position.z); this.body.add(this.doorG2);
+      if (this.inside) { this.inside2 = twin(this.inside); this.inside2.visible = false; this.body.add(this.inside2); }
+    }
     if (s.amber) { two.box(0.08, 0.03, 0.3, roofX, top + 0.015, 0, PAL.trim); this.lights.add(new THREE.Mesh(new Build().box(0.1, 0.06, 0.26, roofX, top + 0.06, 0, 0xffffff).geometry(), new THREE.MeshBasicMaterial({ color: 0xffb020 }))); }
     if (s.bar) {
       two.box(0.1, 0.034, W * 0.62, barX, top + 0.013, 0, PAL.trim);
@@ -381,12 +412,18 @@ export class CarArt {
     // the bonnet's lid is its own piece, hinged at the back, so that a damaged car can stand it open
     this.lidG.position.set(L / 2 - bonL + 0.01, bonTop, 0); this.body.add(this.lidG);
     this.lidBase = flat ? 0 : -Math.atan(SLOPE / bonL); this.lidG.rotation.z = this.lidBase;
+    this.bayG.position.copy(this.lidG.position); this.bayG.rotation.z = this.lidBase; this.body.add(this.bayG);
     if (!flat) {
-      const own = !!s.stripes, ll = bonL - 0.05;
-      const lid = new Build().box(ll, 0.025, W * 0.9, ll / 2, 0.0125, 0, own ? color : WH, { tone: 0.94 });
-      for (const z of stripeZ) lid.box(ll - 0.01, 0.01, stripeW, ll / 2, 0.03, z, STRIPE);
-      if (s.scoop) lid.box(ll * 0.5, 0.05, 0.24, ll * 0.45, 0.05, 0, 0x16181b, { tx: 0.8, tz: 0.8 });
+      // (the lid ends short of the lamps: it ran 0.015 over them, a thousandth higher)
+      const own = !!s.stripes, ll = bonL - 0.075;
+      // (its top 0.005 over the bonnet: a panel in it, not a slab lying on it. The rest of its thickness is inside the body, and shows when it stands open)
+      const lid = new Build().box(ll, 0.025, W * 0.9, ll / 2, -0.0075, 0, own ? color : WH, { tone: 0.94 });
+      for (const z of stripeZ) lid.box(ll - 0.01, 0.01, stripeW, ll / 2, 0.006, z, STRIPE);
+      if (s.scoop) lid.box(ll * 0.5, 0.05, 0.24, ll * 0.45, 0.03, 0, 0x16181b, { tx: 0.8, tz: 0.8 });
       add(this.lidG, lid, own ? SOLID : paint);
+      // under it, for when it has come off: the dark of the engine bay, and the block of the engine in it
+      const bay = new Build().box(ll - 0.04, 0.008, W * 0.82, ll / 2, 0.006, 0, 0x17191c).box(ll * 0.5, 0.03, W * 0.4, ll * 0.5, 0.02, 0, 0x3a3f45).box(ll * 0.2, 0.02, W * 0.16, ll * 0.5, 0.045, 0, 0x6b6e73);
+      this.bay = add(this.bayG, bay); this.bay.visible = false;
     }
     this.bumper = add(this.body, new Build().box(0.06, 0.08, W * 0.98, L / 2 + 0.012, 0.19, 0, PAL.trim).box(0.012, 0.05, 0.2, L / 2 + 0.046, 0.19, 0, 0xf2f2f2));
     // panels that go a tone darker and sit out of line once the car has taken a beating
@@ -396,10 +433,11 @@ export class CarArt {
 
     // ---- lights: they wrap a little on to the top so they are seen from above
     this.body.add(this.lights);
-    const tailY = s.load ? y0 + 0.13 : s.tall ? belt + 0.08 : s.bed ? bootTop - 0.05 : plainBoot ? bootTop - 0.055 : belt - 0.045;
+    // (on a car with a boot or a bonnet a lamp's top is 0.004 over that surface: enough to be seen from above, and level with it, not a block standing on it)
+    const tailY = s.load ? y0 + 0.13 : s.tall ? belt + 0.08 : s.bed ? bootTop - 0.05 : plainBoot ? bootTop - 0.0335 : belt - 0.045;
     for (const z of [-1, 1]) {
       const hm = new THREE.MeshBasicMaterial({ color: PAL.headlightOff }); this.head.push(hm);
-      this.lights.add(new THREE.Mesh(new Build().box(0.07, 0.075, 0.17, L / 2 - 0.02, flat ? belt - 0.07 : bonTop - 0.028 - SLOPE, z * (W * 0.48 - 0.11), 0xffffff).geometry(), hm));
+      this.lights.add(new THREE.Mesh(new Build().box(0.07, 0.075, 0.17, L / 2 - 0.02, flat ? belt - 0.07 : bonTop - 0.0335 - SLOPE, z * (W * 0.48 - 0.115), 0xffffff).geometry(), hm)); // (clear of the indicator beside it)
       const tl = new THREE.Mesh(new Build().box(0.07, 0.075, 0.17, 0, 0, 0, 0xffffff).geometry(), this.tailMat);
       tl.position.set(-L / 2 + 0.02, tailY, z * (W * 0.48 - 0.11));
       this.lights.add(tl); this.tails.push(tl);
@@ -427,7 +465,9 @@ export class CarArt {
     this.damage = n;
     const wreck = n >= 3;
     this.dents.visible = n >= 1 && !wreck;
-    this.lidG.rotation.z = this.lidBase + [0, 2, 10, 18][n] * DEG;
+    // (dented, the bonnet stands ajar; failing, well up; a wreck has lost it, and the engine shows)
+    this.lidG.rotation.z = this.lidBase + [0, 6, 24, 0][n] * DEG;
+    this.lidG.visible = !wreck; if (this.bay) this.bay.visible = wreck;
     this.paintMat.color.setHex(wreck ? PAL.burnt : this.color);
     this.glassMat.color.setHex(wreck ? 0x0c0c0c : n >= 2 ? PAL.glassCracked : PAL.glass);
     this.trim.material = wreck ? BURNT : SOLID; this.bumper.material = wreck ? BURNT : SOLID;
@@ -441,6 +481,9 @@ export class CarArt {
     this.t += dt;
     const wreck = this.damage >= 3;
     this.doorG.rotation.y = -(d.door ?? 0) * 1.15;
+    if (this.inside) this.inside.visible = (d.door ?? 0) > 0.01;
+    if (this.doorG2) this.doorG2.rotation.y = (d.door2 ?? 0) * 1.15;
+    if (this.inside2) this.inside2.visible = (d.door2 ?? 0) > 0.01;
     if (this.workG) {
       const k = d.work ?? 0;
       if (this.workKind === 'ladder') this.workG.rotation.z = k * 0.85;

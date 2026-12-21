@@ -42,8 +42,7 @@ interface Rec {
 }
 /** A stretch of wall that shows: `n` cells along one side, from storey k0 up to k1, starting at cell (x, y) and running to the right as seen from outside. */
 /** Doors are drawn this much smaller than they were first sized: people are four-fifths the size they were (sim/tuning.ts SIZE), and a door is as big as the people who use it. */
-const DOOR_K = 1; // (a front is now drawn whole at the size of the people who use it: see `fit` where fronts are drawn)
-import { SIZE as FRONT } from '../sim/tuning';
+const DOOR_K = 0.82;
 interface Run { rec: Rec; d: number; x: number; y: number; n: number; k0: number; k1: number; inside: boolean; top: boolean; front: boolean; sign: boolean; blank: boolean[] }
 
 /**
@@ -792,6 +791,10 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
     /** Cells of a roof that have roof of the same height on all four sides: where something can stand clear of the edge. */
     const inner: number[][] = [];
     for (const [key, h] of tops) { const x = key % W, y = (key - x) / W; if ([0, 1, 2, 3].every(d => tops.get((y + DIRY[d]) * W + x + DIRX[d]) === h)) inner.push([x, y, h]); }
+    // (nothing stands where the place's name board stands: the two rows of cells along the roof's front that it lies over)
+    { const zn = w.zones.find(z => z.type === 'place' && z.params && typeof z.params.sx === 'number' && (z.params.sx as number) >= rec.x0 && (z.params.sx as number) <= rec.x1 + 1 && (z.params.sy as number) >= rec.y0 && (z.params.sy as number) <= rec.y1 + 1);
+      if (zn) { const sx = zn.params!.sx as number, sy = zn.params!.sy as number, face = typeof zn.params!.face === 'number' ? (zn.params!.face as number) : 2, alongX = face === 0 || face === 2;
+        for (let i = inner.length - 1; i >= 0; i--) { const dx = Math.abs(inner[i][0] + 0.5 - sx), dy = Math.abs(inner[i][1] + 0.5 - sy); if (alongX ? dy < 1.6 && dx < 3.2 : dx < 1.6 && dy < 3.2) inner.splice(i, 1); } } }
     inner.sort((p, q) => hsh(p[0], p[1], rec.seed) - hsh(q[0], q[1], rec.seed));
     const roofQuad = (x0: number, z0: number, x1: number, z1: number, y: number, c: number, t = 1) => b.quad(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, c, t);
     const frame = (r: Run) => { const nx = DIRX[r.d], ny = DIRY[r.d], ux = ny, uy = -nx; return new Fr(b, lit, r.x + 0.5 + nx * 0.5 - ux * 0.5, B + r.k0, r.y + 0.5 + ny * 0.5 - uy * 0.5, ux, uy, nx, ny); };
@@ -856,21 +859,8 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
     const BOX = [0xb03a2e, 0x2471a3, 0x239b56, 0xd68910, 0x7d3c98, 0xcaa20c], boxCols = [BOX[rec.seed % 6], BOX[(rec.seed * 5 + 2) % 6]];
     const fair = pickH([0xc0392b, 0x2471a3, 0xd68910, 0xe84393, 0x16a085, 0x7d3c98], hsh(rec.x0, rec.y0, 31));
     const SHED = 0x7d8a99;
-    /**
-     * A front of windows and doors is drawn at the size people are (sim/tuning.ts SIZE), not a block to a storey: so a wall
-     * holds more windows than it has blocks, and more storeys where they come out whole. Along and up by the same number.
-     * The windows share the wall's length evenly, which may differ from that number by a few hundredths.
-     */
-    const fit = (f: Fr, r: Run): Run => {
-      const H = r.k1 - r.k0;
-      let M = Math.floor(H / FRONT + 1e-6), sc = FRONT, lift = 0;
-      if (H / FRONT - M >= 0.7) { M++; sc = H / M; } else lift = H - M * FRONT;
-      const m = Math.max(1, Math.round(r.n / sc));
-      f.sa = r.n / m; f.sy = sc; f.lift = lift;
-      return { ...r, n: m, k1: r.k0 + M, blank: Array.from({ length: m }, (_, j) => r.blank[Math.min(r.n - 1, Math.floor(((j + 0.5) * r.n) / m))]) };
-    };
-    for (const r0 of runs) {
-      const f = frame(r0), r = art === 'warehouse' || art === 'office' || !['clocktower', 'needle', 'crane', 'container', 'trailer', 'kiosk', 'wheel', 'stadium', 'carpark', 'shed'].includes(art) ? fit(f, r0) : r0;
+    for (const r of runs) {
+      const f = frame(r);
       switch (art) {
         case 'clocktower': clockTower(f, r); break;
         case 'needle': needle(f, r); break;
@@ -1148,7 +1138,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         if (diner && fr && rec.sign) {
           // its name on the roof, on a board on two feet at the front edge
           const f = frame(fr), H = fr.k1 - fr.k0, a = fr.n / 2, wd = Math.min(fr.n - 1, 3.4);
-          for (const s of [-1, 1]) f.box(a + s * wd * 0.4, H + 0.24, -0.5, 0.06, 0.3, 0.06, DARK);
+          for (const s of [-1, 1]) f.box(a + s * wd * 0.4, H + 0.195, -0.5, 0.09, 0.39, 0.09, DARK); // (from the roof itself up into the board: they used to start a tenth of a block above it)
           f.box(a, H + 0.68, -0.5, wd + 0.14, 0.62, 0.1, DARK); into = P.g; text(f, rec.sign, a, H + 0.68, -0.444, wd, 0.5, RED, 0xffffff, true);
         }
         if (art === 'hall' && rec.place === 'motel' && fr && rec.sign) {
@@ -1159,7 +1149,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         if (art === 'diner' && fr && rec.sign) {
           // the cafe's sign: a long board on two feet at the roof's front edge
           const f = frame(fr), H = fr.k1 - fr.k0, a = fr.n / 2, wd = Math.min(fr.n - 1, 2.8);
-          for (const s of [-1, 1]) f.box(a + s * wd * 0.38, H + 0.27, -0.4, 0.08, 0.14, 0.08, DARK);
+          for (const s of [-1, 1]) f.box(a + s * wd * 0.38, H + 0.17, -0.4, 0.09, 0.34, 0.09, DARK);
           f.box(a, H + 0.57, -0.4, wd + 0.12, 0.5, 0.1, style.signBg); text(f, rec.sign, a, H + 0.57, -0.344, wd, 0.4, style.signBg, 0xffffff, false);
         }
       }

@@ -127,7 +127,7 @@ export const micro: Recipe = {
     // ---------------------------------------------------------------- the ground of each block
     c.walk(R(11, 11, 28, 22), Mat.Pavement); c.walk(R(11, 16, 28, 17), Mat.Cobble); c.walk(R(22, 18, 23, 22), Mat.Cobble); // the back lane and the alley
     c.walk(R(35, 11, 52, 22), Mat.Plaza);
-    c.walk(R(59, 11, 76, 22), Mat.Pavement); c.walk(R(59, 15, 76, 17), Mat.Tile);                                         // a tiled court between the two rows
+    c.walk(R(59, 11, 76, 22), Mat.Pavement); c.walk(R(59, 15, 76, 17), Mat.Stone);                                        // a flagged court between the two rows (not Tile: that is a roof's tiles)
     c.walk(R(11, 29, 28, 40), Mat.Parking);
     c.walk(R(35, 29, 43, 40), Mat.Grass); c.walk(R(44, 29, 52, 40), Mat.Sand);
     c.walk(R(35, 33, 40, 36), Mat.Plaza);                                                                                  // the pool's patio

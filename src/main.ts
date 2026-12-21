@@ -939,7 +939,7 @@ function frame(now: number) {
     focus.lookX = Math.cos(aim.ang) * lean; focus.lookY = Math.sin(aim.ang) * lean;
     if (state === 'play') {
       // a helicopter's noise is its rotor, not its road speed
-      if (car && CARS[car.type].heli) sound.rotor(car.rotor); else { sound.rotor(0); sound.engine(!!car, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0); }
+      if (car && CARS[car.type].heli) sound.rotor(car.rotor); else { sound.rotor(0); sound.engine(!!car && CARS[car.type].bike !== 2, car ? Math.hypot(car.vx, car.vy) / CARS[car.type].max : 0); } // (a bicycle has no engine)
       let sv = 0;
       for (const c of sim.cars) if (c.siren && !c.dead) sv = Math.max(sv, 1 - Math.hypot(c.x - fc.x, c.y - fc.y) / 26);
       sound.siren(Math.max(0, sv), sim.time);

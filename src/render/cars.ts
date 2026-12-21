@@ -18,8 +18,8 @@ import { SOLID } from './art/shapes';
 import { PAL } from './art/palette';
 import { Pools, POOLED } from './pool';
 
-const REST: CarDrive = { speed: 0, steer: 0, accel: 0, lat: 0, brake: false, night: false, siren: false, turret: 0, rotor: 0, door: 0, work: 0 };
-const PROBE: CarDrive = { speed: 3, steer: 0.8, accel: -6, lat: 4, brake: true, night: false, siren: true, turret: 1, rotor: 1, door: 1, work: 0 };
+const REST: CarDrive = { speed: 0, steer: 0, accel: 0, lat: 0, brake: false, night: false, siren: false, turret: 0, rotor: 0, door: 0, door2: 0, work: 0 };
+const PROBE: CarDrive = { speed: 3, steer: 0.8, accel: -6, lat: 4, brake: true, night: false, siren: true, turret: 1, rotor: 1, door: 1, door2: 1, work: 0 };
 const UNLIT = new THREE.MeshBasicMaterial({ vertexColors: true });
 const BURNT = new THREE.Color(PAL.burnt);
 const MAKE = new Map(VEHICLES.map(v => [v.type, v]));
@@ -230,8 +230,8 @@ export class Cars {
       speed: car.dead ? 0 : speed, steer: moving ? -v.steer : 0, accel: moving ? v.accel : 0, lat: def.bike ? -clamp(lat, -11, 11) : -lat,
       brake: moving && v.accel < -2.5 && Math.abs(speed) > 0.5, night: false, siren: car.siren && !car.dead, engine: occupied,
       turret: -angDiff(car.turret, h), rotor: car.rotor,
-      // (the models have the one door, the driver's)
-      door: car.doorSide > 0 && !car.dead ? car.door : 0, work: 0,
+      // (whichever door is being used: the driver's, or the one on the other side)
+      door: car.doorSide > 0 && !car.dead ? car.door : 0, door2: car.doorSide < 0 && !car.dead ? car.door : 0, work: 0,
     });
     v.g.updateMatrixWorld(true);
     this.draw(v.art.group, v.burnt ? BURNT : undefined);

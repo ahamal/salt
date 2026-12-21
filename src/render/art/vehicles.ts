@@ -427,7 +427,7 @@ export class CarArt {
     this.damage = n;
     const wreck = n >= 3;
     this.dents.visible = n >= 1 && !wreck;
-    this.lidG.rotation.z = this.lidBase + [0, 4, 25, 38][n] * DEG;
+    this.lidG.rotation.z = this.lidBase + [0, 2, 10, 18][n] * DEG;
     this.paintMat.color.setHex(wreck ? PAL.burnt : this.color);
     this.glassMat.color.setHex(wreck ? 0x0c0c0c : n >= 2 ? PAL.glassCracked : PAL.glass);
     this.trim.material = wreck ? BURNT : SOLID; this.bumper.material = wreck ? BURNT : SOLID;

@@ -57,7 +57,6 @@ export function carComing(sim: Sim, x: number, y: number, z: number, r: number):
 }
 
 export const PED_COLORS = [0xe8b796, 0xc98f6b, 0x8d5b3f, 0xf2d0b5, 0x6b4a34];
-export const SHIRTS = [0xe74c3c, 0x3498db, 0x2ecc71, 0xf1c40f, 0x9b59b6, 0xecf0f1, 0x34495e, 0xe67e22, 0x1abc9c, 0x7f8c8d];
 
 export function pedWalkable(sim: Sim, x: number, y: number): boolean {
   const w = sim.world;

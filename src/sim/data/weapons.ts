@@ -22,9 +22,9 @@ export const WDEF: WDef[] = [
   { name: 'Electro', cd: 0, dmg: 85, speed: 0, life: 0, spread: 0, pellets: 1, pickup: 150, max: 300, range: 4.2, noise: 5, mag: 0, reload: 0, bloom: 0 },
 ];
 
-export enum PT { Health = 10, Armor, Invuln, Invis, Double, CarMG = 20, CarMines, CarOil }
+export enum PT { Health = 10, Armor, Invuln, Double = 14, CarMG = 20, CarMines, CarOil }
 
 export function ptName(t: number): string {
   if (t < WP_COUNT) return WDEF[t].name;
-  return ({ 10: 'Health', 11: 'Armor', 12: 'Invulnerable', 13: 'Invisible', 14: 'Double Damage', 20: 'Car Guns', 21: 'Car Mines', 22: 'Oil Slicks' } as Record<number, string>)[t] ?? '?';
+  return ({ 10: 'Health', 11: 'Armor', 12: 'Invulnerable', 14: 'Double Damage', 20: 'Car Guns', 21: 'Car Mines', 22: 'Oil Slicks' } as Record<number, string>)[t] ?? '?';
 }

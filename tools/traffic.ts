@@ -4,7 +4,7 @@ import { RECIPES } from '../maps/index';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK } from '../src/sim/defs';
 import { CARS } from '../src/sim/data/vehicles';
-const mapId = process.argv[2] ?? 'legacy';
+const mapId = process.argv[2] ?? 'kyard';
 const map = RECIPES.find(r => r.id === mapId)!.build();
 const sim = new Sim(map, { ...defaultCfg(), mode: 'dm', human: false, bots: Number(process.argv[3] ?? 6), timeLimit: 1e9, fragLimit: 999, copCap: 0 });
 sim.over = true; // bots stand still; this measures traffic alone

@@ -1,4 +1,4 @@
-// Every colour the new art uses, by name (docs/ART_DIRECTION.md section 5).
+// Every colour the new art uses, by name (docs/archive/ART_DIRECTION.md section 5).
 export const PAL = {
   road: 0x3b3d42, roadPatchDark: 0x34363b, roadPatchLight: 0x44464c, pavement: 0x8f9296, pavementLine: 0x83868a, kerb: 0xb4b7ba, kerbYellow: 0xd8b400,
   paint: 0xd8d8d8, paintYellow: 0xd8b400, grass: 0x4f8a3c, sand: 0xcdbb8a, water: 0x1f5f8b, waterShallow: 0x3a86ad, foam: 0xeaf6fb, cover: 0x2b2d31,

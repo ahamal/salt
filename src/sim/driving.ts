@@ -1,4 +1,4 @@
-// Vehicles on the ground: driving, the body against the world (docs/PHYSICS.md), crashes into each other and into people, glass, the body shop.
+// Vehicles on the ground: driving, the body against the world (docs/archive/PHYSICS.md), crashes into each other and into people, glass, the body shop.
 import { Mat, Shape, Edge, gripOf, DIRH, MOVER_CAR, isRamp, rampDir } from './world';
 import { boxVsTri, boxVsPoly, diagTri } from './collide';
 import { solidTop } from './world';
@@ -9,7 +9,7 @@ import { CARS, CAR_TANK, CarDef } from './data/vehicles';
 import { lurePeds } from './ai/people';
 import { boxVsRect, OPEN_N, OPEN_E, OPEN_S, OPEN_W } from './collide';
 import type { Sim } from './sim';
-import { BOX_HIT, CAR_GRAVITY, CAR_ROUND, CAR_STEP, CHAR_R, CORNER, MAX_GRADE_CAR, SLOPE_SUB, LAND_PITCH, LAND_ROLL, OVER, RAM_SELF, ROOF_BASE, ROOF_FIRE, ROOF_STEP, SPIN_DAMP, SPIN_GAIN, SPIN_MAX, SPIN_MIN, SPIN_RAMP, TURRET_RATE, WRIGGLE, roundBoxOverlap, wrapPi } from './tuning';
+import { BOX_HIT, CAR_GRAVITY, GRIP_HOLD, REAR_AXLE, TURN_SCRUB, CAR_ROUND, CAR_STEP, CHAR_R, CORNER, MAX_GRADE_CAR, SLOPE_SUB, LAND_PITCH, LAND_ROLL, OVER, RAM_SELF, ROOF_BASE, ROOF_FIRE, ROOF_STEP, SPIN_DAMP, SPIN_GAIN, SPIN_MAX, SPIN_MIN, SPIN_RAMP, TURRET_RATE, WRIGGLE, roundBoxOverlap, wrapPi } from './tuning';
 import { creditWreck, damageCar, explodeCar, hurt, shedStar, spill } from './damage';
 import { updateHeli } from './heli';
 import { canMove, slideRound } from './onfoot';
@@ -469,10 +469,7 @@ export function updateCar(sim: Sim, car: Car) {
     let grip = def.grip * gripOf(m);
     if (hb && Math.abs(vf) > 2) grip *= 0.22;
     if (car.slipT > 0) grip *= 0.04;
-    const k = Math.exp(-grip * DT);
-    car.skid = Math.abs(vl) > 1.6 ? 1 : 0;
-    vl *= k;
-    const s = Math.abs(vf);
+    const k = Math.exp(-grip * DT), s = Math.abs(vf);
     let rate = def.turn * clamp(s / 2.2, 0, 1) * (1 - 0.3 * clamp((s - 6) / 7, 0, 1));
     if (hb && s > 3) rate *= 1.4;
     if (car.slipT > 0) steer += Math.sin(sim.time * 9 + car.id) * 0.8;
@@ -480,9 +477,20 @@ export function updateCar(sim: Sim, car: Car) {
     // so a driver can work out of a tight spot. The body is pushed off the wall as it turns.
     const jammed = car.jam > 0 && thr !== 0 && s < 1;
     if (jammed) rate = Math.max(rate, WRIGGLE);
-    nh = car.h + clamp(steer, -1, 1) * rate * DT * ((jammed ? thr : vf) >= 0 ? 1 : -1);
-    car.vx = fx * vf - fy * vl;
-    car.vy = fy * vf + fx * vl;
+    const turned = clamp(steer, -1, 1) * rate * DT * ((jammed ? thr : vf) >= 0 ? 1 : -1), yaw = turned / DT;
+    nh = car.h + turned;
+    // A car turns about its back axle: the back wheels roll where they point and the nose swings round ahead of them. So its middle,
+    // which is ahead of that axle, moves sideways into the turn. As long as the tyres can hold the turn (`hold`), what the car is
+    // doing turns with it and that is all the sideways motion there is; past what they can hold, and with the handbrake on or on oil,
+    // it runs wide and the tail comes round.
+    const sliding = (hb && s > 2) || car.slipT > 0, need = Math.abs(vf * yaw), hold = sliding ? 0 : need > 0 ? Math.min(1, (grip * GRIP_HOLD) / need) : 1;
+    const roll = def.boat || car.type === CAR_TANK ? 0 : hold * yaw * def.len * REAR_AXLE;
+    car.skid = Math.abs(vl - roll) > 1.6 ? 1 : 0;
+    vl = roll + (vl - roll) * k;
+    vf -= vf * Math.abs(yaw) * TURN_SCRUB * DT;
+    const hx = Math.cos(car.h + turned * hold), hy = Math.sin(car.h + turned * hold);
+    car.vx = hx * vf - hy * vl;
+    car.vy = hy * vf + hx * vl;
   }
   // spin from a collision turns the car on top of any steering, and dies away as the tyres bite
   if (car.w !== 0) {

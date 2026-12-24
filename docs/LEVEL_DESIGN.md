@@ -9,7 +9,7 @@ It is written so that somebody who has never seen the project can design the nex
 | File | What it holds |
 |---|---|
 | `docs/LEVEL_DESIGN.md` (this file) | Principles, rules, method, pass marks. Applies to every level. |
-| [docs/level/SALTMARSH.md](level/SALTMARSH.md) | The worked example: how Saltmarsh plays today, and the complete design of its replacement, with the reasoning for every decision. |
+| [docs/archive/level/SALTMARSH.md](archive/level/SALTMARSH.md) | The worked example: how Saltmarsh plays today, and the complete design of its replacement, with the reasoning for every decision. |
 | [docs/level/METRICS.md](level/METRICS.md) | Every number in the game a designer needs, read from the code with file and line. |
 | [docs/level/AUTHORING.md](level/AUTHORING.md) | How a map is built in this code: every tool, what it places, what is missing. |
 | `docs/research/reports/Level design 1` to `6` | The six research reports in full, with links, and each fact marked as read directly or not. |
@@ -24,11 +24,11 @@ npx tsx tools/levelstats.ts saltmarsh 8 10 dm
 ```
 
 ```bash
-OUT=docs/level/data/run.json npx tsx tools/levelstats.ts saltmarsh 8 10 dm
+OUT=docs/level/run.json npx tsx tools/levelstats.ts saltmarsh 8 10 dm
 ```
 
 ```bash
-npx tsx tools/leveldraw.ts docs/level/data/run.json docs/level/run "Title"
+npx tsx tools/leveldraw.ts docs/level/run.json docs/level/run "Title"
 ```
 
 ```bash
@@ -511,7 +511,7 @@ The single largest fault found on Saltmarsh was a spawn rule. Spawning is a desi
 | The power item is up, or due within 15 s, and near | −200 | −200 | Within 20 blocks of it: use the outer ring when the item is due |
 | Chance | ±100 | ±75 | |
 
-**As built and tuned** (2026-12-20; see [SALTMARSH.md](level/SALTMARSH.md) 16.4). The distances in the table were first scaled to a screen of 28 blocks and proved too far apart: players were sent to the empty side of the map. In the code now, an enemy within 14 blocks rules a pocket out; the penalty for the nearest enemy falls from full at 14 to nothing at 22; and a pocket more than 28 blocks from every enemy loses points. At the start of a team match distance from the enemy is not weighed.
+**As built and tuned** (2026-12-20; see [SALTMARSH.md](archive/level/SALTMARSH.md) 16.4). The distances in the table were first scaled to a screen of 28 blocks and proved too far apart: players were sent to the empty side of the map. In the code now, an enemy within 14 blocks rules a pocket out; the penalty for the nearest enemy falls from full at 14 to nothing at 22; and a pocket more than 28 blocks from every enemy loses points. At the start of a team match distance from the enemy is not weighed.
 
 **Refuse outright** a pocket that is occupied, has a car about to cross it, or has an enemy within 21 blocks, relaxing in that order only if nothing is left.
 
@@ -653,7 +653,7 @@ Score each against the same questions:
 | Does it still work with the heart removed? | It should not; if it does, the heart is decoration |
 | What is the worst thing a player can do on it? | Find the dominant strategy now |
 
-The worked example in [SALTMARSH.md](level/SALTMARSH.md) part 3 compares six shapes this way.
+The worked example in [SALTMARSH.md](archive/level/SALTMARSH.md) part 3 compares six shapes this way.
 
 *Hand over:* the chosen graph and the reasons the others lost. *Move on when:* the shape survives the last question.
 

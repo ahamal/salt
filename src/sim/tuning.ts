@@ -20,6 +20,9 @@ export const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const NO_PLACES: Zone[] = [];
 export const OPEN_T = 0.1, PULL_T = 0.22, IN_T = 0.12, EXIT_T = 0.2;
 export const CAR_STEP = 0.5;
+// Turning. The back axle is this far behind a vehicle's middle, as a share of its length. Tyres hold a turn up to this many times their
+// grip (blocks/s^2) before they slide. Going round a corner costs speed: this share of it for every radian turned.
+export const REAR_AXLE = 0.3, GRIP_HOLD = 1.6, TURN_SCRUB = 0.2;
 // Sloping ground (slope cells only; the old straight ramps and stairs keep their own rules).
 /** The steepest slope a person walks up (rise per block; a stair is 1). */
 export const MAX_GRADE_FOOT = 1.0;
@@ -77,15 +80,3 @@ export const LOCK_CHAIN = 4;
 export const PROBATION = 10, RAM_BONUS = 2.4, RAM_SELF = 0.5;
 
 
-/** Copy every field of one person on to another record (ammunition and input by value, not shared). */
-export function copyChar(dst: import('./defs').Char, src: import('./defs').Char) {
-  const ammo = dst.ammo, input = dst.input;
-  Object.assign(dst, src);
-  dst.ammo = ammo && ammo !== src.ammo ? ammo : src.ammo.slice();
-  for (let i = 0; i < src.ammo.length; i++) dst.ammo[i] = src.ammo[i];
-  dst.input = input && input !== src.input ? Object.assign(input, src.input) : { ...src.input };
-}
-/** The same for a vehicle. (Its driving and service state are shared, not copied: prediction never touches them.) */
-export function copyCar(dst: import('./defs').Car, src: import('./defs').Car) {
-  Object.assign(dst, src);
-}

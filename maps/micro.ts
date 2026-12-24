@@ -106,8 +106,10 @@ const TREES: [number, number][] = [[37, 30], [40, 30], [46, 30], [51, 39]];
 export const micro: Recipe = {
   id: 'micro',
   title: 'The Yard',
+  status: 'workshop',
+  about: 'One of everything, at the standard sizes. New things are tried here first.',
+  standard: true,
   players: [1, 12],
-  hidden: true,
   build: () => {
     const c = new City(W, H, 12, 7, G);
     const { w, net } = c;
@@ -120,9 +122,9 @@ export const micro: Recipe = {
     for (const p of PIERS) { c.walk(p, Mat.Wood, G); c.each(p, (x, y) => w.set(x, y, 1, Shape.Slab, Mat.Water)); }
 
     // ---------------------------------------------------------------- roads: one kind everywhere, four blocks, two lanes each way
-    for (const y of [6, 24, 42]) net.road('street', 6, y, 81, y + 3);
-    for (const x of [6, 30, 54, 78]) net.road('street', x, 6, x + 3, 45);
-    c.afterRoads(1);
+    for (const y of [6, 24, 42]) c.street('x', y, 6, 81);
+    for (const x of [6, 30, 54, 78]) c.street('y', x, 6, 45);
+    c.afterRoads();
 
     // ---------------------------------------------------------------- the ground of each block
     c.walk(R(11, 11, 28, 22), Mat.Pavement); c.walk(R(11, 16, 28, 17), Mat.Cobble); c.walk(R(22, 18, 23, 22), Mat.Cobble); // the back lane and the alley

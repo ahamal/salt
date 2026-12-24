@@ -1,5 +1,5 @@
 // Free-form solids: buildings at any angle, ramps, domes and tent roofs, against people, cars,
-// shots, the walking routes and the map file. See docs/FREEFORM.md.
+// shots, the walking routes and the map file. See docs/archive/FREEFORM.md.
 import { World, Shape, Mat, Solid, TOP_PLANE, TOP_DOME, TOP_TENT, inSolid } from '../src/sim/world';
 import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
@@ -9,6 +9,11 @@ import { CARS } from '../src/sim/data/vehicles';
 import { CHAR_R } from '../src/sim/tuning';
 import { polyNear } from '../src/sim/collide';
 import { encodeMap, decodeMap } from '../src/map/format';
+import { City } from '../src/map/city';
+import { mandap, MANDAP } from '../src/map/mandap';
+import { dhara, DHARA, REST as DHARA_REST } from '../src/map/dhara';
+import { chowk, CHOWK } from '../src/map/chowk';
+import { Houses, VERANDA, STEP_UP, BALCONY } from '../src/map/houses';
 import type { GameMap } from '../src/sim/gamemap';
 
 const G = 3, N = 64;
@@ -128,6 +133,49 @@ for (const a of [17, 33, 61]) {
   const shared = (() => { const w = world(row); let n = 0; for (const s of w.solids) for (const b of s.shared!) if (b) n++; return n; })();
   check('side walls between the houses of a row are known to be shared', shared >= 30, `${shared} shared sides`);
   check('a car scraping along a bending row of houses does not catch on the joins', bent.ok && straight.ok && bent.low > straight.low * 0.8 && bent.worst < 0.05, `slowest ${f(bent.low)} against ${f(straight.low)} along a straight wall`);
+}
+
+// ---- the veranda of a bazaar house: up its step, along under its balcony, and on top of that
+{
+  const c = new City(N, N, 12, 1, G), Y = 30; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let l = 0; l < G; l++) c.w.set(x, y, l, Shape.Cube, Mat.Stone);
+  new Houses(c).row({ x: 41, y: Y, turn: 180, bazaar: true, lots: [['gable', 3, 4, 5], ['gable', 3, 4, 5]] }); c.w.indexSolids();
+  const w = c.w, sim = new Sim(mapOf(w), { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 }), mid = Y - VERANDA + 0.3;
+  const go = (x: number, y: number, z: number, mx: number, my: number, steps: number) => { const p = put(sim, x, y, z); p.invulnT = 1e9; for (let i = 0; i < steps; i++) { p.input.mx = mx; p.input.my = my; sim.step(); sim.events.length = 0; } return p; };
+  let p = go(39.5, Y + 1.5, G, 0, -1, 90); check('somebody walks in between the posts and up on to the step, as far as the shop', Math.abs(p.z - G - STEP_UP) < 0.02 && p.y < Y - 0.3 && p.y > Y - VERANDA, `at ${f(p.y - Y)} from the front, ${f(p.z - G)} up`);
+  p = go(40.2, mid, G + STEP_UP, -1, 0, 100); check('and along it, from one house to the next', p.x < 34.5 && Math.abs(p.z - G - STEP_UP) < 0.02, `to x ${f(p.x)}`);
+  p = go(39, mid, G + BALCONY, 0, 1, 60); check('on the balcony, the rail stops them', p.z > G + 1 && p.y < Y, `at ${f(p.y - Y)}, ${f(p.z - G)} up`);
+  p = go(40, mid, G + BALCONY, 1, 0, 60); check('and the rail across its end', p.z > G + 1 && p.x < 41, `at x ${f(p.x)}, ${f(p.z - G)} up`);
+}
+
+// ---- a chowk (docs/NEW_CHOWK.md): in through its passages, into its halls, round its court
+{
+  const c = new City(N, N, 16, 1, G); c.land({ x0: 0, y0: 0, x1: N - 1, y1: N - 1 }, G, Mat.Stone); chowk(c, { x0: 20, y0: 16, x1: 35, y1: 27 }); c.w.indexSolids(); const { sill } = CHOWK;
+  const go = (x: number, y: number, z: number, mx: number, my: number, steps: number) => { const s = new Sim(mapOf(c.w), { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 }), p = put(s, x, y, z); p.invulnT = 1e9; for (let i = 0; i < steps; i++) { p.input.mx = mx; p.input.my = my; s.step(); s.events.length = 0; } return p; };
+  let p = go(28, 34, G, 0, -1, 200); check('chowk: in from the street by the passage under the front, across to the shrine', p.y < 23.5 && p.y > 22, `to y ${f(p.y)}`);
+  p = go(33.8, 11, G, 0, 1, 120); check('and in by the one at the back', p.y > 17, `to y ${f(p.y)}`);
+  p = go(33, 22, G, 1, 0, 90); check('up into the hall between its pillars, as far as its wall', p.x > 36.4 && p.x < 37 && Math.abs(p.z - G - sill) < 0.02, `to x ${f(p.x)}, ${f(p.z - G)} up`);
+  p = go(36.6, 22, G + sill, 0, 1, 90); check('and along inside it', p.y > 23.8 && Math.abs(p.z - G - sill) < 0.02, `to y ${f(p.y)}`);
+  p = go(24, 20, G, 0, -1, 90); check('nobody walks through a wall', p.y > 16 && p.y < 16.6, `to y ${f(p.y)}`);
+}
+
+// ---- a public dhunge dhara: down its broad stair to the water, up again, out by the narrow stair in the corner, and into a rest house
+{
+  const c = new City(N, N, 16, 1, G); c.land({ x0: 0, y0: 0, x1: N - 1, y1: N - 1 }, G, Mat.Stone); dhara(c, 20, 16); c.w.indexSolids();
+  const go = (x: number, y: number, z: number, mx: number, my: number, steps: number) => { const s = new Sim(mapOf(c.w), { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 }), p = put(s, x, y, z); p.invulnT = 1e9; for (let i = 0; i < steps; i++) { p.input.mx = mx; p.input.my = my; s.step(); s.events.length = 0; } return p; };
+  let p = go(27.6, 31, G, 0, -1, 160); check('dhunge dhara: down the broad stair, between the rest houses, to the stone floor', Math.abs(p.z - G - DHARA.floor) < 0.25 && p.y < 21, `at ${f(p.y - 16)}, ${f(p.z - G)} up`);
+  p = go(27.6, 24, G + DHARA.floor, 0, 1, 160); check('and up it again to the street', Math.abs(p.z - G) < 0.02 && p.y > 29, `at ${f(p.y - 16)}, ${f(p.z - G)} up`);
+  p = go(26.5, 27, G + DHARA.terrace, -1, 0, 60); check('off the landing of the stair on to the terrace', p.x < 24.5 && Math.abs(p.z - G - DHARA.terrace) < 0.02, `at ${f(p.x - 20)}, ${f(p.z - G)} up`);
+  p = go(20.45, 22, G + DHARA.bench, 0, -1, 100); check('from the bench up the narrow stair in the corner to the street', p.z > G - 0.02 && p.y < 17.2, `at ${f(p.y - 16)}, ${f(p.z - G)} up`);
+  p = go(26, 31, G, -1, 0, 60); check('on to the floor of a rest house', Math.abs(p.z - G - DHARA_REST.floor) < 0.02 && p.x < 24, `at ${f(p.x - 20)}, ${f(p.z - G)} up`);
+}
+
+// ---- the Kasthamandap: in up its steps, through under its roof between the corner rooms and out the other side
+{
+  const c = new City(N, N, 16, 1, G); c.land({ x0: 0, y0: 0, x1: N - 1, y1: N - 1 }, G, Mat.Stone); mandap(c, 26, 26); c.w.indexSolids(); const floor = MANDAP.steps[1][1];
+  const go = (x: number, y: number, mx: number, my: number, steps: number) => { const s = new Sim(mapOf(c.w), { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 }), p = put(s, x, y, G); p.invulnT = 1e9; let top = 0; for (let i = 0; i < steps; i++) { p.input.mx = mx; p.input.my = my; s.step(); s.events.length = 0; top = Math.max(top, p.z - G); } return { p, top }; };
+  let r = go(26.75, 34, 0, -1, 260); check('kasthamandap: up its steps, past the shrine and out at the far side', r.p.y < 19.5 && Math.abs(r.top - floor) < 0.02, `to ${f(r.p.y - 26)}, highest ${f(r.top)}`);
+  r = go(34, 25.25, -1, 0, 260); check('and across it the other way', r.p.x < 19.5, `to ${f(r.p.x - 26)}`);
+  r = go(29.5, 34, 0, -1, 200); check('the corner rooms are not walked through', r.p.y > 30.8, `to ${f(r.p.y - 26)}`);
 }
 
 // ---- ramps and roofs

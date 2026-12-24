@@ -73,6 +73,8 @@ const PASTEL = [11, 12, 13, 14, 15, 16, 17], GLASS = [3, 6, 8, 13], STUCCO = [0,
 export const miami: Recipe = {
   id: 'miami',
   title: 'Miami',
+  status: 'archive',
+  about: 'A large beach city. A few tests still run on it; to be deleted when they are moved.',
   players: [4, 8],
   build: () => {
     const c = new City(W, H, 12, 1986, G);
@@ -235,7 +237,7 @@ export const miami: Recipe = {
     c.walk(R(12, 78, 13, 78), Mat.Alley); c.kicker(12, 79, 2, 2);        // southwards, in Allapattah
     c.walk(R(45, 92, 46, 96), Mat.Alley); c.kicker(45, 91, 0, 2);        // and back north, from Little Havana
 
-    // ---------------------------------------------------------------- places (docs/CITY_LIFE.md part 3.3)
+    // ---------------------------------------------------------------- places (docs/archive/CITY_LIFE.md part 3.3)
     const pl = new Places(c);
     pl.police(R(71, 78, 82, 85), 0, 'Police Headquarters');
     pl.police(R(162, 64, 164, 70), 1, 'Beach Police');

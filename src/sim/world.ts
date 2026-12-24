@@ -37,14 +37,18 @@ export enum Mat {
   Brick, Whitewash, Gilt, Timber, Stone,
   /** Shallow water in a basin: looks like water, harms nobody. */
   Pool,
+  /** A shape of a plan that nothing is drawn on yet: one flat colour, picked by the tint (PLAIN). */
+  Plain,
 }
+/** The colours of a plain shape: each one's tint, and the colour itself. */
+export const PLAIN = { house: [0, 0xb9a88f], brick: [1, 0xa8654c], white: [2, 0xe6e0d2], wood: [3, 0x7b5a3e], stone: [4, 0x9b9a94], roof: [5, 0x84452f], gold: [6, 0xe0b23c], grey: [7, 0x8d949c], green: [8, 0x5c8a4a] } as const;
 
 /** Tyre grip multiplier by surface. */
 const GRIP: number[] = [];
 GRIP[Mat.Road] = 1; GRIP[Mat.Pavement] = 1; GRIP[Mat.Parking] = 1; GRIP[Mat.Alley] = 0.95; GRIP[Mat.Plaza] = 1;
 GRIP[Mat.Cobble] = 0.9; GRIP[Mat.Wood] = 0.9; GRIP[Mat.MetalDeck] = 0.8; GRIP[Mat.GrateMesh] = 0.8; GRIP[Mat.Gravel] = 0.7;
 GRIP[Mat.Dirt] = 0.65; GRIP[Mat.Grass] = 0.6; GRIP[Mat.Ballast] = 0.6; GRIP[Mat.Sand] = 0.5;
-GRIP[Mat.Brick] = 0.9; GRIP[Mat.Whitewash] = 0.75; GRIP[Mat.Gilt] = 0.8; GRIP[Mat.Timber] = 0.9; GRIP[Mat.Stone] = 0.85; GRIP[Mat.Pool] = 0.6;
+GRIP[Mat.Brick] = 0.9; GRIP[Mat.Whitewash] = 0.75; GRIP[Mat.Gilt] = 0.8; GRIP[Mat.Timber] = 0.9; GRIP[Mat.Stone] = 0.85; GRIP[Mat.Pool] = 0.6; GRIP[Mat.Plain] = 0.9;
 export function gripOf(mat: number): number {
   return GRIP[mat] ?? 1;
 }
@@ -63,7 +67,7 @@ export const vaulted = (t: number) => t === Edge.Rail || t === Edge.Low;
 export const MOVER_CHAR = 0, MOVER_CAR = 1, MOVER_SHOT = 2;
 
 export type ZoneType = 'district' | 'neighbourhood' | 'traffic' | 'pedestrian' | 'interior' | 'novehicle' | 'hazard' | 'mode' | 'police' | 'audio'
-  /** A building or yard that is something (a hospital, a body shop): params.kind says what. See docs/CITY_LIFE.md part 3. */
+  /** A building or yard that is something (a hospital, a body shop): params.kind says what. See docs/archive/CITY_LIFE.md part 3. */
   | 'place'
   /** Something drawn that nothing collides with (a spire, prayer flags): params.kind says what. Kept out of reach: inside a solid, or above head height. */
   | 'deco';
@@ -80,7 +84,7 @@ export const TOP_FLAT = 0, TOP_PLANE = 1, TOP_DOME = 2, TOP_TENT = 3;
  * as seen on the map, where y runs south), solid from z0 up to its top. The top is flat at
  * z1; or a tilted plane (z1 at the point (cx, cy), rising a per block east and b per block
  * south); or a dome (a spheroid of radius r and height h over (cx, cy), standing on z1); or a
- * tent (rising from z1 at the walls to z1 + h at the point (cx, cy)). See docs/FREEFORM.md.
+ * tent (rising from z1 at the walls to z1 + h at the point (cx, cy)). See docs/archive/FREEFORM.md.
  */
 export interface Solid {
   px: number[]; py: number[];
@@ -91,6 +95,8 @@ export interface Solid {
   group: number;
   /** Nobody is routed over its top (a roof with no way off but to jump). */
   roof?: boolean;
+  /** Drawn by something that knows more about it (render/houses.ts), and so not as a plain block. */
+  skinned?: boolean;
   /** Worked out by World.indexSolids: highest point, bounding box, and for each side whether it backs on to another solid from the ground up past the height of a vehicle (so nothing driving along ever meets it). */
   zmax?: number; x0?: number; y0?: number; x1?: number; y1?: number; shared?: boolean[];
   /** For a tent: how far the middle point is from each side. */
@@ -128,9 +134,6 @@ export function isSolidBox(shape: number): boolean {
   return shape === Shape.Cube || shape === Shape.Grate || shape === Shape.Glass;
 }
 
-export function isSlope(shape: number): boolean {
-  return shape === Shape.Slope;
-}
 export function isDiag(shape: number): boolean {
   return shape >= Shape.DiagNW && shape <= Shape.DiagSW;
 }
@@ -241,8 +244,6 @@ export class World {
       }
     }
   }
-  /** The solids touching cell (cx, cy): how many, with their numbers from sList[sAt[cell]]. */
-  solidsAt(cx: number, cy: number): number { return this.sN && cx >= 0 && cy >= 0 && cx < this.w && cy < this.h ? this.sN[cy * this.w + cx] : 0; }
   /**
    * The highest free-form solid top at (x, y) that a probe coming down from zTop meets, if it
    * is above `best` (the grid's own answer). A solid whose underside is above the probe is

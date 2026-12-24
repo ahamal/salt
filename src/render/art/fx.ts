@@ -1,4 +1,4 @@
-// Effects at the new level (docs/ART_DIRECTION.md section 10). Four kinds of particle, each
+// Effects at the new level (docs/archive/ART_DIRECTION.md section 10). Four kinds of particle, each
 // drawn all together in one go: puffs (small faceted lumps that swell and shrink away: smoke,
 // dust, fire, spray), streaks (thin bright lines along their own flight: tracers, sparks),
 // flashes (a star for a frame or two) and chunks (tiny boxes that tumble, bounce once and lie
@@ -220,7 +220,7 @@ export class FX {
     if (R() < 60 * dt) this.puff(x + rr(-0.03, 0.03), y, z + rr(-0.03, 0.03), { vx: rr(-0.5, 0.5), vy: rr(5.4, 6.6), vz: rr(-0.5, 0.5), life: rr(1, 1.3), size: rr(0.1, 0.17), grow: 0.8, ramp: [0xf2fbff, 0xbfe3f5], grav: 9.5, drag: 0.2 });
   }
 
-  // ------------------------------------------------------------------ the rest (docs/ART_REMAINING.md section 9)
+  // ------------------------------------------------------------------ the rest (docs/archive/ART_REMAINING.md section 9)
   /** A flamer's stream: call every frame while it fires. Orange puffs out to about 3 blocks, turning to dark smoke, lighting the ground. */
   flameJet(x: number, y: number, z: number, dir: number, dt: number) {
     const c = Math.cos(dir), sn = Math.sin(dir);

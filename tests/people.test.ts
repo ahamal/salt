@@ -1,5 +1,5 @@
 // The people of the city: who is where, how each kind takes a fright, the staff of places,
-// officers on the beat, and the ambulance and fire engine. See docs/CITY_LIFE.md parts 1 and 4.
+// officers on the beat, and the ambulance and fire engine. See docs/archive/CITY_LIFE.md parts 1 and 4.
 import { RECIPES } from '../maps/index';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';

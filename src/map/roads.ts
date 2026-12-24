@@ -164,13 +164,7 @@ export class RoadNet {
     const line = opts.smooth === false ? resample(pts, !!opts.closed) : spline(pts, !!opts.closed);
     // carriageway: cells within half the width of the line
     const half = width / 2, mine = 2 + this.nPath++;
-    // a bend tighter than the road is wide would fold its inside lanes back on themselves
-    for (let i = 4; i < line.length - 4; i++) {
-      const a = line[i - 4], m = line[i], c = line[i + 4];
-      const cr = Math.abs((m.x - a.x) * (c.y - a.y) - (m.y - a.y) * (c.x - a.x));
-      const rad = cr < 1e-9 ? 1e9 : (Math.hypot(m.x - a.x, m.y - a.y) * Math.hypot(c.x - m.x, c.y - m.y) * Math.hypot(c.x - a.x, c.y - a.y)) / (2 * cr);
-      if (rad < half + 2) throw new Error(`road bends too tightly near ${m.x.toFixed(1)}, ${m.y.toFixed(1)}: radius ${rad.toFixed(1)} for a road ${width} wide (needs ${half + 2})`);
-    }
+    const t = tooTight(line, width); if (t) throw new Error(`road bends too tightly near ${t.x.toFixed(1)}, ${t.y.toFixed(1)}: radius ${t.rad.toFixed(1)} for a road ${width} wide (needs ${half + 2})`);
     const cells = new Set<number>();
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i], b = line[i + 1];
@@ -254,6 +248,15 @@ export class RoadNet {
   }
 }
 
+/** The first place where a road along this line would bend more tightly than it can: its inside lanes would be folded back on themselves. */
+export function tooTight(line: { x: number; y: number }[], width: number): { x: number; y: number; rad: number } | null {
+  for (let i = 4; i < line.length - 4; i++) {
+    const a = line[i - 4], m = line[i], c = line[i + 4], cr = Math.abs((m.x - a.x) * (c.y - a.y) - (m.y - a.y) * (c.x - a.x));
+    const rad = cr < 1e-9 ? 1e9 : (Math.hypot(m.x - a.x, m.y - a.y) * Math.hypot(c.x - m.x, c.y - m.y) * Math.hypot(c.x - a.x, c.y - a.y)) / (2 * cr);
+    if (rad < width / 2 + 2) return { ...m, rad };
+  }
+  return null;
+}
 /** Points every half block along straight lines joining the given points. */
 function resample(pts: { x: number; y: number }[], closed: boolean): { x: number; y: number }[] {
   const src = closed ? pts.concat([pts[0]]) : pts, out: { x: number; y: number }[] = [];
@@ -265,7 +268,7 @@ function resample(pts: { x: number; y: number }[], closed: boolean): { x: number
   return out;
 }
 /** A smooth curve through the given points (Catmull-Rom), as points about half a block apart. */
-function spline(pts: { x: number; y: number }[], closed: boolean): { x: number; y: number }[] {
+export function spline(pts: { x: number; y: number }[], closed: boolean): { x: number; y: number }[] {
   const n = pts.length, at = (i: number) => (closed ? pts[((i % n) + n) % n] : pts[Math.max(0, Math.min(n - 1, i))]);
   const out: { x: number; y: number }[] = [];
   const last = closed ? n : n - 1;

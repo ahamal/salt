@@ -1,0 +1,5 @@
+// Counts the traffic going round the Sahid Gate roundabout, and which way.
+import { RECIPES } from '../../maps/index'; import { Sim } from '../../src/sim/sim'; import { defaultCfg } from '../../src/sim/defs';
+const map = RECIPES.find(r => r.id === 'kathmandu')!.build(), sim = new Sim(map, { ...defaultCfg(), human: true, bots: 0, copCap: 0, timeLimit: 1e9 } as any), c = sim.humanChar()!; c.x = 327; c.y = 358; c.invulnT = 1e9; let ccw = 0, cw = 0, slow = 0, n = 0; const seen = new Set<number>();
+for (let i = 0; i < 60 * 150; i++) { c.x = 327; c.y = 356; c.vx = c.vy = 0; c.hp = 100; sim.step(); sim.events.length = 0; if (i % 30) continue; for (const k of sim.cars) { const dx = k.x - 327, dy = k.y - 358, d = Math.hypot(dx, dy); if (!k.npc || k.dead || d < 10.5 || d > 13.5) continue; seen.add(k.id); n++; const t = dx * k.vy - dy * k.vx; if (Math.hypot(k.vx, k.vy) < 0.3) slow++; else if (t < 0) ccw++; else cw++; } }
+console.log('cars through the roundabout', seen.size, 'going round the right way', ccw, 'other', cw, 'stopped', slow, 'of', n);

@@ -1,12 +1,13 @@
 // The simulation's core types: movement tuning, the tick, inputs, people, vehicles,
 // shots, pickups, players, match settings and events. What the city is made of (weapons,
 // vehicles, people, districts, props) is in data/.
+import type { Mode } from './data/modes';
 import type { P3 } from './nav';
 
 /** Movement tuning (blocks, seconds). */
 export const MOVE = {
   // On foot there is one pace. Somebody who has kept it up in a fairly straight line for paceSecs is up to speed: running into
-  // another then knocks them down (a turn of more than paceTurn radians starts the count again). There is no sprint key and no stamina.
+  // another then knocks them down (a turn of more than paceTurn radians starts the count again). There is no sprint key.
   run: 3.9, paceSecs: 1.0, paceTurn: 0.6,
   jumpVz: 4.9, sprintJumpVz: 5.0, sprintJumpSpeed: 4.8,
   // Falls: nothing below fallSafe blocks; then fallBase damage plus fallPer for each block more; fatal past fallFatal.
@@ -80,14 +81,14 @@ export interface Char {
   slide: number; slideT: number;
   /** Where the locked target last was, so the lock can pass to whoever is beside them when they die. */
   lockX: number; lockY: number;
-  burnT: number; burnBy: number; invulnT: number; invisT: number; ddT: number; stunT: number; hitCd: number;
+  burnT: number; burnBy: number; invulnT: number; ddT: number; stunT: number; hitCd: number;
   lastBy: number; lastByT: number; drownT: number;
   input: Input; pEnter: boolean; pJump: boolean; pNext: number; pSpecial: boolean;
   color: number; walk: number; swat: boolean;
   /** 1 climbing a ladder, -1 climbing down, 0 not on one. */
   climb: number;
-  /** `sprinting`: up to speed (see MOVE.paceSecs). `paceT` and `paceA` are how long this run has been kept up, and the way it set off. Stamina is not used now: it stays full, and nobody is winded. */
-  stamina: number; winded: boolean; stamDelay: number; sprinting: boolean; paceT: number; paceA: number;
+  /** `sprinting`: up to speed (see MOVE.paceSecs). `paceT` and `paceA` are how long this run has been kept up, and the way it set off. */
+  sprinting: boolean; paceT: number; paceA: number;
   /** Time left in a roll, its cooldown, and its direction. */
   rollT: number; rollCd: number; rollA: number; pRoll: boolean;
   /**
@@ -229,7 +230,7 @@ export interface Prop extends PropPlace { id: number; st: number; vx: number; vy
  * together), survivor (one life a round; the last alive takes the round) and capture (two
  * teams; three zones; a team scores for every second it holds one).
  */
-export type Mode = 'dm' | 'points' | 'tag' | 'tdm' | 'surv' | 'cap';
+export type { Mode };
 /** A zone of a capture match: where, how big, who holds it (-1 nobody), and how far it has been taken: +1 wholly team 0's, -1 wholly team 1's. */
 export interface CapZone { x: number; y: number; z: number; r: number; owner: number; prog: number }
 /** Capture: seconds to take a zone that nobody holds (twice that from the other side), and its radius. Survivor: seconds a round may last, and the pause before the next. */

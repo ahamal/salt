@@ -1,7 +1,7 @@
-// The people of the city: each kind, who is found where, and who belongs to each place (docs/CITY_LIFE.md part 1).
+// The people of the city: each kind, who is found where, and who belongs to each place (docs/archive/CITY_LIFE.md part 1).
 import { DistrictClass } from './districts';
 
-/** What somebody does when a shot is fired or somebody is hit near them. See docs/CITY_LIFE.md part 1.1. */
+/** What somebody does when a shot is fired or somebody is hit near them. See docs/archive/CITY_LIFE.md part 1.1. */
 export type Temper = 'flee' | 'cower' | 'gawk' | 'report' | 'fight' | 'guard' | 'help';
 
 export interface PersonDef {

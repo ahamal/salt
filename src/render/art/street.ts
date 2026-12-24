@@ -1,9 +1,11 @@
-// More of the street (docs/ART_REMAINING.md section 6): the props that were missing, the
+// More of the street (docs/archive/ART_REMAINING.md section 6): the props that were missing, the
 // things the world itself puts up (traffic lights, billboards, signs), the six kinds of edge,
 // and what each breakable prop looks like once it has been broken. Sizes are the simulation's
 // (src/sim/data/props.ts) where it has one.
 import * as THREE from 'three';
+import { plant } from './pots';
 import { Build, SOLID } from './shapes';
+import { settleAll } from './settle';
 import { PAL } from './palette';
 
 export interface Thing { name: string; group: string; make: () => THREE.Object3D; sym?: boolean; note?: string; expect?: { L?: number; W?: number; top?: number }; wide?: number; /** made of pieces that lie apart on purpose */ loose?: boolean }
@@ -21,7 +23,7 @@ export function board(text: string, w: number, h: number, bg: string, fg: string
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), opt.lit ? new THREE.MeshBasicMaterial({ map: t }) : new THREE.MeshLambertMaterial({ map: t }));
 }
-const G = (...o: THREE.Object3D[]) => { const g = new THREE.Group(); g.add(...o); return g; };
+const G = (...o: THREE.Object3D[]) => { const g = new THREE.Group(); g.add(...o); settleAll(g); return g; };
 const at = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; return o; };
 const IRON = PAL.iron, DK = 0x2b2f33, STEEL = 0x8d99a6;
 
@@ -36,12 +38,13 @@ export function makeSign(n: number): THREE.Group {
   b.prism(6, 0.08, 1.4, 0, 0.7, 0, STEEL).box(0.02, h + 0.03, w + 0.03, 0, 1.4 - h / 2 - 0.02, 0, 0xe8e8e8);
   const g = G(b.mesh());
   for (const s of [-1, 1]) g.add(at(board(text, w, h, bg, fg), s * 0.0115, 1.4 - h / 2 - 0.02, 0, s * Math.PI / 2));
+  settleAll(g);
   return g;
 }
 export function makePlanter(): THREE.Group {
   const b = new Build();
   b.box(0.58, 0.34, 0.58, 0, 0.17, 0, 0x8f9296, { tx: 1.0, tz: 1.0 }).box(0.62, 0.05, 0.62, 0, 0.345, 0, 0xa3a6aa).box(0.5, 0.02, 0.5, 0, 0.375, 0, 0x4a3524);
-  b.lump(0.44, 0.26, 0, 0.44, 0, 0x3f7a35).lump(0.26, 0.18, 0.1, 0.42, 0.12, 0x4f8a3c).lump(0.24, 0.16, -0.12, 0.42, -0.1, 0x356b2e);
+  plant(b, 0, 0.385, 0, 0.15, 'shrub', 1); for (const [i, [x, z]] of [[-0.15, -0.15], [0.15, -0.15], [0.15, 0.15], [-0.15, 0.15]].entries()) plant(b, x, 0.385, z, 0.11, i % 2 ? 'geranium' : 'daisy', i + 1);
   return G(b.mesh());
 }
 export function makeBarrel(): THREE.Group {
@@ -147,7 +150,7 @@ export function makeEdge(kind: EdgeKind, len = 1): THREE.Group {
     case 'fence': for (let x = -len / 2 + 0.07; x < len / 2; x += 0.14) b.box(0.125, 1.0 - (Math.round(x * 7) % 2 ? 0.03 : 0), 0.03, x, 0.5, 0, 0x8a6b45, { tone: 0.94 + (Math.abs(Math.round(x * 13)) % 3) * 0.04 }); for (const y of [0.25, 0.8]) b.box(len, 0.06, 0.03, 0, y, -0.03, 0x6f5536); break;
     case 'mesh': for (let i = 0; i <= n; i++) b.box(0.05, 1.0, 0.05, -len / 2 + (i * len) / n, 0.5, 0, STEEL); b.box(len, 0.03, 0.03, 0, 0.985, 0, STEEL).box(len, 0.03, 0.03, 0, 0.04, 0, STEEL); for (let i = 0; i < len * 8; i++) b.box(0.012, 1.3, 0.012, -len / 2 + (i + 0.5) / 8, 0.5, 0, 0x9aa3ab, { rz: i % 2 ? 0.75 : -0.75 }); break;
     case 'iron': for (let x = -len / 2 + 0.0625; x < len / 2; x += 0.125) b.box(0.025, 0.96, 0.025, x, 0.48, 0, DK).box(0.045, 0.07, 0.045, x, 0.985, 0, DK, { tx: 0.1, tz: 0.1 }); for (const y of [0.12, 0.86]) b.box(len, 0.035, 0.035, 0, y, 0, DK); break;
-    case 'wall': b.box(len, 0.94, 0.2, 0, 0.47, 0, 0xa8553f).box(len, 0.06, 0.26, 0, 0.97, 0, 0x9e958a); for (let y = 0.12; y < 0.9; y += 0.12) b.box(len + 0.004, 0.012, 0.204, 0, y, 0, 0x8a4533); break;
+    case 'wall': b.box(len, 0.94, 0.2, 0, 0.47, 0, 0xa8553f).box(len, 0.06, 0.26, 0, 0.965, 0, 0x9e958a); for (let y = 0.12; y < 0.9; y += 0.12) b.box(len + 0.004, 0.012, 0.204, 0, y, 0, 0x8a4533); break;
     case 'hedge': b.box(len, 0.9, 0.34, 0, 0.45, 0, 0x356b2e, { tx: 1, tz: 0.82 }); for (let x = -len / 2 + 0.2; x < len / 2; x += 0.3) b.lump(0.3, 0.2, x, 0.9, (Math.round(x * 9) % 2) * 0.05, 0x3f7a35); break;
     case 'ladder': for (const z of [-0.16, 0.16]) b.box(0.04, 1.3, 0.04, 0, 0.65, z, STEEL); for (let y = 0.12; y < 1.0; y += 0.16) b.box(0.03, 0.03, 0.32, 0, y, 0, STEEL); for (const z of [-0.16, 0.16]) b.box(0.3, 0.04, 0.04, -0.13, 1.28, z, STEEL); for (const y of [0.3, 0.9]) b.box(0.1, 0.03, 0.03, -0.05, y, 0.16, STEEL).box(0.1, 0.03, 0.03, -0.05, y, -0.16, STEEL); break;
     // an iron railing, the height of the rail (it is vaulted the same): a post at each end, a hand rail, a foot rail and bars between

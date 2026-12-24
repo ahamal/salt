@@ -3,7 +3,7 @@
 /**
  * What kind of place each district is, by name, on every map. People and traffic are drawn
  * from the mix for the kind, so a street in Brickell and a street in Little Havana fill with
- * different cars and different people. See docs/CITY_LIFE.md parts 1.2 and 2.3.
+ * different cars and different people. See docs/archive/CITY_LIFE.md parts 1.2 and 2.3.
  */
 export type DistrictClass = 'centre' | 'beach' | 'old' | 'industrial' | 'suburb' | 'rich' | 'park' | 'airport' | 'bazaar' | 'tourist';
 
@@ -19,10 +19,7 @@ export const DISTRICT_CLASS: Record<string, DistrictClass> = {
   'Glass Row': 'centre', 'Boardwalk': 'beach', 'Old Town': 'old', 'Market Quarter': 'old', 'Docklands': 'industrial',
   'The Heights': 'suburb', 'The Commons': 'park', 'Gull Island': 'industrial',
   // Kathmandu
-  'Thamel': 'tourist', 'Basantapur': 'tourist', 'Boudha': 'tourist',
-  'Asan': 'bazaar', 'Durbar Square': 'bazaar', 'Bhaktapur': 'bazaar', 'Patan': 'bazaar',
-  'Durbar Marg': 'centre', 'New Road': 'centre', 'Lazimpat': 'suburb', 'Kalimati': 'suburb',
-  'Narayanhiti': 'park', 'Ratna Park': 'park', 'Tundikhel': 'park', 'Swayambhu': 'park', 'Teku': 'industrial',
+  'Old Bazaar': 'bazaar', 'Crooked Quarter': 'bazaar', 'Lantern Street': 'tourist', 'Stupa Gate': 'tourist',
 };
 
 /** Traffic by kind of district: [vehicle type, weight]. Type numbers are positions in CARS. */
@@ -36,8 +33,8 @@ export const TRAFFIC: Record<DistrictClass, [number, number][]> = {
   park: [[0, 14], [1, 14], [13, 14], [15, 8], [24, 5], [5, 8], [19, 6], [12, 5]],
   airport: [[2, 20], [1, 14], [6, 12], [7, 8], [18, 5], [15, 10], [20, 8], [0, 8]],
   // (a bazaar's streets are scooters and motorbikes; a tourist quarter's are taxis and scooters)
-  bazaar: [[19, 30], [12, 25], [13, 10], [0, 10], [2, 10], [6, 6], [5, 4], [20, 3], [7, 2]],
-  tourist: [[2, 22], [19, 24], [12, 18], [0, 14], [13, 8], [6, 8], [1, 6]],
+  bazaar: [[19, 28], [12, 26], [13, 8], [0, 8], [38, 12], [36, 10], [37, 8], [44, 7], [45, 14], [42, 8], [43, 8], [40, 4], [41, 3], [39, 4]],
+  tourist: [[38, 22], [19, 22], [12, 20], [36, 10], [37, 8], [44, 7], [45, 14], [42, 8], [43, 8], [39, 4], [40, 2], [41, 2], [13, 4]],
 };
 
 /** What is found parked at the kerb and in car parks, by kind of district (no lorries: they would not fit a bay). */
@@ -50,8 +47,8 @@ export const PARKED: Record<DistrictClass, [number, number][]> = {
   rich: [[15, 22], [3, 16], [16, 16], [18, 6], [4, 6], [32, 8], [1, 8]],
   park: [[0, 16], [1, 16], [13, 16], [15, 8], [19, 6], [5, 8]],
   airport: [[1, 20], [0, 14], [15, 12], [6, 10], [2, 10]],
-  bazaar: [[19, 35], [12, 30], [13, 15], [0, 10], [2, 10]],
-  tourist: [[19, 30], [12, 25], [2, 20], [0, 15], [13, 10]],
+  bazaar: [[19, 35], [12, 30], [13, 12], [42, 10], [43, 8], [38, 8], [45, 16]],
+  tourist: [[19, 30], [12, 25], [38, 20], [45, 18], [43, 12], [42, 10], [13, 6]],
 };
 
 /** Draw one type from a mix, given a random number in 0..1. */

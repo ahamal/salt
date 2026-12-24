@@ -2,7 +2,8 @@
 // player's inputs, steps the simulation, and sends every client a snapshot of what is near
 // them. It has no clock, no timers and no sockets of its own: whoever owns it (a Durable
 // Object, a Node process, a Web Worker, a test) hands it connections and calls tick() sixty
-// times a second. See docs/MASTERPLAN.md part 4.
+// times a second. See docs/archive/MASTERPLAN.md part 4.
+import { isMode } from '../sim/data/modes';
 import { Sim } from '../sim/sim';
 import type { GameMap } from '../sim/gamemap';
 import { Car, Char, defaultCfg, emptyInput, Ev, Input, MatchCfg, PK_BULLET, CALLS } from '../sim/defs';
@@ -222,7 +223,7 @@ export class MatchServer {
       const s = m.settings, cur = this.settings;
       // (the map is the owner's to change: it has to be loaded, which this class cannot do)
       const next: MatchSettings = {
-        map: cur.map, quick: cur.quick, mode: ['dm', 'points', 'tag', 'tdm', 'surv', 'cap'].includes(s.mode) ? s.mode : cur.mode,
+        map: cur.map, quick: cur.quick, mode: isMode(s.mode) ? s.mode : cur.mode,
         length: clampInt(s.length, 0, 2, cur.length), seats: cur.seats, difficulty: clampInt(s.difficulty, 0, 2, cur.difficulty), cops: clampInt(s.cops, 0, 3, cur.cops),
       };
       this.settings = next;

@@ -1,0 +1,63 @@
+// The right-hand side of the map editor: what is selected and all that can be set about it; then the layout's faults, the notes, and older versions.
+import { store, put, remove, copies, group, ungroup, houses, turn90, select, flyTo, say, panels } from './edit';
+import { ask, type Edit } from './store';
+import { isFloor, called, type Plan, type PlanShape, type Colour, type Surface } from '../map/plan';
+import { PLAIN } from '../sim/world';
+import type { Fault, Sums } from '../map/plancheck';
+
+export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const KIND: Record<PlanShape['kind'], string> = { building: 'Building', temple: 'Temple', stairs: 'Stair', tree: 'Tree', road: 'Road', lane: 'Lane', square: 'Square', grass: 'Grass', water: 'Water', place: 'Place name', start: 'Starting point', car: 'Parked car', note: 'Note to Claude' };
+const el = (html: string) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
+interface Seen { list: PlanShape[]; faults: Fault[]; sums: Sums | null; listens: boolean }
+let old: string[] | null = null;
+
+export function panel(host: HTMLElement, { list, faults, sums, listens }: Seen, foot = false) {
+  if (!foot) { host.innerHTML = '<div class="top"></div><div class="rest"></div>'; about(host.querySelector('.top')!, list); }
+  const rest = host.querySelector<HTMLElement>('.rest')!; rest.innerHTML = '';
+  const wrong = faults.filter(f => f.how === 'wrong').length;
+  rest.append(el(`<h3>Layout${sums ? `: ${wrong ? `${wrong} to fix` : 'nothing broken'}` : ''}</h3>`)); if (sums) rest.append(el(`<p>${sums.land.toLocaleString('en')} blocks laid out, ${Math.round((sums.road / Math.max(1, sums.land)) * 100)}% of it road (15 to 25 is right). ${sums.places} named places.</p>`));
+  for (const f of faults.slice(0, 40)) { const b = el(`<button class="row ${f.how}">${esc(f.text)}</button>`); b.onclick = () => flyTo(f.x, f.y, f.ids); rest.append(b); } if (faults.length > 40) rest.append(el(`<p>and ${faults.length - 40} more</p>`));
+  const notes = store.plan.shapes.filter(s => s.kind === 'note'); rest.append(el('<h3>Notes to Claude</h3>')); if (!notes.length) rest.append(el('<p>None. Press K and click the map to leave one. Claude reads them all when you next write in the chat.</p>'));
+  for (const s of notes) { const b = el(`<button class="row${s.done ? ' done' : ''}">${esc(s.text || 'Empty note')}</button>`); b.onclick = () => flyTo(s.x, s.y, [s.id]); rest.append(b); }
+  rest.append(el('<h3>Claude</h3>')); const w = el(`<label class="tick"><input type="checkbox" ${store.watch ? 'checked' : ''} ${listens ? '' : 'disabled'}><span>Have Claude look a minute after I stop editing</span></label>`); w.querySelector('input')!.onchange = e => { store.watch = (e.target as HTMLInputElement).checked; }; rest.append(w, el(`<p>${listens ? 'It uses some of your Claude usage each time. Off, Claude looks when you write in the chat.' : 'Claude is not listening just now. It looks when you write in the chat.'}</p>`));
+  rest.append(el('<h3>Older versions</h3>')); const v = el('<button>Show them</button>'), show = () => { const s = el(`<div class="f"><span>Go back to</span><select><option value="">Choose…</option>${old!.map(n => `<option value="${esc(n)}">${esc(n.replace('.json', '').replace(/(\d\d)\.(\d\d)\.\d\d/, '$1:$2'))}</option>`).join('')}</select></div>`); s.querySelector('select')!.onchange = e => void back((e.target as HTMLSelectElement).value); v.replaceWith(s); }; rest.append(v); v.onclick = async () => { old = await ask<string[]>('/versions'); show(); };
+}
+/** Put the whole plan back as it was in an older version. It is a change like any other, and can be undone. */
+async function back(name: string) {
+  if (!name) return; const p = await ask<Plan>('/versions/' + encodeURIComponent(name)), then = new Map(p.shapes.map(s => [s.id, s])), e: Edit = new Map(p.shapes.map(s => [s.id, s])); for (const s of store.plan.shapes) if (!then.has(s.id)) e.set(s.id, null); store.put(e, 'Go back to an older version'); say('That version is back. Undo returns to where you were.');
+}
+
+function about(host: HTMLElement, list: PlanShape[]) {
+  const one = list.length === 1 ? list[0] : null, part = list.length > 1 && list[0].in && list.every(s => s.in === list[0].in) ? list[0].in : null, kind = list.every(s => s.kind === list[0]?.kind) ? list[0]?.kind : undefined;
+  if (!list.length) { host.append(el('<h2>Nothing selected</h2>'), el('<p>Click a shape to select it, or pick a tool on the left to draw one. Shift-drag selects several.</p>')); return; }
+  host.append(el(`<h2>${esc(one ? one.name ?? KIND[one.kind] : part ?? `${list.length} shapes`)}</h2>`)); if (part) host.append(el(`<p>${list.length} shapes that move as one. Double-click one of them to change it alone.</p>`)); if (one?.in) host.append(el(`<p>Part of ${esc(one.in)}</p>`));
+  const lock = list.every(s => s.lock), set = (more: Partial<PlanShape>, label: string) => { const l = list.map(s => { const n = { ...s, ...more }; for (const k of Object.keys(n) as (keyof PlanShape)[]) if (n[k] === undefined) delete n[k]; return n; }); put(l, label); };
+  const row = (label: string, c: HTMLElement) => { host.append(el(`<label class="f"><span>${label}</span></label>`)); host.lastElementChild!.append(c); for (const i of [c, ...c.querySelectorAll<HTMLInputElement>('input, button, select')]) (i as HTMLInputElement).disabled = lock; };
+  const text = (label: string, v: string, f: (v: string) => void, first = false) => { const i = el('<input>') as HTMLInputElement; i.value = v; if (first) i.dataset.first = ''; i.onchange = () => f(i.value.trim()); i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; row(label, i); };
+  const num = (label: string, v: number, k: number, lo: number, hi: number, f: (v: number) => void) => { const d = el(`<div class="step"><button type="button">−</button><input inputmode="decimal" aria-label="${label}"><button type="button">+</button></div>`), i = d.querySelector('input')!, go = (n: number) => { if (Number.isFinite(n)) f(Math.min(hi, Math.max(lo, n))); else panels(); }; i.value = String(+v.toFixed(2)); i.onchange = () => go(Number(i.value)); const [a, b] = d.querySelectorAll('button'); a.onclick = () => go(v - k); b.onclick = () => go(v + k); row(label, d); };
+  const pick = <T extends string>(label: string, v: T | undefined, opts: [T, string][], f: (v: T) => void) => { const s = el(`<select>${opts.map(([o, n]) => `<option value="${o}" ${o === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`) as HTMLSelectElement; s.onchange = () => f(s.value as T); row(label, s); };
+  const tick = (label: string, v: boolean, f: (v: boolean) => void) => { const i = el(`<input type="checkbox" ${v ? 'checked' : ''}>`) as HTMLInputElement; i.onchange = () => f(i.checked); row(label, i); };
+  if (part) text('Name', part, v => v && put(list.map(s => ({ ...s, in: v, ...(s.kind === 'place' && s.name === part ? { name: v } : {}) })), 'Rename')); else if (one && one.kind !== 'note' && !['tree', 'start', 'car'].includes(one.kind)) text('Name', one.name ?? '', v => set({ name: v || undefined }, 'Rename'), true);
+  if (one?.kind === 'note') { const t = el('<textarea rows="4" data-first placeholder="What should Claude do here?"></textarea>') as HTMLTextAreaElement; t.value = one.text ?? ''; t.onchange = () => set({ text: t.value.trim() }, 'Note'); row('Note', t); tick('Done', !!one.done, v => set({ done: v || undefined }, 'Note')); }
+  if (one && !['note', 'tree', 'start', 'car'].includes(one.kind)) {
+    const k = isFloor(one) ? 1 : 0.5; if (one.kind === 'temple') num('Width', one.w, 0.5, 1.5, 24, w => set({ w, h: w, x: one.x + (one.w - w) / 2, y: one.y + (one.h - w) / 2 }, 'Resize')); else if (one.kind === 'road' && one.pts) host.append(el('<p>Drag a white dot to move a bend, or a yellow one to make a new bend. Hold Option and click a white dot to take it out.</p>')); else if (one.kind === 'road') num('Length', one.dir ? one.h : one.w, 1, 6, 600, v => set(one.dir ? { h: Math.round(v) } : { w: Math.round(v) }, 'Resize')); else { num('Across', one.w, k, k, 600, w => set({ w }, 'Resize')); num('Down', one.h, k, k, 600, h => set({ h }, 'Resize')); }
+  }
+  if (kind === 'building') {
+    const b = list[0]; num('Height', b.high ?? 3, 0.5, 0.25, 14, high => set({ high }, 'Height')); num('Open below', b.from ?? 0, 0.25, 0, 12, from => set({ from: from || undefined, high: Math.max(b.high ?? 3, from + 0.25) }, 'Open below')); if (one) host.append(el('<p>1.25 open below lets people walk under. 2.5 lets cars through.</p>'));
+    const w = el(`<div class="sw">${(Object.keys(PLAIN) as Colour[]).map(c => `<button type="button" title="${c}" aria-label="${c}" aria-pressed="${list.every(s => (s.colour ?? 'house') === c)}" style="background:#${PLAIN[c][1].toString(16).padStart(6, '0')}" data-c="${c}"></button>`).join('')}</div>`); w.onclick = e => { const c = (e.target as HTMLElement).dataset.c as Colour | undefined; if (c) { e.preventDefault(); set({ colour: c }, 'Colour'); } }; row('Colour', w);
+    if (one?.pts) host.append(el('<p>Double-click it to move its corners.</p>'));
+  }
+  if (kind === 'temple' && one) {
+    const tops = one.tops ?? [1.4, 0.9]; num('Roofs', tops.length, 1, 1, 5, n => set({ tops: Array.from({ length: Math.round(n) }, (_, i) => tops[i] ?? Math.max(0.3, Math.round(tops[tops.length - 1] * 0.85 * 100) / 100)) }, 'Roofs')); num('Taller by', 0, 0.1, -0.9, 3, v => set({ tops: tops.map(t => Math.max(0.25, Math.round(t * (1 + v) * 100) / 100)) }, 'Height')); num('Steps', one.steps ?? 3, 1, 0, 9, n => set({ steps: Math.round(n) }, 'Steps')); num('Stands on', one.from ?? 0, 0.5, 0, 8, from => set({ from: from || undefined }, 'Height')); tick('Open inside', !!one.open, v => set({ open: v || undefined }, 'Open inside'));
+  }
+  if (one && kind === 'road') pick('Lanes', String(one.lanes ?? 4), [['2', '2: a street'], ['4', '4: a main road']], v => { const lanes = Number(v) as 2 | 4, by = lanes - (one.lanes ?? 4); set({ lanes, ...(one.pts ? {} : one.dir ? { x: one.x - by / 2, w: lanes } : { y: one.y - by / 2, h: lanes }) }, 'Lanes'); });
+  if (one && kind === 'road' && one.pts) tick('One way', !!one.oneway, v => set({ oneway: v || undefined }, 'One way'));
+  if (kind === 'stairs' && one) { num('From', one.from ?? 0, 0.5, 0, 10, from => set({ from: from || undefined }, 'Stair')); num('Up to', one.high ?? 3, 0.5, 0.5, 12, high => set({ high }, 'Stair')); pick('Climbs', String(one.dir ?? 0), [['0', 'east'], ['1', 'south'], ['2', 'west'], ['3', 'north']], v => set({ dir: Number(v), ...(Number(v) % 2 !== (one.dir ?? 0) % 2 ? { w: one.h, h: one.w } : {}) }, 'Stair')); }
+  if (one && (kind === 'lane' || kind === 'square')) pick<Surface>('Paving', one.surface ?? (kind === 'lane' ? 'cobble' : 'brick'), [['brick', 'Brick'], ['stone', 'Stone'], ['cobble', 'Cobbles'], ['paving', 'Pavement'], ['dirt', 'Earth']], surface => set({ surface }, 'Paving'));
+  if (one && kind === 'place') { tick('Fights here', !!one.fight, v => set({ fight: v || undefined }, 'Place')); host.append(el('<p>Ticked, it is held to the rules for a fighting place: 12 to 30 across, three ways in, no road through it.</p>')); }
+  if (one && one.kind === 'building' && one.pts) pick('Make it', 'building', [['building', 'a building'], ['square', 'a square'], ['grass', 'grass'], ['water', 'water']], v => { if (v !== 'building') set({ kind: v as PlanShape['kind'], high: undefined, colour: undefined, layer: Math.max(0, ...store.plan.shapes.map(s => s.layer ?? 0)) + 1 }, 'Change kind'); });
+  const btns = el('<div class="btns"></div>'), btn = (t: string, f: () => void, off = false) => { const b = el(`<button>${t}</button>`) as HTMLButtonElement; b.onclick = f; b.disabled = off; btns.append(b); };
+  btn('Copy', () => copies(list, 2, 2)); btn('Turn 90°', turn90, lock); if (kind === 'building') btn('Cut into houses', houses, lock); if (list.length > 1 && !part) btn('Group', group, lock); if (part || one?.in) btn(one ? 'Take out of group' : 'Ungroup', ungroup, lock);
+  if (list.every(s => ['lane', 'square', 'grass', 'water'].includes(s.kind))) { const l = store.plan.shapes.map(s => s.layer ?? 0); btn('Lay on top', () => set({ layer: Math.max(...l) + 1 }, 'Lay on top'), lock); btn('Lay underneath', () => set({ layer: Math.min(...l) - 1 }, 'Lay underneath'), lock); }
+  btn(lock ? 'Unlock' : 'Lock', () => { put(list.map(({ lock: _, ...s }) => (lock ? s : { ...s, lock: true })), lock ? 'Unlock' : 'Lock'); }); btn('Delete', () => { remove(); select([]); }, lock); host.append(btns);
+}

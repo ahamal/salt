@@ -132,10 +132,10 @@ export class Sim {
       hp: kind === KIND_PED ? 40 : 100, armor: 0, dead: false, deadT: 0, car: -1,
       ammo: new Array(WP_COUNT).fill(0), wp: Wp.Pistol, cd: 0, speed: kind === KIND_PED ? 0.9 : MOVE.run,
       mag: WDEF.map(d => d.mag), reloadT: 0, reloadWp: 0, bloom: 0, pReload: false, shots: 0, tackleCd: 0, mantleT: 0, mantleX: 0, mantleY: 0, mantleZ: 0,
-      burnT: 0, burnBy: -1, invulnT: 0, invisT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
+      burnT: 0, burnBy: -1, invulnT: 0, ddT: 0, stunT: 0, hitCd: 0, lastBy: -1, lastByT: -99, drownT: 0,
       input: emptyInput(), pEnter: false, pJump: false, pNext: 0, pSpecial: false,
       color: 0xffffff, walk: 0, swat: false, climb: 0, ai: null,
-      stamina: 1, winded: false, stamDelay: 0, sprinting: false, paceT: 0, paceA: 0, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, door: 0, doorT: 0, doorCar: -1, doorSide: 0, arrestT: 0, arrestBy: -1, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
+      sprinting: false, paceT: 0, paceA: 0, rollT: 0, rollCd: 0, rollA: 0, pRoll: false, door: 0, doorT: 0, doorCar: -1, doorSide: 0, arrestT: 0, arrestBy: -1, lockId: -1, lockCar: false, lockLost: 0, lockIdle: 0, pFire: false, candId: -1, candCar: false, onCar: -1, slide: 0, slideT: 0, lockX: 0, lockY: 0,
     };
     this.chars.push(c);
     this.charMap.set(c.id, c);
@@ -192,12 +192,6 @@ export class Sim {
   }
   charCar(c: Char): Car | null {
     return c.car >= 0 ? this.carMap.get(c.car) ?? null : null;
-  }
-  /** Position of every living player (used to keep the city alive around them). */
-  anchors(): Char[] {
-    const out: Char[] = [];
-    for (const p of this.players) { const c = this.playerChar(p); if (c) out.push(c); }
-    return out;
   }
   nearestAnchorDist(x: number, y: number): number {
     let best = 1e9;
@@ -387,7 +381,7 @@ export class Sim {
     return zn ? DISTRICT_CLASS[zn.name] ?? null : null;
   }
 
-  /** Places of one kind on this map (hospitals, police stations, body shops...). See docs/CITY_LIFE.md part 4. */
+  /** Places of one kind on this map (hospitals, police stations, body shops...). See docs/archive/CITY_LIFE.md part 4. */
   places(kind: string): Zone[] {
     let all = this.placeCache;
     if (!all) { all = this.placeCache = new Map(); for (const z of this.world.zones) if (z.type === 'place' && z.params) { const k = String(z.params.kind); if (!all.has(k)) all.set(k, []); all.get(k)!.push(z); } }
@@ -658,7 +652,7 @@ export class Sim {
   enterCar(c: Char, car: Car): boolean { return enterCar(this, c, car); }
 
   // ---------------------------------------------------------------- a car against the solid world
-  // See docs/PHYSICS.md part 4. The body is the drawn rectangle with its corners rounded by
+  // See docs/archive/PHYSICS.md part 4. The body is the drawn rectangle with its corners rounded by
   // CAR_ROUND. Each cell of the world under it is open, or solid over a rectangle; contacts
   // with those rectangles and with thin edges are found exactly and then resolved by pushing
   // the car out, never by refusing the move.

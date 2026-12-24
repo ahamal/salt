@@ -1,10 +1,13 @@
-// What says "this is a police station" or "this is a market" (docs/ART_REMAINING.md section
+// What says "this is a police station" or "this is a market" (docs/archive/ART_REMAINING.md section
 // 11): for each of the game's kinds of named place, a sign and a few things that belong to it.
 // Each place has a building of its own, drawn with the same parts and care as the flats and the
 // walk-ups (a plinth, framed windows with sills and lintels, a real door, courses, a cornice, a
 // parapet, things on the roof, windows round the sides and back), and then what belongs to it.
+// These are designs that are not in the game: a kind of place the game does draw (a police station, a bank, a motel...) is
+// drawn by blocks.ts alone and has no second version here.
 // Each set is built on a lot about 7 wide and 6 deep, its front towards +z.
 import * as THREE from 'three';
+import { settleAll } from './settle';
 import { Build } from './shapes';
 import { PAL } from './palette';
 import { board } from './street';
@@ -168,6 +171,7 @@ function set(kind: string, name: string, sign: string, color: string, wall: numb
     g.add(b.mesh());
     // the windows that are lit at night: shown only then
     if (opt.block !== false) { const m = new THREE.Mesh(lit.geometry(), new THREE.MeshBasicMaterial({ color: PAL.windowLit })); m.name = 'lit'; m.visible = false; g.add(m); }
+    settleAll(g);
     return g;
   } };
 }
@@ -198,12 +202,6 @@ function clockTower(b: Build, B: Hall, hgt: number, cap: 'spire' | 'dome') {
 }
 
 export const PLACES: PlaceSet[] = [
-  set('police', 'Police station', 'POLICE', '#1f4fd8', 0xa58a6c, (b, _a, B) => {
-    for (const x of [-1.0, 1.0]) b.prism(6, 0.07, 1.3, x, 0.67, -0.05, IRON).box(0.2, 0.26, 0.2, x, 1.42, -0.05, 0x2255ff);                 // the blue lamps
-    for (const x of [-2.5, -1.75, 1.75, 2.5]) for (const q of [-0.13, 0, 0.13]) B.fp(x + q, B.y0 + 0.68, 0.025, 0.62, DK, 0.05);           // bars on the ground floor
-    K.flag(b, 2.9, 0.3, 0x1f4fd8); for (const x of [-2.6, -1.5, -0.4]) b.box(0.05, 0.012, 1.7, x, 0.026, 2.2, PAL.paint);
-    b.box(2.3, 0.012, 0.05, -1.5, 0.026, 1.38, PAL.paint);
-  }, { style: 'brick', up: 'sash', roof: ['aerial', 'air', 'vents'], doorC: 0x1f3a6b }),
   set('hospital', 'Hospital', 'HOSPITAL', '#d22b2b', 0xeeeae0, (b, _a, B) => {
     K.canopy(b, 0, 0.7, 3, 2.2, 1.25, WHITE); b.box(2.7, 0.38, 0.08, 0, 1.565, 1.74, 0xd22b2b); B.name(0, 1.565, 1.786, 2.56, 0.3);
     // a red cross on a white board on the roof, and where the ambulance stops
@@ -234,14 +232,6 @@ export const PLACES: PlaceSet[] = [
     clockTower(b, B, 1.5, 'spire');
     b.box(2.0, 0.012, 2, -1.9, 0.026, 1.7, PAL.grass).box(2.0, 0.012, 2, 1.9, 0.026, 1.7, PAL.grass); K.rack(b, 2, 0.35); K.statue(b, -1.9, 1.7);
   }, { style: 'stone', up: 'arch', roof: ['skylight', 'vents'] }),
-  set('bank', 'Bank', 'BANK', '#1e6b3a', 0xcfc8ba, (b, _a, B) => {
-    // a portico: four columns on the landing carrying a beam with the name on it and a gable over that
-    const z = B.F + 0.4, y = B.y0 + B.G;
-    for (const x of [-1.6, -0.75, 0.75, 1.6]) K.column(b, x, z, B.G, B.y0);
-    b.box(3.8, 0.4, 0.62, 0, y + 0.2, z, STONE).box(3.9, 0.05, 0.7, 0, y + 0.425, z, TRIM).box(3.8, 0.5, 0.56, 0, y + 0.7, z, STONE, { tx: 0.03 });
-    B.name(0, y + 0.2, z + 0.316, 2.3, 0.28);
-    for (const x of [-2.6, 2.6]) b.box(0.5, 0.3, 0.5, x, 0.17, 0.2, STONE).lump(0.5, 0.36, x, 0.48, 0.2, 0x3f8f3a);                                // clipped shrubs in stone tubs
-  }, { style: 'stone', up: 'arch', sign: 'none', raise: 0.16, stepW: 3.9, land: 0.7, doorC: 0x6b4a1c, roof: ['air'] }),
   set('court', 'Court', 'COURT', '#5d4037', 0xd2cbbd, (b, _a, B) => {
     // broad steps, and four columns the full height of the front carrying a beam with the name and a gable
     const z = B.F + 0.45, hh = B.top - B.y0 - 0.1;
@@ -250,14 +240,6 @@ export const PLACES: PlaceSet[] = [
     B.name(0, B.top + 0.11, z + 0.336, 2.3, 0.28);
     for (const x of [-2.7, 2.7]) { b.box(0.4, 0.5, 0.4, x, 0.27, 0.9, STONE); b.prism(6, 0.05, 0.7, x, 0.87, 0.9, IRON).box(0.16, 0.18, 0.16, x, 1.3, 0.9, 0xfff2c0); }   // lamps on stone posts
   }, { style: 'stone', up: 'arch', sign: 'none', raise: 0.32, stepW: 4.6, land: 0.8, doorC: 0x3a2a1c }),
-  set('cityhall', 'City hall', 'CITY HALL', '#2471a3', 0xb9a48c, (b, _a, B) => {
-    clockTower(b, B, 1.3, 'dome');
-    // a balcony over the door, on brackets, with a rail
-    const y = B.y0 + B.G + 0.05, z = B.F + 0.22;
-    b.box(1.7, 0.06, 0.44, 0, y, z, TRIM); for (const x of [-0.7, 0.7]) b.box(0.08, 0.16, 0.3, x, y - 0.1, z - 0.06, TRIM);
-    b.box(1.7, 0.03, 0.03, 0, y + 0.33, z + 0.2, IRON); for (let x = -0.84; x <= 0.85; x += 0.14) b.box(0.02, 0.3, 0.02, x, y + 0.18, z + 0.2, IRON);
-    K.flag(b, -2.6, 0.6, BLUE); K.flag(b, 2.6, 0.6, 0xff6a2b); b.box(5, 0.012, 2.2, 0, 0.026, 2.0, 0xb5ab98);
-  }, { style: 'stone', up: 'arch', raise: 0.16, stepW: 2.2, roof: ['air'] }),
   set('museum', 'Museum', 'MUSEUM', '#7d3c98', 0xcfc8ba, (b, _a, B) => {
     // no windows above: tall banners hang between flat piers, under a carved band
     const y = B.y0 + B.G + 0.5;
@@ -293,51 +275,14 @@ export const PLACES: PlaceSet[] = [
     add(board('ST SALT', 1.4, 0.4, '#5d4037', '#ffffff', { lit: true }), 2.2, 0.7, 1.436);
   }, { block: false }),
   CEMETERY,
-  set('gas', 'Gas station', 'GAS', '#c0392b', 0xf2efe6, (b, add) => { K.canopy(b, 0, 1.6, 5, 2.4, 1.75, RED); K.pump(b, -1.2, 1.6); K.pump(b, 1.2, 1.6); K.tallSign(add, b, 3.1, 2.8, 'GAS\n2.49', '#c0392b', 2.4); b.box(0.5, 0.5, 0.4, -1.9, 0.27, -0.2, 0x4a6a8a).box(0.5, 0.06, 0.4, -1.9, 0.55, -0.2, WHITE); },
-    { st: 1, w: 4.4, style: 'render', ground: 'glass', stripe: RED, roof: ['air'] }),
-  set('bodyshop', 'Body shop', 'BODY SHOP', '#d68910', 0x8a8f96, (b, _a, B) => {
-    for (const x of [-1.75, 1.75]) { B.fp(x, B.y0 + 0.58, 2.12, 1.16, B.trim, 0.03); B.fp(x, B.y0 + 0.56, 2.0, 1.1, DK, 0.056); for (let y = 0.2; y < 1.0; y += 0.18) B.fp(x, B.y0 + y, 2.0, 0.02, 0x4a525a, 0.062); }
-    B.fp(0, B.y0 + 0.46, 0.5, 0.92, B.trim, 0.03); B.fp(0, B.y0 + 0.44, 0.4, 0.86, 0x3f474f, 0.056); B.fp(0, B.y0 + 0.62, 0.24, 0.26, GLASS_PALE, 0.066);
-    K.tyres(b, -2.9, 0.1, 4); K.tyres(b, -2.4, 0.3, 2); for (const x of [0.9, 2.1]) b.box(0.12, 0.9, 0.12, x, 0.45, 1.6, 0xd9a514); b.box(1.5, 0.08, 1.9, 1.5, 0.7, 1.6, 0x55606a).box(0.9, 0.3, 1.5, 1.5, 0.9, 1.6, 0x9b1c1c);
-  }, { st: 1, G: 1.75, style: 'shed', ground: 'bare', sign: 'top', roof: ['vents', 'vents'] }),
-  set('dealer', 'Car dealer', 'AUTOS', '#2471a3', 0xdfe6e9, b => {
-    for (const x of [-3.0, 3.0]) b.prism(6, 0.06, 2.2, x, 1.1, 2.6, STEEL); K.bunting(b, -3.0, 3.0, 2.15, 2.6);
-    for (const x of [-1.9, 0, 1.9]) b.box(0.8, 0.26, 1.6, x, 0.24, 1.7, [RED, WHITE, BLUE][Math.round(x / 1.9) + 1]).box(0.7, 0.2, 0.8, x, 0.46, 1.6, PAL.glass, { tx: 0.9, tz: 0.7 });
-  }, { st: 1, G: 1.6, style: 'render', ground: 'glass', stripe: BLUE }),
   set('mall', 'Mall', 'SALT MALL', '#7d3c98', 0xdfe6e9, (b, add, B) => {
     const y = B.y0 + B.G + 0.5;
     for (const x of [-2.7, -2.2, -1.7, 1.7, 2.2, 2.7]) B.fp(x, y, 0.14, 0.86, tone(B.wall, 0.84), 0.05);                                           // fins on the blank wall above
     K.canopy(b, 0, 0.3, 3.4, 1.4, 1.3, 0x7d3c98); K.tallSign(add, b, -3.1, 2.6, 'SALT\nMALL', '#7d3c98', 2.6);
     for (let i = 0; i < 4; i++) b.box(0.3, 0.3 - i * 0.012, 0.44 - i * 0.012, 2.2 + i * 0.14, 0.25 + i * 0.004, 1.4, STEEL, { tone: 1 - i * 0.05 }); K.fence(b, 2, 3.1, 1.8, STEEL, 0.4);
   }, { st: 2, style: 'render', ground: 'glass', up: 'none', sign: 'top', stripe: 0x7d3c98, roof: ['air', 'air', 'skylight'] }),
-  set('motel', 'Motel', 'MOTEL', '#16a085', 0xf7c59f, (b, add, B) => {
-    // two floors of rooms, each a door and a window, the upper ones reached by a gallery with a rail and a stair
-    const teal = 0x16a085, fy = B.y0 + B.G;
-    for (let k = 0; k < 2; k++) for (let i = 0; i < 5; i++) {
-      const x = -2.62 + i * 1.12, y = k ? fy + 0.045 : B.y0;
-      B.fp(x, y + 0.45, 0.48, 0.9, B.trim, 0.03); B.fp(x, y + 0.43, 0.4, 0.86, [teal, RED][(i + k) % 2], 0.045); B.fp(x + 0.13, y + 0.42, 0.03, 0.05, PAL.brass, 0.055);
-      B.fp(x + 0.55, y + 0.58, 0.46, 0.46, B.trim, 0.03); B.fp(x + 0.55, y + 0.58, 0.36, 0.36, GLASS, 0.04); B.fp(x + 0.55, y + 0.37, 0.5, 0.05, B.trim, 0.06);
-    }
-    b.box(6.3, 0.09, 0.8, 0, fy, B.F + 0.4, 0xd9d2c4).box(6.3, 0.07, 0.95, 0, B.top + 0.02, B.F + 0.42, teal);
-    b.box(6.3, 0.03, 0.03, 0, fy + 0.45, B.F + 0.78, WHITE); for (let x = -3.1; x <= 3.11; x += 0.2) b.box(0.02, 0.42, 0.02, x, fy + 0.24, B.F + 0.78, WHITE);
-    for (const x of [-3.05, -1.5, 0, 1.5, 3.05]) b.box(0.07, B.top - 0.02, 0.07, x, B.top / 2 + 0.01, B.F + 0.78, WHITE);
-    for (let i = 0; i < 7; i++) b.box(0.2, 0.05 + i * 0.2, 0.6, 3.05 - i * 0.2, (0.05 + i * 0.2) / 2 + 0.02, B.F + 1.16, 0xb5ab98, { tone: i % 2 ? 0.92 : 1 });   // the stair, along the front
-    K.tallSign(add, b, -3.0, 2.9, 'MOTEL\nVACANCY', '#16a085', 2.8);
-    b.box(1.8, 0.02, 1.1, -0.9, 0.03, 2.5, WHITE).box(1.5, 0.024, 0.8, -0.9, 0.032, 2.5, 0x3f8fb5); K.lounger(b, 0.5, 2.6);
-  }, { st: 2, G: 1.1, style: 'render', ground: 'bare', up: 'none', sign: 'none' }),
   SITE,
   SUBSTATION,
-  set('depot', 'Bus depot', 'BUS DEPOT', '#2471a3', 0x8a8f96, (b, _a, B) => {
-    for (let i = 0; i < 3; i++) {
-      const x = -2.0 + i * 2.0;
-      B.fp(x, B.y0 + 0.66, 1.72, 1.32, B.trim, 0.03); B.fp(x, B.y0 + 0.64, 1.6, 1.26, 0x1c1f23, 0.056);                                        // an open bay, dark inside
-      b.box(0.06, 0.012, 2.4, x - 0.8, 0.026, 1.5, PAL.paint).box(0.06, 0.012, 2.4, x + 0.8, 0.026, 1.5, PAL.paint).box(1.0, 0.012, 0.3, x, 0.026, 0.6, PAL.paintYellow);
-    }
-    // a bus nosing out of the middle bay
-    b.box(1.3, 1.02, 0.7, 0, 0.6, -0.2, BLUE).box(1.16, 0.4, 0.02, 0, 0.82, 0.16, PAL.glass).box(0.9, 0.12, 0.02, 0, 1.03, 0.16, 0xffb020).box(1.34, 0.1, 0.06, 0, 0.16, 0.16, DK);
-    for (const q of [-0.5, 0.5]) b.box(0.16, 0.1, 0.02, q, 0.4, 0.16, 0xfff2c0);
-    b.box(0.9, 0.9, 0.7, 2.9, 0.47, 2.6, WHITE).box(0.5, 0.3, 0.02, 2.9, 0.6, 2.96, PAL.glass).box(1.0, 0.06, 0.8, 2.9, 0.95, 2.6, BLUE);
-  }, { st: 1, G: 1.95, style: 'shed', ground: 'bare', sign: 'top', roof: ['vents', 'vents', 'air'] }),
   SKATE,
   TOWER,
   BEACHBAR,
@@ -353,15 +298,6 @@ export const PLACES: PlaceSet[] = [
     for (const x of [-0.8, 0.8]) b.box(0.03, 0.03, 1.5, x, 0.52, 1.25, 0x9b1c1c);
     K.bulbs(b, -1.2, 1.2, B.y0 + 1.0, B.F + 0.09);
   }, { style: 'render', up: 'none', gwin: false, doorC: 0x16161c, roof: ['air', 'vents'] }),
-  set('diner', 'Diner', 'DINER', '#c0392b', 0xdfe6e9, (b, _a, B) => {
-    // a long low car of a building: a band of windows over a red band, bright metal above, a door at one end, its name on the roof
-    B.fp(-0.4, B.y0 + 0.74, 4.6, 0.46, GLASS_PALE, 0.03); for (let x = -2.7; x <= 1.91; x += 0.575) B.fp(x, B.y0 + 0.74, 0.04, 0.46, 0xc9d1d6, 0.04);
-    B.fp(0, B.y0 + 0.4, 5.9, 0.16, RED, 0.04); B.fp(0, B.y0 + 1.04, 5.9, 0.07, 0xc9d1d6, 0.045); B.fp(-0.4, B.y0 + 0.49, 4.7, 0.05, 0xc9d1d6, 0.06);
-    B.fp(2.45, B.y0 + 0.47, 0.52, 0.94, 0xc9d1d6, 0.056); B.fp(2.45, B.y0 + 0.45, 0.42, 0.86, RED, 0.066); B.fp(2.45, B.y0 + 0.6, 0.26, 0.36, GLASS_PALE, 0.076);
-    b.box(0.8, 0.05, 0.35, 2.45, 0.045, B.F + 0.18, STEP);
-    for (const x of [-1.2, 1.2]) b.box(0.06, 0.3, 0.06, x, B.top + 0.21, -1.0, DK); b.box(2.9, 0.56, 0.1, 0, B.top + 0.62, -1.0, DK); B.name(0, B.top + 0.62, -0.944, 2.76, 0.44);
-    for (const x of [-1.8, 1.0]) { b.prism(8, 0.6, 0.04, x, 0.42, 1.5, WHITE).prism(6, 0.06, 0.4, x, 0.2, 1.5, DK); K.stool(b, x - 0.5, 1.5); K.stool(b, x + 0.5, 1.5); K.parasol(b, x, 1.5, x < 0 ? RED : WHITE); }
-  }, { st: 1, G: 1.3, style: 'render', ground: 'bare', sign: 'none', stripe: RED, roof: ['vents', 'air'] }),
   MARKET,
   set('cinema', 'Cinema', 'CINEMA', '#c0392b', 0x7b241c, (b, add, B) => {
     // a row of glass doors under a lit canopy edged with bulbs, posters each side, flat piers above and the name on a blade that stands out from the front

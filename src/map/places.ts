@@ -1,4 +1,4 @@
-// Places: buildings and yards that are something. See docs/CITY_LIFE.md part 3.
+// Places: buildings and yards that are something. See docs/archive/CITY_LIFE.md part 3.
 //
 // Each stamp lays out blocks through the City's own tools, parks what belongs there, and
 // records a zone of type 'place' whose params say what it is, where its roof sign goes, and
@@ -44,7 +44,6 @@ class Loc {
   /** Compass directions of the front, the back, and the two ends (u = 0 and u = W - 1). */
   get dFront(): number { return this.face; }
   get dBack(): number { return (this.face + 2) & 3; }
-  get dU0(): number { return [1, 0, 3, 2][this.face]; }
   get dU1(): number { return [3, 2, 1, 0][this.face]; }
 }
 
@@ -455,8 +454,6 @@ export class Places {
     w.zones.push({ type: 'place', name: text, x0: x, y0: y, x1: x, y1: y, l0: 0, l1: 11, params: { kind: 'billboard', bx: x + 0.5, by: y + 0.5, bz: top, dir, colour, ink } });
   }
 
-  /** A painted court (basketball, tennis) on open ground. */
-  courtYard(r: Rect) { this.ground(r, Mat.Tile); }
 
   // ---------------------------------------------------------------- small places a district rule can drop into a lot
   /** Diner: a small bright box with an awning over its front. */

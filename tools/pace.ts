@@ -3,7 +3,7 @@ import { RECIPES } from '../maps/index';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK } from '../src/sim/defs';
-const id = process.argv[2] ?? 'legacy';
+const id = process.argv[2] ?? 'kyard';
 const bots = Number(process.argv[3] ?? 6);
 const r = RECIPES.find(x => x.id === id)!;
 const bytes = encodeMap(r.title, r.build());

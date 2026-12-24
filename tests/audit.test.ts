@@ -5,7 +5,7 @@ import { RECIPES } from '../maps/index';
 import { Shape, Mat, Edge, DIRX, DIRY, isRamp, rampDir, shapeTop } from '../src/sim/world';
 import { PROPS } from '../src/sim/data/props';
 import { CARS } from '../src/sim/data/vehicles';
-const ids = process.argv[2] && !process.argv[2].startsWith('-') ? [process.argv[2]] : ['saltmarsh', 'miami', 'templetest', 'fabrictest', 'kathmandu'].filter(id => RECIPES.some(r => r.id === id));
+const ids = process.argv[2] && !process.argv[2].startsWith('-') ? [process.argv[2]] : ['kyard', 'saltmarsh', 'miami', 'roadtest'];
 const verbose = process.argv.includes('-v');
 let total = 0;
 for (const id of ids) {
@@ -58,7 +58,7 @@ for (const id of ids) {
     const back = new Uint8Array(N); const q = [start]; back[start] = 1;
     while (q.length) { const j = q.pop()!; for (const i of rev.get(j) ?? []) if (!back[i]) { back[i] = 1; q.push(i); } }
     nav.jumps = true;
-    for (let i = 0; i < N; i++) if (fwd[i] && !back[i]) { const p = nav.nodePos(i); add('a pit: you can get in on foot but not out', p.x - 0.5, p.y - 0.5, +p.z.toFixed(2)); }
+    for (let i = 0; i < N; i++) if (fwd[i] && !back[i]) { const p = nav.nodePos(i); if (w.sN && w.sN[w.i2(Math.floor(p.x), Math.floor(p.y))]) continue; /* (a cell cut by the round edge of a terrace: the way down is off that edge, which the routes do not count) */ add('a pit: you can get in on foot but not out', p.x - 0.5, p.y - 0.5, +p.z.toFixed(2)); }
   }
   // ---- blocks over nothing
   // A block is held up if it stands on another, or is joined sideways at its own level to
@@ -126,13 +126,14 @@ for (const id of ids) {
     if (w.zones.some(z => z.type === 'deco')) { nav.jumps = true; nav.flood(nav.nodeAt(s0.x, s0.y, s0.z)); }
     for (const zn of w.zones) {
       if (zn.type !== 'deco' || !zn.params) continue; const P = zn.params as Record<string, number>, kind = zn.params.kind as string;
-      if (kind === 'windows' || kind === 'eyes' || kind === 'road') continue; // painted flat on a wall, or on the ground
+      if (kind === 'windows' || kind === 'stupa' || kind === 'road' || kind === 'cow') continue; // painted flat on a wall, or on the ground; or laid close over something solid
       let bad = '';
       const reach = (px: number, py: number, z0: number, z1: number) => { for (let zz = z1; zz > z0 - 2.2; zz -= 0.5) { const g = w.surface(px, py, zz); if (g > z0 - 2.2 && g <= zz && w.hitL >= 0) { const n = w.idx(Math.floor(px), Math.floor(py), w.hitL); if ((m.nav as unknown as { ok: Uint8Array }).ok[n] && nav.reach[n] && Math.abs(m.nav.nodePos(n).z - g) < 0.3) return `${px.toFixed(1)},${py.toFixed(1)} can be stood on at ${g.toFixed(2)}, ${(z0 - g).toFixed(2)} under it`; } } return ''; };
-      if (kind === 'flags') {
+      if (kind === 'kite' || kind === 'hiti' || kind === 'pipal' || kind === 'house' || kind === 'mandap') continue; // high over everything, or the drawing of something solid
+      if (kind === 'flags' || kind === 'washing') {
         // a string of flags: checked along its own line, at the height it hangs at each point
-        for (let k = 0; k <= 40 && !bad; k++) { const t = k / 40, zz = P.z0 + (P.z1 - P.z0) * t - P.sag * 4 * t * (1 - t) - 0.32; bad = reach(P.x0 + (P.x1 - P.x0) * t, P.y0 + (P.y1 - P.y0) * t, zz, zz + 0.4); }
-        if (bad) add('flags decoration within reach of somebody on foot', +P.x0.toFixed(1), +P.y0.toFixed(1), +P.z0.toFixed(1), bad);
+        for (let k = 0; k <= 40 && !bad; k++) { const t = k / 40, zz = P.z0 + (P.z1 - P.z0) * t - (P.sag ?? 0.1) * 4 * t * (1 - t) - 0.32; bad = reach(P.x0 + (P.x1 - P.x0) * t, P.y0 + (P.y1 - P.y0) * t, zz, zz + 0.4); }
+        if (bad) add(kind + ' decoration within reach of somebody on foot', +P.x0.toFixed(1), +P.y0.toFixed(1), +P.z0.toFixed(1), bad);
         continue;
       }
       for (let py = P.by0 + 0.05; py < P.by1 && !bad; py += 0.45) for (let px = P.bx0 + 0.05; px < P.bx1 && !bad; px += 0.45) {
@@ -144,7 +145,7 @@ for (const id of ids) {
     }
     // sacred places are built to last and are left alone: no glass, no rails or fences, no props, nothing to pick up, nobody appearing
     for (const zn of w.zones) {
-      if (zn.type !== 'place' || !zn.params || !['stupa', 'temple', 'plinth', 'shrine'].includes(zn.params.kind as string)) continue;
+      if (zn.type !== 'place' || !zn.params || !['stupa', 'temple', 'shrine'].includes(zn.params.kind as string)) continue;
       const inZ = (p: { x: number; y: number; z: number }) => p.x >= zn.x0 && p.x < zn.x1 + 1 && p.y >= zn.y0 && p.y < zn.y1 + 1 && p.z >= zn.l0 - 0.01 && p.z <= zn.l1 + 1;
       for (let l = zn.l0; l <= Math.min(w.lv - 1, zn.l1); l++) for (let y = zn.y0; y <= zn.y1; y++) for (let x = zn.x0; x <= zn.x1; x++) {
         if (sh(x, y, l) === Shape.Glass) add('glass in a sacred place', x, y, l, zn.name);

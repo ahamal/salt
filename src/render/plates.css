@@ -1,0 +1,8 @@
+/* An arrow at the edge of the screen, pointing to a player who is out of view. */
+.arrow { position: absolute; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 17px solid #fff; margin: -9px 0 0 -8px; filter: drop-shadow(0 0 1px #000) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)); }
+/* a player's name: a plate in their colour over the head, a bare mark when they are far off */
+.ntag { position: absolute; transform: translate(-50%, -100%); background: var(--c); font: 700 17px/1 "Barlow Condensed", "Arial Narrow", "Helvetica Neue", system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 8px 2px; white-space: nowrap; text-shadow: none; box-shadow: 0 0 0 2px var(--deep, #0b1320), 3px 4px 0 rgba(0, 0, 0, 0.45); }
+.ntag::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top: 7px solid var(--c); filter: drop-shadow(0 2px 0 var(--deep, #0b1320)); }
+.ntag.far { width: 11px; height: 11px; padding: 0; transform: translate(-50%, -100%) rotate(45deg); }
+.ntag.far::after { display: none; }
+body.touching .ntag { font-size: 13px; }

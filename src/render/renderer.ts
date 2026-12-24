@@ -10,7 +10,7 @@ import { CARS } from '../sim/data/vehicles';
 import { Ev, KIND_PED, TEAMS } from '../sim/defs';
 import { Wp } from '../sim/data/weapons';
 import { buildWorld, WorldMeshes } from './worldmesh';
-import { zcheckWorld } from './zcheck';
+import { findFlicker, describe } from './flicker';
 import { Models } from './models';
 import { Cars } from './cars';
 import { PropViews } from './props';
@@ -55,7 +55,7 @@ export class Renderer {
   debugCam: { x: number; y: number; h: number; tilt?: number; /** the height looked at (the ground is at the map's ground level, not 0) */ z?: number } | null = null;
   scene = new THREE.Scene();
   /** Builds the vehicle and people models, and owns the shared box and materials. */
-  models = new Models(this.scene);
+  models = new Models();
   camera: THREE.PerspectiveCamera;
   world: WorldMeshes;
   private sun: THREE.DirectionalLight;
@@ -115,16 +115,8 @@ export class Renderer {
   /** Street props, whole and broken (props.ts). */
   private props = new PropViews(this.scene);
 
-  /**
-   * Dev check for flicker: goes over the world's meshes and lists the faces that share a plane
-   * (see zcheck.ts). Empty means clean. Vehicles, people and props are no longer built here:
-   * the models of src/render/art are checked piece by piece on the lab's check sheet instead.
-   */
-  zcheckModels(): string[] {
-    const out: string[] = [];
-    for (const x of zcheckWorld(this.world.group)) out.push(`world: ${x}`);
-    return out;
-  }
+  /** Anything on the map that would flicker, two surfaces sharing a plane (flicker.ts). Empty means clean. tests/flicker.test.ts looks at everything else too. */
+  zcheckModels(): string[] { return describe(findFlicker(this.world.group)); }
 
   /** Point the view at a new match and drop everything from the old one. */
   reset(sim: Sim) {
@@ -413,8 +405,6 @@ export class Renderer {
     const seenChars = new Set<number>();
     for (const c of sim.chars) {
       if (c.car >= 0 || (c.dead && c.deadT > 90) || !near(c.x, c.y) || overhead(c.x, c.y, c.z)) continue;
-      const invisible = c.invisT > 0 && c.player !== humanIdx;
-      if (invisible) continue;
       seenChars.add(c.id);
       let g = this.charMeshes.get(c.id);
       if (g && g.userData.key !== c.color + c.kind * 16777216) { dropCharArt(g, this.scene); g = undefined; } // (a change of colour or of kind: dressed again)

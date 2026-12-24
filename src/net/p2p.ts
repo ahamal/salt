@@ -5,7 +5,7 @@
 // Each friend has two channels to the host: one that loses nothing and keeps order, for the
 // few messages that must arrive (hello, welcome, the lobby), and one that never waits for a
 // lost message, for inputs and snapshots, which is what keeps it quick. The protocol was
-// built to survive loss on the second (see docs/NETCODE.md).
+// built to survive loss on the second (see docs/ONLINE.md).
 import type { Conn } from './transport';
 import type { MatchSettings } from './server';
 import { C_INPUT, C_PING, S_SNAP, S_PONG } from './protocol';

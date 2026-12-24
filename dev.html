@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salt City: dev page</title>
+<style>
+  :root { --bg: #0b1320; --card: #141e30; --line: #24324a; --ink: #f3efe6; --dim: #9aa6ba; --hot: #ff8a4f; --ok: #6fd0a8; --work: #ffd36b; --old: #8a95a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--hot); text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 12px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  h1, h2, h3 { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; line-height: 1.15; text-wrap: balance; }
+  header h1 { margin: 0; font-size: 24px; } header h1 a { color: inherit; text-decoration: none; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px 14px; } nav a { color: var(--dim); text-decoration: none; } nav a:hover { color: var(--ink); }
+  input { margin-left: auto; width: 220px; max-width: 100%; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  main { max-width: 1080px; margin: 0 auto; padding: 8px 20px 80px; }
+  section { scroll-margin-top: 70px; } section > h2 { font-size: 26px; margin: 34px 0 4px; } section > p { margin: 0 0 12px; color: var(--dim); max-width: 68ch; }
+  h3 { font-size: 18px; margin: 20px 0 6px; } h3 small { font: 13px system-ui, sans-serif; color: var(--dim); margin-left: 8px; }
+  .rows { border-top: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: minmax(150px, 230px) 1fr auto; gap: 4px 18px; padding: 9px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .row b { font-weight: 600; } .row .about { color: var(--dim); min-width: 0; overflow-wrap: anywhere; } .row .go { display: flex; gap: 14px; white-space: nowrap; }
+  .tag { display: inline-block; font-size: 12px; padding: 0 7px; border-radius: 9px; border: 1px solid currentColor; margin-left: 8px; font-weight: 400; }
+  .current { color: var(--ok); } .workshop { color: var(--work); } .archive, .test { color: var(--old); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips span { background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; font-size: 14px; }
+  #doc { max-width: 78ch; overflow-wrap: anywhere; } #doc h1 { font-size: 34px; } #doc h2 { font-size: 26px; margin-top: 36px; } #doc h3 { font-size: 20px; margin-top: 26px; }
+  #doc .path { color: var(--dim); font-size: 13px; } #doc img { max-width: 100%; background: #fff; }
+  #doc table { border-collapse: collapse; } #doc .scroll { overflow-x: auto; } #doc td, #doc th { border: 1px solid var(--line); padding: 5px 9px; text-align: left; vertical-align: top; overflow-wrap: normal; }
+  code { font: 0.88em ui-monospace, Menlo, monospace; background: var(--card); padding: 1px 4px; border-radius: 3px; } pre { background: var(--card); padding: 12px; overflow-x: auto; border-radius: 6px; } pre code { padding: 0; }
+  blockquote { margin: 14px 0; padding: 2px 16px; border-left: 3px solid var(--work); color: var(--dim); }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 8px 0 4px; } .bar i { display: block; height: 100%; background: var(--ok); }
+  .picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 4px; } .picks button { font: inherit; font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; } .picks button:hover { border-color: var(--dim); } .picks button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .stage { border-top: 1px solid var(--line); } .stage > summary { cursor: pointer; padding: 12px 0; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: baseline; list-style: none; } .stage > summary::-webkit-details-marker { display: none; }
+  .stage > summary h2 { margin: 0; font-size: 22px; } .stage > summary span { color: var(--dim); font-variant-numeric: tabular-nums; } .stage .why { color: var(--dim); max-width: 70ch; margin: 0 0 8px; } .stage .why b { color: var(--ink); }
+  .stage ul { list-style: none; margin: 0 0 20px; padding: 0; } .stage li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; padding: 6px 0; } .stage li > div { max-width: 78ch; }
+  .box { width: 16px; height: 16px; margin-top: 4px; border: 1.5px solid var(--dim); border-radius: 4px; font: 700 12px/13px system-ui, sans-serif; text-align: center; } .box.done { background: var(--ok); border-color: var(--ok); color: var(--bg); } .box.now { border-color: var(--work); background: linear-gradient(90deg, var(--work) 50%, transparent 50%); }
+  li.done > div { color: var(--dim); } .you { color: var(--hot); } .plat { color: var(--dim); }
+  .none { color: var(--dim); padding: 30px 0; }
+  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } input { margin-left: 0; width: 100%; } }
+</style>
+</head>
+<body>
+<header><h1><a href="#">Salt City: dev page</a></h1><nav></nav><input type="search" placeholder="Filter" aria-label="Filter this page"></header>
+<main></main>
+<script type="module" src="/src/dev/dev.ts"></script>
+</body>
+</html>

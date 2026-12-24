@@ -1,8 +1,8 @@
 // How quickly do bots find and kill a human who stands still?
-import { generateMap } from '../src/map/island';
+import { kyard } from '../maps/kyard';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, Mode, TICK } from '../src/sim/defs';
-const map = generateMap();
+const map = kyard.build();
 for (const mode of ['dm', 'tag'] as Mode[]) for (const seed of [1, 2, 3]) {
   const sim = new Sim(map, { ...defaultCfg(), mode, human: true, bots: 5, timeLimit: 1e9, fragLimit: 999, tagLimit: 1e9, seed });
   const deaths: string[] = [];

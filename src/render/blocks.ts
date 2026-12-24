@@ -1,6 +1,6 @@
-// The fronts of the game's buildings. The simulation knows a building as a stack of solid cells;
-// this draws each one as the lab draws its buildings (src/render/art/buildings.ts, places.ts),
-// fitted exactly to those cells: every wall that shows is skinned storey by storey and bay by
+// The game's buildings: the one place they are drawn (with kathmandu.ts for that city's). The lab
+// shows these same ones (sample.ts). The simulation knows a building as a stack of solid cells;
+// this draws each one fitted exactly to those cells: every wall that shows is skinned storey by storey and bay by
 // bay (a cell is a bay, a level is a storey) with a plinth, windows in frames with sills and
 // lintels, a door on the street, shop fronts, courses, a cornice, a parapet, and on roofs that
 // are out of play the lab's roof furniture. Landmarks are drawn each for itself.
@@ -8,7 +8,7 @@
 // A map says what each block is with a 'deco' zone of kind 'block' (maps/saltmarsh2.ts); blocks
 // that have no record are given one from where they stand and how high they are.
 //
-// Rules kept here (docs/ART_DIRECTION.md 17): nothing drawn stands more than a quarter of a
+// Rules kept here (docs/archive/ART_DIRECTION.md 17): nothing drawn stands more than a quarter of a
 // block out from the solid unless it is well over head height; doors are at street level; a
 // roof in play carries nothing but paint; where two colours share a face one is at least 0.012
 // proud of the other.
@@ -20,6 +20,11 @@ import { PAL } from './art/palette';
 import { roofPart, WALLS } from './art/buildings';
 import { brickFaces } from './art/props';
 import { board } from './art/street';
+import { isHouse, drawHouse } from './houses';
+import { drawChowk } from './chowk';
+import { drawDhara } from './dhara';
+import { drawMandap } from './mandap';
+import { newari, concrete, tiledRoof, TILES, PAINT } from './kathmandu';
 
 const GLASS = 0x2c3f55, GLASS_PALE = 0x5d7c9c, DARK = 0x2b2f33, DOOR = 0x2a190e, GRAVEL = 0x7d7a73, TAR = 0x3f4247, METAL = 0x9aa7ad, WHITE = 0xf2efe6, STONE = 0xcfc8b8, STEP = 0x9e958a, IRON = 0x24282d;
 const TRIM = 0xd9d2c4, CONC = 0xa9a59c, YELLOW = 0xd8b400, RED = 0xc0392b, TEAL = 0x16a085, LIT = PAL.windowLit;
@@ -32,9 +37,11 @@ const pickH = <T,>(a: T[], h: number) => a[Math.min(a.length - 1, Math.floor(h *
 type CutMat = <T extends THREE.Material>(m: T) => T;
 type P3 = [number, number, number];
 
-interface Rec {
+export interface Rec {
   id: number; name: string; art: string; place: string; sign: string; storeys: number; front: number; play: boolean; seed: number;
   x0: number; y0: number; x1: number; y1: number; base: number;
+  /** Kathmandu's houses (render/kathmandu.ts): the colour, by its number; how it is roofed ('x' or 'y' the way a tiled ridge runs, 'ring' round a court, 'flat'); its signs. */
+  tint: number; roof: string; signs: string[];
   /** 0 nowhere in particular, 1 Old Town, 2 Glass Row, 3 Docklands, 4 Boardwalk. */
   quarter: number;
   /** A shed you can go into (a body shop, a depot): its roof is a slab the simulation makes of another stuff, and is drawn here with the walls. */
@@ -43,13 +50,13 @@ interface Rec {
 /** A stretch of wall that shows: `n` cells along one side, from storey k0 up to k1, starting at cell (x, y) and running to the right as seen from outside. */
 /** Doors are drawn this much smaller than they were first sized: people are four-fifths the size they were (sim/tuning.ts SIZE), and a door is as big as the people who use it. */
 const DOOR_K = 0.82;
-interface Run { rec: Rec; d: number; x: number; y: number; n: number; k0: number; k1: number; inside: boolean; top: boolean; front: boolean; sign: boolean; blank: boolean[] }
+export interface Run { rec: Rec; d: number; x: number; y: number; n: number; k0: number; k1: number; inside: boolean; top: boolean; front: boolean; sign: boolean; blank: boolean[]; /** For a wall at any angle (houses.ts): how high what stands against each bay is; and where along it its gable comes to a point, and how high. */ cover?: number[]; ridge?: [number, number] }
 
 /**
  * A wall seen from outside: `a` runs along it from its left end, `y` up from its foot, `o` out from its face.
  * Everything a front is made of is laid in these three, so one piece of drawing serves all four sides.
  */
-class Fr {
+export class Fr {
   constructor(readonly b: Build, readonly lit: Build, readonly ox: number, readonly oy: number, readonly oz: number, readonly ux: number, readonly uz: number, readonly nx: number, readonly nz: number) {}
   /**
    * A front drawn at a size of its own: `sa` along and `sy` up are how big one unit of the drawing is, in blocks (the same
@@ -78,6 +85,7 @@ class Fr {
   }
   /** A box, by its middle and its sizes along, up and out. */
   box(a: number, y: number, o: number, sa: number, sy: number, so: number, c: number, t = 1) {
+    if (Math.abs(this.ux * this.uz) > 1e-6) { this.b.box(sa * this.sa, sy * this.sy, so, this.wx(a, o), this.Y(y), this.wz(a, o), c, { ry: Math.atan2(-this.uz, this.ux), tone: t }); return; } // (a wall at an angle)
     this.b.box(Math.abs(this.ux) * sa * this.sa + Math.abs(this.nx) * so, sy * this.sy, Math.abs(this.uz) * sa * this.sa + Math.abs(this.nz) * so, this.wx(a, o), this.Y(y), this.wz(a, o), c, t === 1 ? undefined : { tone: t });
   }
   /** A thin straight stroke on the wall from one point to another. */
@@ -655,7 +663,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
     if (z.type !== 'deco' || !z.params) continue;
     const p = z.params, cover = p.kind === 'cover' && (p.art === 'trailer' || p.art === 'kiosk');
     if (p.kind !== 'block' && !cover) continue;
-    const rec: Rec = { id: recs.length, name: z.name, art: String(p.art), place: String(p.place ?? ''), sign: String(p.sign ?? ''), storeys: Number(p.storeys ?? 1), front: Number(p.front ?? 2), play: !!p.play, seed: Number(p.seed ?? z.x0 * 31 + z.y0 * 17), x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, base: G, quarter: quarterAt((z.x0 + z.x1) >> 1, (z.y0 + z.y1) >> 1) };
+    const rec: Rec = { id: recs.length, name: z.name, art: String(p.art), place: String(p.place ?? ''), sign: String(p.sign ?? ''), storeys: Number(p.storeys ?? 1), front: Number(p.front ?? 2), play: !!p.play, seed: Number(p.seed ?? z.x0 * 31 + z.y0 * 17), x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, base: G, tint: Number(p.tint ?? 0), roof: String(p.roof ?? ''), signs: p.signs ? String(p.signs).split('|') : [], quarter: quarterAt((z.x0 + z.x1) >> 1, (z.y0 + z.y1) >> 1) };
     let any = false;
     for (let y = z.y0; y <= z.y1; y++) for (let x = z.x0; x <= z.x1; x++) {
       if (!w.inb(x, y) || own[w.i2(x, y)]) continue;
@@ -696,7 +704,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         const per = side.map((v, d) => v / (d % 2 ? by1 - by0 + 1 : bx1 - bx0 + 1));
         front = per.indexOf(Math.max(...per));
       }
-      const rec: Rec = { id: recs.length, name: zone ? zone.name : '', art, place, sign, storeys, front, play: storeys <= 4, seed, x0: bx0, y0: by0, x1: bx1, y1: by1, base, quarter };
+      const rec: Rec = { id: recs.length, name: zone ? zone.name : '', art, place, sign, storeys, front, play: storeys <= 4, seed, x0: bx0, y0: by0, x1: bx1, y1: by1, base, quarter, tint: 0, roof: '', signs: [] };
       // (whether its roof can be reached is not known, so it is treated as in play whenever it has a rail or is low: nothing stands on it)
       for (let i = 0; i < cells.length; i += 2) own[w.i2(cells[i], cells[i + 1])] = rec.id + 1;
       if (kind === 'bodyshop' || kind === 'depot') {
@@ -707,7 +715,8 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
       recs.push(rec);
     }
   }
-  if (!recs.length) return null;
+  const angled = w.zones.filter(isHouse), modern = w.zones.filter(z => z.type === 'deco' && (z.params?.kind === 'chowk' || z.params?.kind === 'dhara' || z.params?.kind === 'mandap'));
+  if (!recs.length && !angled.length && !modern.length) return null;
 
   const recOf = (x: number, y: number) => (w.inb(x, y) ? own[w.i2(x, y)] - 1 : -1);
   const mine = (rec: Rec, x: number, y: number, l: number) => recOf(x, y) === rec.id && l >= rec.base && cubeAt(x, y, l) && wallMat(w.mat[w.idx(x, y, l)], rec.art, rec.hollow);
@@ -886,6 +895,8 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
           shed(f, r, SHED);
           if (r.sign && !r.inside && rec.sign) text(f, rec.sign, r.n / 2, 1.42, 0.02, 6, 0.9, SHED, 0xf2efe6, false);
           break;
+        case 'newari': newari(f, r, text); break;
+        case 'concrete': concrete(f, r, text); break;
         case 'warehouse': warehouse(f, r, whWall, rec.sign, text, rec.name.includes('Body') ? 0xd68910 : -1); break;
         case 'office': if (officeKind === 1) masonry(f, r, style, text); else glassOffice(f, r, officeKind === 2, officeWall); break;
         default:
@@ -1060,6 +1071,22 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
         }
         break;
       }
+      case 'newari':
+        // (a tiled roof is ground the simulation knows, and is drawn with it; a flat one is a terrace laid in brick tiles)
+        if (rec.roof === 'flat') flatRoof(0xb59a7c, 0xd8bfa0, 0.2);
+        else tiledRoof(b, rec.roof, rec.x0, rec.y0, rec.x1 + 1, rec.y1 + 1, B + top, TILES[rec.tint % 4]);
+        break;
+      case 'concrete': {
+        flatRoof(0x9f9a8f, PAINT[rec.tint % PAINT.length][0], 0.26);
+        if (rec.play) break;
+        furnish(['blacktank', 'heater', 'laundry', 'stairhead', 'blacktank', 'pots', 'dish'], PAINT[rec.tint % PAINT.length][0], 0xbdb6a8, 3);
+        // the next storey, not built yet: the ends of its columns, with the bars left standing
+        for (const q of rects) for (const x of [q.x0 + 0.28, q.x1 - 0.28]) for (const z of [q.y0 + 0.28, q.y1 - 0.28]) {
+          b.box(0.24, 0.34, 0.24, x, B + q.h + 0.17, z, 0xb3ac9e);
+          for (const sx of [-0.07, 0.07]) for (const sz of [-0.07, 0.07]) b.box(0.022, 0.46, 0.022, x + sx, B + q.h + 0.57, z + sz, 0x6b3f2c);
+        }
+        break;
+      }
       case 'shed': {
         const c = 0x6a7178, longX = rec.x1 - rec.x0 >= rec.y1 - rec.y0, y = yT;
         for (const q of rects) roofQuad(q.x0, q.y0, q.x1, q.y1, B + q.h, c);
@@ -1155,6 +1182,10 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
       }
     }
   }
+
+  // ---- houses at any angle
+  for (const z of angled) { const P = patchOf(z as unknown as Rec); into = P.g; drawHouse(w, z, P.b, P.lit, text); }
+  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
 
   // ---- the meshes
   const solid = cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })), glow = cutMat(new THREE.MeshBasicMaterial({ color: LIT }));

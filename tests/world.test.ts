@@ -1,5 +1,5 @@
 // Test room for world model v2: every new block shape and edge type, checked
-// against the tables in docs/PHASE2_CITY_SPEC.md section 3.
+// against the tables in docs/archive/PHASE2_CITY_SPEC.md section 3.
 import { World, Shape, Mat, Edge, gripOf } from '../src/sim/world';
 import { SIZE } from '../src/sim/tuning';
 import { Nav } from '../src/sim/nav';
@@ -146,13 +146,13 @@ const f = (n: number) => n.toFixed(2);
   check('and back again from the other side', c.x < 14.8, `x ${f(c.x)}`);
   c.input.mx = 0;
   // extinguish
-  put(sim, 6.5, 20.5); c.burnT = 2.5; c.rollCd = 0; c.stamina = 1;
+  put(sim, 6.5, 20.5); c.burnT = 2.5; c.rollCd = 0;
   c.input.roll = true; sim.step(); c.input.roll = false;
   check('a roll puts out fire', c.burnT === 0);
   // dodge: a burst fired at a character who rolls sideways part-way through
   const run = (roll: boolean) => {
     const s2 = room(() => {});
-    const me = put(s2, 10.5, 16.5); me.rollCd = 0; me.stamina = 1;
+    const me = put(s2, 10.5, 16.5); me.rollCd = 0;
     const foe = s2.addChar(0, 5.5, 16.5, G); foe.h = 0; foe.input.face = 0; foe.wp = Wp.SMG; foe.ammo[Wp.SMG] = 90; foe.cd = 0;
     for (let i = 0; i < 60; i++) {
       foe.input.fire = true;

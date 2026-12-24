@@ -1,11 +1,11 @@
-// The picture set (docs/ART_REMAINING.md section 3.1): one set of flat pictures, drawn here
+// The picture set (docs/archive/ART_REMAINING.md section 3.1): one set of flat pictures, drawn here
 // in code, used on the weapon panel of the interface, on the top of every pickup box and in
 // the kill messages. Each is a bold shape with a dark outline, two or three flat colours and
 // a lighter stripe. Drawn in a square of 100 units, side on, pointing right.
 import * as THREE from 'three';
 
 type Pt = [number, number];
-interface Op { k: 'p' | 'r' | 'c'; a: number[]; pts?: Pt[]; fill: string; bare?: boolean; dash?: boolean }
+interface Op { k: 'p' | 'r' | 'c'; a: number[]; pts?: Pt[]; fill: string; bare?: boolean }
 class Pic {
   ops: Op[] = [];
   /** A shape with corners at these points. */
@@ -14,8 +14,6 @@ class Pic {
   r(x: number, y: number, w: number, h: number, fill: string, r = 2, bare = false) { this.ops.push({ k: 'r', a: [x, y, w, h, r], fill, bare }); return this; }
   /** A disc. */
   c(x: number, y: number, rad: number, fill: string, bare = false) { this.ops.push({ k: 'c', a: [x, y, rad], fill, bare }); return this; }
-  /** The last shape is drawn with a dotted outline and no dark edge. */
-  dotted() { this.ops[this.ops.length - 1].dash = true; return this; }
 }
 
 const INK = '#12151b', STEEL = '#3b4048', DARK = '#262a31', LIGHT = '#8d99a6', WOOD = '#7a5230', HI = 'rgba(255,255,255,0.28)';
@@ -34,7 +32,6 @@ const DRAW: Record<string, (q: Pic) => void> = {
   health: q => q.r(37, 12, 26, 18, LIGHT, 5).r(43, 18, 14, 8, INK, 2, true).r(12, 26, 76, 58, '#f5f1e6', 9).r(43, 36, 14, 38, '#d22b2b', 2, true).r(31, 48, 38, 14, '#d22b2b', 2, true),
   armour: q => q.p([[26, 12], [40, 12], [50, 24], [60, 12], [74, 12], [86, 34], [77, 43], [77, 88], [23, 88], [23, 43], [14, 34]], '#5d7c9c').r(33, 48, 34, 30, '#8fb0cc', 4, true).r(33, 60, 34, 3, 'rgba(0,0,0,0.2)', 1, true),
   invuln: q => q.p([[50, 8], [86, 20], [82, 58], [50, 92], [18, 58], [14, 20]], '#f1c40f').p([[50, 20], [74, 28], [71, 55], [50, 78]], '#fff3a0', true),
-  invis: q => q.c(50, 26, 15, 'rgba(201,182,236,0.45)').dotted().p([[30, 46], [70, 46], [76, 90], [24, 90]], 'rgba(201,182,236,0.45)').dotted(),
   double: q => { for (const x of [20, 54]) q.p([[x, 40], [x + 13, 12], [x + 26, 40]], '#b87333').r(x, 40, 26, 44, '#d9a514', 2).r(x, 76, 26, 10, '#a67c00', 2, true).r(x + 4, 42, 4, 32, HI, 2, true); },
   cargun: q => q.r(34, 62, 36, 18, STEEL, 3).r(26, 78, 52, 8, DARK, 2).r(22, 30, 72, 9, DARK, 2).r(22, 46, 72, 9, DARK, 2).r(10, 26, 28, 34, '#2a9d8f', 4).r(14, 30, 4, 26, HI, 2, true),
   mine: q => { q.c(50, 52, 36, STEEL); for (let i = 0; i < 6; i++) q.c(50 + Math.cos(i * 1.047) * 26, 52 + Math.sin(i * 1.047) * 26, 5, LIGHT, true); q.c(50, 52, 14, '#c0392b').c(46, 48, 4, HI, true); },
@@ -56,8 +53,8 @@ const DRAW: Record<string, (q: Pic) => void> = {
 function starPts(cx: number, cy: number, R: number, r: number): Pt[] { const o: Pt[] = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, d = i % 2 ? r : R; o.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d]); } return o; }
 
 /** Which picture each of the game's pickup numbers uses (src/sim/data/weapons.ts: weapons 0 to 7, then PT). */
-export const PICKUP_PIC: Record<number, string> = { 0: 'pistol', 1: 'smg', 2: 'shotgun', 3: 'rocket', 4: 'flamer', 5: 'molotov', 6: 'grenade', 7: 'electro', 10: 'health', 11: 'armour', 12: 'invuln', 13: 'invis', 14: 'double', 20: 'cargun', 21: 'mine', 22: 'oil' };
-export const PICKUP_NAME: Record<number, string> = { 0: 'Pistol', 1: 'SMG', 2: 'Shotgun', 3: 'Rocket', 4: 'Flamer', 5: 'Molotov', 6: 'Grenade', 7: 'Electro', 10: 'Health', 11: 'Armour', 12: 'Invulnerable', 13: 'Invisible', 14: 'Double damage', 20: 'Car guns', 21: 'Car mines', 22: 'Oil slicks' };
+export const PICKUP_PIC: Record<number, string> = { 0: 'pistol', 1: 'smg', 2: 'shotgun', 3: 'rocket', 4: 'flamer', 5: 'molotov', 6: 'grenade', 7: 'electro', 10: 'health', 11: 'armour', 12: 'invuln', 14: 'double', 20: 'cargun', 21: 'mine', 22: 'oil' };
+export const PICKUP_NAME: Record<number, string> = { 0: 'Pistol', 1: 'SMG', 2: 'Shotgun', 3: 'Rocket', 4: 'Flamer', 5: 'Molotov', 6: 'Grenade', 7: 'Electro', 10: 'Health', 11: 'Armour', 12: 'Invulnerable', 14: 'Double damage', 20: 'Car guns', 21: 'Car mines', 22: 'Oil slicks' };
 /** The colour of a pickup's family: weapons pale yellow, health red, armour grey-blue, each power its own, car items teal. */
 export function familyColor(t: number): number { return t < 8 ? 0xffe08a : t === 10 ? 0xef5350 : t === 11 ? 0x90a4ae : t === 12 ? 0xfff176 : t === 13 ? 0xb39ddb : t === 14 ? 0xf06292 : 0x4fd1c5; }
 export const ICON_NAMES = Object.keys(DRAW);
@@ -84,10 +81,10 @@ export function icon(name: string, size = 128, back = '', halo = false): HTMLCan
   if (halo) g.translate(size * (1 - k) / 2, size * (1 - k) / 2);
   g.scale(size / 100 * k, size / 100 * k); g.lineJoin = 'round'; g.lineCap = 'round';
   // the dark edge first, round the whole outline, then the colours over it
-  if (halo) { g.strokeStyle = '#f3efe6'; g.lineWidth = 15; for (const o of q.ops) if (!o.bare && !o.dash) { path(g, o); g.stroke(); } }
+  if (halo) { g.strokeStyle = '#f3efe6'; g.lineWidth = 15; for (const o of q.ops) if (!o.bare) { path(g, o); g.stroke(); } }
   g.strokeStyle = INK; g.lineWidth = 9;
-  for (const o of q.ops) if (!o.bare && !o.dash) { path(g, o); g.stroke(); }
-  for (const o of q.ops) { path(g, o); g.fillStyle = o.fill; g.fill(); if (o.dash) { g.setLineDash([5, 6]); g.lineWidth = 4; g.strokeStyle = '#e8defa'; g.stroke(); g.setLineDash([]); } }
+  for (const o of q.ops) if (!o.bare) { path(g, o); g.stroke(); }
+  for (const o of q.ops) { path(g, o); g.fillStyle = o.fill; g.fill(); }
   cache.set(key, c);
   return c;
 }

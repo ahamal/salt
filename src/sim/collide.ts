@@ -4,7 +4,7 @@
 // radius. A car is its drawn rectangle with a small radius at the corners; a person is a
 // core of no size with a radius of 0.2; a wall cell is a rectangle with no radius; a fence
 // is a rectangle of no width. Two rounded boxes touch when their cores come within the sum
-// of their radii, so one test covers all of them. See docs/PHYSICS.md part 4.
+// of their radii, so one test covers all of them. See docs/archive/PHYSICS.md part 4.
 
 /** A contact: how deep, the direction that pushes the first shape out of the second, and a point where they touch. */
 export interface Hit { depth: number; nx: number; ny: number; cx: number; cy: number }
@@ -87,7 +87,7 @@ export function roundBoxContact(ax: number, ay: number, ah: number, al: number, 
 }
 
 /** Which sides of a solid rectangle face open space: north (low y), east (high x), south, west. */
-export const OPEN_N = 1, OPEN_E = 2, OPEN_S = 4, OPEN_W = 8, OPEN_ALL = 15;
+export const OPEN_N = 1, OPEN_E = 2, OPEN_S = 4, OPEN_W = 8;
 
 const CX = new Float64Array(4), CY = new Float64Array(4);
 

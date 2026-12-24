@@ -1,8 +1,7 @@
-// The style lab (docs/ART_DIRECTION.md section 17): a page apart from the game where sample
-// artwork is shown beside today's, from the play camera, for the owner to approve before any
-// of it goes into the game. Opened in development at /lab.html; not part of what is deployed.
+// The art lab: the game's artwork on its own, from the play camera, each thing with its name under it. The stage is in the middle
+// (people, animation, effects, a ring road), the car park south of it, the city's buildings north, Kathmandu west (kathmandu.ts) and
+// everything else in yards to the east (extra.ts). Opened in development at /lab.html; not part of what is deployed.
 import * as THREE from 'three';
-import { Models } from '../render/models';
 import { KIND_PLAYER, KIND_PED, KIND_COP } from '../sim/defs';
 import { PROPS } from '../sim/data/props';
 import { Build, DEG, clamp, lerp, ease, angDiff } from '../render/art/shapes';
@@ -12,8 +11,12 @@ import { CarArt, BikeArt, SPECS, CarDrive, VEHICLES } from '../render/art/vehicl
 import { FX } from '../render/art/fx';
 import { Item, sheet, check } from './audit';
 import { addExtras } from './extra';
+import { addKathmandu, KTM_ROAD } from './kathmandu';
+import { addBasantapur } from './basantapur';
+import { Plates } from '../render/plates';
 import { CARS } from '../sim/data/vehicles';
-import { makeBuilding, BuildingKind, BUILDING_KINDS, BUILDING_NAMES, STYLES } from '../render/art/buildings';
+import { makeUnbuilt, UNBUILT, UNBUILT_NAMES, STYLES } from '../render/art/buildings';
+import { SAMPLES, makeSample } from '../render/sample';
 import { makeProp, makeTree, makeFence, bricks, FENCE_H, PropKind, PropArt, FenceKind } from '../render/art/props';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -25,7 +28,7 @@ const canvas = $('c') as HTMLCanvasElement, view = $('view');
 const three = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 three.shadowMap.enabled = true; three.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 260);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 520);
 const hemi = new THREE.HemisphereLight(0xdfe9ff, 0x5a5348, 1.15);
 const sun = new THREE.DirectionalLight(0xfff1d6, 1.9);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -33,21 +36,19 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.03;
 scene.add(hemi, sun, sun.target);
 const fx = new FX(scene);
-const models = new Models(scene); // the game's own, for today's versions
 
 const ticks: ((dt: number, t: number) => void)[] = [];
-const olds: THREE.Object3D[] = [];          // today's versions, so they can be hidden
 const nightOnly: THREE.Object3D[] = [];     // lamp pools, lit windows
 const lampHeads: THREE.Mesh[] = [];
-const labels: { el: HTMLElement; x: number; y: number; z: number; old: boolean; follow?: THREE.Object3D }[] = [];
+const labels: { el: HTMLElement; x: number; y: number; z: number; head: boolean }[] = [];
 let triCount = 0;
-const ui = { cam: 'foot' as 'foot' | 'drive' | 'close', phone: false, time: 'day' as 'day' | 'dusk' | 'night', showOld: true, showLabels: true, speed: 1, step: false, follow: null as THREE.Object3D | null };
+const ui = { cam: 'foot' as 'foot' | 'drive' | 'close', phone: false, time: 'day' as 'day' | 'dusk' | 'night', showLabels: true, names: true, speed: 1, step: false, follow: null as THREE.Object3D | null };
 const night = () => ui.time !== 'day';
 
-function label(text: string, x: number, z: number, kind: '' | 'old' | 'head' = '', y = 0, follow?: THREE.Object3D) {
+function label(text: string, x: number, z: number, kind: '' | 'head' = '', y = 0) {
   const el = document.createElement('div'); el.className = 'lab ' + kind; el.textContent = text;
   $('labels').appendChild(el);
-  labels.push({ el, x, y, z, old: kind === 'old', follow });
+  labels.push({ el, x, y, z, head: kind === 'head' });
 }
 function place<T extends THREE.Object3D>(o: T, x: number, z: number, h = 0, y = 0): T { o.position.set(x, y, z); o.rotation.y = -h; scene.add(o); return o; }
 const count = (n: number) => { triCount += n; };
@@ -133,23 +134,16 @@ function figure(look: Look, x: number, z: number, h = 0, ring = false): Figure {
   figures.push(f); count(f.tris);
   return f;
 }
-function oldChar(kind: number, color: number, role: number | null, x: number, z: number, h = 0): THREE.Group {
-  const g = models.makeChar({ kind, color, swat: false, ai: role === null ? null : { role, skin: 0xe8b796, towel: 0 } } as any);
-  const sil = g.getObjectByName('sil'); if (sil) sil.visible = false;
-  const gun = g.getObjectByName('gun'); if (gun) gun.visible = kind !== KIND_PED;
-  place(g, x, z, h); olds.push(g);
-  return g;
-}
 {
-  // a row of five, each slowly turning on the spot so every side is seen, with today's version behind
+  // a row of five, each slowly turning on the spot so every side is seen
   label('PEOPLE', -14, 3.2, 'head');
-  const row: [string, string, number, number, number | null][] = [['Player', 'player', KIND_PLAYER, 0xffd23f, null], ['Officer', 'officer', KIND_COP, 0x1f4fd8, null], ['Local', 'local', KIND_PED, 0xe74c3c, 0], ['Office worker', 'office', KIND_PED, 0x2c3e50, 1], ['Tourist', 'tourist', KIND_PED, 0xff6b9d, 2]];
-  row.forEach(([name, key, kind, col, role], i) => {
+  const row: [string, string][] = [['Player', 'player'], ['Officer', 'officer'], ['Local', 'local'], ['Office worker', 'office'], ['Tourist', 'tourist']];
+  row.forEach(([name, key], i) => {
     const x = -17 + i * 1.5;
-    const f = figure(LOOKS[key], x, 5.9, 0, key === 'player'), o = oldChar(kind, col, role, x, 4.5);
+    const f = figure(LOOKS[key], x, 5.9, 0, key === 'player');
     if (key === 'player') tag(f, 'Sol');
-    label(name, x, 6.5); if (i === 0) label("today's", x - 0.9, 4.4, 'old');
-    ticks.push((_dt, t) => { const h = t * 0.5 + i; f.root.rotation.y = -h; o.rotation.y = -h; });
+    label(name, x, 6.5);
+    ticks.push((_dt, t) => { const h = t * 0.5 + i; f.root.rotation.y = -h; });
   });
   // three of the city's people going about, each at their own pace
   const walkers: [string, number, number][] = [['local', 1.3, 0], ['office', 1.75, 0], ['old', 0.8, 0.9], ['builder', 1.2, 0]];
@@ -177,8 +171,8 @@ const every = (c: Runner, dt: number, gap: number) => { c.fireT -= dt; if (c.fir
 const ACTS: Act[] = [
   { name: 'Idle', note: 'breathing, a shift of weight, a look round', dur: 4, weapon: 'none', run: () => {} },
   { name: 'Walk', note: 'stride follows distance, so feet do not slide', dur: 4, weapon: 'none', run: (_f, _t, _dt, c) => { c.speed = 1.4; } },
-  { name: 'Run', note: 'the normal pace, 3.2 blocks a second', dur: 4, weapon: 'none', run: (_f, _t, _dt, c) => { c.speed = 3.2; } },
-  { name: 'Sprint', note: 'leaning in, arms pumping', dur: 3.5, weapon: 'none', run: (f, _t, _dt, c) => { c.speed = 4.5; f.s.sprint = true; } },
+  { name: 'Run', note: 'the one pace on foot, 3.2 blocks a second', dur: 4, weapon: 'none', run: (_f, _t, _dt, c) => { c.speed = 3.2; } },
+  { name: 'Up to speed', note: 'after a second at a run: leaning in, and anybody run into goes down', dur: 3.5, weapon: 'none', run: (f, _t, _dt, c) => { c.speed = 3.2; f.s.sprint = true; } },
   { name: 'Jump and land', note: 'knees tuck, then a squash on landing', dur: 4, weapon: 'pistol', run: (f, t, _dt, c) => { c.speed = 3.2; const u = (t % 1.6) - 0.6; f.s.air = u > 0 && u < 0.62; c.y = f.s.air ? 4.9 * u - 7.9 * u * u : 0; } },
   { name: 'Roll', note: 'a tucked forward roll, 0.35 seconds', dur: 4, weapon: 'pistol', run: (f, t, _dt, c) => { const u = (t % 1.5) - 0.8; f.s.rollT = u > 0 && u < 0.35 ? 0.35 - u : 0; c.speed = f.s.rollT > 0 ? 8.5 : 3.2; } },
   { name: 'Pistol', note: 'aim, fire, the gun kicks', dur: 3.6, weapon: 'pistol', run: (f, _t, dt, c) => { if (every(c, dt, 0.3)) shoot(f, 'pistol'); } },
@@ -247,33 +241,24 @@ let holdAct = -1;
 
 // ------------------------------------------------------------------ vehicles
 const PAINT: Record<string, number> = { compact: 0x27ae60, sedan: 0xc0392b, taxi: 0xf1c40f, cop: 0x1b2631, sports: 0xe74c3c, van: 0xecf0f1, muscle: 0x1f618d, pickup: 0xd35400, bus: 0x2e86c1, truck: 0x784212 };
-const OLD_TYPE: Record<string, number> = { compact: 0, sedan: 1, taxi: 2, sports: 3, muscle: 4, pickup: 5, van: 6, bus: 7, truck: 8, cop: 9 };
 const STILL: CarDrive = { speed: 0, steer: 0, accel: 0, lat: 0, brake: false, night: false, siren: false };
 const cars: CarArt[] = [];
 function car(key: string, x: number, z: number, h: number, y = 0): CarArt { const c = new CarArt(SPECS[key], PAINT[key]); place(c.group, x, z, h, y); cars.push(c); count(c.tris); return c; }
-function oldCar(key: string, x: number, z: number, h: number, y = 0): THREE.Group {
-  const g = models.makeCar({ type: OLD_TYPE[key], color: PAINT[key] } as any);
-  place(g, x, z, h, y); olds.push(g); return g;
-}
 {
   label('VEHICLES', 11, 2.6, 'head');
   const keys = ['compact', 'sedan', 'taxi', 'cop', 'sports', 'van'];
   keys.forEach((k, i) => {
     const x = 5.6 + i * 2.25, c = car(k, x, 5.6, 0);
-    oldCar(k, x, 3.9, 0);
     label(SPECS[k].name, x, 6.3);
     // parked, but the front wheels turn from lock to lock and the brake lights come on, to show them
     ticks.push((dt, t) => c.update(dt, { ...STILL, steer: Math.sin(t * 1.2 + i), brake: Math.sin(t * 0.8 + i) > 0.6, siren: k === 'cop' }));
   });
-  label("today's", 4.2, 3.9, 'old');
   // the bike
   const bike = new BikeArt(0xc0392b, { top: 0x2c3e50, legs: 0x22252b, skin: PAL.skin[1], hair: PAL.hair[0], hat: 'helmet', hatCol: 0x1c1c1c }); place(bike.group, 17.6, 7.9, 0); count(bike.tris);
-  const ob = models.makeCar({ type: 12, color: 0xc0392b } as any); place(ob, 15.6, 7.9, 0); olds.push(ob);
-  const rider = ob.getObjectByName('rider'); if (rider) rider.visible = true;
   ticks.push((dt, t) => bike.update(dt, { ...STILL, steer: Math.sin(t * 1.2), night: night() }));
-  label('Motorbike', 17.6, 8.5); label("today's", 15.6, 8.5, 'old');
+  label('Motorbike', 17.6, 8.5);
 }
-// the ring road: new and old driving round, braking into the corners
+// the ring road: cars driving round, braking into the corners
 const ringLen = 4 * (HX - RC) + 4 * (HZ - RC) + 2 * Math.PI * RC;
 function ringAt(s: number, off: number, out: { x: number; z: number; h: number; k: number }) {
   const a = HX - RC, b = HZ - RC, arc = (Math.PI * RC) / 2, seg = [2 * a, arc, 2 * b, arc, 2 * a, arc, 2 * b, arc];
@@ -292,11 +277,11 @@ function ringAt(s: number, off: number, out: { x: number; z: number; h: number; 
 }
 {
   const P = { x: 0, z: 0, h: 0, k: 0 }, A = { x: 0, z: 0, h: 0, k: 0 };
-  const list: [string, boolean][] = [['sedan', true], ['sedan', false], ['taxi', true], ['bus', true], ['cop', true], ['cop', false], ['van', true], ['truck', true], ['sports', true], ['taxi', false], ['pickup', true], ['muscle', true], ['compact', true]];
-  list.forEach(([key, isNew], i) => {
+  const list = ['sedan', 'taxi', 'bus', 'cop', 'van', 'truck', 'sports', 'pickup', 'muscle', 'compact'];
+  list.forEach((key, i) => {
     let s = (i / list.length) * ringLen, v = 6;
-    const art = isNew ? car(key, 0, 0, 0) : null, g = art ? art.group : oldCar(key, 0, 0, 0);
-    if (key === 'cop' && isNew) ui.follow = g;
+    const art = car(key, 0, 0, 0), g = art.group;
+    if (key === 'cop') ui.follow = g;
     const top = key === 'sports' || key === 'muscle' ? 9.5 : key === 'van' ? 6.5 : key === 'bus' || key === 'truck' ? 5.5 : 7.5;
     ticks.push(dt => {
       ringAt(s + 5, 0.8, A); ringAt(s + 1.6, 0.8, P);
@@ -304,54 +289,42 @@ function ringAt(s: number, off: number, out: { x: number; z: number; h: number; 
       v += dv; s += v * dt;
       ringAt(s, 0.8, P);
       g.position.set(P.x, ROAD_Y, P.z); g.rotation.y = -P.h;
-      if (art) art.update(dt, { speed: v, steer: P.k * 1.6, accel: acc, lat: v * v * P.k, brake: acc < -2, night: night(), siren: key === 'cop' });
+      art.update(dt, { speed: v, steer: P.k * 1.6, accel: acc, lat: v * v * P.k, brake: acc < -2, night: night(), siren: key === 'cop' });
     });
   });
-  label('The ring road: new and old cars drive round, braking into corners. Look from driving height.', 0, HZ + 2.2);
+  label('The ring road: cars drive round, braking into corners. Look from driving height.', 0, HZ + 2.2);
 }
-// the car park: every vehicle made so far, in the game's own order, each with today's version behind it
+/** Parked, but its front wheels turn from lock to lock and its lights and moving parts work, to show them. */
+const parked = (v: (typeof VEHICLES)[number], x: number, z: number, i: number, y = 0) => {
+  const art = v.make(v.color); place(art.group, x, z, 0, y); count(art.tris); label(v.name, x, z + 0.85);
+  ticks.push((dt, t) => art.update(dt, { ...STILL, steer: Math.sin(t * 1.2 + i), brake: Math.sin(t * 0.8 + i) > 0.6, siren: true, night: night() && i % 2 === 0, turret: Math.sin(t * 0.5) * 1.2, rotor: 1 }));
+};
+// the car park: every vehicle, in the game's own order (Kathmandu's own stand in Kathmandu)
 {
-  const CX = 0, Z0 = 16.2, PER = 8, PITCH = 3.7, DEPTH = Math.ceil(VEHICLES.length / PER) * 5.2 + 1.4, g = new Build();
+  const list = VEHICLES.filter(v => !v.city), CX = 0, Z0 = 16.2, PER = 8, PITCH = 3.7, DEPTH = Math.ceil(list.length / PER) * 5.2 + 1.4, g = new Build();
   g.box(PER * PITCH + 3, 0.3, DEPTH, CX, -0.15, Z0 + DEPTH / 2, 0x4a4c52);
   label('CAR PARK: every vehicle in the game', CX, Z0 + 0.5, 'head');
-  VEHICLES.forEach((v, i) => {
-    const row = Math.floor(i / PER), col = i % PER, x = CX + (col - (PER - 1) / 2) * PITCH, zo = Z0 + 2 + row * 5.2, zn = zo + 2.3;
+  list.forEach((v, i) => {
+    const row = Math.floor(i / PER), col = i % PER, x = CX + (col - (PER - 1) / 2) * PITCH, zo = Z0 + 2 + row * 5.2;
     for (const s of [-1, 1]) g.box(0.05, 0.006, 4.6, x + s * PITCH / 2, 0.004, zo + 1.2, PAL.paint);
-    const art = v.make(v.color); place(art.group, x, zn, 0); count(art.tris);
-    const old = models.makeCar({ type: v.type, color: v.color } as any); place(old, x, zo, 0); olds.push(old);
-    const rider = old.getObjectByName('rider') ?? old.getObjectByName('driver'); if (rider) rider.visible = true;
-    label(v.name, x, zn + 0.85); if (col === 0) label("today's", x - 1.6, zo, 'old');
-    ticks.push((dt, t) => art.update(dt, { ...STILL, steer: Math.sin(t * 1.2 + i), brake: Math.sin(t * 0.8 + i) > 0.6, siren: true, night: night() && i % 2 === 0, turret: Math.sin(t * 0.5) * 1.2, rotor: 1 }));
-    const or = old.getObjectByName('rotor'), ot = old.getObjectByName('trotor'), tur = old.getObjectByName('turret');
-    if (or || tur) ticks.push((dt, t) => { if (or) or.rotation.y += dt * 34; if (ot) ot.rotation.z += dt * 50; if (tur) tur.rotation.y = -Math.sin(t * 0.5) * 1.2; });
+    parked(v, x, zo + 2.3, i);
   });
   const m = g.mesh(undefined, false); m.receiveShadow = true; scene.add(m); count(g.tris);
 }
-// the streets of buildings: every kind in every style it comes in, some twice from different seeds. The tall kinds
-// stand along the far side of a road and the low kinds along the near side, so that none hides another.
-/** Seeds that show a kind's styles in turn: the style is the seed's remainder by how many styles there are. */
-const buildingSeeds = (k: BuildingKind, n: number) => { const st = STYLES[k].length, base = st * (3 + BUILDING_KINDS.indexOf(k) * 5); return Array.from({ length: n }, (_, i) => base + i + Math.floor(i / st) * st * 7); };
+// the buildings: every kind the game draws, drawn by the game (render/sample.ts), the tall ones behind (Kathmandu's are in Kathmandu)
 {
-  const Z0 = -(HZ + RW / 2 + 1.5), g = new Build();
-  const rows: [BuildingKind, number][][] = [[['shops', 2], ['diner', 2], ['warehouse', 2], ['house', 3], ['villa', 2]], [['office', 3], ['flats', 2], ['tenement', 4], ['townhouse', 4]]];
-  const frontZ = [Z0 - 3.2, Z0 - 13.5];
-  g.box(70, 0.3, 26, 0, -0.15, Z0 - 13, PAL.pavement).box(70, 0.01, 3.2, 0, 0.004, Z0 - 10.6, PAL.road);
-  for (let x = -34; x < 34; x += 1.3) g.box(0.6, 0.012, 0.07, x, 0.006, Z0 - 10.6, PAL.paint);
-  rows.forEach((row, ri) => {
-    const list = row.flatMap(([k, n]) => buildingSeeds(k, n).map(seed => ({ k, art: makeBuilding(k, seed) })));
-    const total = list.reduce((n, e) => n + e.art.w + 0.7, 0);
-    let x = -total / 2;
-    for (const { k, art } of list) {
-      // (terraced kinds stand wall to wall)
-      const gap = k === 'tenement' || k === 'townhouse' ? 0 : 0.35;
-      x += art.w / 2 + gap;
-      place(art.group, x, frontZ[ri] - art.d / 2); count(art.tris); nightOnly.push(art.lit);
-      label(BUILDING_NAMES[k] + ': ' + art.style, x, frontZ[ri] + (ri ? 0.5 : 2.3));
-      x += art.w / 2 + gap;
-    }
-  });
+  const Z0 = -(HZ + RW / 2 + 1.5), g = new Build(), GAP = 1.2;
+  const city = SAMPLES.filter(p => !p.city), low = city.filter(p => p.h <= 2), mid = city.filter(p => p.h === 3), high = city.filter(p => p.h > 3), rows = [low, mid, high];
+  const wide = Math.max(...rows.map(r => r.reduce((n, e) => n + e.w + GAP, 0))) + 4, deep = rows.reduce((n, r) => n + Math.max(...r.map(p => p.d)) + 4.5, 3);
+  g.box(wide, 0.3, deep, 0, -0.15, Z0 - deep / 2, PAL.pavement);
+  let front = Z0 - 3;
+  for (const row of rows) {
+    let x = -row.reduce((n, e) => n + e.w + GAP, 0) / 2;
+    for (const p of row) { const a = makeSample(p); x += p.w / 2 + GAP / 2; place(a.group, x, front - p.d / 2); count(a.tris); nightOnly.push(...a.lit); label(p.name, x, front + 0.8); x += p.w / 2 + GAP / 2; }
+    front -= Math.max(...row.map(p => p.d)) + 4.5;
+  }
   const gm = g.mesh(undefined, false); gm.receiveShadow = true; scene.add(gm);
-  label('BUILDINGS: nine kinds, each in every style it comes in', 0, Z0 - 0.6, 'head');
+  label("BUILDINGS: every kind, drawn by the game itself", 0, Z0 - 0.6, 'head');
 }
 // one sedan that goes through the four stages of damage
 let damageCar: CarArt;
@@ -360,7 +333,7 @@ let damageCar: CarArt;
   c.color = 0x2980b9; c.setDamage(0);
   const names = ['Sound', 'Dented', 'Failing', 'Wreck'];
   const el = document.createElement('div'); el.className = 'lab'; $('labels').appendChild(el);
-  labels.push({ el, x: 9.5, y: 0, z: 1.7, old: false });
+  labels.push({ el, x: 9.5, y: 0, z: 1.7, head: false });
   let t = 0, stage = -1;
   ticks.push(dt => {
     t += dt;
@@ -373,55 +346,12 @@ let damageCar: CarArt;
   });
 }
 
-let buildingItem: (() => THREE.Object3D) | null = null;
-// ------------------------------------------------------------------ the street: a building, and props
-{
-  label('STREET', -12, -9.6, 'head');
-  // ---- the new building: a ground floor a tone darker, a door, a shop window under an awning, windows by floor, a rim, and things on the roof
-  const bx = -14.5, bz = -6.5, W = 5, D = 4, H = 3, wall = 0xa8553f, b = new Build(), lit = new Build();
-  const dark = new THREE.Color(wall).multiplyScalar(0.78).getHex(), rim = new THREE.Color(wall).multiplyScalar(1.18).getHex();
-  b.box(W - 0.02, H, D - 0.02, bx, H / 2, bz, wall); for (const sz of [-1, 1]) { bricks(b, W, H - 1, 0.02, wall, bx, 1, bz + sz * (D / 2 - 0.01), false, 0.25, 0.62); bricks(b, D - 0.04, H - 1, 0.02, wall, bx + sz * (W / 2 - 0.01), 1, bz, true, 0.25, 0.62); }
-  b.box(W + 0.03, 1, D + 0.03, bx, 0.5, bz, dark).box(W + 0.06, 0.05, D + 0.06, bx, 1.02, bz, rim);
-  b.box(W - 0.3, 0.02, D - 0.3, bx, H + 0.01, bz, 0x7d7a73);                                       // gravel: a roof that can be stood on
-  for (const s of [-1, 1]) { b.box(W, 0.2, 0.15, bx, H + 0.1, bz + s * (D / 2 - 0.075), rim); b.box(0.15, 0.2, D - 0.3, bx + s * (W / 2 - 0.075), H + 0.1, bz, rim); }
-  const front = bz + D / 2;
-  b.box(0.55, 0.85, 0.05, bx - 1.7, 0.425, front + 0.02, 0x2a190e).box(0.65, 0.06, 0.07, bx - 1.7, 0.88, front + 0.03, rim);          // door
-  b.box(2.2, 0.62, 0.05, bx + 0.6, 0.5, front + 0.02, 0x2c3f55).box(2.2, 0.2, 0.05, bx + 0.6, 0.71, front + 0.024, 0x5d7c9c).box(2.3, 0.07, 0.08, bx + 0.6, 0.16, front + 0.03, rim);
-  b.box(2.5, 0.04, 0.6, bx + 0.6, 0.98, front + 0.28, PAL.awning[0], { rx: 0.32 });
-  for (let k = 0; k < 5; k++) b.box(0.25, 0.045, 0.61, bx + 0.6 - 1 + k * 0.5, 0.981, front + 0.28, PAL.awning[4], { rx: 0.32 });
-  const win = (x: number, y: number, z: number, side: boolean, on: boolean) => {
-    const sx = side ? 0.04 : 0.5, sz = side ? 0.5 : 0.04;
-    b.box(sx, 0.56, sz, x, y, z, 0x2c3f55).box(side ? 0.041 : 0.5, 0.17, side ? 0.5 : 0.041, x, y + 0.195, z, 0x5d7c9c).box(side ? 0.07 : 0.6, 0.05, side ? 0.6 : 0.07, x, y - 0.3, z, rim);
-    if (on) lit.box(side ? 0.05 : 0.5, 0.56, side ? 0.5 : 0.05, x, y, z, PAL.windowLit);
-  };
-  for (let f = 1; f < 3; f++) {
-    for (let k = 0; k < 4; k++) { win(bx - 1.8 + k * 1.2, f + 0.5, front + 0.015, false, (f * 3 + k) % 3 === 0); win(bx - 1.8 + k * 1.2, f + 0.5, bz - D / 2 - 0.015, false, (f + k) % 3 === 0); }
-    for (let k = 0; k < 3; k++) for (const s of [-1, 1]) win(bx + s * (W / 2 + 0.015), f + 0.5, bz - 1.2 + k * 1.2, true, (f + k + s) % 3 === 0);
-  }
-  // on the roof: an air unit, a vent, a water tank on legs, a skylight, and the hut the stairs come up in
-  b.box(0.7, 0.4, 0.5, bx - 1.5, H + 0.22, bz - 1, 0x9aa7ad).box(0.5, 0.02, 0.34, bx - 1.5, H + 0.43, bz - 1, 0x2b2f33).prism(6, 0.16, 0.5, bx - 0.4, H + 0.27, bz - 1.3, 0x6f7b85);
-  b.prism(8, 0.7, 0.6, bx + 1.5, H + 0.75, bz - 0.9, 0x6f5a3a).prism(8, 0.74, 0.05, bx + 1.5, H + 1.07, bz - 0.9, 0x5a4830, { tx: 0.3, tz: 0.3 });
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, 0.45, 0.06, bx + 1.5 + sx * 0.24, H + 0.24, bz - 0.9 + sz * 0.24, 0x2b2f33);
-  b.box(0.9, 0.06, 0.6, bx - 0.2, H + 0.05, bz + 0.9, 0x9fd3e6).box(0.96, 0.04, 0.66, bx - 0.2, H + 0.03, bz + 0.9, rim);
-  b.box(0.9, 0.8, 0.9, bx + 1.6, H + 0.42, bz + 0.9, dark).box(0.95, 0.05, 0.95, bx + 1.6, H + 0.84, bz + 0.9, rim).box(0.04, 0.6, 0.4, bx + 1.13, H + 0.32, bz + 0.9, 0x2a190e);
-  const bm = b.mesh(); bm.receiveShadow = true; scene.add(bm); count(b.tris);
-  buildingItem = () => { const g = new THREE.Group(), m = bm.clone(); m.position.set(-bx, 0, -bz); g.add(m); return g; };
-  const lm = new THREE.Mesh(lit.geometry(), new THREE.MeshBasicMaterial({ color: PAL.windowLit })); scene.add(lm); nightOnly.push(lm);
-  label('Building: ground floor, door, awning, windows, roof', bx, front + 0.9);
-  // ---- today's: a plain box, a darker top, a pale rim, one window pattern
-  const ox = -8.5, o = new Build(), ow = 0x7d8a99;
-  o.box(4, 3, 4, ox, 1.5, bz, ow).box(3.7, 0.02, 3.7, ox, 3.01, bz, new THREE.Color(ow).multiplyScalar(0.62).getHex());
-  for (const s of [-1, 1]) { o.box(4, 0.12, 0.15, ox, 3.06, bz + s * 1.925, 0xb8bec4); o.box(0.15, 0.12, 3.7, ox + s * 1.925, 3.06, bz, 0xb8bec4); }
-  for (let f = 0; f < 3; f++) for (let k = 0; k < 8; k++) { o.box(0.25, 0.47, 0.02, ox - 1.75 + k * 0.5, f + 0.52, bz + 2.005, 0x2c3f55); o.box(0.02, 0.47, 0.25, ox + 2.005, f + 0.52, bz - 1.75 + k * 0.5, 0x2c3f55); }
-  const om = o.mesh(); scene.add(om); olds.push(om);
-  label("today's (near enough)", ox, front + 0.9, 'old');
-}
-// props: new in front, today's behind; a button knocks each of the new ones over
+// ------------------------------------------------------------------ the street: props
+label('STREET', -12, -9.6, 'head');
+// props; a button knocks each of them over
 interface LabProp { kind: PropKind; art: PropArt; x: number; z: number; t: number; pool?: THREE.Mesh }
 const props: LabProp[] = [];
 {
-  const OLD: Record<PropKind, number> = { lamp: 0, bin: 2, bench: 3, hydrant: 4, bollard: 6, fuel: 9, cone: 11, crate: 7 };
-  const TOP: Record<number, [number, number, number, number, number, number] | null> = { 0: [0.5, 0.07, 0.16, 2.2, 0xfff2c0, 0.22], 2: [0.42, 0.06, 0.42, 0.5, 0x1d3a26, 0], 3: [0.92, 0.3, 0.07, 0.42, 0x6a4c2c, 0], 4: [0.34, 0.1, 0.12, 0.32, 0xe0e0e0, 0], 6: [0.24, 0.08, 0.24, 0.45, 0x222222, 0], 9: [0.47, 0.12, 0.47, 0.4, 0xf1c40f, 0], 11: [0.36, 0.05, 0.36, 0.025, 0xff7a1a, 0], 7: null };
   const names: Record<PropKind, string> = { lamp: 'Lamp post', bin: 'Bin', bench: 'Bench', hydrant: 'Hydrant', bollard: 'Bollard', fuel: 'Fuel barrel', cone: 'Cone', crate: 'Crate' };
   (['lamp', 'bin', 'bench', 'hydrant', 'bollard', 'fuel', 'cone', 'crate'] as PropKind[]).forEach((kind, i) => {
     const x = -17.2 + i * 1.4, z = -2.2, art = makeProp(kind);
@@ -433,12 +363,7 @@ const props: LabProp[] = [];
       pool.position.set(x, 0.015, z + 0.33); scene.add(pool); nightOnly.push(pool); p.pool = pool;
     }
     props.push(p); label(names[kind], x, z + 0.6);
-    const d = PROPS[OLD[kind]], top = TOP[OLD[kind]], ob = new Build();
-    ob.box(d.box[0], d.box[1], d.box[2], 0, d.box[1] / 2, 0, d.color);
-    if (top) ob.box(top[0], top[1], top[2], top[5], top[3], OLD[kind] === 3 ? 0.15 : 0, top[4]);
-    const om = place(ob.mesh(), x, z - 1.3, kind === 'lamp' ? Math.PI / 2 : 0); olds.push(om);
   });
-  label("today's", -18.3, -3.5, 'old');
   // what each does when it is hit
   const knock = (p: LabProp) => {
     if (p.t >= 0) return;
@@ -468,17 +393,16 @@ const props: LabProp[] = [];
       if (p.t > 8) { p.t = -1; g.rotation.set(0, g.rotation.y, 0); g.position.set(p.x, 0, p.z); g.visible = true; p.art.mesh.visible = true; if (p.pool) p.pool.visible = true; if (p.art.glow) (p.art.glow.material as THREE.MeshBasicMaterial).color.setHex(night() ? PAL.lampGlow : 0xd9d4bd); }
     }
   });
-  const pb = $('propb');
+  const pb = $('knock');
   const all = document.createElement('button'); all.textContent = 'Knock every prop over'; all.onclick = () => props.forEach((p, i) => fx.later(i * 0.25, () => knock(p))); pb.appendChild(all);
 }
 // fences, all low enough to jump, and somebody jumping each in turn
 {
-  const kinds: [FenceKind | 'old', string][] = [['picket', 'Picket fence'], ['rail', 'Iron railing'], ['wall', 'Low wall'], ['mesh', 'Wire fence'], ['old', "today's rail"]];
+  const kinds: [FenceKind, string][] = [['picket', 'Picket fence'], ['rail', 'Iron railing'], ['wall', 'Low wall'], ['mesh', 'Wire fence']];
   const FZ = 1.6, way: [number, number][] = [];
   kinds.forEach(([k, name], i) => {
     const x = -17 + i * 2.1;
-    if (k === 'old') { const o = place(new Build().box(1.7, FENCE_H, 0.16, 0, FENCE_H / 2, 0, 0xb8bec4).mesh(), x, FZ); olds.push(o); label(name, x, FZ + 0.35, 'old'); }
-    else { const f = makeFence(k, 1.7); place(f.group, x, FZ); count(f.tris); label(name, x, FZ + 0.35); }
+    const f = makeFence(k, 1.7); place(f.group, x, FZ); count(f.tris); label(name, x, FZ + 0.35);
     // over it one way, along to the next, and over that the other way
     if (i % 2) way.push([x, FZ + 1.45], [x, FZ - 1.45]); else way.push([x, FZ - 1.45], [x, FZ + 1.45]);
   });
@@ -500,12 +424,8 @@ const props: LabProp[] = [];
 {
   const sway: { top: THREE.Object3D; k: number }[] = [];
   for (const [kind, x, z] of [['round', 13.4, -2.4], ['palm', 16.6, -2.2], ['round', 18.2, -0.6]] as ['round' | 'palm', number, number][]) { const t = makeTree(kind); place(t.group, x, z, x); count(t.tris); sway.push({ top: t.top, k: x }); }
-  const og = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.6, 0.18), new THREE.MeshLambertMaterial({ color: 0x5b3a1e })); trunk.position.y = 0.3;
-  const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.0, 6), new THREE.MeshLambertMaterial({ color: 0x2f6b2a })); leaf.position.y = 1.05;
-  trunk.castShadow = leaf.castShadow = true; og.add(trunk, leaf); place(og, 14.9, -1); olds.push(og);
   ticks.push((_dt, t) => { for (const s of sway) { s.top.rotation.z = Math.sin(t * 0.9 + s.k) * 1.5 * DEG; s.top.rotation.x = Math.sin(t * 0.7 + s.k * 2) * 1.2 * DEG; } });
-  label('NATURE', 15.5, -0.2, 'head'); label('Round tree', 13.4, -1.6); label('Palm', 16.6, -1.4); label("today's", 14.9, -0.5, 'old');
+  label('NATURE', 15.5, -0.2, 'head'); label('Round tree', 13.4, -1.6); label('Palm', 16.6, -1.4);
 }
 
 // ------------------------------------------------------------------ effects
@@ -602,13 +522,17 @@ function setTime(t: 'day' | 'dusk' | 'night') {
   for (const h of lampHeads) (h.material as THREE.MeshBasicMaterial).color.setHex(t !== 'day' ? PAL.lampGlow : 0xd9d4bd);
 }
 
-// ------------------------------------------------------------------ the rest of the artwork, in yards to the east
-const EXTRA = addExtras({ scene, fx, place, label, count, ticks, figure, nightOnly, isNight: night, button: (row, text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; $(row).appendChild(b); return b; } });
+// ------------------------------------------------------------------ the rest of the artwork: yards to the east, Kathmandu to the west
+const API = { scene, fx, place, label, count, ticks, figure, nightOnly, isNight: night, button: (row: string, text: string, fn: () => void) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; $(row).appendChild(b); return b; } };
+const EXTRA = addExtras(API), KATHMANDU = addKathmandu(API), BASANTAPUR = addBasantapur(API);
+VEHICLES.filter(v => v.city === 'kathmandu').forEach((v, i) => parked(v, KTM_ROAD.x - 6 + (i % 5) * 4, KTM_ROAD.z + (i < 5 ? 0.6 : -1.3), i));
 
 // ------------------------------------------------------------------ the camera
 let shakeOn = false;
 { const b = document.createElement('button'); b.textContent = 'Camera shake: off'; b.onclick = () => { shakeOn = !shakeOn; b.textContent = 'Camera shake: ' + (shakeOn ? 'on' : 'off'); b.classList.toggle('on', shakeOn); }; $('cams').appendChild(b); }
-const STATIONS: [string, number, number][] = [...EXTRA.stations, ['People', -14, 5.2], ['Animation', -2.5, 4.6], ['Vehicles', 11.5, 5], ['Street', -12.5, -4.6], ['Effects', 3.5, -6], ['Nature', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -24], ['All', 0, 0]];
+/** A place to go to: its name, where it is, and how it is seen first: by one of the game's two cameras, or by the free one from so far off and leaning so far from straight down. */
+export type Station = [name: string, x: number, z: number, height?: 'drive' | 'foot' | [dist: number, pitch: number]];
+const STATIONS: Station[] = [...EXTRA.stations, ...KATHMANDU, ...BASANTAPUR.stations, ['Kathmandu vehicles', KTM_ROAD.x - 2, KTM_ROAD.z], ['People', -14, 5.2], ['Animation', -2.5, 4.6], ['On the stage', 11.5, 5], ['Props', -12.5, -4.6], ['Effects', 3.5, -6], ['Trees and water', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -24, 'drive'], ['All of the stage', 0, 0, 'drive']];
 const cam = { x: -2.5, z: 4.6, yaw: -Math.PI / 2, pitch: 0.95, dist: 4.5, chase: false };
 function placeCamera() {
   if (cam.chase && ui.follow) { cam.x = ease(cam.x, ui.follow.position.x, 0.016, 0.15); cam.z = ease(cam.z, ui.follow.position.z, 0.016, 0.15); }
@@ -626,7 +550,10 @@ function placeCamera() {
     camera.position.set(ax - fxv * dist * Math.sin(tilt), dist * Math.cos(tilt), az - fzv * dist * Math.sin(tilt));
     camera.lookAt(ax, 0, az);
   }
-  sun.position.set(cam.x + TIMES[ui.time].at[0], TIMES[ui.time].at[1], cam.z + TIMES[ui.time].at[2]);
+  // (shadows reach as far as is seen: further from further off)
+  const far = ui.cam === 'close' ? clamp(cam.dist * 0.75, 26, 104) : 26, sc = sun.shadow.camera, k = far / 26;
+  if (Math.abs(sc.right - far) > 1) { sc.left = sc.bottom = -far; sc.right = sc.top = far; sc.far = 90 * k; sc.updateProjectionMatrix(); }
+  sun.position.set(cam.x + TIMES[ui.time].at[0] * k, TIMES[ui.time].at[1] * k, cam.z + TIMES[ui.time].at[2] * k);
   sun.target.position.set(cam.x, 0, cam.z);
 }
 function resize() {
@@ -636,11 +563,19 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 {
-  let drag = false, lx = 0, ly = 0;
-  canvas.addEventListener('pointerdown', e => { drag = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  let drag = false, lx = 0, ly = 0, dy = 0;
+  /** Zooming or tilting leaves the game's fixed camera for the free one, starting from the very same view. */
+  const free = () => {
+    if (ui.cam === 'close') return; const d = (ui.cam === 'drive' ? 25.6 : 12.8) * (ui.phone ? 0.8 : 1) * 1.15;
+    cam.x += Math.cos(cam.yaw) * d * 0.06; cam.z += Math.sin(cam.yaw) * d * 0.06; cam.dist = d; cam.pitch = 0.7; ui.cam = 'close'; paintCam();
+  };
+  canvas.addEventListener('pointerdown', e => { drag = true; dy = 0; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointerup', () => { drag = false; });
-  canvas.addEventListener('pointermove', e => { if (!drag) return; cam.yaw += (e.clientX - lx) * 0.006; if (ui.cam === 'close') cam.pitch = clamp(cam.pitch - (e.clientY - ly) * 0.005, 0.1, 1.5); lx = e.clientX; ly = e.clientY; });
-  canvas.addEventListener('wheel', e => { if (ui.cam === 'close') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.001), 1.2, 30); e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointermove', e => { if (!drag) return;
+    if (e.buttons & 2) { const k = (ui.cam === 'close' ? cam.dist : 25) * 0.0013, a = (e.clientX - lx) * k, b = (e.clientY - ly) * k, c = Math.cos(cam.yaw), d = Math.sin(cam.yaw); cam.chase = false; cam.x += c * b + d * a; cam.z += d * b - c * a; lx = e.clientX; ly = e.clientY; return; } // (the right button slides the view)
+    cam.yaw += (e.clientX - lx) * 0.006; dy += e.clientY - ly; if (Math.abs(dy) > 6) free(); if (ui.cam === 'close') cam.pitch = clamp(cam.pitch - (e.clientY - ly) * 0.005, 0.1, 1.5); lx = e.clientX; ly = e.clientY; });
+  canvas.addEventListener('wheel', e => { free(); cam.dist = clamp(cam.dist * Math.exp(clamp(e.deltaY, -200, 200) * 0.0015), 1.2, 200); e.preventDefault(); }, { passive: false });
 }
 const keys = new Set<string>();
 window.addEventListener('keydown', e => keys.add(e.key.toLowerCase()));
@@ -654,74 +589,53 @@ function group<T extends string>(id: string, items: [string, T][], get: () => T,
   paint();
   return paint;
 }
+// The menu: a list of subjects, each opening by itself as the pointer comes to it (or at a tap), with the places to go to and whatever
+// can be done there. The places are named in lab.html (data-go), and every one of them has to be there.
 {
-  const st = $('stations');
-  for (const [name, x, z] of STATIONS) { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { cam.chase = false; cam.x = x; cam.z = z; cam.yaw = -Math.PI / 2; if (name === 'All') { ui.cam = 'drive'; paintCam(); } }; st.appendChild(b); }
-  const ch = document.createElement('button'); ch.textContent = 'Follow the police car'; ch.onclick = () => { cam.chase = true; ui.cam = 'drive'; paintCam(); }; st.appendChild(ch);
+  const goBtns = new Map<string, HTMLButtonElement>(), subjects = [...document.querySelectorAll<HTMLElement>('#menu section')];
+  const goTo = (s: Station) => {
+    cam.chase = false; cam.x = s[1]; cam.z = s[2]; cam.yaw = -Math.PI / 2; if (Array.isArray(s[3])) { ui.cam = 'close'; [cam.dist, cam.pitch] = s[3]; } else ui.cam = s[3] ?? 'foot'; paintCam();
+    if (BASANTAPUR.stations.includes(s)) BASANTAPUR.open();
+    for (const [n, b] of goBtns) b.classList.toggle('on', n === s[0]);
+    for (const e of subjects) e.classList.toggle('here', e.contains(goBtns.get(s[0])!));
+    $('where').textContent = s[0];
+  };
+  for (const row of document.querySelectorAll<HTMLElement>('[data-go]')) for (const name of row.dataset.go!.split(', ')) {
+    const s = STATIONS.find(q => q[0] === name); if (!s) throw new Error('no such place in the lab: ' + name);
+    const b = document.createElement('button'); b.textContent = name; b.onclick = () => { goTo(s); history.replaceState(null, '', '?go=' + encodeURIComponent(name)); }; row.appendChild(b); goBtns.set(name, b);
+  }
+  const lost = STATIONS.find(s => !goBtns.has(s[0])); if (lost) throw new Error('not on the lab\'s menu: ' + lost[0]);
+  { const b = document.createElement('button'); b.textContent = 'Follow the police car'; b.onclick = () => { cam.chase = true; ui.cam = 'drive'; paintCam(); }; $('chase').appendChild(b); }
+  let shut = 0;
+  const open = (e: HTMLElement | null) => { clearTimeout(shut); for (const q of subjects) q.classList.toggle('open', q === e); };
+  for (const e of subjects) {
+    e.addEventListener('pointerenter', p => { if (p.pointerType === 'mouse') open(e); });
+    e.querySelector('h2')!.addEventListener('click', () => open(e));
+  }
+  $('menu').addEventListener('pointerleave', p => { if (p.pointerType === 'mouse') shut = window.setTimeout(() => { if (document.activeElement?.tagName !== 'SELECT') open(null); }, 350); });
+  $('menu').addEventListener('pointerenter', () => clearTimeout(shut));
+  canvas.addEventListener('pointerdown', () => open(null));
+  // (?go=Buildings opens the lab there: the dev page links to it, and choosing a place on the menu puts it in the address)
+  const go = new URLSearchParams(location.search).get('go'), first = STATIONS.find(s => s[0] === go) ?? STATIONS.find(s => s[0] === 'Animation')!;
+  requestAnimationFrame(() => goTo(first));
 }
-const paintCam = group('cams', [['On foot', 'foot'], ['Driving height', 'drive'], ['Close-up', 'close']], () => ui.cam, v => { ui.cam = v; });
+const paintCam = group('cams', [['On foot', 'foot'], ['Driving height', 'drive'], ['Free', 'close']], () => ui.cam, v => { ui.cam = v; });
 group('sizes', [['Full window', 'full'], ['Phone 844 x 390', 'phone']], () => (ui.phone ? 'phone' : 'full'), v => { ui.phone = v === 'phone'; view.classList.toggle('phone', ui.phone); resize(); });
 group('times', [['Day', 'day'], ['Dusk', 'dusk'], ['Night', 'night']], () => ui.time, v => setTime(v));
-group('shows', [['Old and new', 'both'], ['New only', 'new']], () => (ui.showOld ? 'both' : 'new'), v => { ui.showOld = v === 'both'; for (const o of olds) o.visible = ui.showOld; });
 group('shows', [['Labels', 'on'], ['No labels', 'off']], () => (ui.showLabels ? 'on' : 'off'), v => { ui.showLabels = v === 'on'; });
 group('speeds', [['Full', '1'], ['Quarter', '0.25'], ['Stopped', '0']], () => String(ui.speed), v => { ui.speed = +v; });
 { const b = document.createElement('button'); b.textContent = 'One frame'; b.onclick = () => { ui.step = true; }; $('speeds').appendChild(b); }
 group('smokes', [['Faceted puffs', 'puff'], ['Soft sprites', 'soft']], () => (fx.softSmoke ? 'soft' : 'puff'), v => { fx.softSmoke = v === 'soft'; });
 
-// ------------------------------------------------------------------ names, and arrows to players
-// On screen: a name over the head and a small arrow pointing down at the player. Off screen: an arrow at the
-// edge of the view pointing to where they are, with the name and how far. Two designs to compare: the game's
-// own today (a plain name, a plain triangle at the edge) and a new one.
-let tagStyle: 'new' | 'old' | 'off' = 'new';
-const tagEls = tagged.map(t => {
-  const el = document.createElement('div'); el.className = 'ptag';
-  const hex = '#' + t.color.toString(16).padStart(6, '0');
-  el.innerHTML = `<svg viewBox="-10 -10 20 20"><path d="M9 0 L-6 -7.5 L-2.5 0 L-6 7.5 Z" fill="${hex}" stroke="#0b1320" stroke-width="2" stroke-linejoin="round"/></svg><span style="--c:${hex}"></span>`;
-  $('labels').appendChild(el);
-  return { el, svg: el.firstElementChild as SVGElement, txt: el.lastElementChild as HTMLElement, ph: 0 };
-});
-group('shows', [['Names: new', 'new'], ["today's", 'old'], ['none', 'off']], () => tagStyle, v => { tagStyle = v; });
-// how far away an off-screen player is, said without a number: by the arrow's size, by three bars, or (to compare) by the number
-let distStyle: 'blink' | 'size' | 'bars' | 'number' = 'blink'; // (bars and numbers did not work for the owner: an arrow blinks when its player is close)
-group('dists', [['Blink when close', 'blink'], ['Size', 'size'], ['Bars', 'bars'], ['Number', 'number']], () => distStyle, v => { distStyle = v; });
-const tagV = new THREE.Vector3();
-let tagLast = performance.now(), tagDt = 0;
-function placeTags(w: number, h: number) {
-  const now = performance.now(); tagDt = Math.min(0.1, (now - tagLast) / 1000); tagLast = now;
-  tagged.forEach((t, i) => {
-    const e = tagEls[i], p = t.f.root.position;
-    if (tagStyle === 'off') { e.el.style.display = 'none'; return; }
-    e.el.style.display = ''; e.el.className = 'ptag ' + tagStyle;
-    tagV.set(p.x, p.y + 1.02, p.z).project(camera);
-    let nx = tagV.x, ny = -tagV.y; if (tagV.z > 1) { nx = -nx; ny = -ny; }
-    const mx = 1 - 60 / w, my = 1 - 60 / h, on = Math.abs(nx) < mx && Math.abs(ny) < my && tagV.z < 1;
-    let ang = Math.PI / 2, dist = '', sc = 1, blink = 0;
-    if (!on) {
-      const k = 1 / Math.max(Math.abs(nx) / mx, Math.abs(ny) / my); nx *= k; ny *= k; ang = Math.atan2(ny * h, nx * w);
-      // near is within 12 blocks, far is beyond 26: a near player's arrow is big and solid, a far one's small and faint
-      const d = Math.hypot(p.x - cam.x, p.z - cam.z), near = 1 - clamp((d - 8) / 26, 0, 1);
-      if (tagStyle === 'new') {
-        if (distStyle === 'number') dist = ' ' + Math.round(d);
-        if (distStyle === 'bars') dist = ' ' + (d < 12 ? '\u25B0\u25B0\u25B0' : d < 26 ? '\u25B0\u25B0\u25B1' : '\u25B0\u25B1\u25B1');
-        if (distStyle === 'size') sc = lerp(0.6, 1.4, near);
-        // one plain blink, three times a second, while the player is within 12 blocks; steady otherwise
-        blink = distStyle === 'blink' && d < 12 ? 3 : 0;
-      }
-      e.el.style.opacity = tagStyle === 'new' && distStyle === 'size' ? lerp(0.55, 1, near).toFixed(2) : '1';
-    } else e.el.style.opacity = '1';
-    const x = (nx * 0.5 + 0.5) * w, y = (ny * 0.5 + 0.5) * h - (on ? 6 : 0);
-    e.el.style.left = x.toFixed(1) + 'px'; e.el.style.top = y.toFixed(1) + 'px';
-    e.el.classList.toggle('far', !on);
-    // (the blink is counted here, not left to a style sheet, so its rate can change smoothly without starting over)
-    e.ph = blink > 0 ? (e.ph + blink * tagDt) % 1 : 0;
-    e.svg.style.opacity = blink > 0 && e.ph > 0.55 ? '0.12' : '1';
-    e.svg.style.transform = `translate(-50%, -50%) rotate(${ang}rad) scale(${sc.toFixed(2)})`;
-    // the name sits behind the arrow: above it over a head, and inside the screen at an edge
-    const off = on ? 15 : 24;
-    e.txt.style.transform = `translate(calc(-50% + ${(-Math.cos(ang) * off * (on ? 1 : 1.5)).toFixed(1)}px), calc(-50% + ${(-Math.sin(ang) * off).toFixed(1)}px))`;
-    e.txt.textContent = t.name + dist;
-    e.txt.style.display = tagStyle === 'old' && !on ? 'none' : '';
-    e.svg.style.display = tagStyle === 'old' && on ? 'none' : '';
+// ------------------------------------------------------------------ players' names, and arrows to them: the game's own (render/plates.ts)
+const plates = new Plates($('names')), nameV = new THREE.Vector3();
+group('shows', [['Names', 'on'], ['No names', 'off']], () => (ui.names ? 'on' : 'off'), v => { ui.names = v === 'on'; });
+function placeNames(w: number, h: number) {
+  // (the caption of what is being acted out belongs to the animation; and nobody is pointed to from another part of the lab)
+  $('now').style.display = Math.hypot(cam.x - strip.cx, cam.z - strip.cz) < 9 ? '' : 'none';
+  plates.draw(ui.names ? tagged.filter(t => Math.hypot(t.f.root.position.x - cam.x, t.f.root.position.z - cam.z) < 30).map(t => { const p = t.f.root.position; return { name: t.name, color: t.color, x: p.x, y: p.z, z: p.y }; }) : [], {
+    w, h, x: cam.x, y: cam.z, yaw: cam.yaw,
+    project: (x, y, z, out) => { nameV.set(x, z, y).project(camera); out.x = (nameV.x * 0.5 + 0.5) * w; out.y = (-nameV.y * 0.5 + 0.5) * h; return nameV.z < 1; },
   });
 }
 
@@ -738,15 +652,15 @@ const ITEMS: Item[] = [];
     const d = CARS[v.type];
     ITEMS.push({ group: 'Vehicle', name: v.name, make: () => { const a = v.make(v.color); for (let i = 0; i < 3; i++) a.update(1 / 60, { ...STILL, rotor: 0 }); return a.group; }, sym: v.key !== 'heli',
       // (a tank's gun reaches past its hull, a helicopter's rotor past everything, and a bike is measured without its rider: those sizes are not tested)
-      expect: v.key === 'tank' ? { W: d.wid, top: 0.14 + d.hgt } : v.key === 'heli' ? { top: 0.14 + d.hgt } : ['moto', 'bicycle', 'scooter', 'policebike', 'speedboat', 'dinghy'].includes(v.key) ? { L: d.len } : ['icecream', 'news', 'forklift', 'golfcart'].includes(v.key) ? { L: d.len, W: d.wid } /* (a cone, a dish or a driver's head stands above the roof line) */ : { L: d.len, W: d.wid, top: 0.14 + d.hgt },
+      expect: v.key === 'tank' ? { W: d.wid, top: 0.14 + d.hgt } : v.key === 'heli' ? { top: 0.14 + d.hgt } : ['moto', 'bicycle', 'scooter', 'policebike', 'cyclerickshaw', 'speedboat', 'dinghy'].includes(v.key) ? { L: d.len } : ['icecream', 'news', 'forklift', 'golfcart'].includes(v.key) ? { L: d.len, W: d.wid } /* (a cone, a dish or a driver's head stands above the roof line) */ : { L: d.len, W: d.wid, top: 0.14 + d.hgt },
       note: ({ bus: 'doors on the kerb side', truck: 'exhaust stack on one side', moto: 'exhaust on one side', bicycle: 'chain ring on one side; legs mid-pedal', van: '', heli: 'tail rotor on one side', scooter: '', policebike: 'exhaust on one side', icecream: 'serving hatch on one side', golfcart: 'driver and wheel on one side', speedboat: 'driver and wheel on one side', forklift: '' } as Record<string, string>)[v.key] ?? '' });
   }
   for (const k of ['lamp', 'bin', 'bench', 'hydrant', 'bollard', 'fuel', 'cone', 'crate'] as PropKind[]) ITEMS.push({ group: 'Prop', name: k, make: () => makeProp(k).group, sym: k !== 'bench' && k !== 'crate' && k !== 'fuel', note: k === 'bench' ? 'a back on one side' : '' });
   for (const k of ['picket', 'rail', 'wall', 'mesh'] as FenceKind[]) ITEMS.push({ group: 'Fence', name: k, make: () => makeFence(k, 1.7).group, expect: { L: 1.7, top: FENCE_H } });
   for (const k of ['round', 'palm'] as const) ITEMS.push({ group: 'Tree', name: k, make: () => makeTree(k).group });
-  for (const k of BUILDING_KINDS) for (const seed of buildingSeeds(k, STYLES[k].length)) ITEMS.push({ group: 'Building', name: BUILDING_NAMES[k] + ', ' + STYLES[k][seed % STYLES[k].length], make: () => makeBuilding(k, seed).group, note: 'a front and a back' });
+  for (const p of SAMPLES) ITEMS.push({ group: 'Building', name: p.name, make: () => makeSample(p).group, note: 'a front and a back' });
+  for (const k of UNBUILT) STYLES[k].forEach((st, i) => ITEMS.push({ group: 'Not in the game', name: UNBUILT_NAMES[k] + ', ' + st, make: () => makeUnbuilt(k, STYLES[k].length * 3 + i).group, note: 'a front and a back' }));
   ITEMS.push(...EXTRA.items);
-  if (buildingItem) ITEMS.push({ group: 'Street', name: 'building', make: buildingItem, note: 'door and shop front on one face' });
   let page = 0, big = false;
   const over = document.createElement('div'); over.id = 'sheet'; over.style.display = 'none'; document.body.appendChild(over);
   const show = () => {
@@ -759,7 +673,7 @@ const ITEMS: Item[] = [];
     const note = document.createElement('span'); note.textContent = '  Each item alone, flat from the side, the front and above. Dark line: the ground. Orange line: its middle.'; bar.appendChild(note);
     over.append(bar, r.canvas); over.style.display = '';
   };
-  const b = document.createElement('button'); b.textContent = 'Check every item'; b.onclick = () => { page = 0; big = false; show(); }; $('propb').appendChild(b);
+  const b = document.createElement('button'); b.textContent = 'Check every item'; b.onclick = () => { page = 0; big = false; show(); }; $('checks').appendChild(b);
   (window as any).__audit = { ITEMS, check, show: (p: number, b = false) => { page = p; big = b; show(); }, all: () => ITEMS.map(it => ({ name: it.group + ': ' + it.name, note: it.note ?? '', problems: check(it, it.make()) })) };
 }
 
@@ -771,9 +685,9 @@ function frame(now: number) {
   const real = Math.min(0.05, (now - last) / 1000); last = now;
   let dt = real * ui.speed;
   if (ui.step) { dt = 1 / 60; ui.step = false; }
-  const pan = 9 * real, fxv = Math.cos(cam.yaw), fzv = Math.sin(cam.yaw);
+  const pan = 9 * real * (ui.cam === 'close' ? Math.max(1, cam.dist / 14) : 1), fxv = Math.cos(cam.yaw), fzv = Math.sin(cam.yaw);
   const mv = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0), sd = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-  if (mv || sd) { cam.chase = false; cam.x += (fxv * mv - fzv * sd) * pan; cam.z += (fzv * mv + fxv * sd) * pan; }
+  if (mv || sd) { cam.chase = false; $('where').textContent = 'Looking round'; cam.x += (fxv * mv - fzv * sd) * pan; cam.z += (fzv * mv + fxv * sd) * pan; }
   if (dt > 0) {
     time += dt;
     for (const f of ticks.slice()) f(dt, time);
@@ -784,13 +698,17 @@ function frame(now: number) {
   three.render(scene, camera);
   // names over things
   const w = view.clientWidth, h = view.clientHeight;
+  const wide = ui.cam === 'close' && cam.dist > 60, put: [number, number, number][] = [];   // (from far off, a caption that would lie over one before it is left out)
   for (const l of labels) {
     proj.set(l.x, l.y, l.z).project(camera);
-    const show = ui.showLabels && proj.z < 1 && (!l.old || ui.showOld) && Math.abs(proj.x) < 1.05 && Math.abs(proj.y) < 1.05;
+    // (a caption is read from near by; a heading from anywhere)
+    const near = l.head || Math.max(Math.abs(l.x - cam.x), Math.abs(l.z - cam.z)) < (ui.cam === 'drive' ? 26 : ui.cam === 'close' ? clamp(cam.dist, 13, 120) : 13);
+    let show = ui.showLabels && near && proj.z < 1 && Math.abs(proj.x) < 1.05 && Math.abs(proj.y) < 1.05;
+    if (show && wide) { const x = (proj.x * 0.5 + 0.5) * w, y = (-proj.y * 0.5 + 0.5) * h, half = (l.el.textContent!.length * 8 + 14) / 2; if (put.some(([a, b, c]) => Math.abs(a - x) < c + half && Math.abs(b - y) < 22)) show = false; else put.push([x, y, half]); }
     l.el.style.display = show ? '' : 'none';
     if (show) { l.el.style.left = ((proj.x * 0.5 + 0.5) * w).toFixed(1) + 'px'; l.el.style.top = ((-proj.y * 0.5 + 0.5) * h).toFixed(1) + 'px'; }
   }
-  placeTags(w, h);
+  placeNames(w, h);
   frames++; fpsT += real;
   if (fpsT > 0.5) {
     fps = Math.round(frames / fpsT); frames = 0; fpsT = 0;

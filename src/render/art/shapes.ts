@@ -1,7 +1,8 @@
-// The pieces everything in the new art is made of (docs/ART_DIRECTION.md section 4): a box, a
+// The pieces everything in the new art is made of (docs/archive/ART_DIRECTION.md section 4): a box, a
 // tapered box, and a short prism of 6 or 8 sides. A Build gathers many coloured pieces into one
 // mesh with a colour at each corner, so a whole car body or a whole prop is drawn in one go.
 import * as THREE from 'three';
+import { settle } from './settle';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const LUMP = new THREE.IcosahedronGeometry(0.5, 0);
@@ -85,7 +86,55 @@ export class Build {
   /** A faceted lump, d across and h high: tree tops and shrubs. */
   lump(d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(LUMP, d, h, d, x, y, z, color, o); }
 
+  /**
+   * Cut a hole in everything gathered so far. The hole runs across (along z), from `z` outwards on both sides, and its outline seen from the
+   * side is the space inside `sides`: each is a direction (x, y) and how far out along it the hole reaches. Whatever is within it is taken away;
+   * a face that is partly within is trimmed. `ox`, `oy`, `oz`: where the middle of this Build will stand, if not at the vehicle's own.
+   */
+  cut(sides: [number, number, number][], z: number, ox = 0, oy = 0, oz = 0) {
+    type C = [number, number, number];
+    const pos: number[] = [], col: number[] = [], pieces: number[] = [];
+    const split = (p: C[], f: (c: C) => number): [C[], C[]] => {
+      const out: C[] = [], within: C[] = [];
+      p.forEach((a, i) => {
+        const b = p[(i + 1) % p.length], fa = f(a), fb = f(b);
+        if (fa >= 0) out.push(a); if (fa <= 0) within.push(a);
+        if ((fa > 0 && fb < 0) || (fa < 0 && fb > 0)) { const k = fa / (fa - fb), m: C = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; out.push(m); within.push(m); }
+      });
+      return [out, within];
+    };
+    const area = (p: C[]) => { let x = 0, y = 0, w = 0; for (let i = 1; i + 1 < p.length; i++) { const u = [0, 1, 2].map(k => p[i][k] - p[0][k]), v = [0, 1, 2].map(k => p[i + 1][k] - p[0][k]); x += u[1] * v[2] - u[2] * v[1]; y += u[2] * v[0] - u[0] * v[2]; w += u[0] * v[1] - u[1] * v[0]; } return Math.hypot(x, y, w) / 2; };
+    for (let q = 0; q < this.pieces.length; q += 2) {
+      const from = pos.length / 3;
+      for (let i = this.pieces[q] * 3; i < (this.pieces[q] + this.pieces[q + 1]) * 3; i += 9) {
+        let left: C[][] = [[0, 3, 6].map(k => [this.pos[i + k], this.pos[i + k + 1], this.pos[i + k + 2]] as C)];
+        for (const e of [-1, 1]) left = left.flatMap(t => {
+          const kept: C[][] = []; let p = t;
+          for (const f of [(c: C) => z - e * (c[2] + oz), ...sides.map(([x, y, d]) => (c: C) => (c[0] + ox) * x + (c[1] + oy) * y - d)]) { const [out, within] = split(p, f); if (out.length > 2 && area(out) > 1e-8) kept.push(out); p = within; if (p.length < 3 || area(p) < 1e-8) return [t]; }
+          return kept;
+        });
+        for (const p of left) for (let k = 1; k + 1 < p.length; k++) { pos.push(...p[0], ...p[k], ...p[k + 1]); for (let j = 0; j < 3; j++) col.push(this.col[i], this.col[i + 1], this.col[i + 2]); }
+      }
+      if (pos.length / 3 > from) pieces.push(from, pos.length / 3 - from);
+    }
+    this.pos = pos; this.col = col; this.pieces = pieces; this.tris = pos.length / 9;
+    return this;
+  }
+
+  /** Take in everything another Build has gathered, `k` times its size, its nought at x, y, z. */
+  absorb(o: Build, k: number, x: number, y: number, z: number) {
+    const at = this.pos.length / 3; for (let i = 0; i < o.pos.length; i += 3) this.pos.push(o.pos[i] * k + x, o.pos[i + 1] * k + y, o.pos[i + 2] * k + z);
+    for (const c of o.col) this.col.push(c); for (let i = 0; i < o.pieces.length; i += 2) this.pieces.push(o.pieces[i] + at, o.pieces[i + 1]); this.tris += o.tris; return this;
+  }
+  /** A single flat three-cornered face, seen from the side on which its corners run anticlockwise. */
+  tri(a: number[], b: number[], c: number[], color: number, tone = 1) {
+    this.c.setHex(color).multiplyScalar(tone); this.pieces.push(this.pos.length / 3, 3); this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    for (let i = 0; i < 3; i++) this.col.push(this.c.r, this.c.g, this.c.b);
+    this.tris++; return this;
+  }
+
   geometry(): THREE.BufferGeometry {
+    settle(this.pos, this.col, this.pieces); // (no two faces in one plane: they would flicker)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));

@@ -2,7 +2,6 @@
 // Static measures (size, spawns, pickups, open runs) and bot matches watched for where the
 // fighting is, how long it takes to find, and what is never used. See docs/LEVEL_DESIGN.md.
 import { RECIPES } from '../maps/index';
-import { wheel } from '../maps/wheel';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK, MOVE, Mode } from '../src/sim/defs';
@@ -13,8 +12,7 @@ const id = process.argv[2] ?? 'saltmarsh';
 const seats = Number(process.argv[3] ?? 8);
 const mins = Number(process.argv[4] ?? 10);
 const mode = (process.argv[5] ?? 'dm') as Mode;
-// ("wheel:<land>" is the bare shape of new Saltmarsh at that size: maps/wheel.ts)
-const r = id.startsWith('wheel:') ? { title: id, build: () => wheel(Number(id.slice(6))) } : RECIPES.find(x => x.id === id)!;
+const r = RECIPES.find(x => x.id === id)!;
 const bytes = encodeMap(r.title, r.build());
 const built0 = r.build();
 const map0 = decodeMap(bytes);

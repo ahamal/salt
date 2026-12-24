@@ -271,7 +271,7 @@ HUD (src/render/hud.ts):
 | Item | Detail | Where |
 |---|---|---|
 | Block | 1 × 1 × 1; a level is 1 block high | src/sim/world.ts:1-2 |
-| Map size | per map; saltmarsh, miami and kathmandu are 192 × 192 with ground level 3; kathmandu has 20 levels | maps/saltmarsh.ts:12, maps/kathmandu.ts:30 |
+| Map size | per map; saltmarsh and miami are 192 × 192 with ground level 3; kyard is 88 × 88 with 18 levels | maps/saltmarsh.ts:12, maps/kyard.ts |
 | Cube | full block | world.ts:9 |
 | Ramps | full (rise 1 per block), half (Lo and Hi, rise 0.5) | world.ts:11-14 |
 | Slab | half height: kerbs, docks, the water surface | world.ts:16 |

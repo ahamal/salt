@@ -153,7 +153,7 @@ export function fireHeli(sim: Sim, c: Char, car: Car, def: CarDef) {
     const sc = off * 10 + d * 0.3 + weight;
     if (sc < bs) { bs = sc; best = t; th = lift; }
   };
-  for (const o of sim.chars) { if (o.dead || o.car >= 0 || o.id === c.id || o.invisT > 0 || o.kind === KIND_PED) continue; tryT(o, 0.45, o.kind === KIND_PLAYER ? 0 : 1); }
+  for (const o of sim.chars) { if (o.dead || o.car >= 0 || o.id === c.id || o.kind === KIND_PED) continue; tryT(o, 0.45, o.kind === KIND_PLAYER ? 0 : 1); }
   for (const o of sim.cars) { if (o.dead || o === car || o.sinkT > 0 || driverPlayer(sim, o) < 0) continue; tryT(o, 0.3, 0.5); }
   let ang = aim, slope: number;
   const sp = 26;

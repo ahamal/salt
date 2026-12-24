@@ -1,12 +1,13 @@
 // Builds static Three.js meshes for the block world.
 // Sim (x, y, z-up) maps to Three (x, z, y): Three's Y axis is height.
 import * as THREE from 'three';
-import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp, isDiag, solidTop, inSolid, TOP_FLAT, TOP_PLANE, TOP_DOME, TOP_TENT } from '../sim/world';
+import { World, Shape, Mat, Edge, EDGE_H, DIRX, DIRY, rampT, rampDir, isRamp, isDiag, solidTop, inSolid, TOP_FLAT, TOP_PLANE, TOP_DOME, TOP_TENT, PLAIN } from '../sim/world';
 import type { Ev } from '../sim/defs';
 import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
 import { lightGreen, sigDir, LanePt } from '../sim/lanes';
 import { buildDeco } from './deco';
+import { settleAll } from './art/settle';
 import { buildBlocks, BlockSkins } from './blocks';
 import { makeTree } from './art/props';
 import { makeTrafficLight, makeEdge, EdgeKind } from './art/street';
@@ -27,6 +28,7 @@ const TOP: Record<number, number> = {
 const WHITE = new THREE.Color(0xffffff);
 const EDGE_COLOR = [0, 0xb8bec4, 0x8a6b45, 0x24282d, 0x8d8f92, 0xd9a514, 0x5b4630];
 
+const PLAIN_HEX = Object.values(PLAIN).map(p => p[1]);
 export function matColor(m: number, tint: number, top: boolean): number {
   if (m === Mat.Wall) {
     const c = new THREE.Color(BUILDING[tint % BUILDING.length]);
@@ -38,12 +40,12 @@ export function matColor(m: number, tint: number, top: boolean): number {
     if (top) c.multiplyScalar(0.8);
     return c.getHex();
   }
-  const c = new THREE.Color(TOP[m] ?? 0x888888);
+  const c = new THREE.Color(m === Mat.Plain ? PLAIN_HEX[tint] : TOP[m] ?? 0x888888);
   if (!top) c.multiplyScalar(m === Mat.Road || m === Mat.Pavement || m === Mat.Parking ? 0.8 : 0.7);
   return c.getHex();
 }
 
-class Builder {
+export class Builder {
   pos: number[] = [];
   nor: number[] = [];
   col: number[] = [];
@@ -306,6 +308,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
     }
   }
 
+  for (const i of under) gnd.beneath.add(i);
+
   // what the ground near a cell is paved in, leaving out roads and pavements themselves: the nearest such cell, looking further out ring by ring
   const nearMat = new Map<number, number>();
   const groundNear = (x: number, y: number): number => {
@@ -363,10 +367,11 @@ export function buildWorld(map: GameMap): WorldMeshes {
             if (d === 0) { y1 = y + 1 - a; y0 = y + 1 - b; } else if (d === 2) { y0 = y + a; y1 = y + b; }
             else if (d === 1) { x0 = x + a; x1 = x + b; } else { x1 = x + 1 - a; x0 = x + 1 - b; }
             flat.quad([[x0, y0, hgt], [x0, y1, hgt], [x1, y1, hgt], [x1, y0, hgt]], top);
-            flat.quad([[x1, y0, hgt], [x1, y0, l], [x0, y0, l], [x0, y0, hgt]], side);
-            flat.quad([[x1, y1, hgt], [x1, y1, l], [x1, y0, l], [x1, y0, hgt]], side);
-            flat.quad([[x0, y1, hgt], [x0, y1, l], [x1, y1, l], [x1, y1, hgt]], side);
-            flat.quad([[x0, y0, hgt], [x0, y0, l], [x0, y1, l], [x0, y1, hgt]], side);
+            // (a side that stands against a solid block is not drawn: nobody sees it, and it would lie in one plane with the block's own face)
+            if (y0 > y || !cube(x, y - 1, l)) flat.quad([[x1, y0, hgt], [x1, y0, l], [x0, y0, l], [x0, y0, hgt]], side);
+            if (x1 < x + 1 || !cube(x + 1, y, l)) flat.quad([[x1, y1, hgt], [x1, y1, l], [x1, y0, l], [x1, y0, hgt]], side);
+            if (y1 < y + 1 || !cube(x, y + 1, l)) flat.quad([[x0, y1, hgt], [x0, y1, l], [x1, y1, l], [x1, y1, hgt]], side);
+            if (x0 > x || !cube(x - 1, y, l)) flat.quad([[x0, y0, hgt], [x0, y0, l], [x0, y1, l], [x0, y1, hgt]], side);
           }
           continue;
         }
@@ -413,7 +418,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
           flat.quad([[x, y, h(0, 0)], [x, y + 1, h(0, 1)], [x + 1, y + 1, h(1, 1)], [x + 1, y, h(1, 0)]], top);
           for (const sd of SIDE) {
             const ha = h(sd.a[0], sd.a[1]), hb = h(sd.b[0], sd.b[1]);
-            if (ha - l < 0.01 && hb - l < 0.01) continue;
+            if (ha - l < 0.01 && hb - l < 0.01 || cube(x + sd.dx, y + sd.dy, l)) continue;
             const ax = x + sd.a[0], ay = y + sd.a[1], bx = x + sd.b[0], by = y + sd.b[1];
             flat.quad([[ax, ay, ha], [ax, ay, l], [bx, by, l], [bx, by, hb]], side);
           }
@@ -488,6 +493,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
     for (const s of w.solids) {
       // (a tree's trunk: the tree is drawn where it stands, not the post that stops you)
       if (s.mat === Mat.Tree) { trees.push({ x: s.px.reduce((a, b) => a + b, 0) / s.px.length, y: s.py.reduce((a, b) => a + b, 0) / s.py.length, z: s.z0 }); continue; }
+      if (s.skinned) continue; // (render/houses.ts)
       const n = s.px.length, sideC = matColor(s.mat, s.tint, false);
       const up = s.z1 - G;
       col.setHex(matColor(s.mat, s.tint, true)); if (up > 0 && s.top === TOP_FLAT) col.multiplyScalar(Math.min(1.3, 0.9 + up * 0.05));
@@ -506,7 +512,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
             const h0 = solidTop(s, x0, y0), h1 = solidTop(s, x1, y1);
             const qx = (x0 + x1) / 2 + (ey / L) * 0.03, qy = (y0 + y1) / 2 - (ex / L) * 0.03;
             const ft = w.inb(Math.floor(qx), Math.floor(qy)) ? Math.max(s.z0, w.surface(qx, qy, Math.max(h0, h1) + 0.01)) : s.z0;
-            if (ft >= Math.max(h0, h1) - 0.01) continue;
+            if (ft >= (h0 + h1) / 2 - 0.02) continue; // (judged at the middle, where ft was taken: where two roofs meet along a hip there is no side to see)
             flat.quad([[x1, y1, Math.max(h1, ft)], [x1, y1, ft], [x0, y0, ft], [x0, y0, Math.max(h0, ft)]], sideC);
           }
           continue;
@@ -538,6 +544,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
         for (let k = 1; k < n - 1; k++) {
           const ha = solidTop(s, s.px[k + 1], s.py[k + 1]), hb = solidTop(s, s.px[k], s.py[k]);
           if (Math.max(h0, ha, hb) <= s.z0 + 0.002) continue; // lying on the ground it stands on
+          if (Math.abs((s.px[k] - s.px[0]) * (s.py[k + 1] - s.py[0]) - (s.py[k] - s.py[0]) * (s.px[k + 1] - s.px[0])) < 1e-3) continue; // three corners in a line: no top at all, only a sliver standing in the side
           flat.quad([[s.px[0], s.py[0], h0], [s.px[k + 1], s.py[k + 1], ha], [s.px[k], s.py[k], hb], [s.px[k], s.py[k], hb]], topC);
         }
       }
@@ -603,7 +610,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
     roadMesh.receiveShadow = true;
     group.add(roadMesh);
   }
-  buildDeco(w, group);
+  const moveDeco = buildDeco(w, group);
   if (skins) group.add(skins.group);
   if (!smooth.empty) {
     const smoothMesh = smooth.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true));
@@ -749,7 +756,8 @@ export function buildWorld(map: GameMap): WorldMeshes {
   // out of view cost nothing.
   const LAB_EDGE: Record<number, EdgeKind> = { [Edge.Rail]: 'rail', [Edge.Fence]: 'fence', [Edge.IronFence]: 'iron', [Edge.Wall]: 'wall', [Edge.Ladder]: 'ladder', [Edge.Posts]: 'posts', [Edge.Low]: 'low', [RAILING]: 'railing' };
   /** How far each stands in from the line between two cells, so that it is wholly on its own side. */
-  const LAB_INSET: Record<number, number> = { [Edge.Rail]: 0.47, [Edge.Fence]: 0.45, [Edge.IronFence]: 0.47, [Edge.Wall]: 0.37, [Edge.Ladder]: 0.47, [Edge.Posts]: 0.39, [Edge.Low]: 0.38, [RAILING]: 0.47 };
+  const LAB_INSET: Record<number, number> = { // (each a hair further in than whatever is drawn on the wall behind it, or on the cell's own edge)
+    [Edge.Rail]: 0.459, [Edge.Fence]: 0.445, [Edge.IronFence]: 0.4635, [Edge.Wall]: 0.365, [Edge.Ladder]: 0.39, [Edge.Posts]: 0.385, [Edge.Low]: 0.3745, [RAILING]: 0.4635 };
   const PATCH = 48;
   const edgeAt = new Map<number, { mesh: THREE.InstancedMesh; i: number }>();
   const ecol = new THREE.Color();
@@ -782,7 +790,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
         // the model runs along its own x and faces along its own z: its face is turned out of the cell,
         // and a ladder (which stands side on, its hooks towards -x) has its hooks towards the wall it climbs
         const nx = DIRX[e.d], nz = DIRY[e.d], inset = LAB_INSET[e.t];
-        const cx = e.x + 0.5 + nx * inset, cz = e.y + 0.5 + nz * inset, cy = e.l + (hA + hB) / 2;
+        const cx = e.x + 0.5 + nx * inset, cz = e.y + 0.5 + nz * inset, cy = e.l + (hA + hB) / 2 + (alongX ? 0 : 0.005); // (where two meet at a corner, one is a hair higher)
         if (e.t === Edge.Ladder) m4.set(-nx, 0, nz, cx, 0, 1, 0, cy, -nz, 0, -nx, cz, 0, 0, 0, 1);
         else { const tx = nz, tz = -nx, up = rise * (alongX ? tx : tz); m4.set(tx, 0, nx, cx, up, 1, 0, cy, tz, 0, nz, cz, 0, 0, 0, 1); }
       } else {
@@ -826,6 +834,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
   const update = (time: number) => {
     if (skins) skins.update(time);
     gnd.update(time);
+    moveDeco(time);
     const sec = Math.floor(time * 2);
     if (sec === lastSec) return;
     lastSec = sec;
@@ -839,6 +848,7 @@ export function buildWorld(map: GameMap): WorldMeshes {
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
   };
   update(0);
+  settleAll(group); // (everything is in it: no two surfaces of the whole map in one plane)
   return { cut, group, water, lights, lightInfo, update, onBreak, mend, blocks: skins };
 }
 

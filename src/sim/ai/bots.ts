@@ -97,7 +97,6 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     const qc = sim.playerChar(q);
     if (!qc) continue;
     let d = Math.hypot(qc.x - c.x, qc.y - c.y);
-    if (qc.invisT > 0 && d > 4) continue;
     if (tag && !isIt) { if (q.idx !== sim.it) continue; }
     else if (qc.invulnT > 0) d += 14;
     if (d < bd) { bd = d; tgt = q.idx; }
@@ -322,7 +321,7 @@ function engage(sim: Sim, c: Char, b: Brain, tc: Char, skill: { err: number; rea
   // somebody in a helicopter is shot at through the air: any height, as long as nothing is in the way
   const heli = sim.aloof(tc);
   const visible = heli ? d < 13 && sim.los3(c.x, c.y, c.z + 0.6, tc.x, tc.y, tc.z + 0.4)
-    : d < 11 && sim.sees(c.x, c.y, c.z, tc.x, tc.y, tc.z) && !(tc.invisT > 0 && d > 4);
+    : d < 11 && sim.sees(c.x, c.y, c.z, tc.x, tc.y, tc.z);
   if (!visible || !sim.canAttack(c)) { b.hadLos = false; return false; }
   // A tank shrugs off anything but explosives: with nothing of the kind to hand, the thing
   // to do is get to it and drag the driver out (see the hunt), not stand and plink at it.
@@ -598,7 +597,7 @@ export function botsStep(sim: Sim) {
       // sprint to close distance or get away; never while lining up a shot
       const tc2 = b.tgt >= 0 ? sim.playerChar(sim.players[b.tgt]) : null;
       const far = tc2 ? Math.hypot(tc2.x - c.x, tc2.y - c.y) > 6 : true;
-      inp.sprint = !inp.fire && (b.goal === 'flee' || b.carId >= 0 || (far && c.stamina > 0.3));
+      inp.sprint = !inp.fire && (b.goal === 'flee' || b.carId >= 0 || far);
       // (a running jump between roofs is run at, whatever else; lining up for one is not)
       if (b.walk.jm === 2) inp.sprint = true; else if (b.walk.jm === 1) inp.sprint = false;
       // roll out of fire, or sideways when hit by something we can see

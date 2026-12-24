@@ -8,7 +8,7 @@
 //   GET  /sig/<code>[?key=]      the introductions relay for such a match (see src/net/p2p.ts)
 // Each match is one Durable Object (MatchRoom) holding a MatchServer; one more (Lobby) keeps
 // the list of open matches. Everything else is the built game, served as static files.
-// See docs/MASTERPLAN.md part 5.1 and docs/NETCODE.md.
+// See docs/archive/MASTERPLAN.md part 5.1 and docs/ONLINE.md.
 //
 // This file is bundled by Wrangler, not type-checked with the rest (it needs Cloudflare's
 // own types): the few platform things it uses are declared loosely just below.
@@ -17,13 +17,14 @@ import { DurableObject } from 'cloudflare:workers';
 import { decodeMap } from '../src/map/format';
 import { MatchServer, MatchSettings } from '../src/net/server';
 import { LobbyList, makeCode, validCode, cleanSettings } from '../src/net/lobby';
+import { OFFERED } from '../maps/offered';
 import type { Conn } from '../src/net/transport';
 
 declare const WebSocketPair: { new(): { 0: any; 1: any } };
 interface Env { ASSETS: { fetch(req: Request | string): Promise<Response> }; MATCH: any; LOBBY: any; SIGNAL: any }
 
 /** The maps a match may be played on. */
-const MAPS = ['saltmarsh2', 'saltmarsh', 'miami']; // (Kathmandu is put away for now: maps/kathmandu.ts is marked hidden)
+const MAPS = OFFERED;
 const MAX_MATCHES = 200;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'cache-control': 'no-store' } });
 const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;

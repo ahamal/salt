@@ -1,5 +1,5 @@
-// The rest of the shared artwork for the lab (docs/ART_REMAINING.md sections 3 to 12): laid out
-// in yards to the east of the first stage, one yard to a block of work, each with a station.
+// The rest of the shared artwork for the lab, laid out in yards to the east of the stage, each with a station: people, what they carry
+// and what they do in one street of yards; the city itself (streets, ground, plants, shore, places) in the next.
 import * as THREE from 'three';
 import { Build } from '../render/art/shapes';
 import { PAL } from '../render/art/palette';
@@ -15,13 +15,13 @@ import { STREET, Thing, makeTrafficLight, makeBroken } from '../render/art/stree
 import { SURFACES, makeSwatch, makeJunction, makeStairs, makeRamp, makeMound, makeBend, makeBridge, makeConifer, makeShrub, makeFlowerBed, makeBeach, makePier, makePool, makeCanal, makeMarina, makeHorizon } from '../render/art/ground';
 import { makeTree } from '../render/art/props';
 import { PLACES, makeBeachSet } from '../render/art/places';
-import { toggleHud } from './hudlab';
+import { makeUnbuilt, UNBUILT, UNBUILT_NAMES, STYLES } from '../render/art/buildings';
 import type { Item } from './audit';
 
 export interface LabApi {
   scene: THREE.Scene; fx: FX;
   place<T extends THREE.Object3D>(o: T, x: number, z: number, h?: number, y?: number): T;
-  label(text: string, x: number, z: number, kind?: '' | 'old' | 'head', y?: number, follow?: THREE.Object3D): void;
+  label(text: string, x: number, z: number, kind?: '' | 'head', y?: number): void;
   count(n: number): void;
   ticks: ((dt: number, t: number) => void)[];
   figure(look: Look, x: number, z: number, h?: number, ring?: boolean): Figure;
@@ -31,11 +31,17 @@ export interface LabApi {
   button(row: string, text: string, fn: () => void): HTMLButtonElement;
 }
 
-const X0 = 30, W = 46, CX = X0 + W / 2;
+const W = 46;
+
+/** Somebody as the game would dress them: what they are (KIND_), their role in the city if they have one, their colour, a number of their own. */
+export const fake = (kind: number, role: number | null, color: number, id: number, swat = false) => lookFor({ id, kind, color, player: 0, swat, ai: role === null ? null : { role, skin: PAL.skin[id % PAL.skin.length] } } as any);
 
 export function addExtras(L: LabApi): { stations: [string, number, number][]; items: Item[] } {
   const stations: [string, number, number][] = [], items: Item[] = [];
   const ground = new Build();
+  /** One street of yards, from X0 eastwards: those named, in the order they are written below. */
+  const street = (X0: number, want: string[]) => {
+  const CX = X0 + W / 2;
   let cursor = -17;
   /** A new yard: a slab of ground with a heading and a station. Returns the z of its near edge and its far edge. */
   const yard = (name: string, head: string, depth: number, color: number = PAL.pavement) => {
@@ -45,13 +51,12 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     return { z0, z1: z0 + depth, mid: z0 + depth / 2 };
   };
   const person = (look: Look, set?: (s: FigState) => void, frames = 40) => () => { const f = new Figure(look); f.calm = true; if (set) set(f.s); f.update(0); for (let i = 0; i < frames; i++) f.update(1 / 60); return f.root; };
-  const fake = (kind: number, role: number | null, color: number, id: number, swat = false) => lookFor({ id, kind, color, player: 0, swat, ai: role === null ? null : { role, skin: PAL.skin[id % PAL.skin.length] } } as any);
 
   /** Lay things out in rows across a yard, each with its name under it and an entry on the check sheet. */
   const rows = (things: Thing[], z0: number, rowDepth = 3.2, facing = Math.PI / 2) => {
     let x = X0 + 2, z = z0;
     for (const t of things) {
-      const wd = (t.wide ?? 1) + 1.5;
+      const wd = Math.max((t.wide ?? 1) + 1.5, t.name.length * 0.24 + 0.5); // (room for its name)
       if (x + wd > X0 + W - 1) { x = X0 + 2; z += rowDepth; }
       const o = t.make(); L.place(o, x + wd / 2, z, facing); L.label(t.name, x + wd / 2, z + 1.1);
       items.push({ group: t.group, name: t.name, make: t.make, sym: t.sym, expect: t.expect, note: t.note, loose: t.loose });
@@ -62,8 +67,8 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   const groupOf = (list: Thing[], g: string) => list.filter(t => t.group === g);
 
   // ---------------------------------------------------------------- 3. pictures, pickups, the two new weapons
-  {
-    const y = yard('Pickups', 'PICKUPS: a box with the thing\'s picture on it. The same pictures go on the weapon panel.', 9);
+  if (want.includes('Pickups')) {
+    const y = yard('Pickups', 'PICKUPS: the thing itself over its crate. The same things are drawn as pictures for the display.', 9);
     const types = Object.keys(PICKUP_PIC).map(Number);
     types.forEach((t, i) => {
       const x = X0 + 3 + i * 2.6, z = y.z0 + 3, p = makePickup(t);
@@ -82,7 +87,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     const over = document.createElement('div'); over.id = 'pics';
     over.style.cssText = 'display:none;position:fixed;inset:0;z-index:60;background:#0b1320;overflow:auto;padding:16px;font:12px ui-monospace,monospace;color:#f3efe6';
     document.body.appendChild(over);
-    L.button('propb', 'Pictures', () => {
+    L.button('pictures', 'Show them all', () => {
       over.innerHTML = ''; over.style.display = '';
       const close = document.createElement('button'); close.textContent = 'Close'; close.onclick = () => { over.style.display = 'none'; }; over.appendChild(close);
       const note = document.createElement('span'); note.textContent = '  One set of pictures: at 128, 48 and 24 pixels, on dark and on light.'; over.appendChild(note);
@@ -97,7 +102,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   }
 
   // ---------------------------------------------------------------- 4. people: everybody, and the poses that were missing
-  {
+  if (want.includes('Line-up')) {
     const y = yard('Line-up', 'EVERYBODY: the player, the police, and the 23 kinds of people, dressed as the game dresses them', 12);
     const all: [string, Look][] = [['Player', fake(KIND_PLAYER, null, 0xffd23f, 1)], ['Officer', fake(KIND_COP, null, 0x1f4fd8, 2)], ['Tactical officer', fake(KIND_COP, null, 0x1f4fd8, 4, true)]];
     PEOPLE.forEach((p, r) => all.push([p.name, fake(KIND_PED, r, p.shirts[r % p.shirts.length], 5 + r * 3)]));
@@ -109,7 +114,6 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     });
     // the poses
     const P: [string, Look, (s: FigState, t: number) => void, number?][] = [
-      ['Winded', fake(KIND_PLAYER, null, 0xff5e5b, 6), s => { s.act = 'winded'; s.speed = 1.6; }],
       ['Long fall', fake(KIND_PLAYER, null, 0x7bd389, 7), s => { s.air = true; s.fallV = 7; }, 1.2],
       ['On a ladder', fake(KIND_PLAYER, null, 0xc77dff, 8), s => { s.act = 'ladder'; }, 0.4],
       ['Climbing out of water', fake(KIND_PLAYER, null, 0x3ec1d3, 9), s => { s.act = 'mantle'; }],
@@ -143,7 +147,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   }
 
   // ---------------------------------------------------------------- 5. things in flight, and what a car can carry
-  {
+  if (want.includes('Projectiles')) {
     const y = yard('Projectiles', 'IN FLIGHT, AND ON A CAR: rocket, shell, grenade, molotov; mine, oil, the car gun', 9, PAL.road);
     (['rocket', 'shell', 'grenade', 'molotov'] as ShotKind[]).forEach((k, i) => {
       const x = X0 + 3 + i * 2.6, z = y.z0 + 3, m = makeShot(k), tumble = k === 'grenade' || k === 'molotov';
@@ -167,8 +171,8 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   }
 
   // ---------------------------------------------------------------- 6. the street: more props, the edges, and things broken
-  {
-    const y = yard('Street 2', 'STREET FURNITURE, EDGES, AND THINGS BROKEN', 22);
+  if (want.includes('Street furniture')) {
+    const y = yard('Street furniture', 'STREET FURNITURE, EDGES, AND THINGS BROKEN', 22);
     let z = rows(groupOf(STREET, 'Prop'), y.z0 + 3.2, 4.4);
     z = rows(groupOf(STREET, 'Edge'), z, 3.2, 0);
     rows(groupOf(STREET, 'Broken'), z, 3.2, 0);
@@ -179,7 +183,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   }
 
   // ---------------------------------------------------------------- 7. the ground
-  {
+  if (want.includes('Ground')) {
     const y = yard('Ground', 'EVERY SURFACE: each with somebody standing on it', 17, 0x2b2d31);
     SURFACES.forEach((sf, i) => {
       const x = X0 + 3 + (i % 9) * 4.9, z = y.z0 + 4 + Math.floor(i / 9) * 4.6, g = makeSwatch(sf);
@@ -188,7 +192,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
       items.push({ group: 'Ground', name: sf.name, make: () => { const q = makeSwatch(sf); q.position.y = sf.pattern === 'ribs' ? 0 : sf.pattern === 'grate' ? 0.54 : 0.3; const w = new THREE.Group(); w.add(q); return w; }, sym: false, note: 'a sample square' });
     });
   }
-  {
+  if (want.includes('Junction')) {
     const y = yard('Junction', 'A JUNCTION: kerbs, crossings, stop lines, arrows, bays, kerb paint, covers, lights', 24, PAL.pavement);
     const jx = CX, jz = y.mid + 0.6, J = makeJunction(4, 9); L.place(J, jx, jz, 0, 0.01);
     // (each stands on a corner with its arm reaching over the road that arrives beside it)
@@ -201,7 +205,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     STREET.filter(t => t.name === 'Manhole cover' || t.name === 'Drain').forEach((t, i) => L.place(t.make(), jx + (i ? 2.3 : -0.9), jz + (i ? 5.5 : 0.8), 0, 0.012));
     STREET.filter(t => t.name === 'Sign: stop' || t.name === 'Parking meter' || t.name === 'Post box' || t.name === 'Bus stop').forEach((t, i) => L.place(t.make(), jx + [2.6, 6.3, -3.4, -7][i], jz + [-3.2, -2.5, 2.6, -2.9][i], [Math.PI, -Math.PI / 2, Math.PI / 2, -Math.PI / 2][i], 0.01));
   }
-  {
+  if (want.includes('Shapes')) {
     const y = yard('Shapes', 'THE SHAPES THE WORLD IS BUILT FROM: stairs, a ramp, smooth ground, a hip roof, a bend, a bridge', 14, PAL.pavement);
     const put = (o: THREE.Object3D, x: number, name: string, z = y.mid) => { L.place(o, X0 + x, z); L.label(name, X0 + x, y.z1 - 0.9); };
     put(makeStairs(), 4, 'Stairs'); put(makeRamp(), 11, 'Ramp');
@@ -214,7 +218,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   }
 
   // ---------------------------------------------------------------- 8. plants, water, the beach
-  {
+  if (want.includes('Plants')) {
     const y = yard('Plants', 'PLANTS AND WATER: trees, shrubs, a flower bed; a beach, a pier, a pool, a canal', 30, PAL.grass);
     const things: Thing[] = [
       { name: 'Conifer', group: 'Plant', make: makeConifer, sym: true }, { name: 'Round tree', group: 'Plant', make: () => makeTree('round').group, wide: 1.6 }, { name: 'Palm', group: 'Plant', make: () => makeTree('palm').group, wide: 1.6 },
@@ -235,8 +239,8 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   // ---------------------------------------------------------------- 9. the effects that were missing, each running by itself
   const STILL: CarDrive = { speed: 0, steer: 0, accel: 0, lat: 0, brake: false, night: false, siren: false };
   const veh = (key: string, x: number, z: number, h = 0, y = 0): VehicleArt | null => { const v = VEHICLES.find(q => q.key === key); if (!v) return null; const c = v.make(v.color); L.place(c.group, x, z, h, y); L.count(c.tris); return c; };
-  {
-    const y = yard('Effects 2', 'MORE EFFECTS, each running by itself', 22, PAL.road);
+  if (want.includes('More effects')) {
+    const y = yard('More effects', 'MORE EFFECTS, each running by itself', 22, PAL.road);
     const z1 = y.z0 + 4, z2 = y.z0 + 9.5, z3 = y.z0 + 15, z4 = y.z0 + 20;
     // the flamer, and somebody it has set alight
     { const x = X0 + 3, f = L.figure({ ...fake(KIND_PLAYER, null, 0xffd23f, 1), weapon: 'flamer' }, x, z1, 0, true), v = L.figure(fake(KIND_PED, 0, 0x3498db, 9), x + 3.4, z1, Math.PI);
@@ -270,7 +274,7 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
   }
 
   // ---------------------------------------------------------------- 10. what vehicles do
-  {
+  if (want.includes('Vehicle states')) {
     const y = yard('Vehicle states', 'WHAT VEHICLES DO: damage on each family, sirens, lights, flying, afloat, leaning, the turret, doors, working parts', 33.5, PAL.road);
     const z1 = y.z0 + 4.5, z2 = y.z0 + 10.5, z3 = y.z0 + 17, z4 = y.z0 + 24;
     // the wreck and the failing stage of each body family
@@ -298,22 +302,8 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
       L.label('A boat at speed: bow up, a wake', x0 + 10, z4 + 2.8); }
   }
 
-  // ---------------------------------------------------------------- 11. what dresses each kind of named place
-  {
-    const per = 6, pitch = 7.6, rowD = 9.6, nrow = Math.ceil(PLACES.length / per);
-    const y = yard('Places', 'PLACES: each kind of named place, its own building and the things that say what it is', nrow * rowD + 10, 0x6d6a66);
-    PLACES.forEach((p, i) => {
-      const x = X0 + 3.9 + (i % per) * pitch, z = y.z0 + 5 + Math.floor(i / per) * rowD;
-      const g = p.make(), lit = g.getObjectByName('lit'); L.place(g, x, z, 0, 0.005); L.label(p.name, x, z + 3.2);
-      if (lit) L.ticks.push(() => { lit.visible = L.isNight(); });
-      items.push({ group: 'Place', name: p.name, make: p.make, loose: true, note: 'a lot with separate things on it' });
-    });
-    const bz = y.z0 + 5 + nrow * rowD; L.place(makeBeachSet(), X0 + 8, bz, 0, 0.005); L.label('The beach set: towels, parasols, loungers, a lifeguard tower, a net, boards, a shower', X0 + 8, bz + 3.9);
-    items.push({ group: 'Place', name: 'Beach set', make: makeBeachSet, loose: true, note: 'a strip of sand with separate things on it' });
-  }
-
   // ---------------------------------------------------------------- the shore: a marina, a slip, a tree struck, a car sinking, and beyond the map
-  {
+  if (want.includes('Shore')) {
     const y = yard('Shore', 'THE SHORE: a marina and a slip, a tree struck by a car, a car sinking; and what lies beyond the map', 26, PAL.water);
     ground.box(W, 0.3, 7, CX, -0.148, y.z0 + 3.5, PAL.pavement);
     const qz = y.z0 + 7;
@@ -332,8 +322,24 @@ export function addExtras(L: LabApi): { stations: [string, number, number][]; it
     L.place(makeHorizon(W), CX, qz + 19, Math.PI, 0.004); L.label('Beyond the map: the sea paling to a horizon, low hills (look south from here)', CX, qz + 17.5);
   }
 
-  // ---------------------------------------------------------------- 12. the interface, over the stage
-  L.button('propb', 'HUD', () => toggleHud(document.getElementById('view')!));
+  // ---------------------------------------------------------------- 11. what dresses each kind of named place
+  {
+    const per = 6, pitch = 7.6, rowD = 9.6, nrow = Math.ceil(PLACES.length / per);
+    const y = yard('Not used yet', 'NOT USED YET: designs for places and buildings that no map has so far', nrow * rowD + 21, 0x6d6a66);
+    PLACES.forEach((p, i) => {
+      const x = X0 + 3.9 + (i % per) * pitch, z = y.z0 + 5 + Math.floor(i / per) * rowD;
+      const g = p.make(), lit = g.getObjectByName('lit'); L.place(g, x, z, 0, 0.005); L.label(p.name, x, z + 3.2);
+      if (lit) L.ticks.push(() => { lit.visible = L.isNight(); });
+      items.push({ group: 'Place', name: p.name, make: p.make, loose: true, note: 'a lot with separate things on it' });
+    });
+    const bz = y.z0 + 5 + nrow * rowD; L.place(makeBeachSet(), X0 + 8, bz, 0, 0.005); L.label('The beach set: towels, parasols, loungers, a lifeguard tower, a net, boards, a shower', X0 + 8, bz + 3.9);
+    { const all = UNBUILT.flatMap(k => STYLES[k].map((st, i) => ({ k, st, i }))), p = Math.min(7.2, (W - 6) / all.length); all.forEach(({ k, st, i }, n) => { const a = makeUnbuilt(k, STYLES[k].length * 3 + i), x = X0 + 3 + p * (n + 0.5); L.place(a.group, x, bz + 9); L.count(a.tris); L.nightOnly.push(a.lit); L.label(UNBUILT_NAMES[k] + ', ' + st, x, bz + 12.6); }); }
+    items.push({ group: 'Place', name: 'Beach set', make: makeBeachSet, loose: true, note: 'a strip of sand with separate things on it' });
+  }
+
+  };
+  street(30, ['Pickups', 'Line-up', 'Projectiles', 'More effects', 'Vehicle states']);
+  street(30 + W + 4, ['Street furniture', 'Ground', 'Junction', 'Shapes', 'Plants', 'Shore', 'Not used yet']);
 
   const gm = ground.mesh(undefined, false); gm.receiveShadow = true; L.scene.add(gm);
   return { stations, items };

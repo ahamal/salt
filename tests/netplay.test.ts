@@ -131,9 +131,9 @@ const walk = (t: number, k = 0): Input => { const i = emptyInput(); const a = t 
   r.server.close();
 }
 
-// ---- 3. eight clients on the biggest city: what it costs
+// ---- 3. eight clients on the biggest map players are offered: what it costs
 {
-  const r = rig('kathmandu');
+  const r = rig('saltmarsh2');
   for (let i = 0; i < 8; i++) r.join({ delay: 3, jitter: 1, loss: 0.01 });
   let ms = 0;
   const T = 60 * 120;
@@ -146,7 +146,7 @@ const walk = (t: number, k = 0): Input => { const i = emptyInput(); const a = t 
   const secs = T / 60;
   const down = r.links.map(l => l.bytesBA / secs), up = r.links.map(l => l.bytesAB / secs);
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-  check('eight clients on Kathmandu: each is sent under 16 kB a second', Math.max(...down) < 16000, `mean ${(mean(down) / 1000).toFixed(1)} kB/s, worst ${(Math.max(...down) / 1000).toFixed(1)}`);
+  check('eight clients on Saltmarsh: each is sent under 16 kB a second', Math.max(...down) < 16000, `mean ${(mean(down) / 1000).toFixed(1)} kB/s, worst ${(Math.max(...down) / 1000).toFixed(1)}`);
   check('and sends under 2.2 kB a second', Math.max(...up) < 2200, `mean ${(mean(up) / 1000).toFixed(2)} kB/s in ${(r.links[0].msgsAB / secs).toFixed(0)} messages a second`);
   check('the server keeps up with room to spare', ms / T < 4, `${(ms / T).toFixed(3)} ms a tick for the match and eight clients`);
   console.log(`      (server tick ${(ms / T).toFixed(3)} ms; snapshots against nothing ${r.server.stats.full}; inputs repeated for want of a new one ${r.server.stats.starved})`);

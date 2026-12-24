@@ -1,6 +1,6 @@
 // Saltmarsh: a port city on a river mouth. Coast, roads and landmarks are laid
 // out by hand; the land between them is filled by one rule per district.
-// See docs/PHASE2_CITY_SPEC.md section 5 and docs/NEXT_STEPS.md section 5.
+// See docs/archive/PHASE2_CITY_SPEC.md section 5 and docs/archive/NEXT_STEPS.md section 5.
 import type { Recipe } from '../src/map/recipe';
 import { Shape, Mat, Edge } from '../src/sim/world';
 import { City, Rect, inset } from '../src/map/city';
@@ -26,6 +26,8 @@ const BRICK = [2, 5, 7, 0], GLASS = [3, 6, 8], TIMBER = [4, 10, 1], RENDER = [0,
 export const saltmarsh: Recipe = {
   id: 'saltmarsh',
   title: 'Old Saltmarsh',
+  status: 'archive',
+  about: 'The first Saltmarsh, large and laid out by rule. Several tests still run on it; to be deleted when they are moved.',
   players: [4, 8],
   build: () => {
     const c = new City(W, H, 12, 2027, G);
@@ -184,7 +186,7 @@ export const saltmarsh: Recipe = {
     c.walk(R(83, 52, 89, 53), Mat.Alley); c.walk(R(66, 52, 74, 53), Mat.Alley);
     c.kicker(82, 52, 3, 2);   // and back the other way further up
 
-    // ---------------------------------------------------------------- places (docs/CITY_LIFE.md part 3.4)
+    // ---------------------------------------------------------------- places (docs/archive/CITY_LIFE.md part 3.4)
     // each fronts the avenue to its north, and is set down before the districts are filled round it
     const pl = new Places(c);
     pl.police(R(130, 14, 141, 21), 0, 'Glass Row Police');

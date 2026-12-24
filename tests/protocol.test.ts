@@ -1,6 +1,6 @@
 // The network protocol packs and unpacks to the same thing.   npx tsx tests/protocol.test.ts
 import { Reader, Writer } from '../src/net/wire';
-import { packInput, unpackInput, roundInput, INPUT_BYTES, packEvent, unpackEvent, CHAR_FIELDS, CAR_FIELDS, recordOf, diffMask, writeGroups, readGroups, packOwnChar, unpackOwnChar, packOwnCar, unpackOwnCar, cleanName, CI, VI, POS } from '../src/net/protocol';
+import { packInput, unpackInput, roundInput, packEvent, unpackEvent, CHAR_FIELDS, CAR_FIELDS, recordOf, diffMask, writeGroups, readGroups, packOwnChar, unpackOwnChar, packOwnCar, unpackOwnCar, cleanName, CI, VI, POS } from '../src/net/protocol';
 import { emptyInput, Ev, Char, Car } from '../src/sim/defs';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg } from '../src/sim/defs';
@@ -24,7 +24,7 @@ function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 
   const w = new Writer(); packInput(w, i);
   const o = unpackInput(new Reader(w.done()));
   const near = (a: number, b: number, e: number) => Math.abs(a - b) <= e;
-  const ok = w.n === INPUT_BYTES && near(o.mx, i.mx, 0.005) && near(o.my, i.my, 0.005) && near(o.face!, i.face!, 0.0002) && o.fire && o.jump && !o.enter && o.wnext === -1 && o.special && o.throttle === 1 && o.steer === -1 && o.handbrake && !o.horn && o.sprint && !o.roll && o.aimId === 70123 && o.aimCar && near(o.lockDir!, i.lockDir!, 0.02) && o.tz === 5.25 && o.td === 7.5;
+  const ok = w.n === 15 && near(o.mx, i.mx, 0.005) && near(o.my, i.my, 0.005) && near(o.face!, i.face!, 0.0002) && o.fire && o.jump && !o.enter && o.wnext === -1 && o.special && o.throttle === 1 && o.steer === -1 && o.handbrake && !o.horn && o.sprint && !o.roll && o.aimId === 70123 && o.aimCar && near(o.lockDir!, i.lockDir!, 0.02) && o.tz === 5.25 && o.td === 7.5;
   check('a packed input is the input, to within its rounding', ok, `${w.n} bytes`);
   const e = emptyInput(); const w2 = new Writer(); packInput(w2, e); const o2 = unpackInput(new Reader(w2.done()));
   check('an idle input stays idle, with no aim, no lock and no cursor', o2.face === null && o2.lockDir === null && o2.tz === null && o2.aimId === -2 && o2.mx === 0 && o2.throttle === 0, JSON.stringify(o2).slice(0, 60));
@@ -67,7 +67,7 @@ function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 
     worst = Math.max(worst, Math.abs(back[VI.x] / POS - c.x), Math.abs(back[VI.y] / POS - c.y));
     n++;
   }
-  check('every person and vehicle of a live match packs and unpacks to itself, placed to within 1/256 of a block', worst <= 1 / 256 + 1e-9, `${n} bodies, ${bytes} bytes in full, worst ${worst.toFixed(5)}`);
+  check('every person and vehicle of a live match packs and unpacks to itself, placed to within half of the smallest step sent', worst <= 0.5 / POS + 1e-9, `${n} bodies, ${bytes} bytes in full, worst ${worst.toFixed(5)}`);
   // a change in one group is sent as that group alone
   const c = sim.cars.find(x => !x.dead)!;
   const a = recordOf(CAR_FIELDS, c, sim); c.x += 1; const b = recordOf(CAR_FIELDS, c, sim);
@@ -77,10 +77,10 @@ function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 
   check('a vehicle that only moved is sent as its place alone', mask === 1 && w.n === 6 && back.join() === b.join(), `mask ${mask}, ${w.n} bytes`);
   // the player's own body in full
   const pc = sim.playerChar(sim.players.find(p => sim.playerChar(p))!)!;
-  pc.x = 12.3456789; pc.vx = -3.21987; pc.stamina = 0.4321; pc.ammo[2] = 77; pc.lockId = 4242; pc.climb = -1;
+  pc.x = 12.3456789; pc.vx = -3.21987; pc.speed = 0.4321; pc.ammo[2] = 77; pc.lockId = 4242; pc.climb = -1;
   w.reset(); packOwnChar(w, pc);
   const oc = { ammo: new Array(8).fill(0), mag: new Array(8).fill(0) } as unknown as Char; unpackOwnChar(new Reader(w.done()), oc);
-  check('the player\'s own character crosses in full (32-bit floats)', oc.x === Math.fround(pc.x) && oc.vx === Math.fround(pc.vx) && oc.stamina === Math.fround(pc.stamina) && oc.ammo[2] === 77 && oc.lockId === 4242 && oc.climb === -1 && oc.id === pc.id, `${w.n} bytes`);
+  check('the player\'s own character crosses in full (32-bit floats)', oc.x === Math.fround(pc.x) && oc.vx === Math.fround(pc.vx) && oc.speed === Math.fround(pc.speed) && oc.ammo[2] === 77 && oc.lockId === 4242 && oc.climb === -1 && oc.id === pc.id, `${w.n} bytes`);
   const car = sim.cars[0]; car.w = 0.777; car.jam = 12;
   w.reset(); packOwnCar(w, car);
   const ov = {} as Car; unpackOwnCar(new Reader(w.done()), ov);

@@ -1,11 +1,12 @@
-// City life: the rules that places, people and special vehicles add. See docs/CITY_LIFE.md.
+// City life: the rules that places, people and special vehicles add. See docs/archive/CITY_LIFE.md.
 import { RECIPES } from '../maps/index';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, Char, KIND_COP, KIND_PED } from '../src/sim/defs';
-import { CAR_ARMOURED, CAR_AMBULANCE, CAR_GUNTRUCK, CAR_FIRE, CAR_ICECREAM, CAR_POLICEBIKE } from '../src/sim/data/vehicles';
+import { CAR_ARMOURED, CAR_AMBULANCE, CAR_FIRE, CAR_ICECREAM, CAR_POLICEBIKE } from '../src/sim/data/vehicles';
 import { CARS, CAR_CONVERTIBLE, CAR_TANKER } from '../src/sim/data/vehicles';
 import { Wp } from '../src/sim/data/weapons';
+const CAR_GUNTRUCK = CARS.findIndex(c => c.name === 'Gun truck');
 let fails = 0;
 const f = (n: number) => n.toFixed(2);
 function check(name: string, ok: boolean, detail = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); if (!ok) fails++; }

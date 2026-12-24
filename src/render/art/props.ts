@@ -1,4 +1,4 @@
-// Street props and trees at the new level of detail (docs/ART_DIRECTION.md section 12). Each
+// Street props and trees at the new level of detail (docs/archive/ART_DIRECTION.md section 12). Each
 // stands on the ground at its own middle, and is one mesh. What it is like to hit is meant to
 // show: slender things break, squat things stop a car, loose things slide, and only the fuel
 // barrel is red with a yellow band.

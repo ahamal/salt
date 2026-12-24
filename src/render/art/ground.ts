@@ -1,7 +1,8 @@
-// The ground (docs/ART_REMAINING.md sections 7 and 8): every surface the game has, each with
+// The ground (docs/archive/ART_REMAINING.md sections 7 and 8): every surface the game has, each with
 // its colour and a faint pattern of thin lines; a junction with all its marks; the shapes the
 // world is built from (stairs, ramps, slopes, a bend, a bridge); and plants, water and a beach.
 import * as THREE from 'three';
+import { plant } from './pots';
 import { Build } from './shapes';
 import { PAL } from './palette';
 
@@ -158,8 +159,8 @@ export function makeShrub(size: number): THREE.Group {
 }
 export function makeFlowerBed(): THREE.Group {
   const b = new Build(), r = rng(5);
-  b.box(2.0, 0.1, 0.6, 0, 0.05, 0, 0x8f9296).box(1.9, 0.04, 0.5, 0, 0.11, 0, 0x4a3524);
-  for (let i = 0; i < 9; i++) { const x = -0.8 + i * 0.2, z = (r() - 0.5) * 0.28; b.lump(0.18, 0.14, x, 0.17, z, 0x3f7a35); b.box(0.06, 0.05, 0.06, x, 0.255, z, [0xe84393, 0xffd23f, 0xf5f1e6][i % 3]); }
+  b.box(1.97, 0.1, 0.6, 0, 0.05, 0, 0x8f9296).box(1.9, 0.04, 0.5, 0, 0.11, 0, 0x4a3524);
+  for (let i = 0; i < 9; i++) { const x = -0.8 + i * 0.2, z = (r() - 0.5) * 0.28; plant(b, x, 0.13, z, 0.14, (['marigold', 'geranium', 'daisy'] as const)[i % 3], i, false); }
   return G(b.mesh());
 }
 

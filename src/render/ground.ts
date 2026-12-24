@@ -15,6 +15,7 @@ import { CARS } from '../sim/data/vehicles';
 import { SIZE as K } from '../sim/tuning'; // what is painted on the ground is sized to the people and cars that use it
 import { PAL } from './art/palette';
 import { Build } from './art/shapes';
+import { plant } from './art/pots';
 import { makeShrub, makeFlowerBed } from './art/ground';
 import { makeProp } from './art/props';
 import { makeMeter } from './art/street';
@@ -203,6 +204,8 @@ export interface Ground {
   side(m: number, x: number, y: number, l: number, dx: number, dy: number): boolean;
   /** Is this cell's block (and any edge round it) drawn here as a piece of cover, in place of the plain block? */
   hides(x: number, y: number, l: number): boolean;
+  /** The cells (y * width + x) a bent road lies over: no kerb or border is drawn between two of them, or it would run across the road. */
+  beneath: Set<number>;
   /** Build all of it and add it to the world. Called once every block has been walked. */
   finish(group: THREE.Group): void;
   water: THREE.Mesh;
@@ -234,7 +237,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   // (covers, drains, stains, shrubs, flower beds, towels, parasols, meters, mooring posts, chevrons on steps, the compass rose).
   const manual = w.zones.some(z => z.type === 'deco' && z.params?.kind === 'manual');
   const covers = w.zones.filter(z => z.type === 'deco' && z.params && z.params.kind === 'cover' && (z.params.art === 'stall' || z.params.art === 'planter' || z.params.art === 'crate'));
-  const hidden = new Set<number>();
+  const hidden = new Set<number>(), beneath = new Set<number>();
   for (const z of covers) for (let y = z.y0; y <= z.y1; y++) for (let x = z.x0; x <= z.x1; x++) if (w.inb(x, y)) hidden.add(w.idx(x, y, z.l0));
 
   const isWater = (x: number, y: number) => { if (!w.inb(x, y)) return true; const l = w.topLevel(x, y); return l < 0 || w.mat[w.idx(x, y, l)] === Mat.Water; };
@@ -335,7 +338,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       const z = l + 1, F = flatAt(x, y);
       for (let d = 0; d < 4; d++) {
         const n = topM(x + DIRX[d], y + DIRY[d], l);
-        if (!n || n === m) continue;
+        if (!n || n === m || (l === G - 1 && beneath.has(y * W + x) && beneath.has((y + DIRY[d]) * W + x + DIRX[d]))) continue;
         if (m === Mat.Sand && n === Mat.Grass) { tuft(x, y, z, d); continue; }
         const s = seam(m, n);
         if (!s || s.own !== m) continue;
@@ -346,7 +349,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       // an inside corner: the other surface touches this cell only at its corner, and the strips of the two cells beside it stop short of it
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
         const n = topM(x + sx, y + sy, l);
-        if (!n || n === m || topM(x + sx, y, l) !== m || topM(x, y + sy, l) !== m) continue;
+        if (!n || n === m || (l === G - 1 && beneath.has(y * W + x)) || topM(x + sx, y, l) !== m || topM(x, y + sy, l) !== m) continue;
         const s = seam(m, n);
         if (!s || s.own !== m) continue;
         const x0 = sx > 0 ? x + 1 - s.wd : x, y0 = sy > 0 ? y + 1 - s.wd : y;
@@ -630,10 +633,38 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         for (let t = 0.45, k = 0; t < long - 0.3; t += 0.7, k++) {
           const a = -long / 2 + t, px = alongX ? a : (r() - 0.5) * 0.1, pz = alongX ? (r() - 0.5) * 0.1 : a;
           if (k % 2 === 0) put(shrubs[k % 4 === 0 ? 2 : 1], cx + px, cy + pz, z + 0.48, r() * 6.28);
-          else for (const o of [-0.16, 0.16]) { const fx = px + (alongX ? 0 : o), fz = pz + (alongX ? o : 0); b.lump(0.2, 0.16, fx, 0.56, fz, 0x3f7a35); b.box(0.07, 0.05, 0.07, fx, 0.655, fz, [0xe84393, 0xffd23f, 0xf5f1e6][Math.floor(r() * 3)]); }
+          else for (const o of [-0.16, 0.16]) { const fx = px + (alongX ? 0 : o), fz = pz + (alongX ? o : 0); plant(b, fx, 0.5, fz, 0.16, (['marigold', 'geranium', 'daisy'] as const)[Math.floor(r() * 3)], k, false); }
         }
       }
       put(b, cx, cy, z);
+    }
+
+    // ------------------------------------------------------------ streets and lanes paved along their own length (Houses.pave): courses of stone that run with the street and turn when it turns
+    const paved = new Set<number>();
+    for (const zn of w.zones) {
+      if (zn.type !== 'deco' || zn.params?.kind !== 'paving') continue;
+      const P = String(zn.params.pts).split(' ').map(p => p.split(',').map(Number)), half = Number(zn.params.half), big = zn.params.stone === 'flags', c = COL[Mat.Cobble], SLATE = 0x9a938a, Z = zn.params.over ? 0.02 : 0.01, r = rng(P.length * 977 + Math.round(P[0][0] * 64) * 31 + Math.round(P[0][1] * 64));
+      const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+      const L = S[S.length - 1], T = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], n = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / n, (b[1] - a[1]) / n]; });
+      /** A point s along and v to the right of its middle, z over the ground. */
+      const at = (s: number, v: number, z: number) => { let i = 0; while (i < P.length - 2 && S[i + 1] < s) i++; const t = (s - S[i]) / (S[i + 1] - S[i]), mix = (a: number[], b: number[], k: number) => a[k] + (b[k] - a[k]) * t; return [mix(P[i], P[i + 1], 0) - mix(T[i], T[i + 1], 1) * v, mix(P[i], P[i + 1], 1) + mix(T[i], T[i + 1], 0) * v, G + z]; };
+      const slab = (s0: number, s1: number, v0: number, v1: number, z: number, col: number) => { const m = at((s0 + s1) / 2, (v0 + v1) / 2, 0); flatAt(m[0], m[1]).quad(at(s0, v0, z), at(s0, v1, z), at(s1, v1, z), at(s1, v0, z), col); };
+      for (let s = 0; s < L - 1e-6; s += 0.5) slab(s, Math.min(L, s + 0.5), -half, half, Z, tone(big ? SLATE : c, big ? 0.8 : 0.68));   // the joints: what shows between the stones
+      const n = Math.max(2, Math.round((half * 2) / 0.3)), g = big ? 0.018 : 0.012;
+      // (a street of slabs: even courses straight across it, all of one stone, every other course set half a slab over, between two kerbs of long stones)
+      if (big) {
+        const edge = half > 1.5 ? 0.4 : 0, m = Math.round(L / 0.55), wide = Math.max(2, Math.round(((half - edge) * 2) / 0.85)), W1 = ((half - edge) * 2) / wide;
+        for (let q = 0; q < m; q++) for (let u = q % 2 ? -0.5 : 0; u < wide; u++) {
+          const v0 = Math.max(0, u) * W1 - half + edge, v1 = Math.min(wide, u + 1) * W1 - half + edge;
+          slab((L * q) / m + g, (L * (q + 1)) / m - g, v0 + g, v1 - g, Z + 0.005, tone(SLATE, 0.96 + r() * 0.08));
+        }
+        if (edge) for (const v of [-half, half - edge]) for (let q = 0; q < m; q += 2) slab((L * q) / m + g, Math.min(L, (L * (q + 2)) / m) - g, v + g, v + edge - g, Z + 0.005, tone(SLATE, 1.13 + r() * 0.05));
+      }
+      else for (let k = 0; k < n; k++) {
+        const v0 = -half + (half * 2 * k) / n, v1 = v0 + (half * 2) / n, long = () => 0.32 + r() * 0.2;
+        for (let s = -long() * r(); s < L;) { const e = s + long(), a = Math.max(0, s), b = L - e < 0.2 ? L : e; if (b - a > 0.08) slab(a + g, b - g, v0 + g, v1 - g, Z + 0.005, tone(c, 0.88 + r() * 0.2)); s = b; }
+      }
+      for (let y = Math.max(0, zn.y0 - 1); y <= Math.min(H - 1, zn.y1 + 1); y++) for (let x = Math.max(0, zn.x0 - 1); x <= Math.min(W - 1, zn.x1 + 1); x++) if (P.some(p => Math.hypot(p[0] - x - 0.5, p[1] - y - 0.5) < half + 0.75)) paved.add(w.i2(x, y));
     }
 
     // ------------------------------------------------------------ dressing: a little of what belongs to each kind of ground, never where it could pass for cover
@@ -652,13 +683,13 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
             const ax = x + Math.abs(DIRY[d]), ay = y + Math.abs(DIRX[d]); // the next cell along the edge
             if (topM(ax, ay, l) !== Mat.Grass || !HARD(topM(ax + DIRX[d], ay + DIRY[d], l)) || !clear(ax, ay, l) || taken.has(w.i2(ax, ay))) continue;
             taken.add(w.i2(x, y)); taken.add(w.i2(ax, ay));
-            put(bed, (x + ax) / 2 + 0.5 + DIRX[d] * 0.12, (y + ay) / 2 + 0.5 + DIRY[d] * 0.12, z, d === 0 || d === 2 ? 0 : Math.PI / 2);
+            put(bed, (x + ax) / 2 + 0.5 + DIRX[d] * 0.11, (y + ay) / 2 + 0.5 + DIRY[d] * 0.11, z, d === 0 || d === 2 ? 0 : Math.PI / 2);
           } else if (w.getShape(nx, ny, G) === Shape.Cube && w.mat[w.idx(nx, ny, G)] === Mat.Wall && h % 4 === d && !taken.has(w.i2(x, y))) {
             taken.add(w.i2(x, y));
             put(shrubs[h % 3 === 0 ? 1 : 0], x + 0.5 + DIRX[d] * 0.26, y + 0.5 + DIRY[d] * 0.26, z, (h % 628) / 100);
           }
         }
-      } else if ((m === Mat.Cobble || m === Mat.Plaza || m === Mat.Stone) && h % 41 === 0 && clear(x, y, l)) {
+      } else if ((m === Mat.Cobble || m === Mat.Plaza || m === Mat.Stone) && h % 41 === 0 && !paved.has(w.i2(x, y)) && clear(x, y, l)) {
         // a drain grate set in the cobbles or the paving
         const F = flatAt(x, y), cx = x + 0.5, cy = y + 0.5;
         F.rect(cx - 0.2, cy - 0.2, cx + 0.2, cy + 0.2, z + 0.004, PAL.cover);
@@ -717,6 +748,19 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       }
     }
 
+    /** Whether the flight a step belongs to, climbing towards d, comes out on something that crosses over a road. */
+    const toBridge = (x: number, y: number, l: number, d: number): boolean => {
+      while (w.inb(x, y) && l < LV && w.shape[w.idx(x, y, l)] === Shape.StairN + d) { x += DIRX[d]; y += DIRY[d]; l++; }
+      // (from the head of the flight over whatever floor is level with it, a street's width or so)
+      const seen = new Set<number>(), todo: [number, number][] = [[x, y]]; l--;
+      for (let i = 0; i < todo.length && i < 60; i++) {
+        const [px, py] = todo[i]; if (!w.inb(px, py) || seen.has(py * W + px)) continue; seen.add(py * W + px);
+        const s = w.shape[w.idx(px, py, l)]; if (!s || (s >= Shape.StairN && s <= Shape.StairW)) continue;
+        if (l >= G && topM(px, py, G - 1) === Mat.Road && !w.getShape(px, py, G)) return true;
+        for (let e = 0; e < 4; e++) todo.push([px + DIRX[e], py + DIRY[e]]);
+      }
+      return false;
+    };
     // ------------------------------------------------------------ the steps: a pale nosing along the front of every tread
     for (let l = 0; l < LV; l++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const s = w.shape[w.idx(x, y, l)];
@@ -724,8 +768,8 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       const d = rampDir(s), ux = DIRX[d], uy = DIRY[d], F = flatAt(x, y), col = 0xb9bcc0;
       const P = (a: number, b: number, z: number) => [x + 0.5 + ux * a - uy * b, y + 0.5 + uy * a + ux * b, z];
       for (let k = 0; k < 8; k++) { const a = k / 8 - 0.5, z = l + (k + 1) / 8 + 0.006; F.quad(P(a, -0.5, z), P(a, 0.5, z), P(a + 0.035, 0.5, z), P(a + 0.035, -0.5, z), col); }
-      // (and on a footbridge's flight, a chevron on every other tread pointing up the way)
-      if (l >= G && !manual) for (let k = 1; k < 8; k += 2) {
+      // (and a chevron on every other tread, on the flights that lead up to a bridge over a road and on no others)
+      if (l >= G && !manual && toBridge(x, y, l, d)) for (let k = 1; k < 8; k += 2) {
         const a = k / 8 - 0.5 + 0.045, z = l + (k + 1) / 8 + 0.008;
         for (const sd of [-1, 1]) F.quad(P(a, sd * 0.3, z), P(a + 0.035, sd * 0.3, z), P(a + 0.075, 0, z), P(a + 0.04, 0, z), YELLOW);
       }
@@ -802,5 +846,5 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     group.add(water);
   };
 
-  return { top, side, hides: (x, y, l) => hidden.has(w.idx(x, y, l)), finish, water, update };
+  return { top, side, beneath, hides: (x, y, l) => hidden.has(w.idx(x, y, l)), finish, water, update };
 }

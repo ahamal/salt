@@ -4,10 +4,11 @@ import { Nav } from '../src/sim/nav';
 import { LaneGraph } from '../src/sim/lanes';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, Char, Car, KIND_PLAYER, KIND_COP } from '../src/sim/defs';
-import { CARS, CAR_HELI } from '../src/sim/data/vehicles';
+import { CARS } from '../src/sim/data/vehicles';
 import { Wp } from '../src/sim/data/weapons';
 import { Rng } from '../src/sim/rng';
 import type { GameMap } from '../src/sim/gamemap';
+const CAR_HELI = CARS.findIndex(c => c.name === 'Helicopter');
 
 const G = 3, N = 60;
 let fails = 0;

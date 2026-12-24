@@ -3,6 +3,7 @@
 //
 // A recipe lays out coast, roads and landmarks by hand, then asks for the
 // parcels of free land between them and fills each from a district rule.
+import { ROAD_W, PAVE_W } from './standard';
 import { World, Shape, Mat, Edge, DIRX, DIRY } from '../sim/world';
 import { Nav, P3 } from '../sim/nav';
 import { Rng } from '../sim/rng';
@@ -78,8 +79,6 @@ export class City {
   }
   newId(): number { return this.nextB++; }
   /** This building wants an outside ladder; its flat roof is a public place (it gets parapet rails). */
-  needLadder(id: number) { this.wantLadder.add(id); }
-  publicRoof(id: number) { this.roofId.add(id); }
 
   // ---------------------------------------------------------------- terrain
   /** Solid ground with its surface at height z. */
@@ -111,9 +110,6 @@ export class City {
     if (z !== undefined) this.land(r, z, mat); else this.paint(r, mat);
     this.each(r, (x, y) => { if (this.use[this.i2(x, y)] !== USE.Road) this.use[this.i2(x, y)] = USE.Walk; });
   }
-  reserve(r: Rect) {
-    this.each(r, (x, y) => { if (this.use[this.i2(x, y)] === USE.Free) this.use[this.i2(x, y)] = USE.Built; });
-  }
   /** One flight of steps rising a level towards dir, standing on ground at height z. */
   stair(x: number, y: number, dir: number, z: number) {
     for (let l = 0; l < z; l++) if (!this.w.getShape(x, y, l)) this.w.set(x, y, l, Shape.Cube, Mat.Dirt);
@@ -130,8 +126,13 @@ export class City {
     this.w.addSolid({ px, py, z0: z, z1: z + 2, mat: Mat.Tree });
   }
 
+  /** A street of the standard width (standard.ts) running east and west ('x') or north and south ('y'): its first row or column of blocks, and where it runs from and to. */
+  street(along: 'x' | 'y', at: number, from: number, to: number, wide = ROAD_W) {
+    if (along === 'x') this.net.road('street', from, at, to, at + wide - 1); else this.net.road('street', at, from, at + wide - 1, to);
+  }
+
   /** After all roads are drawn: mark them, and lay pavements along them. */
-  afterRoads(pave = 1) {
+  afterRoads(pave = PAVE_W) {
     const road = this.net.footprint();
     for (const i of road) this.use[i] = USE.Road;
     for (const i of road) {
@@ -544,44 +545,6 @@ export class City {
       }
   }
 
-  /**
-   * Open up closed pockets of street-level ground. Where houses stand shoulder to shoulder, a
-   * lane or a yard can end up walled in on every side: nobody can walk in, and anybody who
-   * drops in off a roof cannot walk out. Each such pocket gets a covered passage one block
-   * high cut through the thinnest wall between it and the open street (where `cut` allows:
-   * never through a temple or a place with its own plan), or, if no wall is thin enough, is
-   * built over. Returns how many passages were cut and how many pockets were built over.
-   */
-  openPockets(cut: (x: number, y: number) => boolean, maxWall = 4): { cut: number; filled: number } {
-    const w = this.w, G = this.G, W = this.W, H = this.H;
-    const open = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && this.base[this.i2(x, y)] === G && this.use[this.i2(x, y)] !== USE.Water && w.topLevel(x, y) === G - 1 && w.mat[w.idx(x, y, G - 1)] !== Mat.Water;
-    const seen = new Uint8Array(W * H);
-    const flood = (start: number[]) => { const q = start.slice(); for (const i of q) seen[i] = 1; while (q.length) { const i = q.pop()!, x = i % W, y = (i / W) | 0; for (let d = 0; d < 4; d++) { const nx = x + DIRX[d], ny = y + DIRY[d]; if (!open(nx, ny) || seen[this.i2(nx, ny)] || w.edgeAt(x, y, G, d)) continue; seen[this.i2(nx, ny)] = 1; q.push(this.i2(nx, ny)); } } };
-    const roads: number[] = [];
-    for (let i = 0; i < W * H; i++) if (this.use[i] === USE.Road && open(i % W, (i / W) | 0)) roads.push(i);
-    flood(roads);
-    const out = { cut: 0, filled: 0 };
-    for (let y0 = 0; y0 < H; y0++) for (let x0 = 0; x0 < W; x0++) {
-      if (!open(x0, y0) || seen[this.i2(x0, y0)]) continue;
-      // one pocket: gather it (without marking it reached yet)
-      const cells = [this.i2(x0, y0)], inP = new Set(cells);
-      for (let h = 0; h < cells.length; h++) { const i = cells[h], x = i % W, y = (i / W) | 0; for (let d = 0; d < 4; d++) { const nx = x + DIRX[d], ny = y + DIRY[d], j = this.i2(nx, ny); if (open(nx, ny) && !inP.has(j) && !w.edgeAt(x, y, G, d)) { inP.add(j); cells.push(j); } } }
-      // the thinnest wall between it and ground that is already open to the street
-      let best: { x: number; y: number; d: number; n: number } | null = null;
-      for (const i of cells) { const x = i % W, y = (i / W) | 0; for (let d = 0; d < 4; d++) { for (let n = 1; n <= maxWall + 1; n++) { const nx = x + DIRX[d] * n, ny = y + DIRY[d] * n; if (nx < 1 || ny < 1 || nx >= W - 1 || ny >= H - 1) break; if (open(nx, ny)) { if (seen[this.i2(nx, ny)] && n > 1 && (!best || n < best.n)) best = { x, y, d, n }; break; } if (w.getShape(nx, ny, G) !== Shape.Cube || !cut(nx, ny)) break; } } }
-      if (best) {
-        for (let n = 1; n < best.n; n++) { const nx = best.x + DIRX[best.d] * n, ny = best.y + DIRY[best.d] * n; w.set(nx, ny, G, Shape.Empty, 0); w.set(nx, ny, G - 1, Shape.Cube, Mat.Brick); for (let d = 0; d < 4; d++) w.setEdge(nx, ny, G, d, Edge.None); }
-        const ax = best.x + DIRX[best.d], ay = best.y + DIRY[best.d], bx = best.x + DIRX[best.d] * (best.n - 1), by = best.y + DIRY[best.d] * (best.n - 1);
-        w.zones.push({ type: 'interior', name: 'Passage', x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by), l0: G, l1: G, params: { radius: 4 } });
-        out.cut++;
-      } else {
-        for (const i of cells) { const x = i % W, y = (i / W) | 0; for (let l = G; l < G + 3; l++) w.set(x, y, l, Shape.Cube, Mat.Brick); this.use[i] = USE.Built; }
-        out.filled++;
-      }
-      flood(cells.filter(i => open(i % W, (i / W) | 0)));
-    }
-    return out;
-  }
 
   /** Where yards hold crates and barrels instead of benches and bins (set by the recipe). */
   industrial: (x: number, y: number) => boolean = () => false;

@@ -22,7 +22,7 @@ function make(build: (w: World) => void = () => {}, props: PropPlace[] = []): { 
   const c = sim.humanChar()!; c.invulnT = 0;
   return { sim, c };
 }
-function put(c: Char, x: number, y: number) { c.x = x; c.y = y; c.z = G; c.vx = c.vy = c.vz = 0; c.grounded = true; c.hp = 100; c.rollT = 0; c.rollCd = 0; c.stamina = 1; }
+function put(c: Char, x: number, y: number) { c.x = x; c.y = y; c.z = G; c.vx = c.vy = c.vz = 0; c.grounded = true; c.hp = 100; c.rollT = 0; c.rollCd = 0; }
 function step(sim: Sim, c: Char, secs: number, mx = 0, my = 0, opt: { jumpAt?: number; rollAt?: number } = {}) {
   for (let i = 0; i < Math.round(secs * 60); i++) {
     c.input.mx = mx; c.input.my = my; c.input.face = mx || my ? Math.atan2(my, mx) : null;
@@ -98,7 +98,7 @@ function canLeave(sim: Sim, c: Char): boolean {
   for (let t = 0; t < 60 * 60 * 6; t++) {
     if (t % 25 === 0) { const a = r.next() * Math.PI * 2; c.input.mx = Math.cos(a); c.input.my = Math.sin(a); c.input.face = a; }
     c.input.roll = r.next() < 0.02; c.input.jump = r.next() < 0.02; c.input.sprint = r.next() < 0.3;
-    c.hp = 100; c.stamina = 1; c.winded = false;
+    c.hp = 100;
     sim.step(); sim.events.length = 0;
     moved += Math.hypot(c.x - lx, c.y - ly); lx = c.x; ly = c.y;
     if (c.grounded && c.rollT <= 0 && !canLeave(sim, c)) { trapped++; if (!where) where = `${f(c.x)},${f(c.y)}`; }

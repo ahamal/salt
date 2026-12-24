@@ -1,22 +1,12 @@
 // Things that lie about or fly about: pickups, projectiles and the weapons a car carries
-// (docs/ART_REMAINING.md sections 3.2 and 5).
+// (docs/archive/ART_REMAINING.md sections 3.2 and 5).
 import * as THREE from 'three';
+import { settleAll } from './settle';
 import { Build } from './shapes';
 import { PAL } from './palette';
 import { iconTexture, familyColor, PICKUP_PIC } from './icons';
 
 let blotTex: THREE.Texture | null = null;
-/** A soft round patch of light for the ground. */
-export function glowBlot(color: number, size: number, strength = 0.5): THREE.Mesh {
-  if (!blotTex) {
-    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
-    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); blotTex = new THREE.CanvasTexture(c);
-  }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blotTex, color, transparent: true, opacity: strength, depthWrite: false, blending: THREE.AdditiveBlending }));
-  m.position.y = 0.012;
-  return m;
-}
 
 export interface PickupArt { group: THREE.Group; box: THREE.Group; tris: number }
 /**
@@ -247,7 +237,8 @@ const carOilPickup = () => carPickup(b => {
     .prism(10, 0.27, 0.012, 0.196, 0.15, 0, 0x3b4048, ALONG).prism(8, 0.07, 0.03, 0.21, 0.24, 0, 0x8d99a6, ALONG); // the lid and its open bung
 }, undefined, true);
 
-export function makePickup(type: number): PickupArt {
+export function makePickup(type: number): PickupArt { const a = pickupArt(type); settleAll(a.group); return a; }
+function pickupArt(type: number): PickupArt {
   // every weapon is shown as itself (the numbers are sim/data/weapons.ts Wp)
   const own = [pistolPickup, smgPickup, shotgunPickup, rocketPickup, flamerPickup, molotovPickup, grenadePickup, electroPickup][type];
   if (own) return own();

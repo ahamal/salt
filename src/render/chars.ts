@@ -1,4 +1,4 @@
-// People in the game, drawn with the figures of the art direction (docs/ART_DIRECTION.md
+// People in the game, drawn with the figures of the art direction (docs/archive/ART_DIRECTION.md
 // sections 6 and 7) and posed from what the simulation says each one is doing. Everything a
 // pose is worked out from is something a network client is also sent about other people, so
 // somebody else's player moves the same as your own.
@@ -117,13 +117,13 @@ export function poseChar(c: Char, g: THREE.Group, dt: number, time: number, loca
   const role = pa && pa.role != null ? PEOPLE[pa.role] : null;
   s.fallV = c.grounded ? 0 : Math.max(0, -c.vz);
   s.act = c.dead ? '' : c.arrestT > 0 ? 'arrest' : c.burnT > 0 ? 'burn' : c.mantleT > 0 ? 'mantle' : c.climb !== 0 ? 'ladder' : c.door === 2 ? 'door' : c.door === 3 ? 'drag' : c.door === 4 ? 'getin'
-    : c.onCar >= 0 ? 'roof' : c.kind === KIND_PLAYER && c.winded ? 'winded'
+    : c.onCar >= 0 ? 'roof'
     : pa && pa.kneel ? 'help' : pa && pa.mode === 'gawk' ? 'gawk' : pa && role && role.temper === 'guard' && pa.mode !== 'fight' && sp < 0.3 ? 'guard'
     : pa && pa.mode === 'post' && role && (role.name === 'Builder' || role.name === 'Mechanic') && sp < 0.2 ? 'work' : role && role.name === 'Skater' && sp > 0.5 ? 'skate' : '';
   if (s.act === 'help') s.cower = false;
   if (ring) ring.visible = !c.dead;
   if (sil) sil.visible = local && hidden && !c.dead;
-  fig.root.visible = c.dead || !((c.invulnT > 0 && Math.floor(time * 12) % 2 === 0) || (c.invisT > 0 && Math.floor(time * 8) % 2 !== 0));
+  fig.root.visible = c.dead || !(c.invulnT > 0 && Math.floor(time * 12) % 2 === 0);
   if (far) { ud.skip ^= 1; if (ud.skip) { ud.owed = dt; return; } dt += ud.owed ?? 0; ud.owed = 0; }
   fig.update(dt);
 }

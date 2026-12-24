@@ -5,6 +5,8 @@ import { DT, MatchCfg, Mode, defaultCfg, Char } from './sim/defs';
 import { CARS, CAR_TANK } from './sim/data/vehicles';
 import { Wp } from './sim/data/weapons';
 import { Renderer } from './render/renderer';
+import { Mat } from './sim/world';
+import { MODES, MODE_IDS } from './sim/data/modes';
 import { minimapCanvas } from './render/worldmesh';
 import { Hud } from './render/hud';
 import { Sound } from './render/audio';
@@ -172,12 +174,11 @@ window.addEventListener('mousemove', e => {
 const aim = { ang: 0, dist: 5 };
 let aimDX = 0, aimDY = 0;
 let flickX = 0, flickY = 0, flickCd = 0;
-let debugCapture = false;
 const AIM_MIN = 1.5, AIM_MAX = 11;
 const reticle = document.createElement('div');
 reticle.id = 'reticle';
 document.body.appendChild(reticle);
-const captured = () => document.pointerLockElement === canvas || debugCapture;
+const captured = () => document.pointerLockElement === canvas;
 const wantsCapture = () => scheme() === 'mouse';
 function capture() {
   if (wantsCapture() && document.pointerLockElement !== canvas) {
@@ -189,7 +190,7 @@ function release() {
 }
 document.addEventListener('pointerlockchange', () => {
   // Esc releases the mouse; treat that as a pause, as players expect
-  if (document.pointerLockElement !== canvas && state === 'play' && wantsCapture() && !debugCapture) setState('paused');
+  if (document.pointerLockElement !== canvas && state === 'play' && wantsCapture()) setState('paused');
 });
 const pt2 = { x: 0, y: 0 }, gp = { x: 0, y: 0 };
 /** Move the reticle by the mouse travel since last tick, in screen space, and store it back in world terms. */
@@ -379,17 +380,7 @@ function applyInput(c: Char) {
 const menuEl = document.getElementById('menu')!;
 const endEl = document.getElementById('end')!;
 const pauseEl = document.getElementById('pause')!;
-const MODE_TITLE: Record<Mode, string> = { dm: 'Deathmatch', points: 'Points', tag: 'Tag', tdm: 'Team Deathmatch', surv: 'Survivor', cap: 'Capture' };
-const MODE_SHOUT: Record<Mode, string> = { dm: 'DEATHMATCH', points: 'POINTS', tag: 'TAG', tdm: 'TEAM DEATHMATCH', surv: 'SURVIVOR', cap: 'CAPTURE' };
-const MODE_CHOICES: [Mode, string][] = [['dm', 'Deathmatch'], ['tdm', 'Teams'], ['cap', 'Capture'], ['surv', 'Survivor'], ['points', 'Points'], ['tag', 'Tag']];
-const MODE_INFO: Record<Mode, string> = {
-  surv: 'One life a round. The last player alive takes the round, and nobody comes back until it is over. If two and a half minutes pass, it goes to whoever of the living has killed most. First to the limit of rounds wins.',
-  cap: 'Two teams and three zones, A, B and C. Stand in a zone with no enemy in it to take it; every zone your team holds scores a point a second. The first team to the limit wins.',
-  tdm: 'Two teams, Gold and Blue. A kill scores for your team and you cannot hurt your own side. The first team to the limit wins.',
-  dm: 'Kill the other players. +1 per kill, −1 if you kill yourself, drown or get busted. First to the limit wins.',
-  points: 'Score from everything: 2,000 for a kill, 1,000 for a roadkill, 3,000 for a kill by exploding car or mine, plus pedestrians, cops and wrecked cars. Chain kills to raise your multiplier.',
-  tag: 'One player is IT: unarmed, cannot collect pickups, and any car they drive slowly breaks down. Only time spent as IT scores. Kill IT to become IT.',
-};
+const MODE_CHOICES: [Mode, string][] = MODE_IDS.map(id => [id, MODES[id].name]);
 
 function seg<T>(label: string, opts: [T, string][], get: () => T, set: (v: T) => void, after?: () => void): HTMLElement {
   const row = document.createElement('div');
@@ -484,7 +475,7 @@ function buildMenu() {
   if (menuView === 'practice') {
     panel.classList.add('wide'); back('Practice');
     const info = document.createElement('div'); info.className = 'modeinfo';
-    const setInfo = () => { info.textContent = MODE_INFO[settings.mode]; };
+    const setInfo = () => { info.textContent = MODES[settings.mode].info; };
     body.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => settings.mode, v => (settings.mode = v), setInfo));
     body.appendChild(info); setInfo();
     const shown = mapList.filter(m => !m.hidden);
@@ -572,7 +563,7 @@ async function joinByCode(code: string) {
 function buildPrivate(card: HTMLElement) {
   if (!priv.map) priv.map = mapId;
   const info = document.createElement('div'); info.className = 'modeinfo';
-  const setInfo = () => { info.textContent = MODE_INFO[priv.mode]; };
+  const setInfo = () => { info.textContent = MODES[priv.mode].info; };
   card.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => priv.mode, v => (priv.mode = v), setInfo));
   card.appendChild(info); setInfo();
   const shown = mapList.filter(m => !m.hidden);
@@ -627,7 +618,7 @@ function buildLobby(hero: HTMLElement, card: HTMLElement) {
   card.appendChild(tb);
   tb.querySelectorAll('button[data-kick]').forEach(b => { (b as HTMLButtonElement).onclick = () => net?.admin({ kick: Number((b as HTMLElement).dataset.kick) }); });
   const sum = document.createElement('p'); sum.className = 'sub'; sum.style.margin = '6px 0 0';
-  sum.textContent = [MODE_TITLE[lb.settings.mode as Mode], map ? map.title : lb.settings.map, ['short', 'medium', 'long'][lb.settings.length] + ' match', lb.settings.cops ? `police up to ${lb.settings.cops}★` : 'no police'].join(' · ');
+  sum.textContent = [MODES[lb.settings.mode as Mode].title, map ? map.title : lb.settings.map, ['short', 'medium', 'long'][lb.settings.length] + ' match', lb.settings.cops ? `police up to ${lb.settings.cops}★` : 'no police'].join(' · ');
   card.appendChild(sum);
   if (host) {
     card.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => lb.settings.mode, v => net?.admin({ settings: { ...lb.settings, mode: v } })));
@@ -648,7 +639,7 @@ function buildEnd() {
   const head = sim.teams && sim.winTeam >= 0
     ? (mine && mine.team === sim.winTeam ? `<em>YOUR TEAM WINS</em>` : `${TEAMS[sim.winTeam].name} team wins`) + ` <small style="font-size:16px;color:var(--dim)">${sim.teamScore(0)} – ${sim.teamScore(1)}</small>`
     : w && w.idx === sim.human ? '<em>YOU WIN</em>' : `${w ? w.name : 'Nobody'} wins`;
-  card.innerHTML = `<h1>${head}</h1><p class="sub">${MODE_TITLE[sim.cfg.mode]} · ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')} played</p>` +
+  card.innerHTML = `<h1>${head}</h1><p class="sub">${MODES[sim.cfg.mode].title} · ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')} played</p>` +
     `<table class="res"><tr><th>#</th><th>Player</th><th>${sim.cfg.mode === 'surv' ? 'Rounds' : sim.cfg.mode === 'points' ? 'Points' : sim.cfg.mode === 'tag' ? 'Time as IT' : 'Frags'}</th><th>Kills</th><th>Deaths</th>${net ? '<th>Ping</th>' : ''}</tr>` +
     order.map((p, i) => `<tr class="${p.idx === sim.human ? 'me' : ''}"><td>${i + 1}</td><td>${p.team >= 0 ? `<span class="dot" style="background:#${p.color.toString(16).padStart(6, '0')}"></span> ` : ''}${p.name}</td><td>${sc(p)}</td><td>${p.kills}</td><td>${p.deaths}</td>${ping(p)}</tr>`).join('') + '</table>';
   // awards: whoever did most of each thing worth a mention (nobody, if nobody did it at all)
@@ -754,7 +745,7 @@ function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn:
     setState(cl.lobby && cl.lobby.state === 'waiting' ? 'menu' : 'play');
     if (state === 'menu') buildMenu();
     const u = new URL(location.href); u.searchParams.set('game', code); u.searchParams.delete('tried'); history.replaceState(null, '', u.toString());
-    if (state === 'play') hud.say(MODE_SHOUT[sim.cfg.mode], 'online', 2.2, 2);
+    if (state === 'play') hud.say(MODES[sim.cfg.mode].title.toUpperCase(), 'online', 2.2, 2);
   };
   buildMenu();
 }
@@ -780,6 +771,18 @@ async function quickPlay() {
   }
 }
 
+/** ?at=x,y while looking round: start there, or at the nearest place somebody fits, and with &drive=1 at the wheel of a car. The map editor's Play uses it. */
+function dropIn() {
+  const at = params.get('at')?.split(',').map(Number), me = sim.players.find(p => !p.bot), c = me && sim.playerChar(me), w = map.world, G = w.ground, drive = params.get('drive') === '1', room = drive ? 1.2 : 0.3;
+  if (!at || !at.every(Number.isFinite) || !c) return;
+  const fits = (x: number, y: number) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].every(([a, b]) => w.inb(Math.floor(x + a * room), Math.floor(y + b * room)) && Math.abs(w.surface(x + a * room, y + b * room, w.lv - 0.1) - G) < 0.05) && w.hitMat !== Mat.Water && !!map.nav.reach[map.nav.nodeAt(x, y, G)];
+  map.nav.flood(map.nav.nodeAt(map.spawns[0].x, map.spawns[0].y, map.spawns[0].z)); // (nowhere shut in)
+  for (let r = 0; r < 30; r += 0.5) for (let k = 0, n = Math.max(1, Math.round(r * 6)); k < n; k++) {
+    const x = at[0] + Math.cos((k / n) * Math.PI * 2) * r, y = at[1] + Math.sin((k / n) * Math.PI * 2) * r; if (!fits(x, y)) continue;
+    c.x = c.px = x; c.y = c.py = y; c.z = c.pz = G; if (drive) sim.enterCar(c, sim.addCar(1, x, y, G, -Math.PI / 2)); return;
+  }
+}
+
 function startMatch() {
   sound.init();
   sound.setMuted(settings.muted);
@@ -789,8 +792,9 @@ function startMatch() {
   renderer.reset(sim);
   applyTune();
   endT = 0; faceChar = -1;
+  if (viewing) dropIn();
   setState('play');
-  hud.say(MODE_SHOUT[sim.cfg.mode], sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
+  hud.say(MODES[sim.cfg.mode].title.toUpperCase(), sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
 }
 function toMenu() {
   leaveNet();
@@ -893,7 +897,7 @@ function frame(now: number) {
           if (key !== lobbyKey) {
             lobbyKey = key;
             if (lb.state === 'waiting') { if (state !== 'menu') setState('menu'); buildMenu(); }
-            else if (lb.state === 'playing' && state === 'menu') { setState('play'); hud.say(MODE_SHOUT[sim.cfg.mode], 'go', 2.2, 2); }
+            else if (lb.state === 'playing' && state === 'menu') { setState('play'); hud.say(MODES[sim.cfg.mode].title.toUpperCase(), 'go', 2.2, 2); }
             else if (state === 'end') buildEnd();
           }
         }
@@ -995,8 +999,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.service
   get sim() { return sim; }, get net() { return net; }, quickPlay, joinOnline, renderer, settings, startMatch, get state() { return state; }, map, aim,
   /** Dev check: model faces that share a plane and would flicker (empty when there are none). */
   zcheck() { return renderer.zcheckModels(); },
-  /** Testing aid: behave as if the mouse were captured and feed it movement. */
-  fakeMouse(dx: number, dy: number) { debugCapture = true; aimDX += dx; aimDY += dy; },
   advance(secs: number) {
     const n = Math.round(secs / DT);
     for (let i = 0; i < n; i++) {

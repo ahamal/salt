@@ -1,8 +1,8 @@
 // The paper plan of new Saltmarsh: npx tsx tools/levelplan.ts
 // The plan is data (rectangles on a 144 x 144 grid, in blocks). This file rasterises it, walks it
 // (on foot and by car) to get the travel times the design depends on, checks it against its own
-// rules, and draws the plans in docs/level/. It is the stage before the block-out in the game:
-// change the plan here first, see what the times say, then build. See docs/level/SALTMARSH.md.
+// rules, and draws the plans in docs/archive/level/. It is the stage before the block-out in the game:
+// change the plan here first, see what the times say, then build. See docs/archive/level/SALTMARSH.md.
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 type R = [number, number, number, number]; // x0, y0, x1, y1, both ends included
@@ -382,12 +382,12 @@ function legend(x: number, y: number, rows: [string, string][], cols = 3, cw = 2
   return s + '</g>';
 }
 const sw = (c: string) => `<rect x="0" y="-6" width="13" height="11" fill="${c}" stroke="#888" stroke-width="0.5"/>`;
-mkdirSync('docs/level', { recursive: true });
+mkdirSync('docs/archive/level/data', { recursive: true });
 
 // 1. the plan
 {
   const H = W + 330;
-  let s = head('New Saltmarsh: the plan', `160 x 160 blocks (the plan widened: every street inside the ring two lanes each way, pavements two wide); grid lines every 12. Drawn by tools/levelplan.ts from the plan data; every figure in docs/level/SALTMARSH.md is walked on this plan.`, H) + DEFS;
+  let s = head('New Saltmarsh: the plan', `160 x 160 blocks (the plan widened: every street inside the ring two lanes each way, pavements two wide); grid lines every 12. Drawn by tools/levelplan.ts from the plan data; every figure in docs/archive/level/SALTMARSH.md is walked on this plan.`, H) + DEFS;
   s += raster(cellColour) + ticks() + roofOutline() + levelMarks();
   for (const c of parked) s += `<rect x="${(+px(c[0]) - 4).toFixed(1)}" y="${(+px(c[1]) - 2.4).toFixed(1)}" width="8" height="4.8" rx="1.3" fill="#f4f1e8" stroke="#333" stroke-width="0.9"/>`;
   for (const p of picks) s += pickMark(p);
@@ -402,7 +402,7 @@ mkdirSync('docs/level', { recursive: true });
     [`<path d="M7 -6 l5.5 10 h-11z" fill="#c0392b" stroke="#fff"/>`, 'strong weapon or armour'], [`<rect x="2" y="-5" width="9" height="9" fill="#1c4f86" stroke="#fff"/>`, 'car weapon'], [`<circle cx="7" cy="0" r="6.5" fill="#d9a400" stroke="#5a4500" stroke-width="2"/>`, 'the power item, on a clock'],
   ]);
   s += `<g transform="translate(${PAD} ${W + 16 + 7 * 17 + 80})" font-size="10.5" fill="#222"><rect x="0" y="0" width="${19 * S}" height="${15.5 * S}" fill="none" stroke="#000" stroke-dasharray="5 3"/><text x="4" y="12">what a player on foot sees:</text><text x="4" y="25">about 19 x 15 blocks</text><rect x="130" y="-${(27 - 15.5) * S}" width="${33 * S}" height="${27 * S}" fill="none" stroke="#000" stroke-dasharray="5 3"/><text x="136" y="-${(27 - 15.5) * S - 12}">from a car at speed: about 33 x 27 blocks</text></g>`;
-  writeFileSync('docs/level/saltmarsh-plan.svg', s + '</svg>');
+  writeFileSync('docs/archive/level/saltmarsh-plan.svg', s + '</svg>');
 }
 // 2. the three layers
 {
@@ -414,7 +414,7 @@ mkdirSync('docs/level', { recursive: true });
   s += panel(1, 'On foot only (no car can follow)', i => walk0(i) && noCar[i] ? '#c0602f' : tow[i] ? '#3d6f8a' : base(i));
   s += panel(2, 'Roofs in play, and the towpath', i => roof[i] ? '#7a3fb0' : tow[i] ? '#3d6f8a' : base(i), levelMarks());
   s += legend(30, H - 34, [[sw('#3b3b3b'), 'road'], [sw('#9a9a9a'), 'open ground a car can cross'], [sw('#c0602f'), 'alleys, courts, pavements, the market island'], [sw('#3d6f8a'), 'towpath (sunk)'], [sw('#7a3fb0'), 'roof runs, the Stack’s deck, the Bowl’s stands']], 5, (w3 - 60) / 5);
-  writeFileSync('docs/level/saltmarsh-layers.svg', s + '</svg>');
+  writeFileSync('docs/archive/level/saltmarsh-layers.svg', s + '</svg>');
 }
 // 3. times to the prize
 {
@@ -425,7 +425,7 @@ mkdirSync('docs/level', { recursive: true });
   for (const k of pockets) s += pocketMark(k) + text(k.x, k.y - 2.2, at(heartFoot, k.x, k.y).toFixed(0) + ' s', { size: 9.5, bold: true });
   s += pickMark(picks[0]);
   s += legend(PAD, W + 14, ['0-5', '5-10', '10-15', '15-20', '20-25', '25-30', '30-35', '35+'].map((t, k) => [sw(band(k * 5)!), t + ' s'] as [string, string]), 8, 105);
-  writeFileSync('docs/level/saltmarsh-times.svg', s + '</svg>');
+  writeFileSync('docs/archive/level/saltmarsh-times.svg', s + '</svg>');
 }
 // 4. the heart, close up
 {
@@ -442,7 +442,7 @@ mkdirSync('docs/level', { recursive: true });
   s += lab(71.5, 68, 'the power item, on the bridge', 71.5, 52.6) + lab(69.5, 63.5, 'steps down to the towpath', 55, 63.5) + lab(61.5, 72, 'a stall closes the line of Market Street', 55, 76.5) + lab(73.5, 90, 'towpath: the car-proof way in from the south', 82, 92.2)
     + lab(59, 68, 'the lane: cars go round, one way', 54, 68.6) + lab(66.5, 87, 'Wharf Street (south arm)', 60, 92.2) + lab(76.5, 56, 'Canal Street (north arm)', 88, 52.6) + lab(80.5, 74.5, 'stalls: low cover that breaks', 89, 79) + lab(86.5, 71.5, 'Market Street East', 90, 67);
   s += legend(PAD, w4 + 20, [[`<circle cx="7" cy="0" r="6.5" fill="#d9a400" stroke="#5a4500" stroke-width="2"/>`, 'the power item'], [sw('#f1e2a8'), 'market island: railed, cars only at speed'], [sw('#6b5a45'), 'stall'], [sw('#8d897c'), 'towpath (a level down)'], [sw('#c9a56f'), 'footbridge'], [`<path d="M2 4 h9 l-4.5 -8z" fill="#3d6f8a" stroke="#fff"/>`, 'steps']], 3, 250);
-  writeFileSync('docs/level/saltmarsh-heart.svg', s + '</svg>');
+  writeFileSync('docs/archive/level/saltmarsh-heart.svg', s + '</svg>');
 }
 // 5. modes
 {
@@ -456,7 +456,7 @@ mkdirSync('docs/level', { recursive: true });
   s += `<path d="M${px(PX(112))} ${px(PY(98))} l10 -10 l10 10 l-10 10z" fill="#3c4a1e" stroke="#fff" stroke-width="1.5" transform="translate(-10 0)"/>` + text(PX(112), PY(103.5), 'the tank arrives here at 4:00', { size: 10.5, bold: true });
   s += pickMark(picks[0]);
   s += legend(PAD, W + 14, [[`<circle cx="7" cy="0" r="6" fill="#d0453a" stroke="#fff"/>`, 'side A pocket'], [`<circle cx="7" cy="0" r="6" fill="#2f6fd0" stroke="#fff"/>`, 'side B pocket'], [`<circle cx="7" cy="0" r="6" fill="#8a8a86" stroke="#fff"/>`, 'pocket used in free-for-all and survivor only'], [`<circle cx="7" cy="0" r="6.5" fill="#f2c200" fill-opacity="0.6" stroke="#6b5200"/>`, 'capture zone']], 4, 215);
-  writeFileSync('docs/level/saltmarsh-modes.svg', s + '</svg>');
+  writeFileSync('docs/archive/level/saltmarsh-modes.svg', s + '</svg>');
 }
 // 6. the graph: places and the ways between them, with times
 {
@@ -468,9 +468,8 @@ mkdirSync('docs/level', { recursive: true });
   const colr = ['#d9a400', '#a5744f', '#7f9bb0', '#7d7a70', '#6f9a5e', '#555', '#555', '#555', '#555'];
   nodes.forEach((n, k) => { const [x, y] = gp[k]; s += `<circle cx="${x}" cy="${y}" r="${k === 0 ? 30 : k < 5 ? 24 : 15}" fill="${colr[k]}" stroke="#222" stroke-width="2"/><text x="${x}" y="${y + (k === 0 ? 48 : k < 5 ? 42 : 31)}" font-size="${k < 5 ? 13 : 11.5}" font-weight="bold" text-anchor="middle" fill="#111" paint-order="stroke" stroke="#f7f5ef" stroke-width="4">${n[0]}</text>`; });
   s += `<text x="${PAD}" y="${H - 14}" font-size="11" fill="#444">The ring joins the four gates in a loop of about 444 blocks (a lap of 36 to 48 s by car). The towpath joins North Gate, the square and South Gate on foot only.</text>`;
-  writeFileSync('docs/level/saltmarsh-graph.svg', s + '</svg>');
+  writeFileSync('docs/archive/level/saltmarsh-graph.svg', s + '</svg>');
 }
-writeFileSync('docs/level/data/saltmarsh-plan.txt', out.join('\n') + '\n');
 {
   // the same sockets as tables, for the design document's appendix
   const md: string[] = [];
@@ -485,9 +484,8 @@ writeFileSync('docs/level/data/saltmarsh-plan.txt', out.join('\n') + '\n');
   for (const b of buildings) { if (b.name === 'Containers') { if (seen.has('c')) continue; seen.add('c'); md.push(`| Containers (15 stacks) | Docklands | 24, 110 | 61, 121 | each 6 x 2 | 1 (two are 2) | middle row | three rows at y 110, 115 and 120; stacks start at x 24, 32, 40, 48, 56; lanes three wide between rows |`); continue; } md.push(`| ${b.name} | ${q[b.q]} | ${b.r[0]}, ${b.r[1]} | ${b.r[2]}, ${b.r[3]} | ${b.r[2] - b.r[0] + 1} x ${b.r[3] - b.r[1] + 1} | ${b.h} | ${b.roofRun ? 'yes' : ''} | ${b.note ?? ''} |`); }
   md.push('', '### Ways up and down', '', '| From street cell (x, y) | To | Kind |', '|---|---|---|'); for (const k of links) md.push(`| ${k.x}, ${k.y} | ${k.to === 'tow' ? 'towpath' : 'roof'} at ${k.tx}, ${k.ty} | ${k.kind === 'l' ? 'ladder' : k.kind === 'r' ? 'car ramp' : 'stair'} |`);
   md.push('', '### Planks between roofs', '', '| From (x, y) | To (x, y) |', '|---|---|'); for (const r of planks) md.push(`| ${r[0]}, ${r[1]} | ${r[2]}, ${r[3]} |`);
-  writeFileSync('docs/level/data/saltmarsh-plan-tables.md', md.join('\n') + '\n');
+  writeFileSync('docs/archive/level/data/saltmarsh-plan-tables.md', md.join('\n') + '\n');
 }
 { const enc = (a: Uint8Array) => { let o = ''; for (let i = 0; i < a.length; i++) o += String.fromCharCode(48 + a[i]); return o; };
   writeFileSync('maps/saltmarsh2.plan.ts', '// Written by tools/levelplan.ts from the plan of new Saltmarsh. Do not edit: change the plan there and run it.\nexport default JSON.parse(' + JSON.stringify(JSON.stringify({ grid: N, dupX: DUP_X, dupY: DUP_Y, cls: enc(cls), mat: enc(mat), hgt: enc(hgt), noCar: enc(noCar), tow: enc(tow), roof: enc(roof), roofed: enc(roofed), quarter: enc(quarter), roads, covers, pockets, pickups: picks, parked, buildings, links, planks, kickers, capZones, places })) + ');\n'); }
-writeFileSync('docs/level/data/saltmarsh-plan.json', JSON.stringify({ grid: N, pockets, pickups: picks, parked, buildings, links, planks, kickers, nodes, capZones, places }, null, 1));
-console.log('\nwrote docs/level/saltmarsh-{plan,layers,times,heart,modes,graph}.svg and docs/level/data/saltmarsh-plan.{txt,json}');
+console.log('\nwrote docs/archive/level/saltmarsh-{plan,layers,times,heart,modes,graph}.svg and the tables of its appendix');

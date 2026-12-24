@@ -2,7 +2,7 @@
 // they would read a local match, kept up to date from the server's snapshots. Everybody
 // else is drawn a moment in the past, blended between snapshots. The player's own body is
 // moved at once from their own inputs and corrected when the server's answer arrives.
-// See docs/MASTERPLAN.md part 4.
+// See docs/archive/MASTERPLAN.md part 4.
 import { Sim } from '../sim/sim';
 import type { GameMap } from '../sim/gamemap';
 import { Car, Char, DT, emptyInput, Input, KIND_COP, KIND_PED, MatchCfg, Player, Proj } from '../sim/defs';
@@ -302,7 +302,7 @@ export class NetClient {
       c.car = r[CI.car] - 1; c.door = r[CI.door]; c.doorT = r[CI.doorT] / 60; c.wp = r[CI.wp];
       c.vx = r[CI.vx] / 128; c.vy = r[CI.vy] / 128;
       const t = (k: number, cur: number) => (!was || was[k] !== r[k] ? r[k] / 30 : cur);
-      c.rollT = t(CI.rollT, c.rollT); c.stunT = t(CI.stunT, c.stunT); c.burnT = t(CI.burnT, c.burnT); c.invisT = t(CI.invisT, c.invisT); c.invulnT = t(CI.invulnT, c.invulnT); c.ddT = t(CI.ddT, c.ddT);
+      c.rollT = t(CI.rollT, c.rollT); c.stunT = t(CI.stunT, c.stunT); c.burnT = t(CI.burnT, c.burnT); c.invulnT = t(CI.invulnT, c.invulnT); c.ddT = t(CI.ddT, c.ddT);
       c.hp = r[CI.hp];
       // (swimming, or climbing out: only whether, for how they are drawn)
       c.drownT = r[CI.swim] === 1 ? Math.max(c.drownT, 0.01) : 0; c.mantleT = r[CI.swim] === 2 ? 0.01 : 0;
@@ -431,7 +431,7 @@ export class NetClient {
       const c = e.o;
       if (c.dead) c.deadT += DT;
       if (c === this.own && this.predicting) continue;
-      if (c.rollT > 0) c.rollT -= DT; if (c.stunT > 0) c.stunT -= DT; if (c.burnT > 0) c.burnT -= DT; if (c.invisT > 0) c.invisT -= DT; if (c.invulnT > 0) c.invulnT -= DT; if (c.ddT > 0) c.ddT -= DT;
+      if (c.rollT > 0) c.rollT -= DT; if (c.stunT > 0) c.stunT -= DT; if (c.burnT > 0) c.burnT -= DT; if (c.invulnT > 0) c.invulnT -= DT; if (c.ddT > 0) c.ddT -= DT;
       if (c.doorT > 0) c.doorT -= DT;
     }
     for (const e of this.cars.values()) if (e.o.dead) e.o.deadT += DT;

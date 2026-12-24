@@ -4,7 +4,7 @@ A proposal for Salt City's interface: the in-match display first, then the menus
 around a match. Built so far, straight into the game: sections 4.1 to 4.4, the prompt and pickup
 reading of 4.5, the arrow limit of 4.7, name plates in each player's colour, and the faults of
 section 8. Not built: the felt effects of 4.6, fading when idle, the screens of section 7. It is written from the code as it stands
-(`index.html`, `src/render/hud.ts`, `src/lab/hudlab.ts`) and from one look at the game running.
+(`index.html`, `src/render/hud.ts`) and from one look at the game running.
 
 ## 1. What we are borrowing, and what we are not
 
@@ -214,11 +214,11 @@ These are faults, not design, and can be fixed at any time:
 
 ## 9. Order of work
 
-The project already proves the display in a lab before it goes into the game (`lab.html`, the
-interface stage in `src/lab/hudlab.ts`). The same order here:
+There is one display, the game's. (The lab had a mock-up of its own; it fell behind and is deleted. The lab shows players' names
+with the game's own code, `src/render/plates.ts`.) The order it was built in:
 
-1. **In the lab:** the top-right cluster, the new type and the edge treatment, with made-up values,
-   on foot and in a car, over a bright scene and a dark one. This is the step to judge the look on.
+1. **The look:** the top-right cluster, the new type and the edge treatment,
+   on foot and in a car, over a bright scene and a dark one.
 2. **Into the game:** the cluster, the map's move, the one-line race, the news on the left, the
    arrow limit. `src/render/hud.ts` and the styles in `index.html`. The four faults go here too.
 3. **In the world:** prompts on the thing, pickup readings, the directional red edge, the police

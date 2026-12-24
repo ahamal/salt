@@ -1,9 +1,9 @@
 // Headless soak test: run bot-only matches in every mode and report stats.
-import { generateMap } from '../src/map/island';
+import { kyard } from '../maps/kyard';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, Mode, TICK, KIND_PED, KIND_COP } from '../src/sim/defs';
 
-const map = generateMap();
+const map = kyard.build();
 const secs = Number(process.argv[2] ?? 240);
 for (const mode of ['dm', 'points', 'tag'] as Mode[]) {
   const cfg = { ...defaultCfg(), mode, human: false, bots: 6, timeLimit: secs, fragLimit: 999, pointLimit: 1e9, tagLimit: 1e9, copCap: 3 };

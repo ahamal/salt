@@ -6,7 +6,7 @@ All paths are under the repository root. Nothing was edited. Items marked "infer
 
 ## 1. Pipeline
 
-**Recipe.** `src/map/recipe.ts:5-15` defines `Recipe { id; title; players: [min, max]; hidden?; build(): GameMap }`. Each map is one file in `maps/` exporting a `Recipe`.
+**Recipe.** `src/map/recipe.ts:5-15` defines `Recipe { id; title; status; about; standard?; players: [min, max]; build(): GameMap }` (status is current, workshop or archive; `standard` holds its streets to `src/map/standard.ts`). Each map is one file in `maps/` exporting a `Recipe`.
 
 **Build.** A recipe normally creates `new City(W, H, LV, seed, G=3)` (`src/map/city.ts:62`), which owns a `World`, a `RoadNet` (`c.net`) and a seeded `Rng` (`c.rng`). It ends with `c.finish(counts, extraSpots)` returning a `GameMap` (`city.ts:631-682`), usually followed by `pl.finish(map)` and `tidy(map)`.
 - A recipe may bypass `City` and build the `GameMap` literal by hand, as `maps/roadtest.ts:15-45` does (raw `World`, `RoadNet`, hand-listed spawns, empty spots/parking/props).
@@ -17,7 +17,7 @@ All paths are under the repository root. Nothing was edited. Items marked "infer
 
 **Compile.** `tools/compile-maps.ts:13-36` (`npm run maps`; also run by `npm run dev` and `npm run build`, `package.json`) loops `RECIPES`, then:
 - runs `validateMap`, `encodeMap(r.title, map)` and `decodeMap` as a read-back check;
-- writes `public/maps/<id>.map` and `public/maps/index.json` with `{ id, title, players, hidden, checksum, bytes, size }`;
+- writes `public/maps/<id>.map` and `public/maps/index.json` with `{ id, title, players, hidden, status, about, checksum, bytes, size }` (`hidden` is every map not listed in `maps/offered.ts`);
 - exits non-zero on validator errors.
 
 **Format.** `src/map/format.ts`: magic "BCBM", `MAP_VERSION = 3` (`:14`), then tagged chunks:
@@ -161,24 +161,21 @@ Directions are 0 N (−y), 1 E, 2 S, 3 W (`src/sim/world.ts:112-114`). `Rect` is
 
 ### 2.4 Shapes (`src/map/shapes.ts`)
 
-Temple-city stamps with no randomness, except `newariHouse` when `roof` is omitted (`:252`).
+Small stamps with no randomness.
 
-- **Grid-based:** `plinth` `:44`, `stupa` `:73`, `pagoda` `:93`, `shikhara` `:125`, `hiti` (sunken court) `:180`, `pond` `:201`, `newariHouse` `:250`, `courtyard` (with covered passage and interior zone) `:271`, `shrine` `:297`, `gate` (drive-under) `:305`.
-- **`hill(cx, cy, r, h, {steps, flat})`** `:145`: smooth heightfield; leaves roads and water alone.
-- **`roundTower`** `:218`: diagonal-cut corners, ladder, railed grate gallery.
-- **Free-form solids at any angle:** `roundStupa` `:321`, `plinthAt` `:370`, `pagodaAt` `:398`, `shikharaAt` `:418`.
-- **`deco(kind, box, params)`** `:27` and **`flags`** `:429`: drawn only, never collide.
+- **`shrine`**: a wayside shrine, a block square.
+- **`deco(kind, box, params)`** and **`flags`**: drawn only, never collide.
+- Hills, ponds, water spouts, courtyards, gates and temples at any angle were removed on 2026-12-22 because no map used them. They are in the project's history (commit `49558be`, `src/map/shapes.ts`), should a neighbourhood want one.
 
-### 2.5 Fabric (`src/map/fabric.ts`)
+### 2.5 Kathmandu (`src/map/kathmandu.ts`, `src/map/houses.ts`)
 
-Organic plots built from free-form solids.
-
-- **Keep-off shapes:** `corridor(pts, width)` `:48`, `disc` `:62`, `keepOff(poly, mat?)` `:70`, `clear(x,y)` `:94`.
-- **Lanes:** `lane(pts, width, mat)` `:108`; `grow(from, heading, {...})` wanders and forks (RNG) `:121`.
-- **Plots:** `plots(box, inside, spacing, build)` makes Voronoi-like convex plots (RNG) `:149`; `infill` `:399`; `ring(cx, cy, r1, r2, gaps)` `:219` (RNG).
-- **`house(poly, storeys, {roof:'flat'|'tile', stair, mat, tint})`** `:420`: a convex polygon solid, with an optional sloped-plane stair strip 2.2 wide. Deterministic and usable directly for a hand-placed angled building.
-- **`claim(poly)`** `:405`.
-- **`seal(from, height)`** `:245`: prunes unreachable or one-way roofs, plugs enclosed scraps and slits, and fills `fab.roofs` (reachable flat-roof spots).
+- `Kathmandu(c, sh)`: `building`, `stupa` (returns a function that hangs its flags), `stall`, `cow`, `pipal`, `hiti`, `poles`, `lights`, `washing`, `kite`, `post`. Each puts up what is solid and says how it is drawn.
+- `mandap(c, x, y)` (`src/map/mandap.ts`): the Kasthamandap, 12 blocks across its steps and 13 across its eaves, its middle at x, y; open to walk through. It replaced the stepped temple (`pagoda`, `plinth`) on 2026-12-23. `chowk(c, court)` and `dhara(c, x0, y0)` stand beside it in the lab.
+- `Houses(c).row({ x, y, turn, lots, signs, bazaar })`: a straight row of houses from its front's first corner, running along `turn` degrees. A lot is `[what, storeys, wide, deep, back]`, where `what` is `flat`, `gable`, `up`, `down`, `stair` or `alley` (a straight gap `wide` across). `bazaar: true` gives the hill bazaar's fronts, with a veranda and balcony.
+- `Houses(c).street({ x, y, turn, parts: [[length, bend]...], half, right, left, signs, bazaar })`: both sides of a street that curves. Each house is turned to face the street and tapers evenly, so front and back are square to its own middle line and nothing is skewed. It returns `at(along, right)`, for placing lamps, tables and people. This is the way to bend a street.
+- A row takes `parts` too, to bend, and `sway` (degrees) to stand its houses a little out of line. Both return `at(along, right)`.
+- `Houses(c).lane(path, half, 'flags' | 'setts')` and `.pave(at, from, to, half, stone)` lay the street's stones along its own length. `street` and alleys do this for themselves.
+- Leave 2.4 blocks or less between two level roofs that should be jumped across, and test it as `tests/kyard.test.ts` does. A stair of three storeys needs a house 4.25 deep.
 
 ### 2.6 Terrain primitives
 
@@ -189,9 +186,8 @@ Organic plots built from free-form solids.
 - **Shapes** (`world.ts:7-31`): Cube, full Ramp×4, Lo/Hi half ramps, Slab (0.5 high), Stair×4, Grate, Glass, Slope, Diag×4.
 - **Materials** (`world.ts:33-40`), with grip values at `:43-47`.
 
-### 2.7 Legacy and tidy
+### 2.7 Tidy
 
-- `src/map/island.ts:46` `generateMap(seed)` is the old procedural generator. It is not a vocabulary for hand design.
 - `tidy(map)` (`src/map/tidy.ts:11`) removes edges through blocks, on no floor, across lanes, or rails with no drop. It drops props that are inside walls, overlapping, or in parking bays. It corrects sign heights and fills one-way pits, moving any sockets in them (`:68-111`).
 
 ## 3. Sockets
@@ -206,7 +202,7 @@ Organic plots built from free-form solids.
    - **car:** `Mat.Parking` cells, covered or not, including decks.
    - **spawn candidates (`pave`):** `Mat.Pavement` ground cells under open sky.
    - **roof / high:** cells above base on a column with a building id, not Stairs. Height above base ≥3 is `high`, otherwise `roof`.
-   - Free-form roofs have no `bId`, so they never become candidates. That is why `fabrictest` feeds `fab.roofs` in as `extraSpots` (`maps/fabrictest.ts:58`).
+   - Free-form roofs have no `bId`, so they never become candidates. A map with such roofs passes their spots in as `extraSpots`.
 3. Picks with `spread(cands, n, rng, avoid)` (`city.ts:19-40`): farthest-point sampling under the metric `hypot(dx,dy) + 2|dz|`, with a random first pick when `avoid` is empty, stopping when the best remaining distance is ≤2.5.
 4. Output order: `spots = [...extraSpots, ...high, ...roof, ...street, ...car]` (`:667-672`); `spawns = spread(pave, n.spawns)` (`:673`).
 5. Drops unreachable parking (`:675-679`), then `scatterProps` keeps 1.6 cells clear of sockets (`:594`, `:680`).
@@ -318,7 +314,7 @@ No map tool places `Edge.Wall` or `Edge.Door`; no use was found outside world, n
 
 ## 6. Roofs
 
-**Heights.** Level indices run 0..lv−1 with G=3. Saltmarsh has lv=12; the temple and fabric maps have 20. Category `roof` is 1–2 above base and `high` is ≥3 (`city.ts:663-664`).
+**Heights.** Level indices run 0..lv−1 with G=3. Saltmarsh has lv=12; Kathmandu Yard has 18. Category `roof` is 1–2 above base and `high` is ≥3 (`city.ts:663-664`).
 
 **Ways up.**
 - `building()` own stair flight: ≤3 storeys, 55% chance.
@@ -345,13 +341,12 @@ No map tool places `Edge.Wall` or `Edge.Door`; no use was found outside world, n
 - `bId` is Uint16 (65535 buildings).
 - Slope corners span ±4 blocks.
 - Solids per cell are capped at 255 and solid indices are Uint16 (`world.ts:190`, `:222`).
-- Fabric's bucket grid assumes ≤512 (`fabric.ts:46`).
 
 **Memory.** World is 6 bytes per cell. Nav allocates about 30 bytes per cell of W·H·LV (`nav.ts:48-50`): 192×192×12 is about 13 MB for Nav.
 
-**File sizes** (`public/maps/index.json`): saltmarsh 638 kB, kathmandu 1.56 MB, fabrictest (112²) 610 kB. Solids and curved lanes are JSON and heavy.
+**File sizes** (`public/maps/index.json`): saltmarsh 638 kB, Solids and curved lanes are JSON and heavy.
 
-**Sim cost and budgets.** The per-map suites accept under 0.9 ms per tick (`tests/kathmandu.test.ts:123`). Traffic count scales with `lanes.totalLen / 45` (`src/sim/ai/spawn.ts:207`).
+**Sim cost and budgets.** The per-map suites accept under 0.9 ms per tick (`tests/kyard.test.ts`). Traffic count scales with `lanes.totalLen / 45` (`src/sim/ai/spawn.ts:207`).
 
 **`validateMap`** (`format.ts:230-257`):
 - at least one spawn, and the first spawn on walkable ground;
@@ -367,7 +362,7 @@ No map tool places `Edge.Wall` or `Edge.Door`; no use was found outside world, n
 - `tests/placement.test.ts:11-73` (all but `roadtest`): parked vehicles on level ground and not overlapping props, each other or edges; spawns on level ground and not in props or under cars; pickups on level ground (a raised slab is allowed), not in props, not sharing a spot; props on level ground, not overlapping, not in lanes.
 
 **Other tests.**
-- `tests/audit.test.ts:8` has a fixed id list (saltmarsh, miami, templetest, fabrictest, kathmandu). Add a new map by hand to get edge, ramp-foot and pit audits.
+- `tests/audit.test.ts` has a list of the maps it looks over: add a new one to it.
 - Several suites hard-code `saltmarsh` or `miami` (`tests/jumps.test.ts:7`, `tests/life.test.ts:12`). Rebuilding Saltmarsh under the same id will disturb them.
 - Roads: curved paths throw on tight bends (`roads.ts:167`). Signals need junction area ≥16.
 

@@ -2,11 +2,12 @@
 // minimap, arrows pointing at other players, and big announcements.
 import type { Sim } from '../sim/sim';
 import type { Renderer } from './renderer';
+import { MODES } from '../sim/data/modes';
 import { CARS, CAR_TANK } from '../sim/data/vehicles';
 import { Ev, KIND_COP, TEAMS, CALLS, MOVE } from '../sim/defs';
 import '@fontsource/barlow-condensed/latin-600.css';
-import '@fontsource/barlow-condensed/latin-700.css';
 import { WDEF, Wp, PT, WP_COUNT, ptName } from '../sim/data/weapons';
+import { Plates, Named, hex } from './plates';
 import { icon, PICKUP_PIC, PICKUP_NAME } from './art/icons';
 import { takeRise, TAKE_SECS } from './items';
 
@@ -17,7 +18,6 @@ const pic = (name: string, px: number, style = '') => { let u = PICS.get(name); 
 /** What picture stands for each way of dying. */
 const CAUSE_PIC: Record<string, string> = { shot: 'pistol', rocket: 'rocket', grenade: 'grenade', electro: 'electro', fire: 'fire', roadkill: 'car', carexp: 'car', mine: 'mine', fall: 'fall', water: 'water', busted: 'star', shell: 'rocket', flame: 'flamer', molotov: 'molotov' };
 
-const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const el = (tag: string, cls = '', parent?: HTMLElement): HTMLElement => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -28,7 +28,6 @@ const SELF: Record<string, string> = {
   water: 'went for a swim', fall: 'fell to their death', busted: 'was busted', fire: 'burned', carexp: 'went up with the car',
   rocket: 'blew themselves up', grenade: 'blew themselves up', mine: 'hit a mine', shot: 'was shot by police', roadkill: 'was run down',
 };
-const MODE_NAME = { dm: 'Deathmatch', points: 'Points', tag: 'Tag', tdm: 'Teams', surv: 'Survivor', cap: 'Capture' };
 
 /** Size in pixels of the full map's drawing (it is scaled to fit the window). */
 const FULL = 720;
@@ -36,8 +35,6 @@ const FULL = 720;
 const MW = 200, MH = 140;
 const ord = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 const chip = (col: string) => `<i class="chip" style="background:${col}"></i>`;
-/** Dark or light lettering, whichever reads on this colour. */
-const inkOn = (c: number) => (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11 > 140 ? '#0b1320' : '#ffffff');
 
 export class Hud {
   root: HTMLElement;
@@ -51,7 +48,7 @@ export class Hud {
   private full!: HTMLElement; private fullG!: CanvasRenderingContext2D; private fullTitle!: HTMLElement;
   /** Is the full map showing? The match carries on underneath it. */
   mapOpen = false;
-  private arrows: HTMLElement[] = []; private tags: HTMLElement[] = [];
+  private plates: Plates;
   private weaponKey = ''; private buffKey = ''; private prizeKey = '';
   private prizeLine: HTMLElement | null = null; private prizeMark: HTMLElement | null = null;
   private feedItems: { e: HTMLElement; t: number }[] = [];
@@ -70,7 +67,7 @@ export class Hud {
     const root = (this.root = document.getElementById('hud')!);
     root.innerHTML = '';
     // things drawn at a place in the world (names, arrows, prompts) lie under the display itself
-    this.world = el('div', '', root); this.world.id = 'world';
+    this.world = el('div', '', root); this.world.id = 'world'; this.plates = new Plates(this.world);
     const top = (this.top = el('div', '', root)); top.id = 'top';
     this.timer = el('div', '', top); this.timer.id = 'timer';
     this.race = el('div', '', top); this.race.id = 'race';
@@ -217,7 +214,7 @@ export class Hud {
       if (key !== this.scoreKey) {
         this.scoreKey = key;
         const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : cfg.mode === 'tdm' ? `first team to ${cfg.fragLimit}` : cfg.mode === 'cap' ? `first team to ${cfg.capLimit}` : cfg.mode === 'surv' ? `round ${sim.round}, first to ${cfg.roundLimit}` : `first to ${cfg.pointLimit}`;
-        let h = `<h4>${MODE_NAME[cfg.mode]} · ${lim}</h4>`;
+        let h = `<h4>${MODES[cfg.mode].name} · ${lim}</h4>`;
         // capture: the three zones, each in the colour of the team that holds it
         if (cfg.mode === 'cap') h += `<div class="zones">${sim.zones.map((z, i) => `<span style="color:${z.owner >= 0 ? hex(TEAMS[z.owner].colors[0]) : '#9fb0c3'}">${'ABC'[i]} ●</span>`).join(' ')}</div>`;
         let team = -2;
@@ -309,7 +306,6 @@ export class Hud {
         b.push(`<span class="buff" style="background:conic-gradient(#ff6a2b ${Math.round((t / mx) * 50) * 2}%, rgba(11,19,32,.75) 0)">${pic(name, 24)}</span>`);
       };
       if (c.invulnT > 0) ring('invuln', c.invulnT); else this.buffMax.invuln = 0;
-      if (c.invisT > 0) ring('invis', c.invisT); else this.buffMax.invis = 0;
       if (c.ddT > 0) ring('double', c.ddT); else this.buffMax.double = 0;
       if (c.drownT > 0 && c.car < 0) ring('water', Math.max(0, MOVE.swimSecs - c.drownT), MOVE.swimSecs);
       if (isIt) b.push('<span class="buff it">IT</span>');
@@ -364,52 +360,10 @@ export class Hud {
     // (where the display's own pieces are, so that nothing pointing off the screen is drawn over them)
     if (this.frame % 30 === 1) this.keep = ['mini', 'feed', 'top', 'you'].map(id => document.getElementById(id)!.getBoundingClientRect());
 
-    // Other players. In view: a plate in their colour over the head, with the name on it when they are
-    // near enough to matter and a bare mark when they are far. Out of view: an arrow at the edge, for
-    // the nearest three and whoever is IT, kept clear of the display.
-    let ai = 0, ti = 0;
-    const cx = c ? c.x : r.cam.x, cy = c ? c.y : r.cam.y;
-    const off: { p: typeof sim.players[0]; ox: number; oy: number; d: number; it: boolean }[] = [];
-    for (const p of sim.players) {
-      if (p.idx === sim.human) continue;
-      const o = sim.playerChar(p);
-      if (!o || (o.invisT > 0)) continue;
-      const vis = r.project(o.x, o.y, o.z + 1, this.pt);
-      const on = vis && this.pt.x > 30 && this.pt.x < vw - 30 && this.pt.y > 30 && this.pt.y < vh - 30;
-      const isIt = cfg.mode === 'tag' && sim.it === p.idx, d = Math.hypot(o.x - cx, o.y - cy);
-      if (on) {
-        let t = this.tags[ti];
-        if (!t) { t = el('div', 'ntag', this.world); this.tags[ti] = t; }
-        ti++;
-        const near = d < 16 || isIt, key = `${p.idx}|${near}|${isIt}|${p.name}`;
-        t.style.display = '';
-        t.style.left = this.pt.x + 'px'; t.style.top = this.pt.y - 12 + 'px';
-        if (t.dataset.k !== key) {
-          t.dataset.k = key; t.className = near ? 'ntag' : 'ntag far';
-          t.style.setProperty('--c', hex(p.color)); t.style.color = inkOn(p.color);
-          t.textContent = near ? (isIt ? `IT ${p.name}` : p.name) : '';
-        }
-      } else off.push({ p, ox: o.x, oy: o.y, d, it: isIt });
-    }
-    off.sort((a, b) => (a.it === b.it ? a.d - b.d : a.it ? -1 : 1));
-    for (const f of off.slice(0, off[0]?.it ? 4 : 3)) {
-      let a = this.arrows[ai];
-      if (!a) { a = el('div', 'arrow', this.world); this.arrows[ai] = a; }
-      ai++;
-      // world bearing turned into screen space (the chase camera rotates the view)
-      const ang = Math.atan2(f.oy - cy, f.ox - cx) - (r.cam.yaw + Math.PI / 2);
-      const rx = vw * 0.5 - 34, ry = vh * 0.5 - 34;
-      const k = 1 / Math.max(Math.abs(Math.cos(ang)) / rx, Math.abs(Math.sin(ang)) / ry);
-      const ax = vw / 2 + Math.cos(ang) * k; let ay = vh / 2 + Math.sin(ang) * k;
-      for (const q of this.keep) if (ax > q.left - 16 && ax < q.right + 16 && ay > q.top - 16 && ay < q.bottom + 16) ay = q.bottom + 18;
-      a.style.display = '';
-      a.style.left = ax + 'px'; a.style.top = ay + 'px';
-      a.style.opacity = String(f.it ? 1 : Math.max(0.45, 1 - f.d / 80));
-      a.style.transform = `rotate(${ang + Math.PI / 2}rad) scale(${f.it ? 1.4 : 1})`;
-      a.style.borderBottomColor = hex(f.p.color);
-    }
-    for (let i = ai; i < this.arrows.length; i++) this.arrows[i].style.display = 'none';
-    for (let i = ti; i < this.tags.length; i++) this.tags[i].style.display = 'none';
+    // the other players' names, and arrows to those out of view (plates.ts)
+    const cx = c ? c.x : r.cam.x, cy = c ? c.y : r.cam.y, named: Named[] = [];
+    for (const p of sim.players) { const o = p.idx === sim.human ? null : sim.playerChar(p); if (o) named.push({ name: p.name, color: p.color, x: o.x, y: o.y, z: o.z, it: cfg.mode === 'tag' && sim.it === p.idx }); }
+    this.plates.draw(named, { w: vw, h: vh, x: cx, y: cy, yaw: r.cam.yaw, project: (x, y, z, out) => r.project(x, y, z, out), keep: this.keep });
 
     // The power item (maps that have one): from the call until it is taken, a line under the
     // clock saying what, where and how long, and a gold mark where it is, held at the edge of
@@ -462,7 +416,7 @@ export class Hud {
       }
       for (const p of sim.players) {
         const o = sim.playerChar(p);
-        if (!o || (o.invisT > 0 && p.idx !== sim.human)) continue;
+        if (!o) continue;
         if (p.idx === sim.human) {
           // you: an arrowhead with a black edge, pointing the way you face
           { const car = sim.charCar(o); g.save(); g.translate((o.x - sx) * k, (o.y - sy) * k); g.rotate(car ? car.h : o.h); }
@@ -501,7 +455,7 @@ export class Hud {
       }
       for (const p of sim.players) {
         const o = sim.playerChar(p);
-        if (!o || (o.invisT > 0 && p.idx !== sim.human)) continue;
+        if (!o) continue;
         const px = ox + o.x * k, py = oy + o.y * k, mine = p.idx === sim.human;
         if (mine) {
           // you: an arrowhead pointing the way you face, ringed so it is found at a glance
@@ -514,7 +468,7 @@ export class Hud {
           const car = sim.charCar(o); g.save(); g.translate(px, py); g.rotate(car ? car.h : o.h); g.fillStyle = hex(p.color); g.beginPath(); g.moveTo(5.5, 0); g.lineTo(-3.5, 3.5); g.lineTo(-3.5, -3.5); g.closePath(); g.fill(); g.restore();
         }
       }
-      this.fullTitle.textContent = `Map, ${sim.cfg.mode === 'dm' ? 'Deathmatch' : sim.cfg.mode === 'tdm' ? 'Teams' : sim.cfg.mode === 'surv' ? 'Survivor' : sim.cfg.mode === 'cap' ? 'Capture' : sim.cfg.mode === 'points' ? 'Points' : 'Tag'}`;
+      this.fullTitle.textContent = `Map, ${MODES[sim.cfg.mode].name}`;
     }
   }
 }

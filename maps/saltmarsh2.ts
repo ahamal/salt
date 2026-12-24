@@ -1,5 +1,5 @@
 // New Saltmarsh: a ring road round four quarters, with a market square at the heart and the
-// Cut running through it. Designed in docs/level/SALTMARSH.md, following docs/LEVEL_DESIGN.md.
+// Cut running through it. Designed in docs/archive/level/SALTMARSH.md, following docs/LEVEL_DESIGN.md.
 //
 // Nothing here is left to chance. The plan (tools/levelplan.ts, written out as
 // saltmarsh2.plan.ts) says what every cell is and where every spawn pocket, pickup, parked car
@@ -67,6 +67,8 @@ const FLIGHTS: Record<string, { x: number; y: number; dir: number }> = { [`${fx(
 export const saltmarsh2: Recipe = {
   id: 'saltmarsh2',
   title: 'Saltmarsh',
+  status: 'archive',
+  about: 'The designed Saltmarsh: four quarters round a market square. Offered to players until Kathmandu is ready.',
   players: [8, 8],
   build: () => {
     const c = new City(N, N, 12, 2031, G);

@@ -89,8 +89,6 @@ function walkToward(sim: Sim, c: Char, st: WalkState, tx: number, ty: number, tz
     const jx = DIRX[p.j - 1], jy = DIRY[p.j - 1];
     const off = (c.x - p.x) * -jy + (c.y - p.y) * jx;
     const edge = sim.world.surface(c.x + jx * 0.24, c.y + jy * 0.24, c.z + 0.3) < c.z - 0.5;
-    // (out of breath: wait for it. A jump without the sprint falls short)
-    if (c.winded || c.stamina < 0.06) { inp.mx = 0; inp.my = 0; return; }
     if (Math.abs(off) > 0.1) {
       // (gently: a roof's corner is no place to overshoot)
       const k = Math.min(1, Math.max(0.3, Math.abs(off) * 2.5)) * -Math.sign(off), f = edge ? -0.4 : 0.3;

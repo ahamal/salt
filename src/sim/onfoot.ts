@@ -222,7 +222,7 @@ export function updateChar(sim: Sim, c: Char) {
   }
   if (c.cd > 0) c.cd -= DT;
   if (c.invulnT > 0) c.invulnT -= DT;
-  if (c.invisT > 0) c.invisT -= DT;
+ 
   if (c.ddT > 0) c.ddT -= DT;
   if (c.stunT > 0) c.stunT -= DT;
   if (c.hitCd > 0) c.hitCd -= DT;

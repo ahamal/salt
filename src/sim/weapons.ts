@@ -124,7 +124,7 @@ export function assistAngle(sim: Sim, c: Char, range: number, cone: number, from
     const e = Math.abs(angDiff(a, from));
     if (e < bs && sim.world.los(c.x, c.y, c.z, x, y, z)) { bs = e; best = a; }
   };
-  for (const o of sim.chars) if (!o.dead && o.car < 0 && o.id !== c.id && !(o.invisT > 0)) consider(o.x, o.y, o.z, o.vx, o.vy);
+  for (const o of sim.chars) if (!o.dead && o.car < 0 && o.id !== c.id) consider(o.x, o.y, o.z, o.vx, o.vy);
   for (const car of sim.cars) if (!car.dead && (car.driver >= 0 || car.npc)) consider(car.x, car.y, car.z, car.vx, car.vy);
   return best;
 }

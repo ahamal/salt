@@ -8,8 +8,9 @@ import { RoadNet } from '../src/map/roads';
 export const roadtest: Recipe = {
   id: 'roadtest',
   title: 'Road Test',
+  status: 'test',
+  about: 'Every kind of road, ramp and junction, for testing driving.',
   players: [1, 6],
-  hidden: true,
   build: () => {
     const G = 3;
     const w = new World(96, 96, 10, G);

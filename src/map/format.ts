@@ -114,7 +114,7 @@ export function encodeMap(name: string, map: GameMap): Uint8Array {
   }
 
   // free-form solids (only on maps that have any)
-  if (w.solids.length) out.json('SOLD', w.solids.map(o => ({ px: o.px.map(q), py: o.py.map(q), z0: q(o.z0), z1: q(o.z1), top: o.top, a: o.a, b: o.b, cx: q(o.cx), cy: q(o.cy), r: q(o.r), h: q(o.h), mat: o.mat, tint: o.tint, group: o.group, ...(o.roof ? { roof: true } : {}) })));
+  if (w.solids.length) out.json('SOLD', w.solids.map(o => ({ px: o.px.map(q), py: o.py.map(q), z0: q(o.z0), z1: q(o.z1), top: o.top, a: o.a, b: o.b, cx: q(o.cx), cy: q(o.cy), r: q(o.r), h: q(o.h), mat: o.mat, tint: o.tint, group: o.group, ...(o.skinned ? { skinned: true } : {}), ...(o.roof ? { roof: true } : {}) })));
 
   const edge = new Writer();
   let ne = 0;
@@ -243,8 +243,11 @@ export function validateMap(map: GameMap): string[] {
   map.parking.forEach((p, i) => { if (p.type !== undefined && CARS[p.type].boat) { map.world.surface(p.x, p.y, p.z + 0.3); if (map.world.hitMat !== Mat.Water) errs.push(`mooring ${i} at ${p.x},${p.y},${p.z} is not on water`); return; } if (!reach(p)) errs.push(`parking socket ${i} at ${p.x},${p.y},${p.z} is unreachable`); });
   // traffic must never reach a dead end or a junction it cannot leave
   const g = map.lanes;
+  /** Whether a lane runs round and round a loop that has no junction on it: it has no need of one. */
+  const loops = (id: number) => { for (let at = id, k = 0; k < 64; k++) { const c = g.conns[g.segs[at].out[0]]; if (!c) return false; at = c.to; if (at === id) return true; } return false; };
   for (const sg of g.segs) {
     if (!sg.out.length) errs.push(`lane segment ${sg.id} ends at ${sg.bx},${sg.by} with no way on`);
+    if (sg.tj < 0 && sg.fj < 0 && loops(sg.id)) continue;
     if (sg.tj < 0) errs.push(`lane segment ${sg.id} at ${sg.ax},${sg.ay} never reaches a junction`);
     if (sg.fj < 0) errs.push(`lane segment ${sg.id} at ${sg.ax},${sg.ay} does not come from a junction`);
   }

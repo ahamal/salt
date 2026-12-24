@@ -5,7 +5,7 @@
 import { rig } from '../tests/nethelp';
 import { emptyInput, Input } from '../src/sim/defs';
 
-const [mapId = 'kathmandu', nS = '8', msS = '60', lossS = '2', secsS = '180'] = process.argv.slice(2);
+const [mapId = 'kyard', nS = '8', msS = '60', lossS = '2', secsS = '180'] = process.argv.slice(2);
 const N = Number(nS), delay = Math.round(Number(msS) * 60 / 1000), loss = Number(lossS) / 100, secs = Number(secsS);
 const hands = (t: number, k: number): Input => { const i = emptyInput(); const a = t * 0.017 + k * 1.3; i.mx = Math.cos(a); i.my = Math.sin(a * 2); i.sprint = (t >> 8) % 2 === 0; i.jump = (t + k * 31) % 140 < 3; i.fire = ((t >> 6) + k) % 3 === 0; i.roll = (t + k * 17) % 420 > 416; return i; };
 

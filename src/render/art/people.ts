@@ -1,10 +1,11 @@
-// A person at the new level of detail, and every pose they take (docs/ART_DIRECTION.md
+// A person at the new level of detail, and every pose they take (docs/archive/ART_DIRECTION.md
 // sections 6 and 7). Fifteen pieces hung on joints. Nothing is read from a file: a pose is a
 // handful of joint angles worked out each frame from what the person is doing, and the legs
 // follow the way they are moving while the chest and arms follow the way they are aiming.
 //
 // Forward is +x, up is +y, and the person's right is +z, as in src/render/models.ts.
 import * as THREE from 'three';
+import { settleAll } from './settle';
 import { Build, SOLID, DEG, clamp, lerp, smooth, ease, angDiff } from './shapes';
 import { PAL } from './palette';
 
@@ -49,12 +50,12 @@ export interface FigState {
   /** How the legs are bent when sitting in a seat (riding 3): thigh forward and knee, in degrees. */
   legs: [number, number] | null;
   /**
-   * Something particular they are doing, on top of how they are moving (docs/ART_REMAINING.md 4.2):
-   * winded after a sprint; on a ladder; climbing out of water; on fire; a camera raised at trouble (gawk); a hand at the ear
+   * Something particular they are doing, on top of how they are moving (docs/archive/ART_REMAINING.md 4.2):
+   * on a ladder; climbing out of water; on fire; a camera raised at trouble (gawk); a hand at the ear
    * (report); kneeling over somebody hurt (help); bending to their work; a guard's hand at the hip; pushing a skateboard;
    * reaching for a car door; hauling a driver out; ducking into a car; balancing on a moving car's roof; diving at somebody.
    */
-  act: '' | 'winded' | 'ladder' | 'mantle' | 'burn' | 'gawk' | 'report' | 'help' | 'work' | 'guard' | 'skate' | 'door' | 'drag' | 'getin' | 'roof' | 'tackle' | 'arrest';
+  act: '' | 'ladder' | 'mantle' | 'burn' | 'gawk' | 'report' | 'help' | 'work' | 'guard' | 'skate' | 'door' | 'drag' | 'getin' | 'roof' | 'tackle' | 'arrest';
   /** How fast they are falling, blocks a second (0 when not). */
   fallV: number;
 }
@@ -75,7 +76,7 @@ function over(p: Pose, t: Part, w: number) {
   for (const k of ['chP', 'chY', 'hdP', 'hdY'] as const) { const a = t[k]; if (a !== undefined) p[k] = lerp(p[k], a * DEG, w); }
 }
 
-const ACTS = ['arrest', 'winded', 'ladder', 'mantle', 'burn', 'gawk', 'report', 'help', 'work', 'guard', 'skate', 'door', 'drag', 'getin', 'roof', 'tackle'];
+const ACTS = ['arrest', 'ladder', 'mantle', 'burn', 'gawk', 'report', 'help', 'work', 'guard', 'skate', 'door', 'drag', 'getin', 'roof', 'tackle'];
 
 /** Where each weapon is held (from the waist, in the chest's own frame), where each hand goes on it, and how hard it kicks. */
 const HOLD: Record<string, { at: [number, number, number]; r: [number, number, number]; l: [number, number, number] | null; kick: number; rock: number; back: number }> = {
@@ -196,6 +197,7 @@ export class Figure {
     }
     this.chest.add(this.gunG);
     this.handG.position.set(0.03, -0.17, 0); this.fore[1].add(this.handG);
+    settleAll(this.root);
     this.setWeapon(k.weapon ?? 'none');
   }
 
@@ -290,7 +292,6 @@ export class Figure {
     // ---- the particular things (each eased in and out by its own weight)
     for (const k of ACTS) this.aw[k] = ease(this.aw[k] ?? 0, s.act === k ? 1 : 0, dt, k === 'tackle' ? 0.04 : 0.1);
     const aw = this.aw, sn = Math.sin(t * 9.4), wk = Math.sin(t * 5);
-    over(p, { chP: 14 + 2 * Math.sin(t * 12.6), hdP: 12, el: [25, 25], ao: [8, 8] }, aw.winded);
     over(p, { th: [45 * Math.max(0, sn), 45 * Math.max(0, -sn)], kn: [-70 * Math.max(0, sn), -70 * Math.max(0, -sn)], ap: [150 - 35 * sn, 150 + 35 * sn], el: [35 + 30 * sn, 35 - 30 * sn], ao: [6, 6], chP: 4, hdP: -15 }, aw.ladder);
     over(p, { th: [70, 5], kn: [-95, -20], ap: [55, 55], el: [70, 70], ao: [14, 14], chP: 28, hdP: -10 }, aw.mantle);
     over(p, { ap: [165 + 25 * Math.sin(t * 15), 165 - 25 * Math.sin(t * 13)], ao: [28 + 14 * Math.sin(t * 11), 28 - 14 * Math.sin(t * 11)], el: [25, 25], hdY: 30 * Math.sin(t * 7) }, aw.burn);

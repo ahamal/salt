@@ -1,4 +1,4 @@
-// Pedestrians: walking the pavements, crossing, steering round things, and how each kind takes a fright (docs/CITY_LIFE.md part 1).
+// Pedestrians: walking the pavements, crossing, steering round things, and how each kind takes a fright (docs/archive/CITY_LIFE.md part 1).
 import type { Sim } from '../sim';
 import { Mat, DIRX, DIRY } from '../world';
 import { clamp } from '../rng';
@@ -46,7 +46,7 @@ export function witness(sim: Sim, c: Char, by: number, x: number, y: number) {
 
 /**
  * Something frightening happened at (x, y): a shot, a blast, a killing. Everybody within r
- * takes it in their own way (see PEOPLE and docs/CITY_LIFE.md part 1.1). by is the player to
+ * takes it in their own way (see PEOPLE and docs/archive/CITY_LIFE.md part 1.1). by is the player to
  * blame, when there is one: the one who gets reported, shot back at, or chased by an officer.
  */
 export function scarePeds(sim: Sim, x: number, y: number, r: number, by = -1) {

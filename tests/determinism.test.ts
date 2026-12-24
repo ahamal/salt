@@ -11,7 +11,7 @@ let failed = 0;
 function check(name: string, ok: boolean, detail: string) { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  (${detail})`); if (!ok) failed++; }
 const load = (id: string) => { const r = RECIPES.find(x => x.id === id)!; return () => decodeMap(encodeMap(r.id, r.build())); };
 
-for (const id of ['saltmarsh', 'miami', 'kathmandu']) {
+for (const id of ['saltmarsh', 'miami', 'kyard']) {
   const mk = load(id);
   // (each match on its own copy of the map: matches break glass and rails)
   const run = (seed: number, secs: number, script = false) => {

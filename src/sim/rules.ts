@@ -74,7 +74,6 @@ export function collect(sim: Sim, p: Player, c: Char, pk: Pickup): boolean {
     case PT.Health: if (c.hp >= 100) return false; c.hp = 100; c.burnT = 0; return true;
     case PT.Armor: if (c.armor >= 100) return false; c.armor = 100; return true;
     case PT.Invuln: c.invulnT = 12; c.burnT = 0; return true;
-    case PT.Invis: c.invisT = 20; return true;
     case PT.Double: c.ddT = 20; return true;
   }
   const car = sim.charCar(c);

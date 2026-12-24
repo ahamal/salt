@@ -33,7 +33,7 @@ function scene(mode: 'dm' | 'tdm', gap: number) {
     if (b.stunT > down) down = b.stunT;
     hit = 100 - b.hp;
   }
-  const res = { hit, down, stamina: a.stamina, bx: b.x - (S.x + gap) };
+  const res = { hit, down, bx: b.x - (S.x + gap) };
   sim.restoreWorld();
   return res;
 }

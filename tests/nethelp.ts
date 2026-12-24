@@ -4,7 +4,7 @@ import { RECIPES } from '../maps/index';
 import { encodeMap, decodeMap, LoadedMap } from '../src/map/format';
 import { MatchServer, MatchSettings, defaultSettings } from '../src/net/server';
 import { NetClient } from '../src/net/client';
-import { Link, LinkOpts } from '../src/net/loopback';
+import { Link, LinkOpts } from './loopback';
 import { emptyInput, Input } from '../src/sim/defs';
 
 export function loadMap(id: string): LoadedMap { const r = RECIPES.find(x => x.id === id)!; return decodeMap(encodeMap(r.id, r.build())); }

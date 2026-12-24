@@ -1,5 +1,5 @@
 // The network protocol: what every message holds and how it is packed. Shared by the match
-// server and the client, so the two cannot disagree. See docs/MASTERPLAN.md part 4.
+// server and the client, so the two cannot disagree. See docs/archive/MASTERPLAN.md part 4.
 //
 // People and vehicles are sent as rows of whole numbers (a "record"), each field rounded to
 // what the view needs. The tables below say what each field is, which group it travels with,
@@ -12,21 +12,21 @@ import { CARS } from '../sim/data/vehicles';
 import { WP_COUNT } from '../sim/data/weapons';
 
 /** Raised whenever a table or message below changes. A server refuses a client with another number. */
-export const PROTO = 9;
+export const PROTO = 10;
 
 // message types, client to server
 export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5, /** one of the fixed call-outs, by number */ C_CALL = 6;
 // and server to client
-export const S_WELCOME = 16, S_SNAP = 17, S_PONG = 18, S_LOBBY = 19, S_REFUSE = 20, S_PART = 21;
-export const REFUSE_PROTO = 1, REFUSE_FULL = 2, REFUSE_KICKED = 3, REFUSE_ENDED = 4;
+export const S_WELCOME = 16, S_SNAP = 17, S_PONG = 18, S_LOBBY = 19, S_REFUSE = 20;
+export const REFUSE_PROTO = 1, REFUSE_FULL = 2, REFUSE_KICKED = 3;
 
 // sections of a snapshot
 export const SEC_OWN = 1, SEC_PLAYERS = 2, SEC_CHARS = 3, SEC_CARS = 4, SEC_PROJS = 5, SEC_HAZ = 6, SEC_PICKUPS = 7, SEC_PROPS = 8, SEC_GONE = 9, SEC_EVENTS = 10, SEC_END = 0;
 
 // ---------------------------------------------------------------- rounding
 const TAU = Math.PI * 2;
-/** Places along the ground are sent in 128ths of a block (under 2 cm); heights in 256ths. */
-export const POS = 128;
+/** Places along the ground are sent in hundredths of a block, so that sixteen bits reach 655 blocks; heights in 256ths. */
+export const POS = 100;
 export const qPos = (v: number) => Math.max(0, Math.min(65535, Math.round(v * POS)));
 export const qZ = (v: number) => Math.max(-32768, Math.min(32767, Math.round(v * 256)));
 export const qVel = (v: number) => Math.max(-32768, Math.min(32767, Math.round(v * 128)));
@@ -40,8 +40,6 @@ const clampI8 = (v: number) => Math.max(-127, Math.min(127, Math.round(v)));
 // ---------------------------------------------------------------- inputs
 const B_FIRE = 1, B_JUMP = 2, B_ENTER = 4, B_SPECIAL = 8, B_HAND = 16, B_HORN = 32, B_SPRINT = 64, B_ROLL = 128,
   B_NEXT = 256, B_PREV = 512, B_FACE = 1024, B_LOCKDIR = 2048, B_TZ = 4096, B_AIMCAR = 8192, B_RELOAD = 16384;
-/** Bytes one packed input takes. */
-export const INPUT_BYTES = 15;
 
 export function packInput(w: Writer, i: Input) {
   let b = 0;
@@ -120,7 +118,6 @@ export const CHAR_FIELDS: Field<Char>[] = [
   { name: 'rollT', g: 6, t: 'u8', get: c => qT30(c.rollT) },
   { name: 'stunT', g: 6, t: 'u8', get: c => qT30(c.stunT) },
   { name: 'burnT', g: 6, t: 'u8', get: c => qT30(c.burnT) },
-  { name: 'invisT', g: 6, t: 'u8', get: c => qT30(c.invisT) },
   { name: 'invulnT', g: 6, t: 'u8', get: c => qT30(c.invulnT) },
   { name: 'ddT', g: 6, t: 'u8', get: c => qT30(c.ddT) },
   { name: 'swim', g: 6, t: 'u8', get: c => (c.mantleT > 0 ? 2 : c.drownT > 0 ? 1 : 0) },
@@ -157,7 +154,6 @@ export const CAR_FIELDS: Field<Car>[] = [
   { name: 'cop', g: 7, t: 'i8', get: c => (c.cop ? c.cop.target : -2) },
 ];
 
-export const CHAR_N = CHAR_FIELDS.length, CAR_N = CAR_FIELDS.length;
 /** Index of a named field in a record. */
 export const CI = Object.fromEntries(CHAR_FIELDS.map((f, i) => [f.name, i])) as Record<string, number>;
 export const VI = Object.fromEntries(CAR_FIELDS.map((f, i) => [f.name, i])) as Record<string, number>;
@@ -204,14 +200,14 @@ export function readGroups<T>(r: Reader, fields: Field<T>[], base: Int32Array | 
 
 // ---------------------------------------------------------------- the client's own body, in full
 // Not rounded to a grid: the client reruns its inputs from these, and must start where the server was.
-const OWN_CHAR_F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'h', 'fallFrom', 'stamina', 'stamDelay', 'rollT', 'rollCd', 'rollA', 'slideT', 'stunT', 'hp', 'armor', 'cd',
-  'invulnT', 'invisT', 'ddT', 'burnT', 'doorT', 'arrestT', 'drownT', 'hitCd', 'speed', 'lockX', 'lockY', 'lockLost', 'lockIdle', 'reloadT', 'bloom', 'mantleT', 'mantleX', 'mantleY', 'mantleZ'] as const;
+const OWN_CHAR_F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'h', 'fallFrom', 'rollT', 'rollCd', 'rollA', 'slideT', 'stunT', 'hp', 'armor', 'cd',
+  'invulnT', 'ddT', 'burnT', 'doorT', 'arrestT', 'drownT', 'hitCd', 'speed', 'lockX', 'lockY', 'lockLost', 'lockIdle', 'reloadT', 'bloom', 'mantleT', 'mantleX', 'mantleY', 'mantleZ'] as const;
 const OWN_CAR_F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'w', 'pitch', 'roll', 'pitchV', 'rollV', 'thr', 'steer', 'slipT', 'airT', 'rotor', 'turret', 'hp', 'holdT', 'overT', 'cd', 'fireT', 'sinkT', 'door', 'doorT'] as const;
 
 export function packOwnChar(w: Writer, c: Char) {
   w.varint(c.id);
   for (const k of OWN_CHAR_F) w.f32(c[k]);
-  w.u16((c.grounded ? 1 : 0) | (c.winded ? 2 : 0) | (c.sprinting ? 4 : 0) | (c.dead ? 8 : 0) | (c.pEnter ? 16 : 0) | (c.pJump ? 32 : 0) | (c.pRoll ? 64 : 0) | (c.pFire ? 128 : 0)
+  w.u16((c.grounded ? 1 : 0) | (c.sprinting ? 4 : 0) | (c.dead ? 8 : 0) | (c.pEnter ? 16 : 0) | (c.pJump ? 32 : 0) | (c.pRoll ? 64 : 0) | (c.pFire ? 128 : 0)
     | (c.pSpecial ? 256 : 0) | (c.lockCar ? 512 : 0) | (c.candCar ? 1024 : 0) | (c.pReload ? 2048 : 0));
   w.i8(c.climb); w.i8(c.slide); w.i8(c.pNext); w.u8(c.door); w.i8(c.doorSide); w.u8(c.wp);
   w.varint(c.onCar + 1); w.varint(c.doorCar + 1); w.varint(c.car + 1); w.i32(c.lockId); w.i32(c.candId);
@@ -223,7 +219,7 @@ export function unpackOwnChar(r: Reader, c: Char) {
   c.id = r.varint();
   for (const k of OWN_CHAR_F) c[k] = r.f32();
   const b = r.u16();
-  c.grounded = !!(b & 1); c.winded = !!(b & 2); c.sprinting = !!(b & 4); c.dead = !!(b & 8); c.pEnter = !!(b & 16); c.pJump = !!(b & 32); c.pRoll = !!(b & 64); c.pFire = !!(b & 128);
+  c.grounded = !!(b & 1); c.sprinting = !!(b & 4); c.dead = !!(b & 8); c.pEnter = !!(b & 16); c.pJump = !!(b & 32); c.pRoll = !!(b & 64); c.pFire = !!(b & 128);
   c.pSpecial = !!(b & 256); c.lockCar = !!(b & 512); c.candCar = !!(b & 1024); c.pReload = !!(b & 2048);
   c.climb = r.i8(); c.slide = r.i8(); c.pNext = r.i8(); c.door = r.u8(); c.doorSide = r.i8(); c.wp = r.u8();
   c.onCar = r.varint() - 1; c.doorCar = r.varint() - 1; c.car = r.varint() - 1; c.lockId = r.i32(); c.candId = r.i32();

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salt City: map editor</title>
+<style>
+  :root { --bg: #0b1320; --card: #141e30; --line: #24324a; --ink: #f3efe6; --dim: #9aa6ba; --hot: #ff8a4f; --ok: #6fd0a8; --work: #ffd36b; --bad: #ff7a70; }
+  * { box-sizing: border-box; } html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: grid; grid-template: auto 1fr / 132px 1fr 268px; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; } button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--dim); } button:disabled { opacity: 0.4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; } button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  header h1 { font: 700 21px/1 "Barlow Condensed", "Arial Narrow", sans-serif; margin: 0 6px 0 0; } header a { color: var(--dim); } header .gap { flex: 1; } #state { color: var(--dim); min-width: 74px; } #state.bad { color: var(--bad); font-weight: 600; }
+  .go { background: var(--hot); border-color: var(--hot); color: #1c0f06; font-weight: 700; } .seg { display: inline-flex; } .seg button { border-radius: 0; margin-left: -1px; } .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; }
+  #tools { padding: 10px 8px; border-right: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; gap: 3px; } #tools button { text-align: left; background: none; border-color: transparent; display: flex; justify-content: space-between; } #tools button:hover { background: var(--card); } #tools button[aria-pressed=true] { background: var(--ink); } #tools kbd { font: 12px system-ui; color: var(--dim); } #tools hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+  #stage { position: relative; overflow: hidden; min-width: 0; touch-action: none; } #stage canvas { position: absolute; top: 0; left: 0; display: block; } #stage .sheet { pointer-events: none; }
+  #hint, #toast { z-index: 2; } #hint { position: absolute; left: 12px; bottom: 12px; padding: 6px 10px; background: rgba(11, 19, 32, 0.86); border-radius: 6px; color: var(--ink); pointer-events: none; max-width: 60%; }
+  #toast { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: max-content; max-width: min(560px, 90%); padding: 10px 14px; background: var(--card); border: 1px solid var(--ok); border-radius: 8px; display: flex; gap: 10px; align-items: center; } #toast[hidden] { display: none; }
+  aside { border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; } aside h2 { font: 700 19px/1.15 "Barlow Condensed", "Arial Narrow", sans-serif; margin: 0 0 8px; overflow-wrap: anywhere; } aside h3 { font-size: 14px; margin: 20px 0 6px; border-top: 1px solid var(--line); padding-top: 12px; } aside p { color: var(--dim); margin: 6px 0; }
+  .f { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: center; margin: 6px 0; } .f > span { color: var(--dim); } .f input, .f select, .f textarea { width: 100%; min-width: 0; } .f input[type=checkbox] { width: 18px; height: 18px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .step { display: grid; grid-template-columns: 30px 1fr 30px; } .step button { padding: 5px 0; } .step input { text-align: center; } .sw { display: flex; gap: 5px; flex-wrap: wrap; } .sw button { width: 25px; height: 25px; padding: 0; } .sw button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .row { display: block; width: 100%; text-align: left; margin: 4px 0; padding: 6px 9px; } .row.wrong { border-left: 3px solid var(--bad); } .row.look { border-left: 3px solid var(--work); } .row.done { opacity: 0.55; text-decoration: line-through; }
+  #play { position: fixed; inset: 0; background: #000; z-index: 5; } #play[hidden] { display: none; } #play iframe { width: 100%; height: 100%; border: 0; display: block; } #play button { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); }
+  #busy { position: fixed; inset: 0; z-index: 4; background: rgba(11, 19, 32, 0.7); display: grid; place-items: center; font-size: 18px; } #busy[hidden] { display: none; }
+  label.tick { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; } label.tick input { margin-top: 3px; }
+</style>
+</head>
+<body>
+<header></header>
+<nav id="tools" aria-label="Tools"></nav>
+<div id="stage"><div id="hint"></div><div id="toast" role="status" hidden></div></div>
+<aside></aside>
+<div id="play" hidden><button class="go">Back to editing</button></div>
+<div id="busy" hidden>Building the map…</div>
+<script type="module" src="/src/edit/edit.ts"></script>
+</body>
+</html>

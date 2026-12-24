@@ -12,10 +12,11 @@ import { SIZE } from '../sim/tuning';
 import type { Car } from '../sim/defs';
 import type { Sim } from '../sim/sim';
 import { CARS, CAR_BICYCLE, CAR_SCOOTER, CAR_POLICEBIKE } from '../sim/data/vehicles';
-import { VEHICLES, VehicleArt, CarArt, BikeArt, CarDrive } from './art/vehicles';
+import { VEHICLES, VehicleArt, CarArt, BikeArt, CycleRickshawArt, CarDrive } from './art/vehicles';
 import type { Look } from './art/people';
 import { SOLID, Build } from './art/shapes';
 import { PAL } from './art/palette';
+import { settleAll } from './art/settle';
 import { Pools, POOLED } from './pool';
 
 const REST: CarDrive = { speed: 0, steer: 0, accel: 0, lat: 0, brake: false, night: false, siren: false, turret: 0, rotor: 0, door: 0, door2: 0, work: 0 };
@@ -170,9 +171,10 @@ export class Cars {
 
   private build(car: Car, color: number, stage: number, player: number, playerColor: number, key: string): CarView {
     const def = CARS[car.type], entry = MAKE.get(car.type) ?? VEHICLES[0];
-    const art: VehicleArt = def.bike && player >= 0
+    const art: VehicleArt = def.body === 'cyclerickshaw' && player >= 0 ? new CycleRickshawArt(color, riderLook(player, playerColor, false)) : def.bike && player >= 0
       ? new BikeArt(color, riderLook(player, playerColor, car.type !== CAR_BICYCLE), car.type === CAR_BICYCLE ? 'cycle' : car.type === CAR_SCOOTER ? 'scooter' : car.type === CAR_POLICEBIKE ? 'police' : 'moto')
       : entry.make(color);
+    if (def.bike) settleAll(art.group); // (one with a rider of its own was not made by the list)
     const isCar = art instanceof CarArt;
     if (isCar) art.setDamage(stage);
     const burnt = !isCar && stage >= 3;
@@ -209,7 +211,7 @@ export class Cars {
     const def = CARS[car.type];
     let v = this.views.get(car.id);
     const player = car.dead ? -1 : sim.driverPlayer(car), rider = def.bike && player >= 0 ? player : -1;
-    const frac = car.hp / def.hp, isCar = !def.bike && !def.heli && !def.boat && def.body !== 'forklift' && def.body !== 'golfcart' && car.type !== 11;
+    const frac = car.hp / def.hp, isCar = !def.bike && !def.heli && !def.boat && def.body !== 'forklift' && def.body !== 'golfcart' && def.body !== 'tempo' && def.body !== 'safatempo' && car.type !== 11;
     const stage = car.dead ? 3 : !isCar ? 0 : frac < 0.4 ? 2 : frac < 0.7 ? 1 : 0;
     // (a wreck keeps the colour it was built in; a respray builds the car again)
     const color = v && car.dead ? v.color : car.color;

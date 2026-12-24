@@ -5145,7 +5145,6 @@
 {"id":"o_2yt","kind":"start","x":240,"y":415,"w":0,"h":0,"turn":270},
 {"id":"o_2yu","kind":"start","x":286,"y":67,"w":0,"h":0,"turn":90},
 {"id":"o_2yv","kind":"start","x":142,"y":282,"w":0,"h":0,"turn":90},
-{"id":"o_2yw","kind":"start","x":398,"y":202,"w":0,"h":0,"turn":90},
-{"id":"squ3ne6","kind":"start","x":602,"y":198.5,"w":0,"h":0,"mine":true}
+{"id":"o_2yw","kind":"start","x":398,"y":202,"w":0,"h":0,"turn":90}
 ]
 }

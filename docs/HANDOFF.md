@@ -20,15 +20,11 @@ The second brings back the map editor's older versions. They are kept out of git
 To start, each time:
 
 ```bash
-npm run maps
-```
-
-```bash
-npx vite --port 5183 --strictPort
+npm run dev -- --port 5183 --strictPort
 ```
 
 Then open `http://localhost:5183/dev.html`, which links to everything; the map editor is `/edit.html`.
-`npm run dev` does both, but stops if any map has an error, and Kathmandu has one now (see below). `npm run maps` still writes the maps when it reports an error.
+It builds the maps first and stops if one has an error. To get into the editor and mend it, run `npm run maps`, which writes the maps all the same, then `npx vite --port 5183 --strictPort`.
 
 Deploying needs `npx wrangler login` on the new computer, then `npm run build` and `npx wrangler deploy`. The build also stops on a map error. Touch only the Worker named `salt`.
 
@@ -44,7 +40,6 @@ What is in it:
 
 Known faults:
 
-- **A starting point off the map's edge**, at 602, 198.5 (`squ3ne6`), put there by hand in the editor. It is the one map error, and it fails the `plan` and `placement` tests. It is the owner's, so it was left: delete or move it in the editor.
 - The two `predict` tests on driving with a poor connection fail, and have for a long time.
 - Roads are 12% of the map, where the level guide asks for 15 to 25. More outer streets would mend it.
 - Not measured on this map: smoothness on a computer or a phone, and bot matches. It has no weapons or pickups yet.
@@ -55,7 +50,7 @@ Still to come from the owner: the story notes, a new name, comments on the artwo
 
 1. Run `npx tsx tools/plan.ts news` before answering anything about the map: what the owner changed, open notes, what is selected.
 2. Change it only with `npx tsx tools/plan.ts apply ops.json "why"`, never by editing the file.
-3. Ask before touching a shape marked `mine`; never touch one marked `lock`. The owner's now: `k_d` (a sheet of grass), `sv0qott` and `squ3ne6` (starting points).
+3. Ask before touching a shape marked `mine`; never touch one marked `lock`. The owner's now: `k_d` (a sheet of grass) and `sv0qott` (a starting point).
 4. Look at `news` as a step of its own before restoring or overwriting anything. An owner's edit was once lost by doing both together.
 
 `tools/citygen/` holds the scripts that laid the city out: `inner.ts` (shapes `c_`), `outer.ts` (shapes `o_`), and `redo.sh`, which runs both and writes the result to a file without touching the map. They give today's city exactly. Applying the result puts back every `c_` and `o_` shape, so once the owner has edited any of those, use small `apply` changes instead. `draw.ts` makes a picture of a plan.

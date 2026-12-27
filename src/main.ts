@@ -16,6 +16,7 @@ import type { Conn } from './net/transport';
 import { hostMatch, joinPeer, Hosted } from './net/p2p';
 import { emptyInput, TEAMS, CALLS } from './sim/defs';
 import { Sticks, noSticks, readPad, rumble, TouchPad } from './input/sticks';
+import { FLAVORS, flavorOf, flavorUrl } from './flavor';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
 interface Settings { mode: Mode; bots: number; difficulty: number; cops: number; length: number; scheme: Scheme; name: string; muted: boolean;
@@ -46,9 +47,16 @@ async function loadMap(id: string): Promise<LoadedMap> {
   if (!res.ok) throw new Error(`map "${id}" not found (${res.status}); run "npm run maps"`);
   return decodeMap(new Uint8Array(await res.arrayBuffer()));
 }
+/** The game this page is showing: its name, its words and its maps (see flavor.ts). */
+const flavor = flavorOf(location.search);
+document.title = flavor.name;
+/** The title as the menus draw it, its last word in colour. */
+const WORDMARK = (() => { const w = flavor.name.split(' '), last = w.pop()!; return `<h1 class="wordmark">${w.join(' ')} <em>${last}</em></h1>`; })();
 const menuHost = document.getElementById('menu')!;
-menuHost.innerHTML = '<div class="menu"><div class="hero"><h1 class="wordmark">Salt <em>City</em></h1><p class="tagline">Loading city…</p></div></div>';
-interface MapEntry { id: string; title: string; players: [number, number]; hidden: boolean }
+menuHost.innerHTML = `<div class="menu"><div class="hero">${WORDMARK}<p class="tagline">Loading city…</p></div></div>`;
+interface MapEntry { id: string; title: string; players: [number, number] }
+/** Whether this game offers its players that map. */
+const offered = (m: MapEntry) => flavor.maps.includes(m.id);
 let mapList: MapEntry[] = [];
 try { mapList = await (await fetch(`${import.meta.env.BASE_URL}maps/index.json`)).json(); } catch { /* the picker is simply empty */ }
 let map: LoadedMap;
@@ -58,19 +66,19 @@ try {
   // ?map=<id> picks a compiled map (for example the road test map)
   const asked = new URLSearchParams(location.search).get('map');
   let want = asked ?? settings.map;
-  // (a map since put away is only loaded when asked for by name in the address)
-  if (!asked && mapList.some(m => m.id === want && m.hidden)) want = '';
+  // (a map this game does not offer, another game's or one since put away, is only loaded when asked for by name in the address)
+  if (!asked && mapList.some(m => m.id === want && !offered(m))) want = '';
   // A map remembered from an earlier visit may no longer exist (Marazul became Miami): take
   // its successor, or failing that the first map on the list, instead of refusing to start.
   if (mapList.length && !mapList.some(m => m.id === want)) {
-    want = want === 'marazul' && mapList.some(m => m.id === 'miami') ? 'miami' : (mapList.find(m => !m.hidden) ?? mapList[0]).id;
+    want = want === 'marazul' && mapList.some(m => m.id === 'miami') ? 'miami' : (mapList.find(offered) ?? mapList[0]).id;
     settings.map = want; save();
   }
   mapId = want;
   try { map = await loadMap(want); }
   catch (first) {
     // the file itself is missing or damaged: fall back to the first map that does load
-    const other = mapList.find(m => !m.hidden && m.id !== want);
+    const other = mapList.find(m => offered(m) && m.id !== want);
     if (!other) throw first;
     map = await loadMap(other.id);
     mapId = other.id;
@@ -429,7 +437,13 @@ function feelSettings(): HTMLDetailsElement {
 }
 
 /** The SC monogram: a salt-white S and an orange C overlapping it, on a navy plate. */
-const LOGO = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 64 64" role="img" aria-label="Salt City"><rect x="3" y="3" width="58" height="58" rx="13" fill="#0b1320" stroke="#f3efe6" stroke-width="4"/><path d="M31.5 23.6 C31.5 16.8 12.5 16.8 12.5 25.2 C12.5 33.6 31.5 30.4 31.5 38.8 C31.5 47.2 12.5 47.2 12.5 40.4" fill="none" stroke="#f3efe6" stroke-width="7"/><path d="M50.2 22.8 A13 13 0 1 0 50.2 41.2" fill="none" stroke="#ff6a2b" stroke-width="7.5"/></svg>`;
+/** The letters in the game's mark: Salt City's are drawn; a game without a mark of its own has its initials. */
+const MARK = flavor === FLAVORS[0]
+  ? '<path d="M31.5 23.6 C31.5 16.8 12.5 16.8 12.5 25.2 C12.5 33.6 31.5 30.4 31.5 38.8 C31.5 47.2 12.5 47.2 12.5 40.4" fill="none" stroke="#f3efe6" stroke-width="7"/><path d="M50.2 22.8 A13 13 0 1 0 50.2 41.2" fill="none" stroke="#ff6a2b" stroke-width="7.5"/>'
+  : (([a, b]) => `<text x="32" y="43" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-style="italic" font-weight="900" font-size="29" letter-spacing="-2" fill="#f3efe6">${a}<tspan fill="#ff6a2b">${b ?? ''}</tspan></text>`)(flavor.name.split(' ').map(w => w[0]));
+const LOGO = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 64 64" role="img" aria-label="${flavor.name}"><rect x="3" y="3" width="58" height="58" rx="13" fill="#0b1320" stroke="#f3efe6" stroke-width="4"/>${MARK}</svg>`;
+// (the screen that asks for a phone to be turned is in the page itself, with the first game's name: give it this game's)
+{ const t = document.getElementById('turn'); if (t && flavor !== FLAVORS[0]) { t.querySelector('.logo')!.outerHTML = LOGO(); t.querySelector('.wordmark')!.outerHTML = WORDMARK; } }
 
 /** Which screen of the menu is up: the front screen, or one of the things it leads to. */
 let menuView: 'home' | 'practice' | 'private' | 'settings' | 'help' = 'home';
@@ -460,7 +474,7 @@ function buildMenu() {
   const panel = document.createElement('div'); panel.className = 'menu'; menuEl.appendChild(panel);
   const head = document.createElement('div'); head.className = 'hero'; panel.appendChild(head);
   const body = document.createElement('div'); body.className = 'body'; panel.appendChild(body);
-  const brand = (small: boolean) => `<div class="brand${small ? ' small' : ''}">${LOGO(small ? 'small' : '')}<h1 class="wordmark">Salt <em>City</em></h1></div>`;
+  const brand = (small: boolean) => `<div class="brand${small ? ' small' : ''}">${LOGO(small ? 'small' : '')}${WORDMARK}</div>`;
   const back = (title: string) => {
     head.innerHTML = brand(true);
     const bar = document.createElement('div'); bar.className = 'topbar';
@@ -478,7 +492,7 @@ function buildMenu() {
     const setInfo = () => { info.textContent = MODES[settings.mode].info; };
     body.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => settings.mode, v => (settings.mode = v), setInfo));
     body.appendChild(info); setInfo();
-    const shown = mapList.filter(m => !m.hidden);
+    const shown = mapList.filter(offered);
     if (shown.length > 1) body.appendChild(seg('Map', shown.map(m => [m.id, m.title] as [string, string]), () => settings.map, v => { settings.map = v; save(); const u = new URL(location.href); u.searchParams.delete('map'); u.searchParams.set('menu', 'practice'); location.href = u.toString(); }));
     body.appendChild(more('More options', [
       seg('Bots', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], () => settings.bots, v => (settings.bots = v)),
@@ -522,7 +536,7 @@ function buildMenu() {
   }
 
   // ---- the front screen
-  head.innerHTML = brand(false) + `<p class="tagline">Steal it. Wreck it. Run.</p>`;
+  head.innerHTML = brand(false) + `<p class="tagline">${flavor.tagline}</p>`;
   const off = online === false;
   const way = (title: string, sub: string, f: () => void, cls = '', disabled = false) => {
     const b = document.createElement('button'); b.className = 'way ' + cls; b.disabled = disabled;
@@ -531,6 +545,8 @@ function buildMenu() {
   way('Play online', online && online.players ? `${online.players} playing now` : 'Straight into a match', () => { void quickPlay(); }, 'go', off);
   way('Play with friends', 'Make a match and send a link', () => { menuView = 'private'; buildMenu(); }, '', off);
   way('Practice', 'Against bots, no connection needed', () => { menuView = 'practice'; buildMenu(); });
+  // the flight to each other city: the same page, showing that game
+  for (const f of FLAVORS) if (f !== flavor) way(`✈ Fly to ${f.name}`, f.about, () => { const u = flavorUrl(location.href, f); for (const k of ['map', 'menu', 'game', 'tried', 'view']) u.searchParams.delete(k); location.href = u.toString(); }, 'flight');
 
   if (netNote) { const note = document.createElement('p'); note.className = 'note'; note.textContent = netNote; body.appendChild(note); }
   else if (off) { const note = document.createElement('p'); note.className = 'note quiet'; note.textContent = 'The match servers cannot be reached from here. Practice works without them.'; body.appendChild(note); }
@@ -566,7 +582,7 @@ function buildPrivate(card: HTMLElement) {
   const setInfo = () => { info.textContent = MODES[priv.mode].info; };
   card.appendChild(seg<Mode>('Mode', MODE_CHOICES, () => priv.mode, v => (priv.mode = v), setInfo));
   card.appendChild(info); setInfo();
-  const shown = mapList.filter(m => !m.hidden);
+  const shown = mapList.filter(offered);
   card.appendChild(seg('Map', shown.map(m => [m.id, m.title] as [string, string]), () => priv.map, v => (priv.map = v)));
   const canHost = typeof RTCPeerConnection !== 'undefined' && typeof Worker !== 'undefined' && !('ontouchstart' in window);
   if (!canHost) priv.here = false;
@@ -604,7 +620,7 @@ function buildPrivate(card: HTMLElement) {
 /** The waiting room of a private match: the link to send, who is here, and for the host the button that starts it. */
 function buildLobby(hero: HTMLElement, card: HTMLElement) {
   const lb = net!.lobby!, host = lb.host === net!.seat;
-  const link = (() => { const u = new URL(location.href); u.search = ''; u.searchParams.set('game', netCode); if (params.get('server')) u.searchParams.set('server', params.get('server')!); return u.toString(); })();
+  const link = (() => { const u = new URL(location.href); u.search = ''; if (flavor !== FLAVORS[0]) u.searchParams.set('flavor', flavor.id); u.searchParams.set('game', netCode); if (params.get('server')) u.searchParams.set('server', params.get('server')!); return u.toString(); })();
   const back = document.createElement('button'); back.className = 'quiet'; back.textContent = '← Leave'; back.onclick = () => toMenu(); hero.appendChild(back);
   const map = mapList.find(m => m.id === lb.settings.map);
   { const h = document.createElement('div'); h.className = 'topbar'; h.innerHTML = `<h2>Waiting room · match ${netCode}</h2>`; card.appendChild(h); }
@@ -674,7 +690,7 @@ function buildPause() {
   pauseEl.innerHTML = '';
   const card = document.createElement('div'); card.className = 'card'; card.style.width = 'min(380px, 92vw)'; pauseEl.appendChild(card);
   // online the match does not stop for anybody: this is a menu over it, not a pause
-  card.innerHTML = `<div class="pausehead">${LOGO('small')}<h1>${net ? 'Menu' : 'Paused'}</h1></div><p class="sub">${net ? `Match ${netCode} · it carries on without you · Esc to go back` : 'Salt City · Esc to resume'}</p>`;
+  card.innerHTML = `<div class="pausehead">${LOGO('small')}<h1>${net ? 'Menu' : 'Paused'}</h1></div><p class="sub">${net ? `Match ${netCode} · it carries on without you · Esc to go back` : `${flavor.name} · Esc to resume`}</p>`;
   const act = document.createElement('div'); act.className = 'actions'; act.style.flexWrap = 'wrap'; card.appendChild(act);
   const mk = (t: string, f: () => void, cls = '') => { const b = document.createElement('button'); b.textContent = t; b.className = cls; b.onclick = f; act.appendChild(b); };
   mk('RESUME', () => setState('play'), 'go');
@@ -715,7 +731,7 @@ function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn:
     // (a map this build does not have cannot be played: say so rather than reload for ever)
     if (!mapList.some(m => m.id === want) || params.get('game') === code && params.get('tried') === want) { netNote = `That match is on a map this page does not have (${want}).`; buildMenu(); return; }
     settings.map = want; save();
-    const u = new URL(location.href); u.searchParams.set('game', code); u.searchParams.set('tried', want); u.searchParams.delete('map');
+    const u = flavorUrl(location.href, FLAVORS.find(f => f.maps.includes(want)) ?? flavor); u.searchParams.set('game', code); u.searchParams.set('tried', want); u.searchParams.delete('map');
     location.href = u.toString();
     return;
   }
@@ -762,7 +778,7 @@ let lobbyKey = '';
 async function quickPlay() {
   netNote = 'Finding a match…'; buildMenu();
   try {
-    const res = await fetch(`${httpBase}/api/quick?prefer=${encodeURIComponent(mapId)}`);
+    const res = await fetch(`${httpBase}/api/quick?${flavor.maps.length === 1 ? 'map' : 'prefer'}=${encodeURIComponent(flavor.maps.includes(mapId) ? mapId : flavor.maps[0])}`);
     const j = await res.json();
     if (!res.ok || !j.code) throw new Error(j.error || 'No answer from the server.');
     joinOnline(j.code, j.map);
@@ -852,7 +868,8 @@ let killer = -1;
 let lastFrameAt = performance.now();
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  // (never less than nothing: after a long load the first frame's time can be from before `last` was taken, and a step backwards threw the camera out of the map)
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   pollSticks();
   autoQuality((now - lastFrameAt) / 1000); lastFrameAt = now;

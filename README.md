@@ -17,6 +17,8 @@ npm run dev
 
 Then open the address Vite prints. Add `?map=<id>` to open a particular map, and `&view=1` to look round it with quiet bots; the dev page (`/dev.html`) has a link to each.
 
+Two games are made on this one core, and the same page shows either: Salt City by default, and Valley City (Kathmandu) with `?flavor=kathmandu`. Each has a button on its front screen that flies to the other. A game is a name, a few words and the maps it offers, all in `src/flavor.ts`; rename one there.
+
 ## Play online
 
 The home screen offers four ways in:

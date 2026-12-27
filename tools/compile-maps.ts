@@ -5,6 +5,7 @@
 //   npx tsx tools/compile-maps.ts --watch    recompile when a recipe or the sim changes
 import { writeFileSync, readFileSync, mkdirSync, watch } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { RECIPES } from '../maps/index';
 import { OFFERED } from '../maps/offered';
 import type { MapStatus } from '../src/map/recipe';
@@ -12,7 +13,7 @@ import { checkStandard } from '../src/map/standard';
 import { encodeMap, decodeMap, validateMap } from '../src/map/format';
 import { Shape } from '../src/sim/world';
 
-const OUT = new URL('../public/maps/', import.meta.url).pathname;
+const OUT = fileURLToPath(new URL('../public/maps/', import.meta.url));
 
 function compileAll(): boolean {
   mkdirSync(OUT, { recursive: true });
@@ -47,5 +48,5 @@ if (process.argv.includes('--watch')) {
   console.log('watching maps/ and src/sim/ ...');
   let timer: NodeJS.Timeout | null = null;
   const again = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { console.log('\nchange detected; restart the compiler to pick up code changes'); }, 200); };
-  for (const dir of ['../maps/', '../src/sim/', '../src/map/']) watch(new URL(dir, import.meta.url).pathname, again);
+  for (const dir of ['../maps/', '../src/sim/', '../src/map/']) watch(fileURLToPath(new URL(dir, import.meta.url)), again);
 } else process.exit(ok ? 0 : 1);

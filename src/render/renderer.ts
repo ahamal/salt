@@ -37,6 +37,9 @@ const SUN_F = new THREE.Vector3(14, -34, 20).normalize(), SUN_R = new THREE.Vect
 const SUN_D = Math.hypot(14, 34, 20), SUN_T = new THREE.Vector3();
 /** People and cars are four-fifths the size they were (sim/tuning.ts SIZE): the camera comes in by as much, so they are the size on screen they always were and the ground is a quarter bigger round them. */
 const CAM_IN = 0.8;
+/** (scratch, for finding what the camera sees of the ground) */
+const VIEW_V = new THREE.Vector3();
+
 export class Renderer {
   /** Where a character's shots start in the simulation (the middle of the body, at head height), and how far from there the end of the barrel they are drawn holding is. */
   private gunAt = new THREE.Vector3(); private gunOff = new THREE.Vector3();
@@ -105,7 +108,7 @@ export class Renderer {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
     this.cam.x = sim.world.w / 2; this.cam.y = sim.world.h / 2;
-    this.world = buildWorld(sim.map);
+    this.world = buildWorld(sim.map, false); // (a patch at a time, as the camera comes to it: see render below)
     this.scene.add(this.world.group);
     this.effects = new Effects(this.scene, this.world.water.position.y);
     this.props.build(sim.props);
@@ -308,6 +311,20 @@ export class Renderer {
     // (for looking a map over while it is being made: a camera set by hand, straight down or leaning)
     if (this.debugCam) { const d = this.debugCam, t = d.tilt ?? 0; this.camera.up.set(0, t ? 1 : 0, t ? 0 : -1); const dz = d.z ?? 0; this.camera.position.set(d.x, dz + d.h * Math.cos(t), d.y + d.h * Math.sin(t)); this.camera.lookAt(d.x, dz, d.y); }
     this.viewW = 2 * this.cam.h * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+    // Only the patches of the map the camera looks at are in the picture (worldmesh.ts): the stretch of ground between the four
+    // corners of the view, each followed down to the ground, or as far as anything can be made out where it looks over the horizon.
+    {
+      const c = this.camera, g = Math.min(this.cam.z, sim.world.ground), p = c.position, v = VIEW_V, REACH = 200;
+      c.updateMatrixWorld();
+      let x0 = p.x, x1 = p.x, y0 = p.z, y1 = p.z;
+      for (let k = 0; k < 4; k++) {
+        v.set(k & 1 ? 1 : -1, k & 2 ? 1 : -1, 0.5).unproject(c).sub(p);
+        const flat = Math.hypot(v.x, v.z) || 1e-9, t = Math.min(v.y < -1e-6 ? (g - p.y) / v.y : Infinity, REACH / flat);
+        const x = p.x + v.x * t, y = p.z + v.z * t;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      this.world.view(x0, y0, x1, y1);
+    }
     // cutaway: dissolve whatever is over the player's head or between the camera and the player
     {
       const cu = this.world.cut, w = sim.world;

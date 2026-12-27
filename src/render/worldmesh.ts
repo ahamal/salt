@@ -115,6 +115,9 @@ class SmoothBuilder {
   }
 }
 
+/** The map is drawn in patches this many blocks square (ground.ts and blocks.ts cut theirs the same). */
+const PATCH = 48;
+
 /** How finely a slope cell's top is drawn: this many strips each way. The physics splits it the same. */
 const SLOPE_DRAW = 4;
 
@@ -202,6 +205,11 @@ export interface WorldMeshes {
   onBreak(e: Extract<Ev, { t: 'break' }>): void;
   /** Put back every pane and rail broken so far (a new match starts on a mended map). */
   mend(): void;
+  /**
+   * For a world not built whole: show the patches of the map that touch this rectangle of it (and a little more), and take away those
+   * well clear of it. A patch is made ready, its surfaces settled among its neighbours', the first time it is shown.
+   */
+  view(x0: number, y0: number, x1: number, y1: number): void;
 }
 
 /** A billboard's face: its message in big letters on a flat colour, with a border. */
@@ -273,18 +281,44 @@ const SIGNS: Record<string, [string[], number, number]> = {
   market: [['#####', '#.#.#', '#####', '.#.#.', '.....'], 0x1e8449, 0xf5f1e6],
 };
 
-export function buildWorld(map: GameMap): WorldMeshes {
+/**
+ * Everything of the map that stands still. It is made in patches. Built `whole`, as the lab and the tests want it, every patch is
+ * in the group; otherwise only those that `view` has been asked for, so that a city costs to draw what a street of it costs.
+ */
+export function buildWorld(map: GameMap, whole = true): WorldMeshes {
   const w = map.world;
   const W = w.w, H = w.h, LV = w.lv, G = w.ground;
-  const flat = new Builder(), walls = new Builder(), marks = new Builder(), smooth = new SmoothBuilder();
+  // ---- the patches: whatever stands in one goes in its group, and `rest` holds what belongs to none (the water, the horizon, the lamps)
+  const NX = Math.ceil(W / PATCH), NY = Math.ceil(H / PATCH);
+  /** `state`: 0 nothing made, 1 its blocks walked, 2 its meshes made, 3 those settled, so that it can be shown. */
+  interface Patch { x0: number; y0: number; x1: number; y1: number; g: THREE.Group; state: number }
+  const patches: Patch[] = [], rest = new THREE.Group();
+  for (let py = 0; py < NY; py++) for (let px = 0; px < NX; px++) { const g = new THREE.Group(); g.userData.patch = patches.length; patches.push({ x0: px * PATCH, y0: py * PATCH, x1: Math.min(W, (px + 1) * PATCH), y1: Math.min(H, (py + 1) * PATCH), g, state: 0 }); }
+  rest.userData.patch = -1;
+  const patchAt = (x: number, y: number) => patches[Math.max(0, Math.min(NY - 1, Math.floor(y / PATCH))) * NX + Math.max(0, Math.min(NX - 1, Math.floor(x / PATCH)))];
+  /** Where what is being added comes in the order things are drawn. A patch is settled among its neighbours by it (art/settle.ts), so it goes up as each kind of thing is done. */
+  let rank = 0;
+  const put = (o: THREE.Object3D, pt: Patch, r = rank) => { o.userData.rank = r; pt.g.add(o); };
+  const place = (o: THREE.Object3D, x: number, y: number, r = rank) => put(o, patchAt(x, y), r);
+  /** Something made without regard to patches: it goes to the patch it stands in, or to `rest` if it is spread wider than one. */
+  const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3();
+  const placeWhere = (o: THREE.Object3D) => {
+    box.setFromObject(o); box.getSize(size); box.getCenter(mid);
+    if (box.isEmpty() || size.x > PATCH || size.z > PATCH) { o.userData.rank = rank; rest.add(o); } else place(o, mid.x, mid.z);
+  };
+  /** One builder to each patch, made as it is first drawn into. */
+  const sheets = <T>(make: () => T) => { const all = new Map<Patch, T>(), of = (pt: Patch) => { let b = all.get(pt); if (!b) all.set(pt, b = make()); return b; }; return { all, of, at: (x: number, y: number) => of(patchAt(x, y)) }; };
+  const flats = sheets(() => new Builder()), wallses = sheets(() => new Builder()), markses = sheets(() => new Builder()), smooths = sheets(() => new SmoothBuilder()), roads = sheets(() => new Builder());
+  /** The builders of the patch being drawn into. */
+  let flat = flats.of(patches[0]), walls = wallses.of(patches[0]), marks = markses.of(patches[0]), smooth = smooths.of(patches[0]), roadB = roads.of(patches[0]);
   const cut: CutUniforms = { uFocus: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uCutH: { value: 1e6 }, uCover: { value: 0 }, uOverR: { value: 7 }, uLineR: { value: 0 } };
   // the buildings are drawn for themselves (fronts, roofs, landmarks): their cells are left out of the plain blocks below
   const skins = buildBlocks(map, m => cutaway(m, cut));
   // the ground and what lies on it (ground.ts): it takes the tops and banks of the ground as the blocks are walked, and draws the rest from the map
   const gnd = makeGround(map, mat => cutaway(mat, cut));
-  const glass: { x: number; y: number; l: number }[] = [];
-  const edges: { x: number; y: number; l: number; d: number; t: number }[] = [];
-  const trees: { x: number; y: number; z: number }[] = [];
+  const glasses = sheets<{ x: number; y: number; l: number }[]>(() => []), edgeses = sheets<{ x: number; y: number; l: number; d: number; t: number }[]>(() => []), treeses = sheets<{ x: number; y: number; z: number }[]>(() => []);
+  let glass = glasses.of(patches[0]), edges = edgeses.of(patches[0]), trees = treeses.of(patches[0]);
+  const into = (pt: Patch) => { flat = flats.of(pt); walls = wallses.of(pt); smooth = smooths.of(pt); glass = glasses.of(pt); edges = edgeses.of(pt); trees = treeses.of(pt); };
   // Sloping ground that covers the whole of its cell (no corner below its floor) hides the top of
   // the block under it, and draws its own surface right down to that floor.
   const slopeCovers = (x: number, y: number, l: number) => { if (l >= LV) return false; const i = w.idx(x, y, l); return w.shape[i] === Shape.Slope && Math.min(w.cornerH(i, 0), w.cornerH(i, 1), w.cornerH(i, 2), w.cornerH(i, 3)) >= 0; };
@@ -325,9 +359,11 @@ export function buildWorld(map: GameMap): WorldMeshes {
     return found;
   };
 
+  /** Walk the blocks of one patch: their faces go to its builders, and to the ground those that are the ground's. */
+  const walkCells = (pt: Patch) => { into(pt);
   for (let l = 0; l < LV; l++)
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
+    for (let y = pt.y0; y < pt.y1; y++)
+      for (let x = pt.x0; x < pt.x1; x++) {
         const i = w.idx(x, y, l);
         const s = w.shape[i];
         if (!s || gnd.hides(x, y, l)) continue;
@@ -486,11 +522,15 @@ export function buildWorld(map: GameMap): WorldMeshes {
           }
         }
       }
+  };
 
-  // ---- free-form solids: each drawn as itself
-  if (w.solids.length) {
+  // ---- free-form solids: each drawn as itself, with the patch the middle of its outline stands in
+  const solidsOf = new Map<Patch, typeof w.solids>();
+  for (const s of w.solids) { const pt = patchAt(s.px.reduce((a, b) => a + b, 0) / s.px.length, s.py.reduce((a, b) => a + b, 0) / s.py.length), l = solidsOf.get(pt); if (l) l.push(s); else solidsOf.set(pt, [s]); }
+  const walkSolids = (pt: Patch) => {
     const col = new THREE.Color();
-    for (const s of w.solids) {
+    into(pt);
+    for (const s of solidsOf.get(pt) ?? []) {
       // (a tree's trunk: the tree is drawn where it stands, not the post that stops you)
       if (s.mat === Mat.Tree) { trees.push({ x: s.px.reduce((a, b) => a + b, 0) / s.px.length, y: s.py.reduce((a, b) => a + b, 0) / s.py.length, z: s.z0 }); continue; }
       if (s.skinned) continue; // (render/houses.ts)
@@ -549,11 +589,10 @@ export function buildWorld(map: GameMap): WorldMeshes {
         }
       }
     }
-  }
+  };
 
-  // ---- curved roads: a smooth ribbon of asphalt with a pale kerb line each side
-  const roadB = new Builder();
-  let rbN = 0;
+  // ---- curved roads: a smooth ribbon of asphalt with a pale kerb line each side. Each stretch of one is drawn with the patch its middle is in.
+  const drawRoads = (pt: Patch) => { roadB = roads.of(pt); let rbN = 0;
   for (const rb of ribbons) {
     // (each road a hair higher than the last, so where two meet neither flickers through the other)
     const P = rb.pts, zr = rb.z + 0.008 + (rbN++ % 4) * 0.001, hw = rb.w / 2;
@@ -561,17 +600,20 @@ export function buildWorld(map: GameMap): WorldMeshes {
     // the pavement: a block wide each side, under the asphalt, with a darker line along its outer edge
     const pv = (k: number, d: number, z: number) => { const q = off(k, d); q[2] = z; return q; };
     for (let k = 0; k < P.length - 1; k++) {
+      if (patchAt((P[k][0] + P[k + 1][0]) / 2, (P[k][1] + P[k + 1][1]) / 2) !== pt) continue;
       const pw = hw + 1.05, zp = rb.z + 0.002;
       roadB.quad([pv(k, -pw, zp), pv(k, pw, zp), pv(k + 1, pw, zp), pv(k + 1, -pw, zp)], 0x8f9296);
       // (the edge line lies lower than any pavement, so where two roads meet it does not run across the other's pavement)
       for (const sd of [-1, 1]) { const ze = rb.z + 0.001, a0 = pv(k, sd * pw, ze), a1 = pv(k, sd * (pw + 0.07), ze), b0 = pv(k + 1, sd * pw, ze), b1 = pv(k + 1, sd * (pw + 0.07), ze); roadB.quad(sd < 0 ? [a1, a0, b0, b1] : [a0, a1, b1, b0], 0x6f7275); }
     }
     for (let k = 0; k < P.length - 1; k++) {
+      if (patchAt((P[k][0] + P[k + 1][0]) / 2, (P[k][1] + P[k + 1][1]) / 2) !== pt) continue;
       // (left is -d, right is +d of the direction of travel; the quad is wound to face up)
       roadB.quad([off(k, -hw), off(k, hw), off(k + 1, hw), off(k + 1, -hw)], 0x3b3d42);
       for (const sd of [-1, 1]) { const a0 = off(k, sd * hw), a1 = off(k, sd * (hw + 0.12)), b0 = off(k + 1, sd * hw), b1 = off(k + 1, sd * (hw + 0.12)); a0[2] = a1[2] = b0[2] = b1[2] = rb.z + 0.004; roadB.quad(sd < 0 ? [a1, a0, b0, b1] : [a0, a1, b1, b0], 0xa7aaad); }
     }
   }
+  };
 
   // road markings, drawn from the lane graph so they follow bridges and ramps
   const e = 0.015;
@@ -590,34 +632,28 @@ export function buildWorld(map: GameMap): WorldMeshes {
   for (const s of map.parking) {
     if (s.type === undefined || !CARS[s.type]?.heli) continue;
     const z = s.z + e, x = s.x, y = s.y, r = 1.35, t = 0.09;
+    marks = markses.at(x, y);
     strip(x - r, y - r, x + r, y - r + t, z, 0xe8e8e8); strip(x - r, y + r - t, x + r, y + r, z, 0xe8e8e8);
     strip(x - r, y - r, x - r + t, y + r, z, 0xe8e8e8); strip(x + r - t, y - r, x + r, y + r, z, 0xe8e8e8);
     strip(x - 0.5, y - 0.65, x - 0.5 + 0.16, y + 0.65, z, 0xf0c419); strip(x + 0.5 - 0.16, y - 0.65, x + 0.5, y + 0.65, z, 0xf0c419);
     strip(x - 0.5, y - 0.08, x + 0.5, y + 0.08, z, 0xf0c419);
   }
 
+  // ---- the meshes. What is made for the whole map at once is made here; what a patch is made of when it is first wanted, in `make` below.
   const group = new THREE.Group();
-  const flatMesh = flat.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true));
-  flatMesh.receiveShadow = true; flatMesh.castShadow = true;
-  const wallMesh = walls.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, map: windowTexture() }), cut, true));
-  wallMesh.receiveShadow = true; wallMesh.castShadow = true;
-  const markMesh = marks.mesh(cutaway(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cut));
-  group.add(flatMesh, wallMesh, markMesh);
-  markMesh.visible = marks.pos.length > 0;
-  gnd.finish(group);
-  if (ribbons.length) {
-    const roadMesh = roadB.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), cut));
-    roadMesh.receiveShadow = true;
-    group.add(roadMesh);
-  }
-  const moveDeco = buildDeco(w, group);
-  if (skins) group.add(skins.group);
-  if (!smooth.empty) {
-    const smoothMesh = smooth.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true));
-    // (it takes shadows but casts none: a curved surface that shadows itself comes out in blotches on its shaded side)
-    smoothMesh.receiveShadow = true; smoothMesh.castShadow = false;
-    group.add(smoothMesh);
-  }
+  const RANK = { flat: 0, wall: 1, mark: 2, ground: 3, road: 200, deco: 201, skins: 202, smooth: 203, more: 204 };
+  const flatMat = cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true), wallMat = cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, map: windowTexture() }), cut, true);
+  const markMat = cutaway(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), cut);
+  const roadMat = cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), cut), smoothMat = cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut, true);
+  for (const [pt, b] of markses.all) if (b.pos.length) put(b.mesh(markMat), pt, RANK.mark);
+  gnd.finish(rest);
+  rank = RANK.deco;
+  const decos = new THREE.Group(), moveDeco = buildDeco(w, decos);
+  for (const o of [...decos.children]) placeWhere(o);
+  rank = RANK.skins;
+  // (each patch of buildings says where it is; their shadow, which is one for the whole map, does not)
+  if (skins) for (const o of [...skins.group.children]) { const at = o.userData.at as number[] | undefined; if (at) place(o, at[0], at[1]); else { o.userData.rank = rank; rest.add(o); } }
+  rank = RANK.more;
 
   // the water, its shallows and what lies beyond the map are the ground's (ground.ts)
   const water = gnd.water;
@@ -636,14 +672,14 @@ export function buildWorld(map: GameMap): WorldMeshes {
     board.position.set(bx, bz + lift + bh / 2, by);
     board.rotation.y = dir === 0 || dir === 2 ? 0 : Math.PI / 2;
     board.castShadow = true;
-    group.add(board);
+    place(board, bx, by);
     const ax = dir === 0 || dir === 2 ? 1 : 0, ay = 1 - ax;
     const wide = [-1, 1].every(s => Math.abs(w.surface(bx + ax * s * bw * 0.36, by + ay * s * bw * 0.36, bz + 0.5) - bz) < 0.05);
     const spread = wide ? bw * 0.36 : 0.32;
     for (const s of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, lift, 0.12), new THREE.MeshLambertMaterial({ color: 0x2b2f33 }));
       leg.position.set(bx + ax * s * spread, bz + lift / 2, by + ay * s * spread);
-      group.add(leg);
+      place(leg, bx, by);
     }
   }
 
@@ -681,28 +717,31 @@ export function buildWorld(map: GameMap): WorldMeshes {
     }
     tent.position.set(cx, sz, cy);
     tent.rotation.y = face === 0 || face === 2 ? 0 : Math.PI / 2;
-    group.add(tent);
+    place(tent, cx, cy);
   }
 
   // trees: the lab's round tree, and its palm where the tree stands in sand; each turned and sized a little differently
-  for (const kind of ['round', 'palm'] as const) {
-    const list = trees.filter(t => (t.z > 0 && w.inb(Math.floor(t.x), Math.floor(t.y)) && w.mat[w.idx(Math.floor(t.x), Math.floor(t.y), t.z - 1)] === Mat.Sand) === (kind === 'palm'));
-    if (!list.length) continue;
-    const art = makeTree(kind);
-    art.group.updateMatrixWorld(true);
-    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), tm = new THREE.Matrix4();
-    art.group.traverse(o => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      const im = new THREE.InstancedMesh(m.geometry.clone().applyMatrix4(m.matrixWorld), m.material, list.length);
-      list.forEach((t, i) => {
-        const r = Math.abs(Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453) % 1, k = kind === 'palm' ? 0.85 + r * 0.25 : 0.95 + r * 0.3;
-        im.setMatrixAt(i, tm.compose(p3.set(t.x, t.z, t.y), q.setFromAxisAngle(up, r * 6.283), s3.set(k, k, k)));
+  // (the trees of each patch are drawn together, so that those of a patch out of sight are not drawn at all)
+  const treeArt = new Map<string, { parts: THREE.Mesh[]; geos: THREE.BufferGeometry[] }>();
+  const plantTrees = (pt: Patch) => {
+    const all = treeses.all.get(pt) ?? [];
+    for (const kind of ['round', 'palm'] as const) {
+      const list = all.filter(t => (t.z > 0 && w.inb(Math.floor(t.x), Math.floor(t.y)) && w.mat[w.idx(Math.floor(t.x), Math.floor(t.y), t.z - 1)] === Mat.Sand) === (kind === 'palm'));
+      if (!list.length) continue;
+      let art = treeArt.get(kind);
+      if (!art) { const a = makeTree(kind), parts: THREE.Mesh[] = [], geos: THREE.BufferGeometry[] = []; a.group.updateMatrixWorld(true); a.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { parts.push(m); geos.push(m.geometry.clone().applyMatrix4(m.matrixWorld)); } }); treeArt.set(kind, art = { parts, geos }); }
+      const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), tm = new THREE.Matrix4();
+      art.parts.forEach((m, n) => {
+        const im = new THREE.InstancedMesh(art!.geos[n], m.material, list.length);
+        list.forEach((t, i) => {
+          const r = Math.abs(Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453) % 1, k = kind === 'palm' ? 0.85 + r * 0.25 : 0.95 + r * 0.3;
+          im.setMatrixAt(i, tm.compose(p3.set(t.x, t.z, t.y), q.setFromAxisAngle(up, r * 6.283), s3.set(k, k, k)));
+        });
+        im.castShadow = true; im.computeBoundingSphere();
+        put(im, pt, RANK.more);
       });
-      im.castShadow = true;
-      group.add(im);
-    });
-  }
+    }
+  };
 
   // traffic lights: one lamp per approach lane group, on the kerb beside the stop line
   // (where each stands is the lane graph's to say, sim/lanes.ts signalPoles: the simulation has a solid post at the same spot)
@@ -729,27 +768,35 @@ export function buildWorld(map: GameMap): WorldMeshes {
   lights.count = lpos.length * 3; poles.count = lpos.length;
   poles.castShadow = true;
   lights.frustumCulled = poles.frustumCulled = false;
-  group.add(lights, poles);
+  rest.add(lights, poles);
 
   // glass blocks: instanced so a broken pane can be hidden
-  const glassMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cutaway(new THREE.MeshLambertMaterial({ color: TOP[Mat.GlassPane], transparent: true, opacity: 0.45 }), cut), Math.max(1, glass.length));
-  const glassAt = new Map<number, number>();
-  glass.forEach((g, i) => { m4.makeTranslation(g.x + 0.5, g.l + 0.5, g.y + 0.5); glassMesh.setMatrixAt(i, m4); glassAt.set(w.idx(g.x, g.y, g.l), i); });
-  glassMesh.count = glass.length;
-  group.add(glassMesh);
+  const glassGeo = new THREE.BoxGeometry(1, 1, 1), glassMat = cutaway(new THREE.MeshLambertMaterial({ color: TOP[Mat.GlassPane], transparent: true, opacity: 0.45 }), cut);
+  const glassAt = new Map<number, { mesh: THREE.InstancedMesh; i: number }>();
+  const glaze = (pt: Patch) => {
+    const list = glasses.all.get(pt) ?? [];
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(glassGeo, glassMat, list.length);
+    list.forEach((g, i) => { m4.makeTranslation(g.x + 0.5, g.l + 0.5, g.y + 0.5); mesh.setMatrixAt(i, m4); glassAt.set(w.idx(g.x, g.y, g.l), { mesh, i }); });
+    mesh.computeBoundingSphere();
+    put(mesh, pt, RANK.more);
+  };
 
   // thin edges: one instanced box per edge
   // (a rail at street level, along the water and round the market, is drawn as an iron railing: a kind of its own here, not one the simulation knows)
   const RAILING = 100;
+  const walkEdges = (pt: Patch) => {
+  into(pt);
   for (let l = 0; l < LV; l++)
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
+    for (let y = pt.y0; y < pt.y1; y++)
+      for (let x = pt.x0; x < pt.x1; x++) {
         const i = w.idx(x, y, l);
         const mask = w.edgeMask[i];
         if (!mask) continue;
         if (gnd.hides(x, y, l)) continue; // (the low wall round a stall or a planter is part of it)
         for (let d = 0; d < 4; d++) if (mask & (1 << d)) edges.push({ x, y, l, d, t: w.edgeType[i] === Edge.Rail && l === G ? RAILING : w.edgeType[i] });
       }
+  };
   // Rails, fences, iron fences, walls and ladders are the lab's (src/render/art/street.ts), one
   // block of each stamped along the edge; the rest (doors, posts, low kerbs, and the parapet of a
   // road ramp) are still plain boxes. They are drawn in patches of the map, so that the patches
@@ -758,15 +805,15 @@ export function buildWorld(map: GameMap): WorldMeshes {
   /** How far each stands in from the line between two cells, so that it is wholly on its own side. */
   const LAB_INSET: Record<number, number> = { // (each a hair further in than whatever is drawn on the wall behind it, or on the cell's own edge)
     [Edge.Rail]: 0.459, [Edge.Fence]: 0.445, [Edge.IronFence]: 0.4635, [Edge.Wall]: 0.365, [Edge.Ladder]: 0.39, [Edge.Posts]: 0.385, [Edge.Low]: 0.3745, [RAILING]: 0.4635 };
-  const PATCH = 48;
   const edgeAt = new Map<number, { mesh: THREE.InstancedMesh; i: number }>();
   const ecol = new THREE.Color();
   const labMat = cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut), boxMat = cutaway(new THREE.MeshLambertMaterial(), cut);
   const boxGeo = new THREE.BoxGeometry(1, 1, 1), labGeo = new Map<number, THREE.BufferGeometry>();
-  const bins = new Map<string, { t: number; lab: boolean; list: typeof edges }>();
-  for (const e of edges) {
+  const fence = (pt: Patch) => {
+  const bins = new Map<number, { t: number; lab: boolean; list: typeof edges }>();
+  for (const e of edgeses.all.get(pt) ?? []) {
     const lab = LAB_EDGE[e.t] !== undefined && !(e.t === Edge.IronFence && isRamp(w.getShape(e.x, e.y, e.l)));
-    const key = (lab ? e.t : 0) + ':' + Math.floor(e.x / PATCH) + ':' + Math.floor(e.y / PATCH);
+    const key = lab ? e.t : 0;
     let bin = bins.get(key); if (!bin) bins.set(key, bin = { t: e.t, lab, list: [] });
     bin.list.push(e);
   }
@@ -810,23 +857,22 @@ export function buildWorld(map: GameMap): WorldMeshes {
     });
     mesh.castShadow = true;
     mesh.computeBoundingSphere();
-    group.add(mesh);
+    put(mesh, pt, RANK.more);
   }
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  const onBreak = (e: Extract<Ev, { t: 'break' }>) => {
-    if (e.kind === 0) {
-      const i = glassAt.get(w.idx(e.x, e.y, e.l));
-      if (i !== undefined) { const m = new THREE.Matrix4(); glassMesh.getMatrixAt(i, m); gone.push({ mesh: glassMesh, i, m }); glassMesh.setMatrixAt(i, zero); glassMesh.instanceMatrix.needsUpdate = true; }
-    } else {
-      const at = edgeAt.get(w.idx(e.x, e.y, e.l) * 4 + e.d);
-      if (at) { const m = new THREE.Matrix4(); at.mesh.getMatrixAt(at.i, m); gone.push({ mesh: at.mesh, i: at.i, m }); at.mesh.setMatrixAt(at.i, zero); at.mesh.instanceMatrix.needsUpdate = true; }
-    }
   };
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  /** Everything broken since the map was last mended: a patch made after something in it was broken is made with that broken. */
+  const broken: Extract<Ev, { t: 'break' }>[] = [];
+  const takeOut = (e: Extract<Ev, { t: 'break' }>) => {
+    const at = e.kind === 0 ? glassAt.get(w.idx(e.x, e.y, e.l)) : edgeAt.get(w.idx(e.x, e.y, e.l) * 4 + e.d);
+    if (at) { const m = new THREE.Matrix4(); at.mesh.getMatrixAt(at.i, m); gone.push({ mesh: at.mesh, i: at.i, m }); at.mesh.setMatrixAt(at.i, zero); at.mesh.instanceMatrix.needsUpdate = true; }
+  };
+  const onBreak = (e: Extract<Ev, { t: 'break' }>) => { broken.push(e); takeOut(e); };
   const gone: { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[] = [];
   const mend = () => {
     // (newest first, so something broken twice ends as it began)
     for (let k = gone.length - 1; k >= 0; k--) { const g = gone[k]; g.mesh.setMatrixAt(g.i, g.m); g.mesh.instanceMatrix.needsUpdate = true; }
-    gone.length = 0;
+    gone.length = 0; broken.length = 0;
   };
 
   const col = new THREE.Color();
@@ -848,8 +894,63 @@ export function buildWorld(map: GameMap): WorldMeshes {
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
   };
   update(0);
-  settleAll(group); // (everything is in it: no two surfaces of the whole map in one plane)
-  return { cut, group, water, lights, lightInfo, update, onBreak, mend, blocks: skins };
+
+  // ---- making a patch, and showing it. A patch is made in three steps, each needing the one before of the patches round it too: its
+  // blocks are walked; its meshes are made (the ground draws a kerb by what lies either side of it, so the blocks next door must have
+  // been walked); and its surfaces are settled, so that no two of the map lie in one plane (art/settle.ts), among the patches round it
+  // and what belongs to no patch (so those must have been made). What belongs to no patch is settled now.
+  group.add(rest);
+  settleAll(rest);
+  const idx = (pt: Patch) => pt.g.userData.patch as number;
+  const round = (pt: Patch) => { const px = idx(pt) % NX, py = Math.floor(idx(pt) / NX), l: Patch[] = []; for (let y = Math.max(0, py - 1); y <= Math.min(NY - 1, py + 1); y++) for (let x = Math.max(0, px - 1); x <= Math.min(NX - 1, px + 1); x++) if (x !== px || y !== py) l.push(patches[y * NX + x]); return l; };
+  const walk = (pt: Patch) => { walkCells(pt); walkSolids(pt); walkEdges(pt); pt.state = 1; };
+  const make = (pt: Patch) => {
+    drawRoads(pt);
+    const mesh = <T extends { mesh(m: THREE.Material): THREE.Mesh }>(from: Map<Patch, T>, has: (b: T) => boolean, mat: THREE.Material, r: number, shadow: boolean) => { const b = from.get(pt); from.delete(pt); if (!b || !has(b)) return; const m = b.mesh(mat); m.receiveShadow = true; m.castShadow = shadow; put(m, pt, r); };
+    mesh(flats.all, b => b.pos.length > 0, flatMat, RANK.flat, true);
+    mesh(wallses.all, b => b.pos.length > 0, wallMat, RANK.wall, true);
+    gnd.patch(pt.x0, pt.y0, pt.x1, pt.y1, (m, order) => put(m, pt, RANK.ground + order));
+    mesh(roads.all, b => b.pos.length > 0, roadMat, RANK.road, false);
+    // (a curved surface takes shadows but casts none: one that shadows itself comes out in blotches on its shaded side)
+    mesh(smooths.all, b => !b.empty, smoothMat, RANK.smooth, false);
+    plantTrees(pt); glaze(pt); fence(pt);
+    for (const e of broken) if (patchAt(e.x, e.y) === pt) takeOut(e);
+    treeses.all.delete(pt); glasses.all.delete(pt); edgeses.all.delete(pt);
+    pt.state = 2;
+  };
+  /** Take one step towards having this patch ready to show. False once it is. */
+  const step = (pt: Patch): boolean => {
+    if (pt.state >= 3) return false;
+    for (const q of [pt, ...round(pt)]) if (q.state < 2) {
+      for (const r of [q, ...round(q)]) if (r.state < 1) { walk(r); return true; }
+      make(q); return true;
+    }
+    settleAll(pt.g, [rest, ...round(pt).map(q => q.g)]); pt.state = 3;
+    return true;
+  };
+  /** Take a patch out of the picture, and what it holds on the graphics card with it (it is sent again if the patch is shown again). */
+  const hide = (pt: Patch) => {
+    group.remove(pt.g);
+    pt.g.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) m.geometry.dispose(); });
+  };
+  if (whole) for (const pt of patches) { while (step(pt)); if (pt.g.children.length) group.add(pt.g); }
+  /** How far (x0, y0, x1, y1) is from a patch: nothing if they touch. */
+  const away = (pt: Patch, x0: number, y0: number, x1: number, y1: number) => Math.max(pt.x0 - x1, x0 - pt.x1, pt.y0 - y1, y0 - pt.y1, 0);
+  const view = (x0: number, y0: number, x1: number, y1: number) => {
+    // What is looked at is made ready at once, however long that takes. What lies just outside it, which the camera will come to,
+    // is made ready a step at a time, nearest first, for a few thousandths of a second in each frame.
+    const NEAR = PATCH / 2, FAR = PATCH * 1.5, t0 = performance.now(), soon: Patch[] = [];
+    for (const pt of patches) {
+      const d = away(pt, x0, y0, x1, y1);
+      if (d > NEAR) { if (d > FAR && pt.g.parent) hide(pt); continue; }
+      if (d <= 0) while (step(pt));
+      else if (pt.state < 3) soon.push(pt);
+      if (pt.state === 3 && !pt.g.parent && pt.g.children.length) group.add(pt.g);
+    }
+    soon.sort((a, b) => away(a, x0, y0, x1, y1) - away(b, x0, y0, x1, y1));
+    for (const pt of soon) { while (performance.now() - t0 < 4 && step(pt)); if (pt.state < 3) break; if (pt.g.children.length) group.add(pt.g); }
+  };
+  return { cut, group, water, lights, lightInfo, update, onBreak, mend, view, blocks: skins };
 }
 
 /**

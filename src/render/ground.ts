@@ -6,7 +6,7 @@
 //
 // buildWorld (worldmesh.ts) hands over the faces that belong here as it walks the blocks (top,
 // side, hides); everything else is worked out from the map in finish(). All of it is merged:
-// one mesh for each surface, and one flat and one solid mesh for each patch of the map.
+// for each patch of the map, one mesh for each surface in it, one flat mesh and one solid one.
 import * as THREE from 'three';
 import { Shape, Mat, DIRX, DIRY, rampT, rampDir } from '../sim/world';
 import type { GameMap } from '../sim/gamemap';
@@ -206,8 +206,14 @@ export interface Ground {
   hides(x: number, y: number, l: number): boolean;
   /** The cells (y * width + x) a bent road lies over: no kerb or border is drawn between two of them, or it would run across the road. */
   beneath: Set<number>;
-  /** Build all of it and add it to the world. Called once every block has been walked. */
+  /** Build what belongs to no one patch of the map (the water, the horizon) into `group`. */
   finish(group: THREE.Group): void;
+  /**
+   * Build everything here that lies in one patch of the map (x0 to x1, y0 to y1: the patches are PATCH blocks square), handing each mesh
+   * to `place` with where it comes in the order things are drawn. The blocks of that patch and of the patches round it must have been
+   * walked first, since a kerb is drawn by what lies on either side of it.
+   */
+  patch(x0: number, y0: number, x1: number, y1: number, place: (mesh: THREE.Mesh, order: number) => void): void;
   water: THREE.Mesh;
   update(time: number): void;
 }
@@ -215,10 +221,18 @@ export interface Ground {
 export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T) => T): Ground {
   const w = map.world, W = w.w, H = w.h, LV = w.lv, G = w.ground;
   const surfs = new Map<number, Surf>(), flats = new Map<number, Flat>(), bags = new Map<number, Bag>();
-  const surf = (m: number) => { let s = surfs.get(m); if (!s) surfs.set(m, s = new Surf()); return s; };
   const patch = (x: number, y: number) => Math.max(0, Math.floor(x / PATCH)) + 1000 * Math.max(0, Math.floor(y / PATCH));
-  const flatAt = (x: number, y: number) => { const k = patch(x, y); let f = flats.get(k); if (!f) flats.set(k, f = new Flat()); return f; };
-  const bagAt = (x: number, y: number) => { const k = patch(x, y); let f = bags.get(k); if (!f) bags.set(k, f = new Bag()); return f; };
+  /** The surface m where it lies in the patch round (x, y). */
+  const surf = (m: number, x: number, y: number) => { const k = m * 1e6 + patch(x, y); let s = surfs.get(k); if (!s) surfs.set(k, s = new Surf()); return s; };
+  /** The patch being built. Whatever is drawn while building it that falls in another is thrown away: that patch draws it for itself. */
+  let cur = -1;
+  const NO_FLAT: Flat = new (class extends Flat { tri() { /* thrown away */ } })(), NO_BAG: Bag = new (class extends Bag { add() { /* thrown away */ } })();
+  const flatAt = (x: number, y: number) => { const k = patch(x, y); if (k !== cur) return NO_FLAT; let f = flats.get(k); if (!f) flats.set(k, f = new Flat()); return f; };
+  const bagAt = (x: number, y: number) => { const k = patch(x, y); if (k !== cur) return NO_BAG; let f = bags.get(k); if (!f) bags.set(k, f = new Bag()); return f; };
+  // (made once, and used by every patch)
+  let armsMemo: number[][] | null = null, shrubsMemo: THREE.BufferGeometry[] | null = null, crateMemo: THREE.BufferGeometry | null = null, bedMemo: THREE.BufferGeometry | null = null, meterMemo: THREE.BufferGeometry | null = null;
+  const surfMat = new Map<number, THREE.Material>();
+  let flatMat: THREE.Material | null = null, solidMat: THREE.Material | null = null;
   const tiles = new Map<number, { tex: THREE.Texture; tile: number }>();
   const picture = (m: number) => { let t = tiles.get(m); if (!t) tiles.set(m, t = surfaceTexture(m)); return t; };
   /** What each block's top is paved in, where it was drawn here (0: not). */
@@ -252,7 +266,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     if (m === Mat.Grass) k *= (x >> 1) % 2 ? 1.05 : 0.95;
     const t = picture(m).tile;
     // (the picture's left is west and its top is north)
-    surf(m).quad([[x, z, y], [x, z, y + 1], [x + 1, z, y + 1], [x + 1, z, y]], [[x / t, -y / t], [x / t, -(y + 1) / t], [(x + 1) / t, -(y + 1) / t], [(x + 1) / t, -y / t]], 0, 1, 0, k);
+    surf(m, x, y).quad([[x, z, y], [x, z, y + 1], [x + 1, z, y + 1], [x + 1, z, y]], [[x / t, -y / t], [x / t, -(y + 1) / t], [(x + 1) / t, -(y + 1) / t], [(x + 1) / t, -y / t]], 0, 1, 0, k);
     if (Number.isInteger(z) && z >= 1) tops[w.idx(x, y, z - 1)] = m;
     return true;
   };
@@ -267,7 +281,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     const ex = x + 0.5 + dx * 0.5, ey = y + 0.5 + dy * 0.5, tx = -dy * 0.5, ty = dx * 0.5;
     const ax = ex + tx, ay = ey + ty, bx = ex - tx, by = ey - ty, t = picture(QUAY).tile;
     const ua = (dx ? ay : ax) / t, ub = (dx ? by : bx) / t;
-    surf(QUAY).quad([[ax, l + 1, ay], [ax, l, ay], [bx, l, by], [bx, l + 1, by]], [[ua, (l + 1) / t], [ua, l / t], [ub, l / t], [ub, (l + 1) / t]], dx, 0, dy, 1);
+    surf(QUAY, x, y).quad([[ax, l + 1, ay], [ax, l, ay], [bx, l, by], [bx, l + 1, by]], [[ua, (l + 1) / t], [ua, l / t], [ub, l / t], [ub, (l + 1) / t]], dx, 0, dy, 1);
     if (!manual && wet && l + 0.72 > 1.6 && (hash(x * 4 + dx, y * 4 + dy, l) % 9) === 0) rings.push([ex, ey, l + 0.72, dx, dy]);
     return true;
   };
@@ -293,7 +307,13 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   water.receiveShadow = true;
   const update = (time: number) => { wt.offset.set(time * 0.006, Math.sin(time * 0.25) * 0.012 + time * 0.004); };
 
-  const finish = (group: THREE.Group) => {
+  /** How far outside a patch its building looks: what stands on a block may lie over the line into the patch. */
+  const REACH = 4;
+  const build: Ground['patch'] = (PX0, PY0, PX1, PY1, place) => {
+    cur = patch(PX0, PY0);
+    const X0 = Math.max(0, PX0 - REACH), X1 = Math.min(W, PX1 + REACH), Y0 = Math.max(0, PY0 - REACH), Y1 = Math.min(H, PY1 + REACH);
+    /** Whether the rectangle from (ax, ay) to (bx, by) comes within r blocks of the patch. */
+    const within = (ax: number, ay: number, bx: number, by: number, r: number) => bx >= PX0 - r && ax <= PX1 + r && by >= PY0 - r && ay <= PY1 + r;
     const sockets: { x: number; y: number }[] = [...map.spawns, ...map.spots, ...(map.capZones ?? []), ...(map.power ? [map.power] : []), ...map.parking];
     const nearSocket = (x: number, y: number, r: number) => sockets.some(s => Math.abs(s.x - x) < r && Math.abs(s.y - y) < r) || map.props.some(p => Math.abs(p.x - x) < r && Math.abs(p.y - y) < r);
 
@@ -332,7 +352,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         for (let k = 1; k < 5; k++) F.tri(pts[0], pts[k], pts[k + 1], col);
       }
     };
-    for (let l = 0; l < LV; l++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    for (let l = 0; l < LV; l++) for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
       const m = tops[w.idx(x, y, l)];
       if (!m) continue;
       const z = l + 1, F = flatAt(x, y);
@@ -360,7 +380,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     // ------------------------------------------------------------ the water's edge: a coping stone along every bank, and under a pier its posts and edge boards
     const moor: number[][] = [];
     const drop = (x: number, y: number, l: number) => { if (!w.inb(x, y)) return false; const s = w.shape[w.idx(x, y, l)]; return s === Shape.Empty || s === Shape.Slab; };
-    for (let l = 0; l <= G - 1 && l < LV - 1; l++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    for (let l = 0; l <= G - 1 && l < LV - 1; l++) for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
       const m = tops[w.idx(x, y, l)];
       if (!m) continue;
       const z = l + 1, F = flatAt(x, y);
@@ -408,7 +428,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     }
 
     // ------------------------------------------------------------ the shallows: a paler band along every shore, and a broken line of foam
-    for (let l = 0; l <= G && l < LV; l++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    for (let l = 0; l <= G && l < LV; l++) for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
       const i = w.idx(x, y, l);
       if (w.shape[i] !== Shape.Slab || w.mat[i] !== Mat.Water) continue;
       const z = l + 0.5, F = flatAt(x, y);
@@ -437,11 +457,13 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     /** Points on the road round (cx, cy), measured along the way (ux, uy) and across it to the right; each takes the height of the road under it. */
     const frame = (cx: number, cy: number, ux: number, uy: number, zr: number, lift: number) => (a: number, b: number) => { const x = cx + ux * a - uy * b, y = cy + uy * a + ux * b; return [x, y, hAt(x + (cx - x) * 0.04, y + (cy - y) * 0.04, zr) + lift]; };
     const mark = (cx: number, cy: number, ux: number, uy: number, a0: number, a1: number, b0: number, b1: number, zr: number, color: number, lift = E) => {
+      if (patch(cx, cy) !== cur) return;
       const P = frame(cx + ux * (a0 + a1) / 2 - uy * (b0 + b1) / 2, cy + uy * (a0 + a1) / 2 + ux * (b0 + b1) / 2, ux, uy, zr, lift), ha = (a1 - a0) / 2, hb = (b1 - b0) / 2;
       flatAt(cx, cy).quad(P(-ha, -hb), P(-ha, hb), P(ha, hb), P(ha, -hb), color);
     };
     /** An arrow painted in a lane, pointing along (ux, uy): straight on, and a branch to the right or left for each turn the lane allows. */
     const arrow = (cx: number, cy: number, ux: number, uy: number, zr: number, straight: boolean, right: boolean, left: boolean) => {
+      if (patch(cx, cy) !== cur) return;
       const P0 = frame(cx, cy, ux, uy, zr, E), P = (a: number, b: number) => P0(a * K, b * K), F = flatAt(cx, cy);
       const q = (a0: number, a1: number, b0: number, b1: number) => F.quad(P(a0, b0), P(a0, b1), P(a1, b1), P(a1, b0), WHITE);
       q(-0.6, straight ? 0.14 : 0.05, -0.05, 0.05);
@@ -468,7 +490,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     };
     // junctions where three or more ways meet get a crossing on each arm; a bend in one road gets none
     // (the ways are the sides a road leaves the junction by, whichever way its traffic runs: two one-way roads crossing make four)
-    const arms = lg.juncs.map(j => {
+    const arms = armsMemo ??= lg.juncs.map(j => {
       const out: number[] = [];
       if (j.ins.some(o => lg.segs[o].pts)) return out;
       for (let d = 0; d < 4; d++) {
@@ -483,6 +505,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     // a road that turns a corner carries its lines round it: the double line down its middle and the dashes between its
     // lanes, each a quarter circle about the inside of the bend
     lg.juncs.forEach((j, ji) => {
+      if (!within(j.x0, j.y0, j.x1 + 1, j.y1 + 1, 8)) return;
       const a = arms[ji], S = j.x1 - j.x0 + 1;
       if (a.length !== 2 || (a[0] + a[1]) % 2 === 0 || S !== j.y1 - j.y0 + 1 || S < 2) return;
       const east = a.includes(1), south = a.includes(2), cx = east ? j.x1 + 1 : j.x0, cy = south ? j.y1 + 1 : j.y0, ux = east ? -1 : 1, uy = south ? -1 : 1;
@@ -493,6 +516,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     });
     const crossing = new Set<number>();
     lg.juncs.forEach((j, ji) => {
+      if (!within(j.x0, j.y0, j.x1 + 1, j.y1 + 1, 8)) return;
       if (ways[ji] < 3) return;
       const l = Math.round(j.z) - 1;
       for (let d = 0; d < 4; d++) {
@@ -512,6 +536,9 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     const LP: LanePt = { x: 0, y: 0, z: 0, hx: 0, hy: 0 };
     const painted = new Set<number>();
     for (const sg of lg.segs) {
+      // (a lane nowhere near the patch paints nothing in it)
+      if (sg.pts) { let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity; for (const q of sg.pts) { ax = Math.min(ax, q.x); bx = Math.max(bx, q.x); ay = Math.min(ay, q.y); by = Math.max(by, q.y); } if (!within(ax, ay, bx, by, 6)) continue; }
+      else { const ex = sg.ax + DIRX[sg.dir] * sg.len, ey = sg.ay + DIRY[sg.dir] * sg.len; if (!within(Math.min(sg.ax, ex), Math.min(sg.ay, ey), Math.max(sg.ax, ex), Math.max(sg.ay, ey), 6)) continue; }
       if (sg.pts) {
         // a bent lane: the same paint, laid along the lane's own line
         for (let a = 0.5; a < sg.len; a += 1) {
@@ -584,7 +611,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     }
 
     // ------------------------------------------------------------ car ramps: a yellow line down each open edge, and chevrons on a ramp that ends in the air
-    for (let l = 0; l < LV; l++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    for (let l = 0; l < LV; l++) for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
       const i = w.idx(x, y, l), s = w.shape[i];
       if (s < Shape.RampN || s > Shape.HiW || w.mat[i] !== Mat.Ramp) continue;
       const d = rampDir(s), ux = DIRX[d], uy = DIRY[d], F = flatAt(x, y);
@@ -602,10 +629,11 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     }
 
     // ------------------------------------------------------------ cover: market stalls, raised planters, stacked crates
-    const shrubs = [0, 1, 2].map(k => geoOf(makeShrub(k)));
-    const crate = makeProp('crate').mesh.geometry;
+    const shrubs = shrubsMemo ??= [0, 1, 2].map(k => geoOf(makeShrub(k)));
+    const crate = crateMemo ??= makeProp('crate').mesh.geometry;
     const GOODS = [0xc0392b, 0xd68910, 0x1e8449, 0xf1c40f, 0xf5f1e6, 0x7d3c98];
     for (const zn of covers) {
+      if (!within(zn.x0, zn.y0, zn.x1 + 1, zn.y1 + 1, 3)) continue;
       const art = zn.params!.art as string, sx = zn.x1 - zn.x0 + 1, sz = zn.y1 - zn.y0 + 1, cx = (zn.x0 + zn.x1 + 1) / 2, cy = (zn.y0 + zn.y1 + 1) / 2, z = zn.l0, seed = hash(zn.x0, zn.y0, 60), r = rng(seed % 100000);
       if (art === 'crate') {
         for (let y = zn.y0; y <= zn.y1; y++) for (let x = zn.x0; x <= zn.x1; x++) put(crate, x + 0.5, y + 0.5, z, (hash(x, y, 61) % 2) * Math.PI / 2, 1 / 0.61);
@@ -642,7 +670,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     // ------------------------------------------------------------ streets and lanes paved along their own length (Houses.pave): courses of stone that run with the street and turn when it turns
     const paved = new Set<number>();
     for (const zn of w.zones) {
-      if (zn.type !== 'deco' || zn.params?.kind !== 'paving') continue;
+      if (zn.type !== 'deco' || zn.params?.kind !== 'paving' || !within(zn.x0, zn.y0, zn.x1 + 1, zn.y1 + 1, 4)) continue;
       const P = String(zn.params.pts).split(' ').map(p => p.split(',').map(Number)), half = Number(zn.params.half), big = zn.params.stone === 'flags', c = COL[Mat.Cobble], SLATE = 0x9a938a, Z = zn.params.over ? 0.02 : 0.01, r = rng(P.length * 977 + Math.round(P[0][0] * 64) * 31 + Math.round(P[0][1] * 64));
       const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
       const L = S[S.length - 1], T = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], n = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / n, (b[1] - a[1]) / n]; });
@@ -669,9 +697,9 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
 
     // ------------------------------------------------------------ dressing: a little of what belongs to each kind of ground, never where it could pass for cover
     const clear = (x: number, y: number, l: number) => w.inb(x, y) && !w.getShape(x, y, l + 1) && !w.edgeMask[w.idx(x, y, l + 1)] && !nearSocket(x + 0.5, y + 0.5, 1.6);
-    const bed = geoOf(makeFlowerBed()), taken = new Set<number>();
+    const bed = bedMemo ??= geoOf(makeFlowerBed()), taken = new Set<number>();
     const HARD = (m: number) => m === Mat.Pavement || m === Mat.Plaza || m === Mat.Stone || m === Mat.Cobble;
-    for (let y = 1; !manual && y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    for (let y = Math.max(1, Y0); !manual && y < Math.min(H - 1, Y1); y++) for (let x = Math.max(1, X0); x < Math.min(W - 1, X1); x++) {
       const l = G - 1, m = tops[w.idx(x, y, l)], z = G;
       if (!m) continue;
       const h = hash(x, y, 5);
@@ -721,7 +749,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       }
     }
     // a beach parasol here and there at the edge of the sand, its shade well above head height
-    for (let y = 1; !manual && y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    for (let y = Math.max(1, Y0); !manual && y < Math.min(H - 1, Y1); y++) for (let x = Math.max(1, X0); x < Math.min(W - 1, X1); x++) {
       const l = G - 1, h = hash(x, y, 9);
       if (tops[w.idx(x, y, l)] !== Mat.Sand || h % 9 !== 0 || !clear(x, y, l)) continue;
       // (at the edge of a beach, not of a sandy path: the sand runs on at least five blocks inland from the edge)
@@ -732,8 +760,9 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       put(b, x + 0.5, y + 0.5, G);
     }
     // a parking meter on the kerb beside a bay
-    const meter = geoOf(makeMeter());
+    const meter = meterMemo ??= geoOf(makeMeter());
     for (const s of manual ? [] : map.parking) {
+      if (!within(s.x, s.y, s.x, s.y, 4)) continue;
       if (s.type !== undefined && CARS[s.type]?.heli) continue;
       const ux = Math.cos(s.h), uy = Math.sin(s.h), l = Math.round(s.z) - 1;
       for (const sd of [-1, 1]) {
@@ -762,7 +791,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       return false;
     };
     // ------------------------------------------------------------ the steps: a pale nosing along the front of every tread
-    for (let l = 0; l < LV; l++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    for (let l = 0; l < LV; l++) for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
       const s = w.shape[w.idx(x, y, l)];
       if (s < Shape.StairN || s > Shape.StairW) continue;
       const d = rampDir(s), ux = DIRX[d], uy = DIRY[d], F = flatAt(x, y), col = 0xb9bcc0;
@@ -790,42 +819,48 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       }
     }
 
-    // ------------------------------------------------------------ the meshes
-    for (const [m, s] of surfs) {
+    // ------------------------------------------------------------ the meshes: this patch's, and then they are let go
+    const here = cur; cur = -1;
+    for (const [key, sf] of surfs) {
+      if (key % 1e6 !== here) continue;
+      const m = Math.floor(key / 1e6);
+      let mat = surfMat.get(m); if (!mat) surfMat.set(m, mat = wrap(new THREE.MeshLambertMaterial({ map: picture(m).tex, vertexColors: true })));
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(s.pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(s.nor, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(s.col, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(s.uv, 2));
-      const mesh = new THREE.Mesh(g, wrap(new THREE.MeshLambertMaterial({ map: picture(m).tex, vertexColors: true })));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(sf.pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(sf.nor, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(sf.col, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(sf.uv, 2));
+      const mesh = new THREE.Mesh(g, mat);
       // (the ground takes shadows and casts none: whatever stands on it has sides that cast)
       mesh.receiveShadow = true; mesh.castShadow = false;
       mesh.name = 'ground:' + m;
-      group.add(mesh);
+      place(mesh, m);
+      surfs.delete(key);
     }
-    const flatMat = wrap(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    for (const f of flats.values()) {
-      if (!f.pos.length) continue;
+    const f = flats.get(here);
+    if (f && f.pos.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(f.col, 3));
       g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, flatMat);
+      const mesh = new THREE.Mesh(g, flatMat ??= wrap(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
       mesh.receiveShadow = true; mesh.name = 'ground:marks';
-      group.add(mesh);
+      place(mesh, 100);
     }
-    const solidMat = wrap(new THREE.MeshLambertMaterial({ vertexColors: true }));
-    for (const f of bags.values()) {
-      if (!f.pos.length) continue;
+    const bg = bags.get(here);
+    if (bg && bg.pos.length) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(f.col, 3));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(bg.pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(bg.col, 3));
       g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, solidMat);
+      const mesh = new THREE.Mesh(g, solidMat ??= wrap(new THREE.MeshLambertMaterial({ vertexColors: true })));
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'ground:things';
-      group.add(mesh);
+      place(mesh, 101);
     }
+    flats.delete(here); bags.delete(here);
+  };
 
+  const finish = (group: THREE.Group) => {
     // ------------------------------------------------------------ beyond the map: the sea paling band by band, and a line of low hills (the lab's makeHorizon, round all four sides)
     {
       const b = new Build(), bands = [0x2b6c98, 0x3a7ba4, 0x4c8bb0, 0x6199ba], at = [SEA, 16, 30, 48, 130];
@@ -846,5 +881,5 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     group.add(water);
   };
 
-  return { top, side, beneath, hides: (x, y, l) => hidden.has(w.idx(x, y, l)), finish, water, update };
+  return { top, side, beneath, hides: (x, y, l) => hidden.has(w.idx(x, y, l)), finish, patch: build, water, update };
 }

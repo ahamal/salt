@@ -69,7 +69,16 @@ export function settle(pos: Nums, col: Nums, pieces: ArrayLike<number>): number 
       const box = (t: number, o: number, m: 1 | -1) => { const i = t * 9 + o; return m > 0 ? Math.max(pos[i], pos[i + 3], pos[i + 6]) : Math.min(pos[i], pos[i + 3], pos[i + 6]); };
       const small = g.length <= 8;
       if (small) cells.set(0, g);
-      else for (const t of g) { const u1 = Math.floor(box(t, u, 1) / cell), w1 = Math.floor(box(t, w, 1) / cell); for (let x = Math.floor(box(t, u, -1) / cell); x <= u1; x++) for (let y = Math.floor(box(t, w, -1) / cell); y <= w1; y++) { const k = x * 8192 + y, c = cells.get(k); if (c) c.push(t); else cells.set(k, [t]); } }
+      else {
+        // (one that covers a great deal of the plane, as the sea does, is not filed under every square of it, which took longer than all the rest: it is looked at beside everything in the plane)
+        const wide: number[] = [];
+        for (const t of g) {
+          const u0 = Math.floor(box(t, u, -1) / cell), u1 = Math.floor(box(t, u, 1) / cell), w0 = Math.floor(box(t, w, -1) / cell), w1 = Math.floor(box(t, w, 1) / cell);
+          if ((u1 - u0 + 1) * (w1 - w0 + 1) > 1024) { wide.push(t); continue; }
+          for (let x = u0; x <= u1; x++) for (let y = w0; y <= w1; y++) { const k = x * 8192 + y, c = cells.get(k); if (c) c.push(t); else cells.set(k, [t]); }
+        }
+        if (wide.length) { for (const c of cells.values()) for (const t of wide) c.push(t); cells.set(1e15, wide); }
+      }
       for (const c of cells.values()) for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
         const s = c[i], t = c[j];
         if (C[s] === C[t] || piece[s] === piece[t] || Math.abs(D[s] - D[t]) >= BIN * 0.4) continue;
@@ -92,11 +101,11 @@ export function settle(pos: Nums, col: Nums, pieces: ArrayLike<number>): number 
   return moved;
 }
 
-/** Settle every mesh under `root` against the others, in the order they are drawn. Meant for once, when the thing has just been made. */
-export function settleAll(root: THREE.Object3D): number {
+/** The meshes under `root` that can be moved, by the layer each is drawn in. */
+function movable(root: THREE.Object3D): Map<number, THREE.Mesh[]> {
   root.updateMatrixWorld(true);
   root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry.index && m.geometry.attributes.position.count === 4) m.geometry = m.geometry.toNonIndexed(); }); // (a plain rectangle, such as a sign's words)
-  const inv = root.matrixWorld.clone().invert(), uses = new Map<THREE.BufferGeometry, THREE.Mesh[]>(), layers = new Map<number, THREE.Mesh[]>();
+  const uses = new Map<THREE.BufferGeometry, THREE.Mesh[]>(), layers = new Map<number, THREE.Mesh[]>();
   root.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const u = uses.get(m.geometry); if (u) u.push(m); else uses.set(m.geometry, [m]); });
   root.traverse(o => {
     const m = o as THREE.Mesh, mat = m.material as THREE.MeshLambertMaterial;
@@ -105,26 +114,92 @@ export function settleAll(root: THREE.Object3D): number {
     if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material) || m.geometry.index || u[0] !== m || u.some(q => !q.matrixWorld.equals(m.matrixWorld)) || mat.colorWrite === false || !m.geometry.attributes.position?.count) return;
     const k = mat.polygonOffset ? mat.polygonOffsetFactor * 100 + mat.polygonOffsetUnits : 0, l = layers.get(k); if (l) l.push(m); else layers.set(k, [m]);
   });
-  let moved = 0;
-  for (const list of layers.values()) {
-    const total = list.reduce((n, m) => n + m.geometry.attributes.position.count, 0), pos = new Float64Array(total * 3), col = new Float64Array(total * 3), pieces: number[] = [], M = new THREE.Matrix4(), v = new THREE.Vector3(), at: number[] = [];
-    let i = 0, id = 0;
-    for (const m of list) {
-      const P = m.geometry.attributes.position, C = m.geometry.attributes.color, mat = m.material as THREE.MeshLambertMaterial, pc = m.geometry.userData.pieces as number[] | undefined, c = mat.color; M.multiplyMatrices(inv, m.matrixWorld); at.push(i); id++;
-      if (pc) for (let q = 0; q < pc.length; q += 2) pieces.push(i + pc[q], pc[q + 1]); else for (let q = 0; q < P.count; q += 6) pieces.push(i + q, Math.min(6, P.count - q));
-      for (let q = 0; q < P.count; q++, i++) {
-        v.fromBufferAttribute(P, q).applyMatrix4(M); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
+  return layers;
+}
+/** Where a mesh comes in the order things are drawn, when meshes of several roots are put together: the `rank` it or the nearest thing above it was given (worldmesh.ts). */
+const rankOf = (m: THREE.Object3D): number => { for (let o: THREE.Object3D | null = m; o; o = o.parent) if (typeof o.userData.rank === 'number') return o.userData.rank; return 0; };
+
+const BOX = new THREE.Box3(), SAME = new THREE.Matrix4();
+
+/** One layer's worth of settling, gathered and ready: `settle(pos, col, pieces)` does it, wherever that is run, and `apply` then writes back what moved. */
+export interface SettleJob { pos: Float64Array; col: Float64Array; pieces: Int32Array; apply(moved: number): void }
+
+/**
+ * Gather what settling `root` needs. With `others`, its meshes are settled among theirs as well, but only its own are written back: for a
+ * map drawn in patches (worldmesh.ts), each settled when it is first shown. The others are taken as they were made, not as they were settled,
+ * and are settled along with it here, so that two patches come to the same answer about a pair of surfaces whichever is done first.
+ * Only what of theirs lies within `reach` of this root's own is looked at.
+ */
+export function settleJobs(root: THREE.Object3D, others: THREE.Object3D[] = [], reach = 4): SettleJob[] {
+  const inv = root.matrixWorld.clone().invert(), mine = movable(root), theirs = others.map(o => movable(o)), jobs: SettleJob[] = [];
+  const M = new THREE.Matrix4(), v = new THREE.Vector3();
+  for (const [k, own] of mine) {
+    // everything in this layer, in the order it is drawn: by rank where there are others, and as it comes where there are none
+    const all: { m: THREE.Mesh; own: boolean; rank: number; from: number }[] = own.map(m => ({ m, own: true, rank: others.length ? rankOf(m) : 0, from: 0 }));
+    theirs.forEach((t, q) => { for (const m of t.get(k) ?? []) all.push({ m, own: false, rank: rankOf(m), from: (others[q].userData.patch as number ?? q) - (root.userData.patch as number ?? -1) }); });
+    if (others.length) all.sort((a, b) => a.rank - b.rank || a.from - b.from);
+    // how far this root's own reaches, across the ground (by the box round each mesh, which is near enough)
+    const boxOf = (m: THREE.Mesh) => { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); return BOX.copy(g.boundingBox!).applyMatrix4(M.multiplyMatrices(inv, m.matrixWorld)); };
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    if (others.length) for (const m of own) { const bb = boxOf(m); x0 = Math.min(x0, bb.min.x); x1 = Math.max(x1, bb.max.x); z0 = Math.min(z0, bb.min.z); z1 = Math.max(z1, bb.max.z); }
+    x0 -= reach; x1 += reach; z0 -= reach; z1 += reach;
+    const pos: number[] = [], col: number[] = [], pieces: number[] = [], at: number[] = [];
+    let id = 0;
+    for (const e of all) {
+      const m = e.m, g = m.geometry, P = g.attributes.position, C = g.attributes.color, mat = m.material as THREE.MeshLambertMaterial, pc = g.userData.pieces as number[] | undefined, c = mat.color;
+      id++; at.push(pos.length / 3);
+      // (a mesh of another root that lies wholly clear of this one has no say)
+      if (!e.own) { const bb = boxOf(m); if (bb.max.x < x0 || bb.min.x > x1 || bb.max.z < z0 || bb.min.z > z1) continue; }
+      // (another root's are read as they were before they were settled)
+      const A = e.own ? P.array : (g.userData.raw as Float32Array | undefined) ?? P.array;
+      M.multiplyMatrices(inv, m.matrixWorld);
+      const still = M.equals(SAME), tint = !!C && mat.vertexColors, CA = tint ? C.array : null, cs = C ? C.itemSize : 3;
+      const n = pc ? pc.length / 2 : Math.ceil(P.count / 6);
+      for (let j = 0; j < n; j++) {
+        const first = pc ? pc[j * 2] : j * 6, count = pc ? pc[j * 2 + 1] : Math.min(6, P.count - first), start = pos.length;
+        let ax = Infinity, bx = -Infinity, az = Infinity, bz = -Infinity;
+        for (let q = first; q < first + count; q++) {
+          let x = A[q * 3], y = A[q * 3 + 1], z = A[q * 3 + 2];
+          if (!still) { v.set(x, y, z).applyMatrix4(M); x = v.x; y = v.y; z = v.z; }
+          pos.push(x, y, z);
+          if (x < ax) ax = x; if (x > bx) bx = x; if (z < az) az = z; if (z > bz) bz = z;
+        }
+        // (and a piece of one that lies clear has none)
+        if (!e.own && (bx < x0 || ax > x1 || bz < z0 || az > z1)) { pos.length = start; continue; }
+        pieces.push(start / 3, count);
         // (a picture is of no one colour: it counts as different from everything)
-        if (mat.map) { col[i * 3] = 1; col[i * 3 + 1] = 0; col[i * 3 + 2] = (id % 500) / 1023; } else { col[i * 3] = c.r * (C && mat.vertexColors ? C.getX(q) : 1); col[i * 3 + 1] = c.g * (C && mat.vertexColors ? C.getY(q) : 1); col[i * 3 + 2] = c.b * (C && mat.vertexColors ? C.getZ(q) : 1); }
+        if (mat.map) for (let q = 0; q < count; q++) col.push(1, 0, (id % 500) / 1023);
+        else if (CA) for (let q = first; q < first + count; q++) col.push(c.r * CA[q * cs], c.g * CA[q * cs + 1], c.b * CA[q * cs + 2]);
+        else for (let q = 0; q < count; q++) col.push(c.r, c.g, c.b);
       }
     }
-    const n = settle(pos, col, pieces); moved += n;
-    list.forEach((m, q) => {
-      if (!n) return;
-      const P = m.geometry.attributes.position; M.multiplyMatrices(inv, m.matrixWorld).invert(); i = at[q];
-      for (let k = 0; k < P.count; k++, i++) { v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(M); P.setXYZ(k, v.x, v.y, v.z); }
-      P.needsUpdate = true;
-    });
+    const job: SettleJob = {
+      pos: Float64Array.from(pos), col: Float64Array.from(col), pieces: Int32Array.from(pieces),
+      apply: moved => {
+        if (!moved) return;
+        all.forEach((e, q) => {
+          if (!e.own) return;
+          const m = e.m, g = m.geometry, P = g.attributes.position, A = P.array as Float32Array; M.multiplyMatrices(inv, m.matrixWorld).invert();
+          let i = at[q], changed = false;
+          for (let j = 0; j < P.count; j++, i++) {
+            v.set(job.pos[i * 3], job.pos[i * 3 + 1], job.pos[i * 3 + 2]).applyMatrix4(M);
+            if (Math.abs(v.x - A[j * 3]) + Math.abs(v.y - A[j * 3 + 1]) + Math.abs(v.z - A[j * 3 + 2]) < 1e-6) continue;
+            // (kept as it was made, for whoever is settled beside it later)
+            if (!changed && others.length && !g.userData.raw) g.userData.raw = A.slice();
+            changed = true; P.setXYZ(j, v.x, v.y, v.z);
+          }
+          if (changed) P.needsUpdate = true;
+        });
+      },
+    };
+    jobs.push(job);
   }
+  return jobs;
+}
+
+/** Settle every mesh under `root` against the others, in the order they are drawn (and among `others`: see settleJobs). Meant for once, when the thing has just been made. */
+export function settleAll(root: THREE.Object3D, others: THREE.Object3D[] = []): number {
+  let moved = 0;
+  for (const job of settleJobs(root, others)) { const n = settle(job.pos, job.col, job.pieces); moved += n; job.apply(n); }
   return moved;
 }

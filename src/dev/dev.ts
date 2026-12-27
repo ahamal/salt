@@ -10,6 +10,7 @@ import { UNBUILT, UNBUILT_NAMES, STYLES } from '../render/art/buildings';
 import { PLACES } from '../render/art/places';
 import type { MapStatus } from '../map/recipe';
 import { markdown, esc } from './markdown';
+import { FLAVORS, flavorUrl } from '../flavor';
 import { todoPage, todoSum } from './todo';
 
 interface MapEntry { id: string; title: string; players: [number, number]; hidden: boolean; status: MapStatus; about: string; size: [number, number, number] }
@@ -50,7 +51,7 @@ function home() {
   main.innerHTML =
     section('open', 'Open', 'The game, and the pages beside it.', `<div class="rows">${[
       row('To do', todoSum(TODO.text), [['Open', '#todo']]),
-      row('The game', 'As it is on this computer.', [['Open', '/']]),
+      ...FLAVORS.map((f, i) => row(f.name, i ? `The same game showing its other city: ${f.about}. As it is on this computer.` : 'The game, as it is on this computer.', [['Open', flavorUrl(location.origin + '/', f).toString()]])),
       row('The live site', 'What players see. It changes only when it is deployed.', [['Open', 'https://salt.ashween.com/']]),
       row('The map editor', 'The whole city in plain shapes, to move about by hand and play.', [['Open', '/edit.html'], ['How it works', '#docs/EDITOR.md']]),
       row('The art lab', "The game's artwork on its own: people, vehicles, buildings, effects.", [['Open', '/lab.html']]),

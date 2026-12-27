@@ -14,7 +14,7 @@ minimap, the match display and the menus are shared by every map, old ones too.
 | To change | Go to | And it changes |
 |---|---|---|
 | A mode's name, description, or whether it exists | `src/sim/data/modes.ts` | Menus, match display, lobby, servers, dev page |
-| Which maps players are offered | `maps/offered.ts` | Menus and both servers (list a map here, run `npm run maps`, and it appears) |
+| The games made on this one core: each one's name, its words, and the maps it offers its players | `src/flavor.ts` | Menus and both servers (list a map under a game, run `npm run maps`, and it appears there). The page shows the first game, or the one named by `?flavor=<id>` |
 | A map's label and description | `status` and `about` in its file in `maps/` | Dev page |
 | The width of roads and pavements | `src/map/standard.ts` | Maps marked `standard`. Buildings do not move by themselves: a map that no longer fits fails to compile and says where |
 | A vehicle's name, size, speed, strength | `src/sim/data/vehicles.ts` | The drive and the drawing |
@@ -25,6 +25,7 @@ minimap, the match display and the menus are shared by every map, old ones too.
 | Players' names and the arrows to them | `src/render/plates.ts` | Game and lab |
 | Which kinds of building the lab and dev page show | `SAMPLES` in `src/render/sample.ts` | Lab and dev page |
 | How far surfaces stand clear of each other, so that nothing flickers | `src/render/art/settle.ts` | Everything drawn; `npm test -- flicker` checks it |
+| How much of a map is drawn at once | `PATCH` and `view` in `src/render/worldmesh.ts` | The game draws a map in patches 48 blocks square, and makes and shows only those the camera looks at. The lab and the tests build the whole map |
 | Weapons and pickups | `src/sim/data/weapons.ts` | Everywhere |
 | Traffic in each kind of district | `src/sim/data/districts.ts` | Every map with that kind of district |
 | Rules about art | [ART.md](ART.md) | |

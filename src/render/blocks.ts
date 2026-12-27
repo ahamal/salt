@@ -729,7 +729,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
   const shade = new Build();
   const patchOf = (rec: Rec) => {
     const key = Math.floor((rec.x0 + rec.x1) / 2 / PATCH) + ':' + Math.floor((rec.y0 + rec.y1) / 2 / PATCH);
-    let p = patches.get(key); if (!p) { p = { b: new Build(), lit: new Build(), g: new THREE.Group() }; patches.set(key, p); group.add(p.g); }
+    let p = patches.get(key); if (!p) { p = { b: new Build(), lit: new Build(), g: new THREE.Group() }; p.g.userData.at = [(rec.x0 + rec.x1) / 2, (rec.y0 + rec.y1) / 2]; patches.set(key, p); group.add(p.g); } // (worldmesh.ts puts each with its own patch of the map, by `at`)
     return p;
   };
   const texts: THREE.Mesh[] = [];

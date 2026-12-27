@@ -9,4 +9,5 @@ import { micro } from './micro';
 import { kyard } from './kyard';
 import { basantapur } from './basantapur';
 import { kathmandu } from './kathmandu';
-export const RECIPES: Recipe[] = [kathmandu, kyard, basantapur, micro, saltmarsh2, saltmarsh, miami, roadtest, bendtest];
+import { durbar } from './durbar';
+export const RECIPES: Recipe[] = [kathmandu, durbar, kyard, basantapur, micro, saltmarsh2, saltmarsh, miami, roadtest, bendtest];

@@ -4,6 +4,7 @@ import { City, USE } from './city';
 import { ROAD_W, PAVE_W } from './standard';
 import { spline } from './roads';
 import { Mat, PLAIN, TOP_FLAT, TOP_PLANE, type Solid } from '../sim/world';
+import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
 import { groundOf, layGround } from './groundplan';
 
@@ -35,6 +36,8 @@ export interface PlanShape {
   dir?: number;
   /** Which of two overlapping floors lies on top: the higher. */
   layer?: number;
+  /** For a car: which one always stands there, by its name (src/sim/data/vehicles.ts). Any, if none is named. */
+  drive?: string;
   /** A place where people are meant to meet and fight: held to the rules for one (docs/LEVEL_DESIGN.md 3.4). */
   fight?: boolean;
   /** A note: what it says, who wrote it, and whether it has been seen to. */
@@ -214,7 +217,7 @@ export function buildPlan(plan: Plan): GameMap {
   const map = c.finish({ spawns: 0, street: 0, roof: 0, high: 0, car: 0 }), rad = (s: PlanShape) => ((s.turn ?? 0) * Math.PI) / 180;
   map.spawns = S.filter(s => s.kind === 'start').map(s => ({ x: s.x, y: s.y, z: G, h: rad(s) }));
   if (!map.spawns.length) { const s = S.find(q => q.kind === 'road')!; map.spawns = [{ x: s.x + s.w / 2, y: s.y + s.h / 2, z: G }]; }
-  map.parking = S.filter(s => s.kind === 'car').map(s => ({ x: s.x, y: s.y, z: G, h: rad(s) }));
+  map.parking = S.filter(s => s.kind === 'car').map(s => { const type = CARS.findIndex(c => c.name === s.drive); return { x: s.x, y: s.y, z: G, h: rad(s), ...(type < 0 ? {} : { type }) }; });
   map.spots = (plan.spots ?? []).map(s => ({ x: s.x, y: s.y, z: G, cat: 'street', type: s.type, secs: 25 })); map.props = [];
   return map;
 }

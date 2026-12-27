@@ -1,4 +1,45 @@
-# Basantapur: the plan, in blocks
+# Basantapur
+
+## The level for a deathmatch, in blocks (27 December 2026)
+
+`maps/durbar.ts` is Basantapur as it stands in Kathmandu's map, and by itself as a small map of its own: `/?map=durbar&flavor=kathmandu`. For 4 to 8 players, on foot. It is in plain blocks, for the owner to play before anything is drawn.
+
+**In one sentence:** a palace shut in on every side, where two loops of courts cross in Nasal Chowk, and every way from one place to the next is a doorway under a building.
+
+What was asked for: that it be shut in, as the real one is, with doorways that lead into the chowks and not open streets. Before this one could stroll through it, and Nasal Chowk was a passage five blocks wide.
+
+| From the handbook ([LEVEL_DESIGN.md](LEVEL_DESIGN.md)) | Here |
+|---|---|
+| 8 to 13 named places | 11: the Kot, Hanuman Dhoka, Taleju, Trishul Chowk, Maru, Dakh, Nasal, Mul and Lohan Chowk, Kumari Ghar, Basantapur square; and the garden lane |
+| Two loops through one centre | West: Nasal, Dakh, Maru, the square. East: Nasal, Mul, the garden lane, Lohan |
+| Three ways or more into anything worth holding | Nasal has five; no two doorways face each other across it |
+| The best item in the most exposed place | Double damage on the platform where kings were crowned, every 115 seconds |
+| Strong items apart, never two on a screen | Rockets by Maru, electro among the temples, fire in Lohan, armour by Taleju and at the square, grenades in the Kot's gallery |
+| Each place fights in its own way | Round corners among the temples; at arm's length in the small courts; the square is the one open floor |
+| Roofs low enough to step off, three ways up | The palace roofs are all 2.2 high and joined; stairs in Nasal, before Taleju and in the square |
+
+Measured with bots, four matches of five minutes:
+
+| | Asked for | 8 players | 6 players |
+|---|---|---|---|
+| Hurt within 3 seconds of coming back | under 5% | 2.1% | 1.9% |
+| Coming back to the first blow | 12 to 15 s, on a larger map | 8 s | 10 s |
+| Kills by another player | all | 99% | 100% |
+| Kills shared evenly (1 is perfect) | 0.9 | 0.97 | 0.97 |
+| Things picked up at least once | 90% | 94% | 99% |
+| Kills from above the street | 8 to 15% | 12% | 17% |
+| Deaths round the power item | 15 to 25% | 29% | 41% |
+
+The last is over: with few players the middle draws them all. Watch it when people play. Bots cannot say whether it is fun.
+
+**Ours, and not so in Kathmandu:** the palace is lower than it is, so that its roofs can be played on; Mohan and Sundari Chowk are left out; the row of houses all round is closed, where streets really come in.
+
+---
+
+# The first plan, in blocks
+
+This is the earlier, wider plan (`maps/basantapur.ts`), kept for the lab and for what it says of each place.
+
 
 The old palace square of Kathmandu, whole. It stands as plain blocks in the lab (`/lab.html?go=Whole%20square`, every place named), and on its own map to walk and
 fight in (`/?map=basantapur&view=1`, built by `maps/basantapur.ts`), **to be approved before anything is drawn**. Only the Kasthamandap is drawn as it will be.

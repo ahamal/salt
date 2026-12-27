@@ -79,7 +79,7 @@ export function layCity(described: CityPlan, places: Places): Laid {
   for (const [name, [px, py]] of Object.entries(city.places)) {
     const it = places[name]; if (!it) throw new Error(`there is no place called ${name}`);
     const own = it.shapes.map(s => ({ ...s, id: id('p'), x: r2(s.x + px), y: r2(s.y + py), in: s.in ?? name, ...(isFloor(s as PlanShape) ? { layer: ++layer } : {}) }) as PlanShape); out.push(...own);
-    taken.push(join(own.filter(s => s.kind !== 'place' && (s.from ?? 0) < 2.5).flatMap(s => (isFloor(s) ? [corners(s) as P[]] : parts(s).map(p => p.px.map((x, i) => [x, p.py[i]] as P))))));
+    taken.push(join(own.filter(s => s.kind !== 'place' && s.kind !== 'car' && (s.from ?? 0) < 2.5).flatMap(s => (isFloor(s) ? [corners(s) as P[]] : parts(s).map(p => p.px.map((x, i) => [x, p.py[i]] as P))))));
   }
   for (const [name, [x, y]] of Object.entries(city.names ?? {})) out.push({ id: id('n'), kind: 'place', name, x: x - 6, y: y - 2, w: 12, h: 4 });
   const wrong: string[] = [], held = merge(...taken), greens = city.greens.length ? join(city.greens) : [];
@@ -197,7 +197,9 @@ export function layCity(described: CityPlan, places: Places): Laid {
       if (common(wide, street.by(p.out)).reduce((n, c) => n + pieceArea(c), 0) > most * 0.35 || common(wide, shut.by(p.out)).length + homes.by(p.out).length < 2) continue; // (a strip along a street is street)
       const one = merge([best], grow([p], 0.02)), h = paint.get(best)!; if (one.length !== 1 || one[0].holes.length) continue;
       const clean = cut(one, [...stay.by(one[0].out), ...homes.by(one[0].out).filter(q => q !== best)]).sort((a, b) => pieceArea(b) - pieceArea(a))[0]; if (!clean || clean.holes.length) continue;
-      const { id: _, ...now } = from('building', plainer(clean.out, 0.02), {}); Object.assign(h.shape, now); best.out = clean.out;
+      // (and no more of it than is as thick as a wall: a hair's breadth of ground would draw the house out into a thin tail)
+      const stout = common([clean], grow(grow([clean], -0.25), 0.26)).sort((a, b) => pieceArea(b) - pieceArea(a))[0]; if (!stout || stout.holes.length) continue; clean.out = stout.out;
+      const { id: _, ...now } = from('building', plainer(clean.out, 0.008), {}); Object.assign(h.shape, now); best.out = clean.out;
     }
     // (one that has come to touch another of its own colour and height by that is raised a little)
     for (const [p, h] of paint) for (const q of homes.by(grow([p], 0.12)[0]?.out ?? p.out)) { const o = paint.get(q)!; if (o !== h && o.shape.colour === h.shape.colour && Math.abs(o.shape.high! - h.shape.high!) < 0.06 && common(grow([p], 0.12), [q]).some(c => pieceArea(c) > 0.06)) h.shape.high = r2(h.shape.high! + 0.3); }
@@ -223,7 +225,7 @@ export function layCity(described: CityPlan, places: Places): Laid {
   const Q = 4, w = W * Q, hard = new Uint8Array(w * H * Q), soft = new Uint8Array(w * H * Q);
   const stamp = (M: Uint8Array, rs: P[][], v = 1) => fill(rs, Q, w, H * Q, (y, a, b) => M.fill(v, y * w + a, y * w + b)), stampAll = (M: Uint8Array, ps: Piece[], v = 1) => { for (const p of ps) stamp(M, [p.out, ...p.holes], v); };
   stampAll(hard, water, 2); stampAll(hard, both, 0); stampAll(hard, onFoot, 0);
-  for (const s of out) if (!isFloor(s) && s.kind !== 'place') for (const p of parts(s)) if (p.z0 < 1.2) stamp(hard, [p.px.map((x, i) => [x, p.py[i]])]);
+  for (const s of out) if (s.kind === 'car') stamp(hard, [[[s.x - 1.8, s.y - 1.8], [s.x + 1.8, s.y - 1.8], [s.x + 1.8, s.y + 1.8], [s.x - 1.8, s.y + 1.8]]]); else if (!isFloor(s) && s.kind !== 'place') for (const p of parts(s)) if (p.z0 < 1.2) stamp(hard, [p.px.map((x, i) => [x, p.py[i]])]);
   for (const s of out) if (s.kind === 'water' && (s.layer ?? 0) > 0) stamp(hard, [corners(s) as P[]], 2); // (a pond)
   const roadOnly = new Uint8Array(w * H * Q); stampAll(roadOnly, both);
   stampAll(soft, cut(whole, merge(free, grow(water, 1.2)))); for (const s of out) if (s.kind === 'grass' && (s.layer ?? 0) > 0) stamp(soft, [corners(s) as P[]]); stampAll(soft, greens); stampAll(soft, onFoot, 0);

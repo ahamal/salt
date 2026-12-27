@@ -24,11 +24,13 @@ Deploying needs `npx wrangler login` on the new computer, then `npm run build` a
 
 ## Where the work stands
 
-**Kathmandu was laid out again on 27 December 2026, in plain blocks, and is waiting for the owner to look round it.** 408 by 512 blocks. No windows or detail yet. [KATHMANDU.md](KATHMANDU.md) says why it was done again, how it is made, and what is in it. The owner drives it and says what is wrong; then the layout is locked, and detail is added an area at a time on the owner's word.
+**Kathmandu was laid out again on 27 December 2026, in plain blocks, and is waiting for the owner to look round it.** 440 by 556 blocks. No windows or detail yet. [KATHMANDU.md](KATHMANDU.md) says why it was done again, how it is made, and what is in it. The owner drives it and says what is wrong; then the layout is locked, and detail is added an area at a time on the owner's word.
 
 The first try left out or squeezed what the owner cared for (the university, Jhamsikhel, New Road, Durbar Marg), and they said so the same day. All are back. Before leaving out or shrinking any part of the city, name it and ask.
 
 **Look around** on the front screen (`?view=1`) is the city with nobody attacking, for going over the map.
+
+**Basantapur is a level of its own** ([BASANTAPUR.md](BASANTAPUR.md)): `maps/durbar.ts`, in the city and as `?map=durbar`. It waits for the owner to play it.
 
 Two games are made on this one core (`src/flavor.ts`): Salt City, and KTM City, which is Kathmandu and is shown with `?flavor=kathmandu`.
 

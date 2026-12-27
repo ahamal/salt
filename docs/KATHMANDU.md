@@ -38,7 +38,7 @@ The whole city, in plain blocks, in order:
 | 6. Ground | Whatever is not house, road or water, paved or planted in its true shape |
 | 7. Life | Trees, parked cars, starting points and things to pick up, put where there is room for them |
 
-The places (Basantapur, Asan, Boudha and the rest) are lifted out of the old map whole, with every part where it was, and set down on the new streets.
+The places (Basantapur, Asan, Boudha and the rest) are lifted out of the old map whole (Basantapur has since been made anew, in `maps/durbar.ts`), and set down on the new streets.
 
 ## Changes to the engine
 
@@ -50,17 +50,20 @@ Salt City's map carries no such outlines, and is not to change at all.
 
 ## The city
 
-408 by 512 blocks, the last 12 on every side being open land and hills, in place of 576 by 576: 63% of the ground.
+440 by 556 blocks, the last 12 on every side being open land and hills, in place of 576 by 576: 74% of the ground.
 
 - **North:** Maharajgunj and Lazimpat, under the top of the ring road.
 - **Middle, north to south:** Narayanhiti and its lawn; Palace road; Rani Pokhari, Ratna Park, Khula Manch and Tundikhel, the stadium, Sahid Gate. **Durbar Marg** starts at the palace gate and runs down the east of them, its first block all tall fronts and hotels. Kantipath runs down the west.
-- **West of Kantipath:** Thamel, then the old town (Thahiti, Kathesimbhu, Asan, Indra Chowk), then Basantapur and the palace, then **New Road**, with pale shop fronts on both sides and its gate at the Kantipath end, and Dharahara.
-- **East:** the hotels, the clock tower, Singha Durbar.
+- **West of Kantipath:** Thamel, where the nights are: tight, all narrow lanes, its chowks only small junctions and never open squares, with two houses bigger than the rest (**LOD** on Thamel Marg, **Purple Haze** by Thamel Chowk); then the old town (Thahiti, Kathesimbhu, Asan, Indra Chowk), then Basantapur and the palace, shut in and entered by doorways ([BASANTAPUR.md](BASANTAPUR.md)), then **New Road**, with pale shop fronts on both sides and its gate at the Kantipath end, and Dharahara.
+- **East:** the hotels; **Singha Durbar**, the largest building in the city, with gardens before it and two courts behind. The road along the foot of Tundikhel runs straight up to its gate, which is what one sees at the end of it.
+- **Bus Park**, east of Tundikhel: the old one, with buses that can be driven away.
+- **Ratna Park to Pashupati:** still plain streets. A square with a festival chariot was tried here and turned down: it is not what people of Kathmandu know the place for. What goes in is to be real.
 - **Over the Bishnumati:** Swayambhu on its hill.
 - **North-east and east, outside the ring road:** Boudha; Pashupati on the Bagmati; the airport, shorter; the Bhaktapur road, as far as its gate.
 - **Over the Bagmati (Lalitpur), after the real map:** the main road bends away south-west from the bridge to the ring road, so the west is a wedge and the east is about twice its size.
+  - The waterfront: one modern row, tall and of glass, along each bank of the river. Only east of the main road, and short of Koteshwor; a lane runs behind it, and past the lane all is ordinary Kathmandu. UN Park is the green along the water. (A pagoda tower, a wood and a garden of steel trees were tried and turned down.)
   - West of the road: Sanepa, **Jhamsikhel** and Jawalakhel, modern, on a grid of streets, with the zoo.
-  - East of it: Pulchowk among its lawns and trees, first on the left after the bridge; then old Patan and its square, Kumbheshwar, the Golden Temple and Lagankhel.
+  - East of it: Pulchowk among its lawns and trees, just past the waterfront; then old Patan and its square, Kumbheshwar, the Golden Temple and Lagankhel.
 - **South-west, outside the ring road:** **Tribhuvan University**, with its loop road.
 
 Left out: the Manohara river, Kalimati and Kalanki, the walled villas of Sanepa, and the empty land between far-off places.
@@ -87,11 +90,11 @@ Done on 27 December 2026. The first try was 408 by 408, and lost too much: see t
 
 | | Before | Now |
 |---|---|---|
-| Ordinary houses | 2,940 | about 1,870 |
+| Ordinary houses | 2,940 | about 2,370 |
 | Buildings that stand in another | 1,984 | none, but for two towers of the old palace that rise out of its wings |
 | Open sides, of some 55,000 places looked at | not counted | none |
 | What is decided by hand | 5,144 shapes | one page of streets and places |
-| Ground covered | 576 by 576 | 408 by 512 |
+| Ground covered | 576 by 576 | 440 by 556 |
 
 What was found, and changed from the plan, on the way:
 

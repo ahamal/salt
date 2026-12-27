@@ -4,9 +4,10 @@ import { buildPlan } from '../src/map/plan';
 import { layCity, type Places } from '../src/map/town';
 import { KATHMANDU } from './kathmandu.city';
 import places from './kathmandu.places.json';
+import { DURBAR } from './durbar';
 
 /** The city as a list of shapes: what the map viewer shows, and the test looks over. */
-export const kathmanduPlan = () => layCity(KATHMANDU, places as unknown as Places);
+export const kathmanduPlan = () => layCity(KATHMANDU, { ...(places as unknown as Places), Basantapur: DURBAR });
 export const kathmandu: Recipe = {
   id: 'kathmandu',
   title: 'Kathmandu',

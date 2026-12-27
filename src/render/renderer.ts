@@ -142,7 +142,8 @@ export class Renderer {
     this.three.setPixelRatio(Math.min(window.devicePixelRatio, 2) * [0.6, 0.75, 1][q]);
     this.three.shadowMap.enabled = q > 0;
     // (materials compiled with shadows have to be compiled again without, and the other way)
-    this.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(m)) m.forEach(x => (x.needsUpdate = true)); else if (m) m.needsUpdate = true; });
+    const again = (o: THREE.Object3D) => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(m)) m.forEach(x => (x.needsUpdate = true)); else if (m) m.needsUpdate = true; };
+    this.scene.traverse(again); this.world.unseen(again);
     this.resize();
   }
 

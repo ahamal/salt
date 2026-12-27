@@ -14,7 +14,14 @@ const BIN = 0.02, MIN_AREA = 2e-4, NEAR = GAP - 1e-5, OUT = GAP + 0.0012; // (a 
 
 /** `pos` and `col` hold three numbers for each corner, `pieces` the first corner and the number of corners of each piece. `pos` is changed. Returns how many faces were moved. */
 type Nums = number[] | Float64Array;
-export function settle(pos: Nums, col: Nums, pieces: ArrayLike<number>): number {
+export const settle = (pos: Nums, col: Nums, pieces: ArrayLike<number>): number => finish(settling(pos, col, pieces));
+
+/** Work that can be put down and taken up again: each step is a fraction of a millisecond or so. `finish` does all of it at once. */
+export type Steps<T = void> = Generator<undefined, T>;
+export function finish<T>(work: Steps<T>): T { for (;;) { const r = work.next(); if (r.done) return r.value; } }
+
+/** settle, in steps. */
+function* settling(pos: Nums, col: Nums, pieces: ArrayLike<number>): Steps<number> {
   const n = pos.length / 9; let moved = 0;
   if (n < 2) return 0;
   const N = new Float32Array(n * 3), D = new Float64Array(n), piece = new Int32Array(n), C = new Int32Array(n), live = new Uint8Array(n);
@@ -48,6 +55,7 @@ export function settle(pos: Nums, col: Nums, pieces: ArrayLike<number>): number 
     let ar = 0; cu = cw = 0; for (let i = 0; i < k; i++) { const j = (i + 1) % k; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; cu += P[i * 2] / k; cw += P[i * 2 + 1] / k; }
     return Math.abs(ar) / 2;
   };
+  yield;
   let look: Uint8Array | null = null; // (after the first pass, only the planes something was moved in)
   for (let pass = 0; pass < 8; pass++) {
     const bins = new Map<number, number[]>(), hot = new Set<number>();
@@ -59,7 +67,8 @@ export function settle(pos: Nums, col: Nums, pieces: ArrayLike<number>): number 
       const put = (key: number) => { if (look && !hot.has(key)) return; const g = bins.get(key); if (g) g.push(t); else bins.set(key, [t]); };
       put(k); if (e - d > 0.6) put(keyOf(t, d + 1)); // (near the next: it is looked at there too)
     }
-    const next = new Uint8Array(n); let any = false;
+    const next = new Uint8Array(n); let any = false, done = 0; // (done: how much has been looked at since the last pause)
+    yield;
     for (const g of bins.values()) {
       if (g.length < 2) continue;
       let mixed = false; for (let i = 1; i < g.length && !mixed; i++) mixed = C[g[i]] !== C[g[0]];
@@ -77,9 +86,10 @@ export function settle(pos: Nums, col: Nums, pieces: ArrayLike<number>): number 
           if ((u1 - u0 + 1) * (w1 - w0 + 1) > 1024) { wide.push(t); continue; }
           for (let x = u0; x <= u1; x++) for (let y = w0; y <= w1; y++) { const k = x * 8192 + y, c = cells.get(k); if (c) c.push(t); else cells.set(k, [t]); }
         }
+        done += g.length; if (done > 400) { done = 0; yield; }
         if (wide.length) { for (const c of cells.values()) for (const t of wide) c.push(t); cells.set(1e15, wide); }
       }
-      for (const c of cells.values()) for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+      for (const c of cells.values()) for (let i = 0; i < c.length; i++) { done += (c.length - i) >> 3; if (done > 400) { done = 0; yield; } for (let j = i + 1; j < c.length; j++) {
         const s = c[i], t = c[j];
         if (C[s] === C[t] || piece[s] === piece[t] || Math.abs(D[s] - D[t]) >= BIN * 0.4) continue;
         if (N[s * 3] * N[t * 3] + N[s * 3 + 1] * N[t * 3 + 1] + N[s * 3 + 2] * N[t * 3 + 2] < 0.9995) continue;
@@ -93,7 +103,7 @@ export function settle(pos: Nums, col: Nums, pieces: ArrayLike<number>): number 
         for (let v = p0; v < p1; v++) { const q = v * 3; if (Math.abs(pos[q] * nx + pos[q + 1] * ny + pos[q + 2] * nz - d) < 1e-4) { pos[q] += nx * by; pos[q + 1] += ny * by; pos[q + 2] += nz * by; } }
         for (let r = p0 / 3; r < p1 / 3; r++) if (live[r] && N[r * 3] * nx + N[r * 3 + 1] * ny + N[r * 3 + 2] * nz > 0.9999 && Math.abs(D[r] - d) < 1e-4) { D[r] += by; next[r] = 1; }
         moved++; any = true;
-      }
+      } }
     }
     if (!any) break;
     look = next;
@@ -121,17 +131,17 @@ const rankOf = (m: THREE.Object3D): number => { for (let o: THREE.Object3D | nul
 
 const BOX = new THREE.Box3(), SAME = new THREE.Matrix4();
 
-/** One layer's worth of settling, gathered and ready: `settle(pos, col, pieces)` does it, wherever that is run, and `apply` then writes back what moved. */
-export interface SettleJob { pos: Float64Array; col: Float64Array; pieces: Int32Array; apply(moved: number): void }
+/** One layer's worth of settling, gathered and ready: `settling` does it, and `apply` then writes back what moved. */
+interface SettleJob { pos: Float64Array; col: Float64Array; pieces: Int32Array; apply(moved: number): void }
 
 /**
- * Gather what settling `root` needs. With `others`, its meshes are settled among theirs as well, but only its own are written back: for a
+ * Gather what settling `root` needs, a layer at a time (and nothing, between them, where it can be put down). With `others`, its meshes are settled among theirs as well, but only its own are written back: for a
  * map drawn in patches (worldmesh.ts), each settled when it is first shown. The others are taken as they were made, not as they were settled,
  * and are settled along with it here, so that two patches come to the same answer about a pair of surfaces whichever is done first.
  * Only what of theirs lies within `reach` of this root's own is looked at.
  */
-export function settleJobs(root: THREE.Object3D, others: THREE.Object3D[] = [], reach = 4): SettleJob[] {
-  const inv = root.matrixWorld.clone().invert(), mine = movable(root), theirs = others.map(o => movable(o)), jobs: SettleJob[] = [];
+function* settleJobs(root: THREE.Object3D, others: THREE.Object3D[], reach = 4): Generator<SettleJob | undefined, void> {
+  const inv = root.matrixWorld.clone().invert(), mine = movable(root), theirs = others.map(o => movable(o));
   const M = new THREE.Matrix4(), v = new THREE.Vector3();
   for (const [k, own] of mine) {
     // everything in this layer, in the order it is drawn: by rank where there are others, and as it comes where there are none
@@ -156,15 +166,20 @@ export function settleJobs(root: THREE.Object3D, others: THREE.Object3D[] = [], 
       const still = M.equals(SAME), tint = !!C && mat.vertexColors, CA = tint ? C.array : null, cs = C ? C.itemSize : 3;
       const n = pc ? pc.length / 2 : Math.ceil(P.count / 6);
       for (let j = 0; j < n; j++) {
+        if ((j & 511) === 511) yield;
         const first = pc ? pc[j * 2] : j * 6, count = pc ? pc[j * 2 + 1] : Math.min(6, P.count - first), start = pos.length;
         let ax = Infinity, bx = -Infinity, az = Infinity, bz = -Infinity;
+        // (a piece of another root that lies clear of this one has none either)
+        if (!e.own && still) {
+          for (let q = first * 3, end = q + count * 3; q < end; q += 3) { const x = A[q], z = A[q + 2]; if (x < ax) ax = x; if (x > bx) bx = x; if (z < az) az = z; if (z > bz) bz = z; }
+          if (bx < x0 || ax > x1 || bz < z0 || az > z1) continue;
+        }
         for (let q = first; q < first + count; q++) {
           let x = A[q * 3], y = A[q * 3 + 1], z = A[q * 3 + 2];
           if (!still) { v.set(x, y, z).applyMatrix4(M); x = v.x; y = v.y; z = v.z; }
           pos.push(x, y, z);
           if (x < ax) ax = x; if (x > bx) bx = x; if (z < az) az = z; if (z > bz) bz = z;
         }
-        // (and a piece of one that lies clear has none)
         if (!e.own && (bx < x0 || ax > x1 || bz < z0 || az > z1)) { pos.length = start; continue; }
         pieces.push(start / 3, count);
         // (a picture is of no one colour: it counts as different from everything)
@@ -192,14 +207,15 @@ export function settleJobs(root: THREE.Object3D, others: THREE.Object3D[] = [], 
         });
       },
     };
-    jobs.push(job);
+    yield job;
   }
-  return jobs;
 }
 
 /** Settle every mesh under `root` against the others, in the order they are drawn (and among `others`: see settleJobs). Meant for once, when the thing has just been made. */
-export function settleAll(root: THREE.Object3D, others: THREE.Object3D[] = []): number {
+export const settleAll = (root: THREE.Object3D, others: THREE.Object3D[] = []): number => finish(settlingAll(root, others));
+/** settleAll, in steps. Nothing it was given may be changed until it is finished. */
+export function* settlingAll(root: THREE.Object3D, others: THREE.Object3D[] = []): Steps<number> {
   let moved = 0;
-  for (const job of settleJobs(root, others)) { const n = settle(job.pos, job.col, job.pieces); moved += n; job.apply(n); }
+  for (const job of settleJobs(root, others)) { yield; if (job) { const n = yield* settling(job.pos, job.col, job.pieces); moved += n; job.apply(n); } }
   return moved;
 }

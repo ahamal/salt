@@ -7,7 +7,7 @@ import { CARS } from '../sim/data/vehicles';
 import type { GameMap } from '../sim/gamemap';
 import { lightGreen, sigDir, LanePt } from '../sim/lanes';
 import { buildDeco } from './deco';
-import { settleAll } from './art/settle';
+import { settleAll, settlingAll, Steps } from './art/settle';
 import { buildBlocks, BlockSkins } from './blocks';
 import { makeTree } from './art/props';
 import { makeTrafficLight, makeEdge, EdgeKind } from './art/street';
@@ -30,6 +30,13 @@ const EDGE_COLOR = [0, 0xb8bec4, 0x8a6b45, 0x24282d, 0x8d8f92, 0xd9a514, 0x5b463
 
 const PLAIN_HEX = Object.values(PLAIN).map(p => p[1]);
 export function matColor(m: number, tint: number, top: boolean): number {
+  // (asked for every face of the map, and there are only so many answers)
+  const key = (m * 65536 + tint) * 2 + (top ? 1 : 0); let hex = MAT_COLORS.get(key);
+  if (hex === undefined) MAT_COLORS.set(key, hex = workOutColor(m, tint, top));
+  return hex;
+}
+const MAT_COLORS = new Map<number, number>();
+function workOutColor(m: number, tint: number, top: boolean): number {
   if (m === Mat.Wall) {
     const c = new THREE.Color(BUILDING[tint % BUILDING.length]);
     if (top) c.multiplyScalar(0.62);
@@ -50,7 +57,7 @@ export class Builder {
   nor: number[] = [];
   col: number[] = [];
   uv: number[] = [];
-  private c = new THREE.Color();
+  private c = new THREE.Color(); private hex = -1;
   quad(p: number[][], color: number, uvs?: number[][]) {
     // p: 4 corners in sim coords, counter-clockwise seen from outside
     const a = p[0], b = p[1], d = p[3];
@@ -59,7 +66,7 @@ export class Builder {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const nl = Math.hypot(nx, ny, nz) || 1;
     nx /= nl; ny /= nl; nz /= nl;
-    this.c.setHex(color);
+    if (color !== this.hex) { this.hex = color; this.c.setHex(color); }
     for (const i of [0, 1, 2, 0, 2, 3]) {
       const q = p[i];
       this.pos.push(q[0], q[2], q[1]);
@@ -117,6 +124,8 @@ class SmoothBuilder {
 
 /** The map is drawn in patches this many blocks square (ground.ts and blocks.ts cut theirs the same). */
 const PATCH = 48;
+/** How long, in each frame, may go on making ready the patches that are not looked at yet (thousandths of a second; a frame has 16 at best). */
+const AHEAD_MS = 3;
 
 /** How finely a slope cell's top is drawn: this many strips each way. The physics splits it the same. */
 const SLOPE_DRAW = 4;
@@ -210,6 +219,8 @@ export interface WorldMeshes {
    * well clear of it. A patch is made ready, its surfaces settled among its neighbours', the first time it is shown.
    */
   view(x0: number, y0: number, x1: number, y1: number): void;
+  /** Do something to everything in the patches that are made but not in the picture just now (those that are in it are found from the group). */
+  unseen(f: (o: THREE.Object3D) => void): void;
 }
 
 /** A billboard's face: its message in big letters on a flat colour, with a border. */
@@ -360,9 +371,9 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
   };
 
   /** Walk the blocks of one patch: their faces go to its builders, and to the ground those that are the ground's. */
-  const walkCells = (pt: Patch) => { into(pt);
+  const walkCells = function* (pt: Patch): Steps { into(pt);
   for (let l = 0; l < LV; l++)
-    for (let y = pt.y0; y < pt.y1; y++)
+    for (let y = pt.y0; y < pt.y1; y++, yield)
       for (let x = pt.x0; x < pt.x1; x++) {
         const i = w.idx(x, y, l);
         const s = w.shape[i];
@@ -527,10 +538,11 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
   // ---- free-form solids: each drawn as itself, with the patch the middle of its outline stands in
   const solidsOf = new Map<Patch, typeof w.solids>();
   for (const s of w.solids) { const pt = patchAt(s.px.reduce((a, b) => a + b, 0) / s.px.length, s.py.reduce((a, b) => a + b, 0) / s.py.length), l = solidsOf.get(pt); if (l) l.push(s); else solidsOf.set(pt, [s]); }
-  const walkSolids = (pt: Patch) => {
+  const walkSolids = function* (pt: Patch): Steps {
     const col = new THREE.Color();
     into(pt);
     for (const s of solidsOf.get(pt) ?? []) {
+      yield;
       // (a tree's trunk: the tree is drawn where it stands, not the post that stops you)
       if (s.mat === Mat.Tree) { trees.push({ x: s.px.reduce((a, b) => a + b, 0) / s.px.length, y: s.py.reduce((a, b) => a + b, 0) / s.py.length, z: s.z0 }); continue; }
       if (s.skinned) continue; // (render/houses.ts)
@@ -903,29 +915,43 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
   settleAll(rest);
   const idx = (pt: Patch) => pt.g.userData.patch as number;
   const round = (pt: Patch) => { const px = idx(pt) % NX, py = Math.floor(idx(pt) / NX), l: Patch[] = []; for (let y = Math.max(0, py - 1); y <= Math.min(NY - 1, py + 1); y++) for (let x = Math.max(0, px - 1); x <= Math.min(NX - 1, px + 1); x++) if (x !== px || y !== py) l.push(patches[y * NX + x]); return l; };
-  const walk = (pt: Patch) => { walkCells(pt); walkSolids(pt); walkEdges(pt); pt.state = 1; };
-  const make = (pt: Patch) => {
+  const walk = function* (pt: Patch): Steps { yield* walkCells(pt); yield* walkSolids(pt); walkEdges(pt); pt.state = 1; };
+  const make = function* (pt: Patch): Steps {
     drawRoads(pt);
+    yield;
     const mesh = <T extends { mesh(m: THREE.Material): THREE.Mesh }>(from: Map<Patch, T>, has: (b: T) => boolean, mat: THREE.Material, r: number, shadow: boolean) => { const b = from.get(pt); from.delete(pt); if (!b || !has(b)) return; const m = b.mesh(mat); m.receiveShadow = true; m.castShadow = shadow; put(m, pt, r); };
     mesh(flats.all, b => b.pos.length > 0, flatMat, RANK.flat, true);
+    yield;
     mesh(wallses.all, b => b.pos.length > 0, wallMat, RANK.wall, true);
-    gnd.patch(pt.x0, pt.y0, pt.x1, pt.y1, (m, order) => put(m, pt, RANK.ground + order));
+    yield* gnd.patch(pt.x0, pt.y0, pt.x1, pt.y1, (m, order) => put(m, pt, RANK.ground + order));
+    yield;
     mesh(roads.all, b => b.pos.length > 0, roadMat, RANK.road, false);
     // (a curved surface takes shadows but casts none: one that shadows itself comes out in blotches on its shaded side)
     mesh(smooths.all, b => !b.empty, smoothMat, RANK.smooth, false);
+    yield;
     plantTrees(pt); glaze(pt); fence(pt);
     for (const e of broken) if (patchAt(e.x, e.y) === pt) takeOut(e);
     treeses.all.delete(pt); glasses.all.delete(pt); edgeses.all.delete(pt);
     pt.state = 2;
   };
-  /** Take one step towards having this patch ready to show. False once it is. */
-  const step = (pt: Patch): boolean => {
-    if (pt.state >= 3) return false;
+  /** What has still to be done, in order, before this patch can be shown: the first of it, or null if there is nothing. */
+  const nextFor = (pt: Patch): Steps | null => {
+    if (pt.state >= 3) return null;
     for (const q of [pt, ...round(pt)]) if (q.state < 2) {
-      for (const r of [q, ...round(q)]) if (r.state < 1) { walk(r); return true; }
-      make(q); return true;
+      for (const r of [q, ...round(q)]) if (r.state < 1) return walk(r);
+      return make(q);
     }
-    settleAll(pt.g, [rest, ...round(pt).map(q => q.g)]); pt.state = 3;
+    return (function* () { yield* settlingAll(pt.g, [rest, ...round(pt).map(q => q.g)]); pt.state = 3; })();
+  };
+  // Only one piece of work is ever under way, on whatever patch it is: it is finished before another is begun, even if the camera has
+  // turned elsewhere since, because the builders and the ground hold one patch at a time.
+  let job: Steps | null = null;
+  /** Work towards showing this patch until it is ready or the clock (performance.now) passes `until`. True once it is ready. */
+  const work = (pt: Patch, until: number): boolean => {
+    while (job || (job = nextFor(pt))) {
+      while (!job.next().done) if (performance.now() >= until) return false;
+      job = null;
+    }
     return true;
   };
   /** Take a patch out of the picture, and what it holds on the graphics card with it (it is sent again if the patch is shown again). */
@@ -933,24 +959,23 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
     group.remove(pt.g);
     pt.g.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) m.geometry.dispose(); });
   };
-  if (whole) for (const pt of patches) { while (step(pt)); if (pt.g.children.length) group.add(pt.g); }
+  if (whole) for (const pt of patches) { work(pt, Infinity); if (pt.g.children.length) group.add(pt.g); }
   /** How far (x0, y0, x1, y1) is from a patch: nothing if they touch. */
   const away = (pt: Patch, x0: number, y0: number, x1: number, y1: number) => Math.max(pt.x0 - x1, x0 - pt.x1, pt.y0 - y1, y0 - pt.y1, 0);
   const view = (x0: number, y0: number, x1: number, y1: number) => {
-    // What is looked at is made ready at once, however long that takes. What lies just outside it, which the camera will come to,
-    // is made ready a step at a time, nearest first, for a few thousandths of a second in each frame.
-    const NEAR = PATCH / 2, FAR = PATCH * 1.5, t0 = performance.now(), soon: Patch[] = [];
+    // What is looked at is made ready at once, however long that takes. What lies round it, which the camera may come to, is made ready
+    // nearest first, a little of the work in each frame, so that by the time it is looked at there is nothing left to do.
+    const NEAR = PATCH, FAR = PATCH * 1.75, until = performance.now() + AHEAD_MS, soon: Patch[] = [];
     for (const pt of patches) {
       const d = away(pt, x0, y0, x1, y1);
       if (d > NEAR) { if (d > FAR && pt.g.parent) hide(pt); continue; }
-      if (d <= 0) while (step(pt));
-      else if (pt.state < 3) soon.push(pt);
-      if (pt.state === 3 && !pt.g.parent && pt.g.children.length) group.add(pt.g);
+      if (pt.state < 3) { if (d > 0) { soon.push(pt); continue; } work(pt, Infinity); }
+      if (!pt.g.parent && pt.g.children.length) group.add(pt.g);
     }
     soon.sort((a, b) => away(a, x0, y0, x1, y1) - away(b, x0, y0, x1, y1));
-    for (const pt of soon) { while (performance.now() - t0 < 4 && step(pt)); if (pt.state < 3) break; if (pt.g.children.length) group.add(pt.g); }
+    for (const pt of soon) { if (!work(pt, until)) break; if (pt.g.children.length) group.add(pt.g); }
   };
-  return { cut, group, water, lights, lightInfo, update, onBreak, mend, view, blocks: skins };
+  return { cut, group, water, lights, lightInfo, update, onBreak, mend, view, unseen: f => { for (const pt of patches) if (!pt.g.parent) pt.g.traverse(f); }, blocks: skins };
 }
 
 /**
@@ -963,19 +988,20 @@ export function minimapCanvas(w: World, quiet = false): HTMLCanvasElement {
   c.width = W; c.height = H;
   const g = c.getContext('2d')!;
   const img = g.createImageData(W, H);
-  const col = new THREE.Color(), quietC = new THREE.Color();
+  const col = new THREE.Color(), quietC = new THREE.Color(), known = new Map<number, Uint8ClampedArray>(); // (known: each colour once worked out, by what makes it)
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const l = w.topLevel(x, y);
-      const i = w.idx(x, y, l);
-      const m = w.mat[i];
+      const i = w.idx(x, y, l), o = (y * W + x) * 4;
+      const m = w.mat[i], key = ((l + 1) * 256 + m) * 256 + w.tint[i], had = known.get(key);
+      if (had) { img.data.set(had, o); continue; }
       if (m === Mat.Tree) col.setHex(0x2f6b2a);
       else col.setHex(matColor(m, w.tint[i], true));
       if (l >= G && m !== Mat.Tree) col.multiplyScalar(0.7 + (l - G) * 0.06);
       // (the corner map: the world's colour drawn half way to one of three flat greys, or to a dull blue for water)
       if (quiet) col.lerp(quietC.setHex(m === Mat.Water || m === Mat.Pool ? 0x24455c : l >= G && m !== Mat.Tree ? 0x1a1f28 : m === Mat.Road || m === Mat.Parking || m === Mat.Alley ? 0x3a404a : 0x5a626d), 0.5);
-      const o = (y * W + x) * 4;
       img.data[o] = col.r * 255; img.data[o + 1] = col.g * 255; img.data[o + 2] = col.b * 255; img.data[o + 3] = 255;
+      known.set(key, img.data.slice(o, o + 4));
     }
   g.putImageData(img, 0, 0);
   // trees that stand as trunks (free-form solids) are not in the grid: a green cell each

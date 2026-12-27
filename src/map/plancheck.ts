@@ -2,13 +2,10 @@
 // the map editor. It looks at the ground only (not at roofs), on a grid of quarter blocks. The compiler still has the last word on whether a map can be played.
 import { corners, inside, parts, floors, cells, called, roadCells, bendLine, wideOf, Floor, isFloor, type Plan, type PlanShape } from './plan';
 import { tooTight } from './roads';
-import { MOVE } from '../sim/defs';
 
 export interface Fault { /** 'wrong': it does not work. 'look': against a rule, and may be meant. */ how: 'wrong' | 'look'; text: string; x: number; y: number; ids: string[] }
 export interface Sums { /** Blocks of ground that anything is laid on, and roads' share of it. */ land: number; road: number; places: number; houses: number }
 const Q = 4;
-/** Seconds to run so many blocks. */
-export const runSecs = (d: number) => d / MOVE.run;
 
 export function checkPlan(plan: Plan): { faults: Fault[]; sums: Sums } {
   const [W, H] = plan.size, S = plan.shapes, F = floors(plan), w = W * Q, h = H * Q, own = new Int32Array(w * h), faults: Fault[] = [];

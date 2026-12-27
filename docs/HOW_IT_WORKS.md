@@ -21,6 +21,9 @@ minimap, the match display and the menus are shared by every map, old ones too.
 | A vehicle's shape | `src/render/art/vehicles.ts` | Game and lab |
 | How any building looks | `src/render/blocks.ts`, `src/render/kathmandu.ts` | Every map and the lab |
 | What Kathmandu's streets are made of (stupa, stalls, cows, poles, spout, washing) | `src/map/kathmandu.ts` | Every map of the city, and the lab |
+| Kathmandu's streets, places and districts | `maps/kathmandu.city.ts` | The map, the map page |
+| How a city is laid out from its streets: blocks, houses, courts, alleys, hills | `src/map/town.ts` | Every map made from a description |
+| Ground drawn in its true shapes, kerbs, junctions and river banks | `src/map/groundplan.ts`, drawn by `src/render/ground.ts` | Every map made from a plan |
 | Rows of square houses at any angle, with roofs that join | `src/map/houses.ts` | Every map of the city, and the lab |
 | Players' names and the arrows to them | `src/render/plates.ts` | Game and lab |
 | Which kinds of building the lab and dev page show | `SAMPLES` in `src/render/sample.ts` | Lab and dev page |
@@ -50,6 +53,7 @@ src/
   render/           the view, the match display, sound; art/ holds the drawings
   lab/              the art lab
   dev/              the dev page
+  viewer/           the map of Kathmandu (map.html)
 maps/               one file a map, and the list of them (index.ts)
 server/             the match server's hosts: Cloudflare (worker.ts), any machine (node.ts)
 tests/              the test suites

@@ -11,51 +11,46 @@ Needs Node 22 or later. In the project folder, once:
 npm install
 ```
 
-```bash
-tar -xJf maps/kathmandu-history.tar.xz -C maps
-```
-
-The second brings back the map editor's older versions. They are kept out of git because they change with every edit; the packed copy is from the day of this handoff.
-
 To start, each time:
 
 ```bash
 npm run dev -- --port 5183 --strictPort
 ```
 
-Then open `http://localhost:5183/dev.html`, which links to everything; the map editor is `/edit.html`.
-It builds the maps first and stops if one has an error. To get into the editor and mend it, run `npm run maps`, which writes the maps all the same, then `npx vite --port 5183 --strictPort`.
+Then open `http://localhost:5183/dev.html`, which links to everything; the map of the city is `/map.html`.
+It builds the maps first and stops if one has an error.
 
 Deploying needs `npx wrangler login` on the new computer, then `npm run build` and `npx wrangler deploy`. The build also stops on a map error. Touch only the Worker named `salt`.
 
 ## Where the work stands
 
-**Kathmandu, in plain shapes, is laid out and waiting for the owner to look round it.** 576 by 576 blocks, `maps/kathmandu.json`, no windows or detail yet. The owner drives it, moves things in the editor and leaves notes; then the layout is locked, and detail is added an area at a time on the owner's word.
+**Kathmandu was laid out again on 27 December 2026, in plain blocks, and is waiting for the owner to look round it.** 408 by 512 blocks. No windows or detail yet. [KATHMANDU.md](KATHMANDU.md) says why it was done again, how it is made, and what is in it. The owner drives it and says what is wrong; then the layout is locked, and detail is added an area at a time on the owner's word.
 
-What is in it:
+The first try left out or squeezed what the owner cared for (the university, Jhamsikhel, New Road, Durbar Marg), and they said so the same day. All are back. Before leaving out or shrinking any part of the city, name it and ask.
 
-- A 4-lane ring road round Kathmandu and Patan. Outside it: Boudha, Pashupati, the airport, Swayambhu on its hill, the university, and a road towards Bhaktapur, which is not to be designed.
-- Main roads through the middle have 4 lanes, other streets 2. Rivers: Bagmati, Bishnumati, Manohara.
-- The latest changes: Sahid Gate is a one-way roundabout; west of the main road (Sanepa, Jhamsikhel) is modern and dense, about half the size of traditional Patan on the east; Tundikhel is halved, with a road straight to Singha Durbar and a stadium below it; the palace is moved north to make a full block for Durbar Marg, with two hotels.
+**Look around** on the front screen (`?view=1`) is the city with nobody attacking, for going over the map.
+
+Two games are made on this one core (`src/flavor.ts`): Salt City, and KTM City, which is Kathmandu and is shown with `?flavor=kathmandu`.
 
 Known faults:
 
-- Roads are 12% of the map, where the level guide asks for 15 to 25. More outer streets would mend it.
-- Not measured on this map: smoothness on a computer or a phone, and bot matches. It has no weapons or pickups yet.
+- Roads are 12% of the land, where the level guide asks for 15 to 25.
+- Not measured on this map: smoothness on a phone. Its pickups are spread evenly by rule, not placed.
 
 Still to come from the owner: the story notes, a new name, comments on the artwork, and a yes to the Rummy 500 rules.
 
-## Changing the map
+## Changing the map of Kathmandu
 
-1. Run `npx tsx tools/plan.ts news` before answering anything about the map: what the owner changed, open notes, what is selected.
-2. Change it only with `npx tsx tools/plan.ts apply ops.json "why"`, never by editing the file.
-3. Ask before touching a shape marked `mine`; never touch one marked `lock`. The owner's now: `k_d` (a sheet of grass) and `sv0qott` (a starting point).
-4. Look at `news` as a step of its own before restoring or overwriting anything. An owner's edit was once lost by doing both together.
+1. Change `maps/kathmandu.city.ts`: the streets, the places and where they stand, the districts and their styles. Never a single house: houses are made from the streets.
+2. `npx tsx tools/city.ts` says how many houses there are and what is against the rules of a layout.
+3. Look at it on `/map.html`, which lays the city out afresh whenever the file changes. The numbers under the mouse are the file's own. **Play** there builds the map and starts at that spot.
+4. `npm test -- city flicker` before calling it done.
 
-`tools/citygen/` holds the scripts that laid the city out: `inner.ts` (shapes `c_`), `outer.ts` (shapes `o_`), and `redo.sh`, which runs both and writes the result to a file without touching the map. They give today's city exactly. Applying the result puts back every `c_` and `o_` shape, so once the owner has edited any of those, use small `apply` changes instead. `draw.ts` makes a picture of a plan.
+If something is wrong with the houses everywhere, the rule is in `src/map/town.ts`. A place's own shapes are in `maps/kathmandu.places.json`.
 
 ## How the owner likes to work
 
+- **No map editor.** The owner does not use one (it was taken out on 27 December 2026). They play, send a screenshot and say what is wrong. Mend the rule behind it, so that it is mended everywhere.
 - **Fast rounds.** For looks and tuning: make the change, check the types, say so in a line or two. The owner does the looking. Run the full tests for changes to the simulation or online play.
 - **Do exactly what was named.** Start from the last version, change that one thing and keep the rest. "Too much of X" means less X, not a new design.
 - **Commit and push only when asked**, straight to `main`. Name the files being committed, since several sessions may share a folder.

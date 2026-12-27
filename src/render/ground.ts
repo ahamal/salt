@@ -16,6 +16,7 @@ import { SIZE as K } from '../sim/tuning'; // what is painted on the ground is s
 import { PAL } from './art/palette';
 import { Build } from './art/shapes';
 import type { Steps } from './art/settle';
+import type { GroundPatch } from '../map/groundplan';
 import { plant } from './art/pots';
 import { makeShrub, makeFlowerBed } from './art/ground';
 import { makeProp } from './art/props';
@@ -32,7 +33,7 @@ const COL: Record<number, number> = {
   [Mat.Brick]: 0xb9704f, [Mat.Whitewash]: 0xf2efe6, [Mat.Gilt]: 0xc99a2e, [Mat.Timber]: 0x5a3b24, [Mat.Stone]: 0x9e958a, [Mat.Pool]: 0x3f8fb5,
 };
 /** The stone of a quay wall: not a block material, but drawn like one. */
-const QUAY = 200, QUAY_COL = 0x9e958a, COPING = 0xb0a79c, QUAY_JOINT = 0x8a8177;
+const UNDER = 201, QUAY = 200, QUAY_COL = 0x9e958a, COPING = 0xb0a79c, QUAY_JOINT = 0x8a8177;
 const PATTERN: Record<number, string> = {
   [Mat.Road]: 'road', [Mat.Pavement]: 'joints', [Mat.Parking]: 'bays', [Mat.Alley]: 'stain', [Mat.Plaza]: 'slabs', [Mat.Stone]: 'ashlar', [Mat.Cobble]: 'cobble',
   [Mat.Gravel]: 'speckle', [Mat.Dirt]: 'speckle', [Mat.Ballast]: 'speckle', [Mat.RoofGravel]: 'speckle', [Mat.Grass]: 'grass', [Mat.Sand]: 'sand',
@@ -168,6 +169,8 @@ class Surf {
   quad(p: number[][], uv: number[][], nx: number, ny: number, nz: number, k: number) {
     for (const i of [0, 1, 2, 0, 2, 3]) { this.pos.push(p[i][0], p[i][1], p[i][2]); this.nor.push(nx, ny, nz); this.col.push(k, k, k); this.uv.push(uv[i][0], uv[i][1]); }
   }
+  /** A level triangle, its corners on the map, at height z, the picture on it `t` blocks across. */
+  flat(p: number[][], z: number, t: number) { for (const [x, y] of p) { this.pos.push(x, z, y); this.nor.push(0, 1, 0); this.col.push(1, 1, 1); this.uv.push(x / t, -y / t); } }
 }
 
 /** Flat things lying on the ground (paint, kerbs, borders, covers), for one patch of the map. Corners are given in the simulation's coordinates. */
@@ -240,6 +243,9 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   const picture = (m: number) => { let t = tiles.get(m); if (!t) tiles.set(m, t = surfaceTexture(m)); return t; };
   /** What each block's top is paved in, where it was drawn here (0: not). */
   const tops = new Uint8Array(w.shape.length);
+  /** The ground in its true shapes, where the map carries them (map/groundplan.ts), by patch: then no block's own top or side is drawn at street level. */
+  const shapes = new Map<number, GroundPatch>(); for (const z of w.zones) if (z.type === 'deco' && z.params?.kind === 'ground') shapes.set(patch(z.x0, z.y0), JSON.parse(z.params.data as string) as GroundPatch);
+  const shaped = shapes.size > 0;
   const topM = (x: number, y: number, l: number) => (x < 0 || y < 0 || x >= W || y >= H || l < 0 || l >= LV ? 0 : tops[w.idx(x, y, l)]);
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), p3 = new THREE.Vector3(), s3 = new THREE.Vector3();
   /** Stand something built in the lab's way (x forward, y up) on the map at (x, y), its foot at height z, turned by ry and sized by k. */
@@ -262,6 +268,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   const EARTH = new Set<number>([Mat.Grass, Mat.Dirt, Mat.Sand]);
 
   const top = (m: number, x: number, y: number, z: number, k: number) => {
+    if (shaped && z === G) return true;
     if (NOT_MINE.has(m)) return false;
     // (the bed of the sea and of the canal lies under the water, which hides it: nothing is drawn there)
     if (Number.isInteger(z) && z < LV && w.inb(x, y)) { const a = w.idx(x, y, z); if (w.shape[a] === Shape.Slab && w.mat[a] === Mat.Water) return true; }
@@ -278,6 +285,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   const rings: number[][] = [];
   const side = (m: number, x: number, y: number, l: number, dx: number, dy: number) => {
     // only the banks: ground at or below the level of the street, in something that would be walled
+    if (shaped && l <= G - 1) return true;
     if (l < 1 || l > G - 1 || NOT_MINE.has(m) || EARTH.has(m)) return false;
     const nx = x + dx, ny = y + dy, wet = isWater(nx, ny);
     if (m === Mat.Wood && wet) return true; // a pier: open under its deck (its posts and edge boards are drawn in finish)
@@ -431,7 +439,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
     }
 
     // ------------------------------------------------------------ the shallows: a paler band along every shore, and a broken line of foam
-    for (let l = 0; l <= G && l < LV; l++) for (let y = Y0; y < Y1; y++) { yield; for (let x = X0; x < X1; x++) {
+    if (!shaped) for (let l = 0; l <= G && l < LV; l++) for (let y = Y0; y < Y1; y++) { yield; for (let x = X0; x < X1; x++) {
       const i = w.idx(x, y, l);
       if (w.shape[i] !== Shape.Slab || w.mat[i] !== Mat.Water) continue;
       const z = l + 0.5, F = flatAt(x, y);
@@ -827,6 +835,28 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
       }
     }
 
+    // ------------------------------------------------------------ the ground in its true shapes
+    const own = shapes.get(cur);
+    if (own) {
+      const tris = (rs: number[][][]) => { const V = rs.map(r => r.map(q => new THREE.Vector2(q[0], q[1]))), all = rs.flat(); return THREE.ShapeUtils.triangulateShape(V[0], V.slice(1)).map(t => { const [a, b, c] = t.map(i => all[i]); return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0 ? [a, c, b] : [a, b, c]; }); };
+      const F = flatAt(PX0, PY0);
+      for (const [m, rs] of own.ground) { yield; const t = picture(m).tile, S = surf(m, PX0, PY0); for (const q of tris(rs)) S.flat(q, G, t); }
+      for (const [k, rs] of own.edges) { yield; const c = k === 'kerb' ? PAL.kerb : 0x8f857a; for (const [a, b, d] of tris(rs)) F.tri([a[0], a[1], G + 0.006], [b[0], b[1], G + 0.006], [d[0], d[1], G + 0.006], c); }
+      // (between two pieces whose edges have not the same corners a hair of light can show: this lies just under them all)
+      const B = surf(UNDER, PX0, PY0), dry = (x: number, y: number) => w.shape[w.idx(x, y, G - 1)] === Shape.Cube && w.mat[w.idx(x, y, G - 1)] !== Mat.Water;
+      for (let y = PY0; y < PY1; y++) for (let x = PX0; x < PX1;) { if (!dry(x, y)) { x++; continue; } let e = x; while (e < PX1 && dry(e, y)) e++; B.quad([[x, G - 0.03, y], [x, G - 0.03, y + 1], [e, G - 0.03, y + 1], [e, G - 0.03, y]], [[0, 0], [0, 0], [0, 0], [0, 0]], 0, 1, 0, 1); x = e; }
+      // the banks: a wall down into the water, a coping along its top, and the shallows at its foot
+      yield;
+      const Q = surf(QUAY, PX0, PY0), tq = picture(QUAY).tile;
+      for (const [a, b] of own.banks) {
+        const ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey); if (L < 1e-3) continue; const nx = ey / L, ny = -ex / L; // (out over the water)
+        const ua = (Math.abs(nx) > Math.abs(ny) ? a[1] : a[0]) / tq, ub = ua + L / tq;
+        Q.quad([[b[0], G, b[1]], [b[0], 1, b[1]], [a[0], 1, a[1]], [a[0], G, a[1]]], [[ub, G / tq], [ub, 1 / tq], [ua, 1 / tq], [ua, G / tq]], nx, 0, ny, 1);
+        F.quad([a[0], a[1], G + 0.016], [b[0], b[1], G + 0.016], [b[0] - nx * 0.22, b[1] - ny * 0.22, G + 0.016], [a[0] - nx * 0.22, a[1] - ny * 0.22, G + 0.016], COPING);
+        F.quad([a[0], a[1], 1.504], [b[0], b[1], 1.504], [b[0] + nx * 0.4, b[1] + ny * 0.4, 1.504], [a[0] + nx * 0.4, a[1] + ny * 0.4, 1.504], PAL.waterShallow);
+      }
+    }
+
     // ------------------------------------------------------------ the meshes: this patch's, and then they are let go
     const here = cur; cur = -1;
     for (const [key, sf] of surfs) {
@@ -874,7 +904,18 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   const finish = (group: THREE.Group) => {
     // ------------------------------------------------------------ beyond the map: the sea paling band by band, and a line of low hills (the lab's makeHorizon, round all four sides)
     {
-      const b = new Build(), bands = [0x2b6c98, 0x3a7ba4, 0x4c8bb0, 0x6199ba], at = [SEA, 16, 30, 48, 130];
+      const b = new Build();
+      if (w.zones.some(z => z.type === 'deco' && z.params?.kind === 'inland')) {
+        // (a valley: green country on every side, paling with distance, up to the hills that shut it in)
+        const bands = [0x4d7f3e, 0x568548, 0x618c55, 0x6f9566], at = [0, 14, 30, 52, 140];
+        bands.forEach((c, i) => { const a = at[i], e = at[i + 1], wd = e - a, y = G - 0.06 + i * 0.05; b.box(W + 2 * e, 0.02, wd, W / 2, y, -a - wd / 2, c).box(W + 2 * e, 0.02, wd, W / 2, y, H + a + wd / 2, c).box(wd, 0.02, H + 2 * a, -a - wd / 2, y, H / 2, c).box(wd, 0.02, H + 2 * a, W + a + wd / 2, y, H / 2, c); });
+        for (let sd = 0; sd < 4; sd++) for (let i = 0; i < 16; i++) {
+          const t = -30 + (i + 0.5) * ((sd % 2 ? H : W) + 60) / 16, k = (i * 37 + sd * 11) % 7, far = 10 + (i % 3) * 13, wide = 26 + (i % 4) * 7, hgt = 5 + k * 1.1 + (i % 3) * 3;
+          const x = sd === 0 || sd === 2 ? t : sd === 1 ? W + far + wide * 0.4 : -far - wide * 0.4, y = sd === 0 ? -far - wide * 0.4 : sd === 2 ? H + far + wide * 0.4 : t;
+          b.prism(7, wide, hgt, x, G + hgt / 2 - 0.4, y, [0x4a7a3c, 0x5d8a55, 0x7a9c78][i % 3], { tx: 0.4, tz: 0.5 });
+        }
+      } else {
+      const bands = [0x2b6c98, 0x3a7ba4, 0x4c8bb0, 0x6199ba], at = [SEA, 16, 30, 48, 130];
       bands.forEach((c, i) => {
         const a = at[i], e = at[i + 1], wd = e - a;
         b.box(W + 2 * e, 0.02, wd, W / 2, 1.49, -a - wd / 2, c).box(W + 2 * e, 0.02, wd, W / 2, 1.49, H + a + wd / 2, c);
@@ -884,6 +925,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         const t = -40 + (i + 0.5) * ((sd % 2 ? H : W) + 80) / 6, hgt = 4 + ((i * 37 + sd * 11) % 5) * 1.4, far = 62 + (i % 2) * 6, wide = 34 + (i % 3) * 10;
         const x = sd === 0 || sd === 2 ? t : sd === 1 ? W + far : -far, y = sd === 0 ? -far : sd === 2 ? H + far : t;
         b.prism(6, wide, hgt, x, 1.5 + hgt / 2, y, i % 2 ? 0x7f9fb3 : 0x6f8fa6, { tx: 0.35, tz: 0.5 });
+      }
       }
       const mesh = b.mesh(undefined, false);
       mesh.name = 'ground:horizon';

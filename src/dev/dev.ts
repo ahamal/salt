@@ -53,7 +53,7 @@ function home() {
       row('To do', todoSum(TODO.text), [['Open', '#todo']]),
       ...FLAVORS.map((f, i) => row(f.name, i ? `The same game showing its other city: ${f.about}. As it is on this computer.` : 'The game, as it is on this computer.', [['Open', flavorUrl(location.origin + '/', f).toString()]])),
       row('The live site', 'What players see. It changes only when it is deployed.', [['Open', 'https://salt.ashween.com/']]),
-      row('The map editor', 'The whole city in plain shapes, to move about by hand and play.', [['Open', '/edit.html'], ['How it works', '#docs/EDITOR.md']]),
+      row('The map of Kathmandu', 'The whole city from above and in 3D, with its names, distances and coordinates; and play from any spot.', [['Open', '/map.html'], ['How it is made', '#docs/KATHMANDU.md']]),
       row('The art lab', "The game's artwork on its own: people, vehicles, buildings, effects.", [['Open', '/lab.html']]),
     ].join('')}</div>`) +
     section('maps', 'Maps', 'Every map runs on the same game. "Look round" opens it with quiet bots, no traffic and no police.',

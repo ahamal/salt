@@ -15,7 +15,7 @@ const code = new Map([...text].map(([f, s]) => [f, s.replace(/\/\*[\s\S]*?\*\//g
 
 // ---- code that neither the game, its servers nor the dev pages reach
 const imports = (f: string) => [...text.get(f)!.matchAll(/(?:from|import|new URL)\s*\(?\s*'(\.[^']+)'/g)].map(m => normalize(join(dirname(f), m[1]))).map(p => (p.endsWith('.ts') ? p : p + '.ts')).filter(p => text.has(p));
-const reached = new Set<string>(), todo = ['src/main.ts', 'server/worker.ts', 'server/node.ts', 'src/dev/dev.ts', 'src/lab/lab.ts', 'src/edit/edit.ts', ...files.filter(f => f.startsWith('tools/'))];
+const reached = new Set<string>(), todo = ['src/main.ts', 'server/worker.ts', 'server/node.ts', 'src/dev/dev.ts', 'src/lab/lab.ts', 'src/viewer/viewer.ts', ...files.filter(f => f.startsWith('tools/'))];
 while (todo.length) { const f = todo.pop()!; if (!reached.has(f)) { reached.add(f); todo.push(...imports(f)); } }
 check('every file of code is part of the game, its servers, a tool or a dev page', files.filter(f => !reached.has(f) && !f.startsWith('tests/') && !f.endsWith('.d.ts')));
 

@@ -1,9 +1,10 @@
-// What the map editor draws: the plan's shapes as the game will have them (from the same parts), seen straight down and seen at a slant, side by side on one canvas,
+// What the map viewer draws: the plan's shapes as the game will have them (from the same parts), seen straight down and seen at a slant, side by side on one canvas,
 // with a sheet over each for outlines, handles, names and measures.
 import * as THREE from 'three';
 import { matColor } from '../render/worldmesh';
 import { Mat, PLAIN, TOP_PLANE } from '../sim/world';
-import { allParts, bendLine, floors, wideOf, type Plan, type PlanShape, type Part, type Floors } from '../map/plan';
+import { groundOf } from '../map/groundplan';
+import { allParts, floors, type Plan, type PlanShape, type Part, type Floors } from '../map/plan';
 
 const CAR = { len: 1.75, wid: 0.82 };
 /** What stands for the things the game itself puts there: a parked car, and somebody's starting point with the way they face. */
@@ -58,7 +59,7 @@ export class Stage {
   /** What both look at, how many pixels to a block in the plan, and how the other is held. */
   look = { x: 0, y: 0, ppb: 8, dist: 70, pitch: 0.95, yaw: 0 };
   F!: Floors;
-  private still: Built | null = null; private live: Built | null = null; private pane: THREE.Mesh; private tex: THREE.CanvasTexture; private paper = document.createElement('canvas');
+  private still: Built | null = null; private pane: THREE.Mesh; private tex: THREE.CanvasTexture; private paper = document.createElement('canvas');
   constructor(public host: HTMLElement) {
     this.gl.setPixelRatio(Math.min(2, devicePixelRatio)); this.gl.setScissorTest(true); this.scene.background = new THREE.Color(0x0e1626); host.append(this.gl.domElement, ...this.views.map(v => v.sheet));
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8478, 2.1)); const sun = new THREE.DirectionalLight(0xfff2dc, 1.7); sun.position.set(-60, 120, 50); this.scene.add(sun);
@@ -66,20 +67,12 @@ export class Stage {
     this.pane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.tex })); this.scene.add(this.pane);
   }
   private swap(old: Built | null, list: { of: number; part: Part }[]): Built { if (old) { this.scene.remove(old.mesh, old.lines); old.mesh.geometry.dispose(); old.lines.geometry.dispose(); } const b = build(list); this.scene.add(b.mesh, b.lines); return b; }
-  /** Draw everything afresh but the shapes being moved about, which are drawn by `move`. */
-  draw(plan: Plan, held: Set<string>) { this.still = this.swap(this.still, [...allParts(plan.shapes), ...marks(plan.shapes)].filter(p => !held.has(plan.shapes[p.of].id))); this.live = this.swap(this.live, []); this.floor(plan); }
-  move(plan: Plan, held: PlanShape[]) { this.live = this.swap(this.live, [...allParts(held), ...marks(held)]); if (held.some(s => ['road', 'lane', 'square', 'grass', 'water'].includes(s.kind))) this.floor(plan); }
-  private small = document.createElement('canvas');
-  private shade = new Map<number, number[]>();
+  draw(plan: Plan) { this.still = this.swap(this.still, [...allParts(plan.shapes), ...marks(plan.shapes)]); this.floor(plan); }
   private floor(plan: Plan) {
-    const F = (this.F = floors(plan)), { W, H } = F, K = 4; if (this.paper.width !== W * K || this.paper.height !== H * K) { this.paper.width = W * K; this.paper.height = H * K; this.small.width = W; this.small.height = H; this.tex.dispose(); }
-    const g = this.small.getContext('2d')!, big = this.paper.getContext('2d')!, im = g.createImageData(W, H);
-    for (let i = 0; i < W * H; i++) { const m = F.mat[i]; let c = this.shade.get(m); if (!c) { const h = m === Mat.Dirt ? 0x4a4a44 : matColor(m, 0, true); this.shade.set(m, (c = [h >> 16, (h >> 8) & 255, h & 255])); } im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; }
-    g.putImageData(im, 0, 0); big.imageSmoothingEnabled = false; big.drawImage(this.small, 0, 0, W * K, H * K);
-    // a road that bends is drawn as the smooth band it is in the game
-    const bent = plan.shapes.filter(s => s.kind === 'road' && s.pts).map(s => { const p = new Path2D(); bendLine(s).forEach((q, i) => (i ? p.lineTo(q.x * K, q.y * K) : p.moveTo(q.x * K, q.y * K))); return { p, wide: wideOf(s) }; }), hex = (m: number) => '#' + matColor(m, 0, true).toString(16).padStart(6, '0'); big.lineCap = 'butt';
-    for (const [more, m] of [[2.4, Mat.Pavement], [0.3, Mat.Road]]) { big.strokeStyle = hex(m); for (const { p, wide } of bent) { big.lineWidth = (wide + more) * K; big.stroke(p); } }
-    big.fillStyle = hex(Mat.Road); for (const s of plan.shapes) if (s.kind === 'road' && !s.pts) big.fillRect(s.x * K, s.y * K, s.w * K, s.h * K);
+    const [W, H] = plan.size, K = 6, g = this.paper.getContext('2d')!, hex = (m: number) => '#' + (m === Mat.Dirt ? 0x4a4a44 : matColor(m, 0, true)).toString(16).padStart(6, '0'); this.F = floors(plan); this.paper.width = W * K; this.paper.height = H * K;
+    g.fillStyle = hex(Mat.Water); g.fillRect(0, 0, W * K, H * K);
+    // (the ground in its true shapes, as the game has it)
+    for (const [m, rings] of groundOf(plan).by) { const p = new Path2D(); for (const r of rings) { r.forEach(([x, y], i) => (i ? p.lineTo(x * K, y * K) : p.moveTo(x * K, y * K))); p.closePath(); } g.fillStyle = hex(m); g.fill(p, 'nonzero'); }
     this.tex.needsUpdate = true; this.pane.scale.set(W, 1, H); this.pane.position.set(W / 2, 0, H / 2);
   }
   /** The number of the shape drawn at a pixel: something standing, or else the ground there. */

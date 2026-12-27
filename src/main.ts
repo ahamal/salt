@@ -545,6 +545,7 @@ function buildMenu() {
   way('Play online', online && online.players ? `${online.players} playing now` : 'Straight into a match', () => { void quickPlay(); }, 'go', off);
   way('Play with friends', 'Make a match and send a link', () => { menuView = 'private'; buildMenu(); }, '', off);
   way('Practice', 'Against bots, no connection needed', () => { menuView = 'practice'; buildMenu(); });
+  way('Look around', 'Walk and drive. Nobody attacks you, and nothing hurts you', () => { const u = new URL(location.href); u.searchParams.set('view', '1'); u.searchParams.delete('menu'); location.href = u.toString(); });
   // the flight to each other city: the same page, showing that game
   for (const f of FLAVORS) if (f !== flavor) way(`✈ Fly to ${f.name}`, f.about, () => { const u = flavorUrl(location.href, f); for (const k of ['map', 'menu', 'game', 'tried', 'view']) u.searchParams.delete(k); location.href = u.toString(); }, 'flight');
 
@@ -787,7 +788,7 @@ async function quickPlay() {
   }
 }
 
-/** ?at=x,y while looking round: start there, or at the nearest place somebody fits, and with &drive=1 at the wheel of a car. The map editor's Play uses it. */
+/** ?at=x,y while looking round: start there, or at the nearest place somebody fits, and with &drive=1 at the wheel of a car. The map viewer's Play uses it. */
 function dropIn() {
   const at = params.get('at')?.split(',').map(Number), me = sim.players.find(p => !p.bot), c = me && sim.playerChar(me), w = map.world, G = w.ground, drive = params.get('drive') === '1', room = drive ? 1.2 : 0.3;
   if (!at || !at.every(Number.isFinite) || !c) return;
@@ -810,7 +811,8 @@ function startMatch() {
   endT = 0; faceChar = -1;
   if (viewing) dropIn();
   setState('play');
-  hud.say(MODES[sim.cfg.mode].title.toUpperCase(), sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
+  if (viewing) hud.say('LOOK AROUND', 'nothing can hurt you', 2.2, 2);
+  else hud.say(MODES[sim.cfg.mode].title.toUpperCase(), sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
 }
 function toMenu() {
   leaveNet();

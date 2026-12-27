@@ -83,6 +83,6 @@ The camera is a tilted chase view: while you are moving it eases round behind th
 - **[docs/HANDOFF.md](docs/HANDOFF.md)** says where the work stands and how to carry on at another computer.
 - **[docs/GAME_PLAN.md](docs/GAME_PLAN.md)** says what is being made and in what order.
 - **[docs/TODO.md](docs/TODO.md)** lists every piece of work up to the launches.
-- **[docs/EDITOR.md](docs/EDITOR.md)** says how the city is laid out by hand in the map editor.
+- **[docs/KATHMANDU.md](docs/KATHMANDU.md)** says how Kathmandu is laid out, from a short description of its streets and places.
 - **[docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)** says how the code is laid out and where each thing has its one home.
 - **The dev page**, `http://localhost:5183/dev.html` with the development server running, lists every map, mode, vehicle, building and document, with links to open them. It is not part of the public site.

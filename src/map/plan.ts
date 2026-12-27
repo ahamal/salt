@@ -1,10 +1,11 @@
-// A plan: a whole city as one list of plain shapes, kept in a file (maps/kathmandu.json) that is edited by hand in the map editor (edit.html) and by
-// tools/plan.ts. This says what a shape is and turns it into solids, once, for both: the editor draws what plan.parts gives, and the game stands on it.
+// A plan: a whole city as one list of plain shapes. src/map/town.ts makes one from a description of the city. This says what a shape is and turns it into
+// solids and ground, once, for all: the map viewer draws what plan.parts gives, and the game stands on it.
 import { City, USE } from './city';
 import { ROAD_W, PAVE_W } from './standard';
 import { spline } from './roads';
 import { Mat, PLAIN, TOP_FLAT, TOP_PLANE, type Solid } from '../sim/world';
 import type { GameMap } from '../sim/gamemap';
+import { groundOf, layGround } from './groundplan';
 
 export type Kind = 'building' | 'temple' | 'stairs' | 'tree' | 'road' | 'lane' | 'square' | 'grass' | 'water' | 'place' | 'start' | 'car' | 'note';
 export type Colour = keyof typeof PLAIN;
@@ -41,18 +42,16 @@ export interface PlanShape {
   /** Set by hand in the editor, so not to be changed without asking; locked, so not to be changed at all. */
   mine?: boolean; lock?: boolean;
 }
-export interface Plan { name: string; size: [number, number]; shapes: PlanShape[] }
+export interface Plan { name: string; size: [number, number]; shapes: PlanShape[]; /** The land runs on past the map's edge (else there is sea all round it). */ inland?: boolean; /** What there is to pick up, and where. */ spots?: { x: number; y: number; type: number }[] }
 export const POINTS: Kind[] = ['tree', 'start', 'car', 'note'], FLOORS: Kind[] = ['road', 'lane', 'square', 'grass', 'water'];
 export const isPoint = (s: PlanShape) => POINTS.includes(s.kind), isFloor = (s: PlanShape) => FLOORS.includes(s.kind);
 /** How many blocks of water lie round the edge of the land, and how high the map is. */
-export const MARGIN = 4;
+const MARGIN = 4;
+export const marginOf = (p: { inland?: boolean }) => (p.inland ? 0 : MARGIN);
 const G = 3, LV = 18;
 /** A step anybody walks up. */
 const STEP = 0.328125;
-const SURFACE: Record<Surface, number> = { brick: Mat.Brick, stone: Mat.Stone, cobble: Mat.Cobble, paving: Mat.Pavement, dirt: Mat.Dirt };
-
-/** The file: a line to a shape, so that a change to one is a change to one line. */
-export const writePlan = (p: Plan) => `{\n"name": ${JSON.stringify(p.name)},\n"size": ${JSON.stringify(p.size)},\n"shapes": [\n${p.shapes.map(s => JSON.stringify(s)).join(',\n')}\n]\n}\n`;
+export const SURFACE: Record<Surface, number> = { brick: Mat.Brick, stone: Mat.Stone, cobble: Mat.Cobble, paving: Mat.Pavement, dirt: Mat.Dirt };
 
 /** A shape's corners on the map, in order going clockwise. */
 export function corners(s: PlanShape): [number, number][] {
@@ -82,7 +81,7 @@ export function inside(p: [number, number][], x: number, y: number): boolean {
 }
 const area = (p: [number, number][]) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return a / 2; };
 /** An outline cut into pieces with no inward corner, which is what the game can stand on. */
-function convex(q: [number, number][]): [number, number][][] {
+export function convex(q: [number, number][]): [number, number][][] {
   const p = area(q) < 0 ? q.slice().reverse() : q.slice(), cross = (a: [number, number], b: [number, number], c: [number, number]) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
   if (p.every((b, i) => cross(p[(i + p.length - 1) % p.length], b, p[(i + 1) % p.length]) >= -1e-9)) return [p];
   const out: [number, number][][] = [];
@@ -180,7 +179,7 @@ export function cells(s: PlanShape, W: number, H: number, f: (i: number) => void
 }
 /** What every block of ground is: floors one over another by their layer, a road's pavement showing over grass and water, and roads over all. */
 export function floors(plan: Plan): Floors {
-  const [W, H] = plan.size, use = new Uint8Array(W * H), mat = new Uint8Array(W * H), of = new Int32Array(W * H).fill(-1), S = plan.shapes;
+  const MARGIN = marginOf(plan), [W, H] = plan.size, use = new Uint8Array(W * H), mat = new Uint8Array(W * H), of = new Int32Array(W * H).fill(-1), S = plan.shapes;
   const land = (i: number) => { const x = i % W, y = (i / W) | 0; return x >= MARGIN && y >= MARGIN && x < W - MARGIN && y < H - MARGIN; };
   for (let i = 0; i < W * H; i++) { use[i] = land(i) ? Floor.Bare : Floor.Sea; mat[i] = land(i) ? Mat.Dirt : Mat.Water; }
   const set = (i: number, k: number, what: Floor, m: number) => { if (use[i] !== Floor.Sea) { use[i] = what; mat[i] = m; of[i] = k; } }, lay = (k: number, what: Floor, m: number) => cells(S[k], W, H, i => set(i, k, what, m)), way = new Map(S.flatMap((s, k) => (s.kind === 'road' ? [[k, roadCells(s, W, H)] as const] : [])));
@@ -195,28 +194,32 @@ export function floors(plan: Plan): Floors {
 
 /** The city the game plays on. */
 export function buildPlan(plan: Plan): GameMap {
-  const [W, H] = plan.size, c = new City(W, H, LV, 23, G), { w } = c, F = floors(plan), S = plan.shapes;
+  const MARGIN = marginOf(plan), [W, H] = plan.size, c = new City(W, H, LV, 23, G), { w } = c, F = floors(plan), S = plan.shapes;
   for (const f of ['roofRamps', 'planks', 'ladders', 'parapets']) (c as unknown as Record<string, () => void>)[f] = () => {}; // (nothing is added that the plan does not have)
   c.land({ x0: MARGIN, y0: MARGIN, x1: W - 1 - MARGIN, y1: H - 1 - MARGIN }, G, Mat.Dirt);
+  // (a block that a bank crosses is water, and what is land in it is put back in its true shape: groundplan.ts)
+  const G0 = groundOf(plan); for (const i of G0.wet) if (F.use[i] !== Floor.Road && F.use[i] !== Floor.Sea) F.use[i] = Floor.Water;
   const runs = (f: (x0: number, x1: number, y: number, i: number) => void) => { for (let y = 0; y < H; y++) for (let x = 0; x < W;) { const i = y * W + x; let e = x; while (e + 1 < W && F.use[i + e + 1 - x] === F.use[i] && F.mat[i + e + 1 - x] === F.mat[i]) e++; f(x, e, y, i); x = e + 1; } };
   runs((x0, x1, y, i) => { if (F.use[i] === Floor.Water) c.water({ x0, y0: y, x1, y1: y }); });
   for (const s of S) if (s.kind === 'road' && !s.pts) { const ns = !!s.dir; c.street(ns ? 'y' : 'x', Math.round(ns ? s.x : s.y), Math.max(MARGIN, Math.round(ns ? s.y : s.x)), Math.min((ns ? H : W) - 1 - MARGIN, Math.round(ns ? s.y + s.h : s.x + s.w) - 1), wideOf(s)); }
   for (const s of S) if (s.kind === 'road' && s.pts) c.net.path(s.oneway ? (s.loop ? 'ring' : 'oneway') : 'street', corners(s).map(([x, y]) => ({ x, y })), wideOf(s), { closed: !!s.loop });
   c.afterRoads();
   runs((x0, x1, y, i) => { if (F.use[i] !== Floor.Water && F.use[i] !== Floor.Road && F.use[i] !== Floor.Sea) c.walk({ x0, y0: y, x1, y1: y }, F.mat[i]); });
+  layGround(plan, G0, w, G);
   for (const { part: { step: _, ...p } } of allParts(S)) w.addSolid({ ...p, z0: G + p.z0, z1: G + p.z1 });
   const all = { x0: 0, y0: 0, x1: W - 1, y1: H - 1, l0: 0, l1: LV - 1 };
   w.zones.push({ type: 'district', name: 'Old Bazaar', ...all }, { type: 'deco', name: 'manual', ...all, params: { kind: 'manual' } });
+  if (plan.inland) w.zones.push({ type: 'deco', name: 'inland', ...all, params: { kind: 'inland' } });
   if (!S.some(s => s.kind === 'road')) throw new Error('the plan has no road, and a city needs one');
   const map = c.finish({ spawns: 0, street: 0, roof: 0, high: 0, car: 0 }), rad = (s: PlanShape) => ((s.turn ?? 0) * Math.PI) / 180;
   map.spawns = S.filter(s => s.kind === 'start').map(s => ({ x: s.x, y: s.y, z: G, h: rad(s) }));
   if (!map.spawns.length) { const s = S.find(q => q.kind === 'road')!; map.spawns = [{ x: s.x + s.w / 2, y: s.y + s.h / 2, z: G }]; }
   map.parking = S.filter(s => s.kind === 'car').map(s => ({ x: s.x, y: s.y, z: G, h: rad(s) }));
-  map.spots = []; map.props = [];
+  map.spots = (plan.spots ?? []).map(s => ({ x: s.x, y: s.y, z: G, cat: 'street', type: s.type, secs: 25 })); map.props = [];
   return map;
 }
 
-// ---------------------------------------------------------------- saying what changed, in words
+// ---------------------------------------------------------------- in words
 const WORD: Record<Kind, string> = { building: 'building', temple: 'temple', stairs: 'stair', tree: 'tree', road: 'road', lane: 'lane', square: 'square', grass: 'grass', water: 'water', place: 'place name', start: 'starting point', car: 'parked car', note: 'note' };
 /** What to call a shape: its name, or what it is and what it is part of or near. */
 export function called(s: PlanShape, all: PlanShape[]): string {
@@ -225,18 +228,4 @@ export function called(s: PlanShape, all: PlanShape[]): string {
   const mx = s.x + s.w / 2, my = s.y + s.h / 2, near = all.filter(o => o.name && o !== s).map(o => ({ o, d: Math.hypot(o.x + o.w / 2 - mx, o.y + o.h / 2 - my) })).sort((a, b) => a.d - b.d)[0];
   return `${WORD[s.kind]}${near && near.d < 40 ? ` near ${near.o.name}` : ''} at ${Math.round(mx)}, ${Math.round(my)}`;
 }
-const n1 = (v: number) => String(Math.round(v * 100) / 100), same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-/** Every difference between two versions, one line for each shape, or for each whole thing that moved as one. */
-export function changes(was: PlanShape[], now: PlanShape[]): { ids: string[]; text: string }[] {
-  const A = new Map(was.map(s => [s.id, s])), B = new Map(now.map(s => [s.id, s])), out: { ids: string[]; text: string }[] = [], line = (id: string, who: string, text: string) => { const l = out.find(o => o.text === `${who} ${text}`); if (l) l.ids.push(id); else out.push({ ids: [id], text: `${who} ${text}` }); };
-  const moved = (a: PlanShape, b: PlanShape) => { const r = (v: number) => Math.round(v * 100) / 100, dx = r(b.x + b.w / 2 - a.x - a.w / 2), dy = r(b.y + b.h / 2 - a.y - a.h / 2); return [dx && `${n1(Math.abs(dx))} ${dx > 0 ? 'east' : 'west'}`, dy && `${n1(Math.abs(dy))} ${dy > 0 ? 'south' : 'north'}`].filter(Boolean).join(' and '); };
-  for (const [id, b] of B) {
-    const a = A.get(id); if (!a) { line(id, called(b, now), `added${isPoint(b) ? '' : `, ${n1(b.w)} × ${n1(b.h)}`}${b.kind === 'building' ? `, ${n1(b.high ?? 3)} high` : ''}`); continue; }
-    const bits: string[] = [], mv = moved(a, b), sized = a.w !== b.w || a.h !== b.h;
-    if (sized) bits.push(`resized from ${n1(a.w)} × ${n1(a.h)} to ${n1(b.w)} × ${n1(b.h)}`); if (mv) bits.push(sized ? `its middle moved ${mv}` : `moved ${mv}`);
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof PlanShape>) if (!['id', 'x', 'y', 'w', 'h', 'mine', 'by'].includes(k) && !same(a[k], b[k])) bits.push(k === 'pts' ? (b.kind === 'road' ? 'bent' : 'outline reshaped') : `${{ high: 'height', from: 'underside', dir: 'direction', in: 'part of', tops: 'storeys' }[k as string] ?? k} ${JSON.stringify(a[k] ?? 'none')} → ${JSON.stringify(b[k] ?? 'none')}`);
-    if (bits.length) line(id, !sized && mv && bits.length === 1 && b.in ? b.in : called(b, now), bits.join(', '));
-  }
-  for (const [id, a] of A) if (!B.has(id)) line(id, called(a, was), 'deleted');
-  return out;
-}
+

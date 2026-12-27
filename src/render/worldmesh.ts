@@ -338,7 +338,8 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
   // Curved roads are drawn as smooth ribbons (below): asphalt, and a pavement each side. The
   // road and pavement cells under them, where no straight road shares them, are drawn in
   // whatever the ground round about is paved in, so no stepped edge of cells shows.
-  const ribbons = w.zones.filter(z => z.type === 'deco' && z.params && z.params.kind === 'road').map(z => ({ w: z.params!.w as number, z: z.params!.z as number, pts: (z.params!.pts as string).split(';').map(q => q.split(',').map(Number)) }));
+  // (a map that carries its ground in true shapes has its roads there: map/groundplan.ts)
+  const ribbons = w.zones.some(z => z.type === 'deco' && z.params?.kind === 'ground') ? [] : w.zones.filter(z => z.type === 'deco' && z.params && z.params.kind === 'road').map(z => ({ w: z.params!.w as number, z: z.params!.z as number, pts: (z.params!.pts as string).split(';').map(q => q.split(',').map(Number)) }));
   const under = new Set<number>();
   if (ribbons.length) {
     const lg0 = map.lanes;
@@ -569,14 +570,28 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
           }
           continue;
         }
-        let foot = s.z0;
-        const mx = (ax + bx) / 2 + (ey / L) * 0.03, my = (ay + by) / 2 - (ex / L) * 0.03;
-        if (w.inb(Math.floor(mx), Math.floor(my))) { const c = Math.floor(my) * W + Math.floor(mx); for (let q = 0; q < w.sN![c]; q++) { const o = w.solids[w.sList![w.sAt![c] + q]]; if (o !== s && o.z0 <= foot + 0.01 && inSolid(o, mx, my)) foot = Math.max(foot, solidTop(o, mx, my)); } }
-        if (foot >= Math.max(za, zb) - 0.01) continue;
-        const p = [[bx, by, Math.max(zb, foot)], [bx, by, foot], [ax, ay, foot], [ax, ay, Math.max(za, foot)]];
-        const hgt = Math.max(za, zb) - foot;
-        if ((s.mat === Mat.Wall || s.mat === Mat.Brick) && hgt >= 1.5) { const u = Math.max(1, Math.round(L)), v = Math.max(1, Math.round(hgt)); walls.quad(p, sideC, [[u, v], [u, 0], [0, 0], [0, v]]); }
-        else flat.quad(p, sideC);
+        // What covers a side is not the same all along it: a neighbour may stand against one end only. So it is looked at in short
+        // stretches, and drawn down to whatever covers each. (Judged at its middle alone, a side half covered was left out whole.)
+        const footAt = (t: number) => {
+          const x = ax + ex * t + (ey / L) * 0.03, y = ay + ey * t - (ex / L) * 0.03; let foot = s.z0;
+          if (w.inb(Math.floor(x), Math.floor(y))) { const c = Math.floor(y) * W + Math.floor(x); for (let q = 0; q < w.sN![c]; q++) { const o = w.solids[w.sList![w.sAt![c] + q]]; if (o !== s && o.z0 <= foot + 0.01 && inSolid(o, x, y)) foot = Math.max(foot, solidTop(o, x, y)); } }
+          return foot;
+        };
+        const np = Math.max(1, Math.ceil(L * 8)), runs: { t0: number; t1: number; foot: number }[] = [];
+        for (let k = 0; k < np; k++) {
+          const foot = footAt((k + 0.5) / np), r = runs[runs.length - 1];
+          if (r && Math.abs(r.foot - foot) < 0.005) { r.t1 = (k + 1) / np; continue; }
+          // (where one gives way to the next is found to a hair: a face carried on too far would lie in one plane with the neighbour's own)
+          let a = (k - 0.5) / np, b = (k + 0.5) / np; if (r) { for (let n = 0; n < 10; n++) { const m = (a + b) / 2; if (Math.abs(footAt(m) - r.foot) < 0.005) a = m; else b = m; } r.t1 = b; }
+          runs.push({ t0: r ? b : 0, t1: (k + 1) / np, foot });
+        }
+        for (const { t0, t1, foot } of runs) {
+          const x0 = ax + ex * t0, y0 = ay + ey * t0, x1 = ax + ex * t1, y1 = ay + ey * t1, h0 = za + (zb - za) * t0, h1 = za + (zb - za) * t1;
+          if (foot >= Math.max(h0, h1) - 0.01) continue;
+          const p = [[x1, y1, Math.max(h1, foot)], [x1, y1, foot], [x0, y0, foot], [x0, y0, Math.max(h0, foot)]], hgt = Math.max(h0, h1) - foot;
+          if ((s.mat === Mat.Wall || s.mat === Mat.Brick) && hgt >= 1.5) { const u = Math.max(1, Math.round(L * (t1 - t0))), v = Math.max(1, Math.round(hgt)); walls.quad(p, sideC, [[u, v], [u, 0], [0, 0], [0, v]]); }
+          else flat.quad(p, sideC);
+        }
       }
       // the top
       if (s.top === TOP_DOME) {
@@ -1004,6 +1019,11 @@ export function minimapCanvas(w: World, quiet = false): HTMLCanvasElement {
       known.set(key, img.data.slice(o, o + 4));
     }
   g.putImageData(img, 0, 0);
+  // nor are the plain buildings of a city laid out in true shapes: each is drawn as its outline, the lowest first
+  for (const t of w.solids.filter(t => t.mat === Mat.Plain && t.z1 > G + 1).sort((p, q) => p.z1 - q.z1)) {
+    col.setHex(matColor(t.mat, t.tint, true)); if (quiet) col.lerp(quietC.setHex(0x1a1f28), 0.72); else col.multiplyScalar(0.8);
+    g.fillStyle = g.strokeStyle = '#' + col.getHexString(); g.lineWidth = 0.4; g.beginPath(); t.px.forEach((x, i) => (i ? g.lineTo(x, t.py[i]) : g.moveTo(x, t.py[i]))); g.closePath(); g.fill(); g.stroke();
+  }
   // trees that stand as trunks (free-form solids) are not in the grid: a green cell each
   g.fillStyle = quiet ? '#3a5a3c' : '#2f6b2a';
   for (const t of w.solids) if (t.mat === Mat.Tree) g.fillRect(Math.floor(t.px[0]), Math.floor(t.py[0]), 1, 1);

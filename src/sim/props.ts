@@ -14,10 +14,12 @@ import { canMove, slideRound } from './onfoot';
 export function bucket(sim: Sim, p: Prop) {
   const cell = Math.floor(p.y) * sim.world.w + Math.floor(p.x);
   if (cell === p.cell) return;
-  if (p.cell >= 0) { const a = sim.propGrid.get(p.cell); if (a) { const i = a.indexOf(p); if (i >= 0) a.splice(i, 1); } }
+  if (!sim.propCount.length) sim.propCount = new Uint8Array(sim.world.w * sim.world.h);
+  if (p.cell >= 0) { const a = sim.propGrid.get(p.cell); if (a) { const i = a.indexOf(p); if (i >= 0) { a.splice(i, 1); sim.propCount[p.cell] = Math.min(255, a.length); } } }
   p.cell = cell;
   const b = sim.propGrid.get(cell);
   if (b) b.push(p); else sim.propGrid.set(cell, [p]);
+  sim.propCount[cell] = Math.min(255, b ? b.length : 1);
 }
 
 /** Call f for every prop whose cell is within `reach` cells of a point. */
@@ -25,6 +27,7 @@ export function nearProps(sim: Sim, x: number, y: number, reach: number, f: (p: 
   const cx = Math.floor(x), cy = Math.floor(y), r = Math.ceil(reach), W = sim.world.w;
   for (let yy = cy - r; yy <= cy + r; yy++)
     for (let xx = cx - r; xx <= cx + r; xx++) {
+      if (!sim.propCount[yy * W + xx]) continue;
       const a = sim.propGrid.get(yy * W + xx);
       if (a) for (let i = a.length - 1; i >= 0; i--) f(a[i]);
     }

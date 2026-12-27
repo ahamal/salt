@@ -105,4 +105,15 @@ const map = loadMap('saltmarsh');
   check('online, the client knows the round, who is out and who has won rounds', sawOut && cs.round === sv.round && cs.players.every((p, i) => p.wins === sv.players[i].wins), `round ${cs.round}, wins ${cs.players.map(p => p.wins).join(' ')}`);
   r.server.close();
 }
+// ---------------------------------------------------------------- tag: bots and cars
+{
+  // One that wanted something neither near enough to drive to nor (as it thought) near enough to walk to got into the same car and out of it for minutes on end.
+  const sim = new Sim(loadMap('saltmarsh2'), { ...defaultCfg(), mode: 'tag', human: false, bots: 8, difficulty: 2, copCap: 3, seed: 77, tagLimit: 1e9, timeLimit: 1e9 });
+  const n = sim.players.map(() => 0), was = sim.players.map(() => false);
+  for (let t = 0; t < 60 * 180; t++) {
+    sim.step(); sim.events.length = 0;
+    for (const p of sim.players) { const c = sim.playerChar(p); if (c && c.car >= 0 !== was[p.idx]) { was[p.idx] = c.car >= 0; n[p.idx]++; } }
+  }
+  check('nobody spends the match getting in and out of cars', Math.max(...n) < 60, `times in or out in three minutes: ${n.join(' ')}`);
+}
 process.exit(failed ? 1 : 0);

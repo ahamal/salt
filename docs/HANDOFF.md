@@ -40,7 +40,6 @@ What is in it:
 
 Known faults:
 
-- The two `predict` tests on driving with a poor connection fail, and have for a long time.
 - Roads are 12% of the map, where the level guide asks for 15 to 25. More outer streets would mend it.
 - Not measured on this map: smoothness on a computer or a phone, and bot matches. It has no weapons or pickups yet.
 

@@ -23,6 +23,8 @@ interface Brain {
   strafe: number; strafeT: number; lx: number; ly: number; stuckT: number; dodgeT: number; dodgeA: number;
   wx: number; wy: number; wz: number; wT: number; bad: Map<number, number>; pkId: number; pkT: number; carStuck: number;
   lastHp: number;
+  /** Got out of a car to go the rest of the way on foot: no other is looked for until this time. */
+  footT: number;
   /** A roof to shoot from, while one is being made for or held; how long it is still worth it; and when the next may be looked for. */
   hi: P3 | null; hiT: number; hiCd: number; hiUp: boolean;
 }
@@ -72,7 +74,7 @@ function newBrain(): Brain {
   return { swimX: NaN, swimY: 0, swimT: 0, rideT: 0, hold: false,
     think: 0, goal: 'wander', tgt: -1, pk: null, carId: -1, carT: 0, exit: false, walk: newWalk(), drive: newDrive(),
     aimErr: 0, react: 0, hadLos: false, strafe: 1, strafeT: 0, lx: 0, ly: 0, stuckT: 0, dodgeT: 0, dodgeA: 0,
-    wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0, lastHp: 100, hi: null, hiT: 0, hiCd: 0, hiUp: false,
+    wx: 0, wy: 0, wz: 2, wT: 0, bad: new Map(), pkId: -1, pkT: 0, carStuck: 0, lastHp: 100, footT: 0, hi: null, hiT: 0, hiCd: 0, hiUp: false,
   };
 }
 
@@ -244,7 +246,9 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     // look for a ride when the goal is far away (or when being hunted)
     // (how far is far depends on the map: on one a walk across, a car is for the long trips, and on a big city for nearly all of them)
     const far = Math.min(30, Math.max(12, sim.world.w / 9));
-    if (b.carId < 0 && (dd > far || isIt || (tag && dd > 8))) {
+    // (but not by one who has just got out to walk: what is too far to walk to begins nearer than what is near enough to get out for,
+    // and between the two a bot got into the same car and out of it again for as long as it wanted the thing)
+    if (b.carId < 0 && sim.time >= b.footT && (dd > far || isIt || (tag && dd > 8))) {
       let best: Car | null = null, bc = 12;
       for (const car of sim.cars) {
         if (car.dead || car.fireT >= 0 || car.sinkT > 0 || Math.abs(car.z - c.z) > 0.6) continue;
@@ -267,8 +271,9 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
     b.carStuck = sp < 0.6 || b.drive.mode === 'free' ? b.carStuck + 0.27 : 0;
     // (a car that will not go is left alone for a while: without this the count stood where it
     // was, and the bot got out, got back in, and got out again for as long as the car was nearest)
-    if (b.carStuck > 5) { b.exit = true; b.carStuck = 0; b.bad.set(-1 - car.id, sim.time + 30); }
-    else if (car.fireT >= 0 || car.hp < 16) b.exit = true;
+    let spent = false; // (the car is no more use: another will do)
+    if (b.carStuck > 5) { spent = b.exit = true; b.carStuck = 0; b.bad.set(-1 - car.id, sim.time + 30); }
+    else if (car.fireT >= 0 || car.hp < 16) spent = b.exit = true;
     else if (b.goal === 'hunt' && tc && dd < 4 && sp < 2.5 && tc.car >= 0 && hasGun(c) && !tag) b.exit = true;
     else if (b.goal === 'hunt' && tc && tc.car < 0 && dd < 15 && b.drive.routeJ >= 0) {
       // the road only gets us to the nearest junction; finish the hunt on foot
@@ -283,6 +288,7 @@ function decide(sim: Sim, p: Player, c: Char, b: Brain) {
       if (dd < 7 && tc.z - car.z > 0.8) b.exit = true;
       else if (dd < 6 && sp < 3 && hasGun(c) && tc.car < 0 && car.type !== CAR_TANK && car.mg <= 0) b.exit = true;
     } else if (b.goal === 'hunt' && tc && tag && dd < 6 && tc.z - car.z > 0.8) b.exit = true;
+    if (b.exit && !spent) b.footT = sim.time + 9; // (long enough to walk as far as anybody gets out for)
   }
 }
 

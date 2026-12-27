@@ -43,6 +43,7 @@ export function updatePickups(sim: Sim) {
       const inCar = c.car >= 0;
       if (carOnly !== inCar) continue;
       if (Math.abs(c.z - pk.z) > 0.8 || Math.hypot(c.x - pk.x, c.y - pk.y) > (inCar ? 1.0 : 0.6)) continue;
+      const got = pk.type; // (the power item changes to its next kind below)
       if (!collect(sim, p, c, pk)) continue;
       pk.active = false;
       if (pk.temp) anyGone = true;
@@ -52,7 +53,7 @@ export function updatePickups(sim: Sim) {
         pk.at = w.first + Math.ceil((sim.time - w.first + 1) / w.every) * w.every;
         sim.prizeN++; pk.type = w.kinds[sim.prizeN % w.kinds.length];
       } else pk.at = sim.time + (pk.secs || (pk.type < WP_COUNT ? 20 : pk.type <= PT.Armor ? 25 : pk.type <= PT.Double ? 50 : 30));
-      sim.events.push({ t: 'pickup', x: pk.x, y: pk.y, z: pk.z, pt: pk.type, player: p.idx });
+      sim.events.push({ t: 'pickup', x: pk.x, y: pk.y, z: pk.z, pt: got, player: p.idx });
       break;
     }
   }

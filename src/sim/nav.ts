@@ -19,6 +19,9 @@ export const STEP = 0.55;
  */
 export const CLIMB = 0.36, AIR_CLIMB = 0.15;
 
+/** The most cells whose ways on are kept at once (a match server has little memory to spare). */
+const LINKS_MAX = 30000;
+
 export interface P3 { x: number; y: number; z: number; /** Set when this point is got to by a running jump from the one before: 1 + the direction jumped in. */ j?: number }
 
 export class Nav {
@@ -94,6 +97,7 @@ export class Nav {
   }
   /** Recompute which blocks in a column can be stood on (after a block changes). */
   refreshColumn(x: number, y: number) {
+    this.world.edits++;
     for (let l = 0; l < this.LV; l++) this.ok[this.world.idx(x, y, l)] = this.nodeOk(x, y, l);
   }
 
@@ -101,7 +105,18 @@ export class Nav {
     const { W, H, LV } = this;
     for (let l = 0; l < LV; l++)
       for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++) this.ok[this.world.idx(x, y, l)] = this.nodeOk(x, y, l);
+        for (let x = 0; x < W; x++) if (!this.solidAt(x, y)) this.ok[this.world.idx(x, y, l)] = this.nodeOk(x, y, l);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (this.solidAt(x, y)) this.solidColumn(x, y);
+  }
+  private solidAt(x: number, y: number): boolean { const w = this.world; return w.sN !== null && w.sN[y * this.W + x] > 0; }
+  /** A column that a free-form solid touches, from the top down. What is stood on under one level is stood on under every level between: those are passed over. */
+  private solidColumn(x: number, y: number) {
+    const w = this.world;
+    for (let l = this.LV - 1; l >= 0;) {
+      const h = w.surface(x + 0.5, y + 0.5, l + 1), at = w.hitSolid ? Math.floor(h - 1e-6) : w.hitL;
+      if (at >= l) { this.ok[w.idx(x, y, l)] = this.nodeOkSolid(x, y, l); l--; continue; }
+      for (; l > at && l >= 0; l--) this.ok[w.idx(x, y, l)] = 0;
+    }
   }
 
   nodeAt(x: number, y: number, z: number): number {
@@ -255,6 +270,17 @@ export class Nav {
     if (!this.ok[nid]) return n;
     this.nb[n] = nid; this.nbCost[n] = 2.6 + tc * 0.4; this.nbJ[n] = 1 + d;
     return n + 1;
+  }
+
+  // The ways on from a cell, kept once worked out: they are the same until something is broken, and bots going the same way ask again and again.
+  // Each is three numbers a way: the cell it leads to, what it costs, and how it is gone (as nbJ).
+  private links = new Map<number, number[]>(); private linksOf = -1;
+  private waysOn(id: number): number[] {
+    if (this.linksOf !== this.world.edits || this.links.size > LINKS_MAX) { this.links.clear(); this.linksOf = this.world.edits; }
+    const key = id * 2 + (this.jumps ? 1 : 0);
+    let a = this.links.get(key);
+    if (!a) { a = []; const n = this.neighbours(id); for (let k = 0; k < n; k++) a.push(this.nb[k], this.nbCost[k], this.nbJ[k]); this.links.set(key, a); }
+    return a;
   }
 
   private neighbours(id: number): number {
@@ -428,17 +454,16 @@ export class Nav {
       if (id === goal) { found = id; break; }
       const hh = hf(id);
       if (hh < bestH) { bestH = hh; best = id; }
-      const n = this.neighbours(id);
-      // copy since neighbours() scratch is reused
-      for (let k = 0; k < n; k++) {
-        const nid = this.nb[k];
+      const ways = this.waysOn(id);
+      for (let k = 0; k < ways.length; k += 3) {
+        const nid = ways[k];
         if (this.closed[nid] === gen) continue;
-        const ng = this.g[id] + this.nbCost[k];
+        const ng = this.g[id] + ways[k + 1];
         if (this.stamp[nid] !== gen || ng < this.g[nid]) {
           this.stamp[nid] = gen;
           this.g[nid] = ng;
           this.from[nid] = id;
-          this.via[nid] = this.nbJ[k];
+          this.via[nid] = ways[k + 2];
           this.f[nid] = ng + hf(nid);
           this.push(nid);
         }

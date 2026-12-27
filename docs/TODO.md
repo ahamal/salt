@@ -52,7 +52,7 @@ Early, because what fails on a phone changes the art and the size of the city.
 - [ ] **Bots** that use lanes, roofs and cover, at three honest levels.
 - [ ] **Police** tuned for Kathmandu's streets.
 - [ ] **Which modes to keep.** Deathmatch, Teams and Capture proposed; the rest put away. `you`
-- [ ] **The two failing `predict` checks** looked into: a car covers less ground than the test expects.
+- [x] **The two failing `predict` checks** looked into: a car covers less ground than the test expects.
 
 ## 4. One complete slice
 

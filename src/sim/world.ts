@@ -491,8 +491,11 @@ export class World {
   }
 
   // ---------------------------------------------------------------- edges
+  /** Goes up whenever a rail or a pane is broken or put back, so that what was worked out from the map before (nav.ts) can be let go. */
+  edits = 0;
   setEdge(x: number, y: number, l: number, dir: number, type: number) {
     if (!this.inb(x, y) || l < 0 || l >= this.lv) return;
+    this.edits++;
     const i = this.idx(x, y, l);
     if (type === Edge.None) { this.edgeMask[i] &= ~(1 << dir); if (!this.edgeMask[i]) this.edgeType[i] = 0; return; }
     this.edgeMask[i] |= 1 << dir;

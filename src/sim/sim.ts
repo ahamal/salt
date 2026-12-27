@@ -56,6 +56,8 @@ export class Sim {
   pickups: Pickup[] = [];
   props: Prop[] = [];
   propGrid = new Map<number, Prop[]>();
+  /** How many props stand in each cell: most have none, and need not be looked up. */
+  propCount = new Uint8Array(0);
   players: Player[] = [];
   events: Ev[] = [];
   /** For tests and diagnostics: told of every blow before it lands (who, how much, by whom, how). */
@@ -140,7 +142,7 @@ export class Sim {
     this.chars.push(c);
     this.charMap.set(c.id, c);
     // (so anything looking for neighbours later this tick finds them)
-    if (this.gW) this.charCells[Math.max(0, Math.min(this.gH - 1, y >> 3)) * this.gW + Math.max(0, Math.min(this.gW - 1, x >> 3))].push(c);
+    if (this.gW) this.file(this.charCells, c);
     return c;
   }
 
@@ -156,7 +158,7 @@ export class Sim {
     if (def.boat) { this.world.surface(x, y, z + 0.3); car.wet = this.world.hitMat === Mat.Water; }
     this.cars.push(car);
     this.carMap.set(car.id, car);
-    if (this.gW) this.carCells[Math.max(0, Math.min(this.gH - 1, y >> 3)) * this.gW + Math.max(0, Math.min(this.gW - 1, x >> 3))].push(car);
+    if (this.gW) this.file(this.carCells, car);
     return car;
   }
 
@@ -348,12 +350,21 @@ export class Sim {
   // (Positions are as they were at the start of the tick: ask for a little more reach than needed.)
   gW = 0; gH = 0;
   charCells: Char[][] = []; carCells: Car[][] = [];
+  /** The squares with anybody in them. (On a big map nearly all are empty, and emptying them all again each tick took longer than anything else.) */
+  private usedCells: (Char[] | Car[])[] = [];
   buildGrids() {
     if (!this.gW) { this.gW = Math.ceil(this.world.w / 8); this.gH = Math.ceil(this.world.h / 8); for (let i = 0; i < this.gW * this.gH; i++) { this.charCells.push([]); this.carCells.push([]); } }
-    for (let i = 0; i < this.charCells.length; i++) { this.charCells[i].length = 0; this.carCells[i].length = 0; }
-    const gW = this.gW, gH = this.gH;
-    for (const c of this.chars) { if (c.dead || c.car >= 0) continue; const gx = Math.max(0, Math.min(gW - 1, c.x >> 3)), gy = Math.max(0, Math.min(gH - 1, c.y >> 3)); this.charCells[gy * gW + gx].push(c); }
-    for (const c of this.cars) { if (c.dead) continue; const gx = Math.max(0, Math.min(gW - 1, c.x >> 3)), gy = Math.max(0, Math.min(gH - 1, c.y >> 3)); this.carCells[gy * gW + gx].push(c); }
+    const used = this.usedCells;
+    for (let i = 0; i < used.length; i++) used[i].length = 0;
+    used.length = 0;
+    for (const c of this.chars) if (!c.dead && c.car < 0) this.file(this.charCells, c);
+    for (const c of this.cars) if (!c.dead) this.file(this.carCells, c);
+  }
+  /** Put somebody in the square they stand in. (The one way in: a square filled any other way would never be emptied.) */
+  private file<T extends Char | Car>(cells: T[][], o: T) {
+    const b = cells[Math.max(0, Math.min(this.gH - 1, o.y >> 3)) * this.gW + Math.max(0, Math.min(this.gW - 1, o.x >> 3))];
+    if (!b.length) this.usedCells.push(b as Char[] | Car[]);
+    b.push(o);
   }
   /** Fill `out` with the people on foot within about r of a spot (a square, generously); returns how many. */
   charsNear(x: number, y: number, r: number, out: Char[]): number {

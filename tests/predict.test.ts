@@ -80,6 +80,7 @@ function driving(delay: number, loss: number) {
     const i = emptyInput();
     if (inAt < 0) i.enter = t % 40 < 3;
     else { const k = t - inAt; i.throttle = k % 600 > 540 ? -1 : 1; i.steer = Math.sin(k * 0.021) > 0.55 ? 1 : Math.sin(k * 0.021) < -0.7 ? -1 : 0; i.handbrake = k % 300 > 285; }
+    best.hp = CARS[best.type].hp; // (kept whole: these are bad drivers, and one that hit enough walls to catch fire ended the drive before there was enough of it to measure)
     r.step(() => i);
     c.frame(0.5);
     const own = c.ownChar(), so = c.seat >= 0 ? sv.playerChar(sv.players[c.seat]) : null;

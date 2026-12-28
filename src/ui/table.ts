@@ -1,4 +1,4 @@
-// The card tables, laid and waiting: Callbreak for four in KTM City, 500 Rum against the house in Salt City. There are no rules here
+// The card tables, laid and waiting: Callbreak for four in Amaravati, 500 Rum against the house in Salt City. There are no rules here
 // yet. A pack is dealt so that every place on the table can be seen filled, and your cards can be lifted and put in order.
 import type { Flavor } from '../flavor';
 import { Card, RANKS, SUITS, cardBack, cardFace, cardName, esc, shape } from './kit';

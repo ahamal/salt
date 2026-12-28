@@ -17,7 +17,7 @@ export interface Flavor {
 }
 export const FLAVORS: Flavor[] = [
   { id: 'salt', name: 'Salt City', about: 'Four quarters round a market square', cards: '500 Rum', died: 'SALTED', maps: ['saltmarsh2'] },
-  { id: 'kathmandu', name: 'KTM City', about: 'The whole valley, in plain shapes', cards: 'Callbreak', died: 'KHATAM', maps: ['kathmandu'] },
+  { id: 'kathmandu', name: 'Amaravati', about: 'The whole valley, in plain shapes', cards: 'Callbreak', died: 'KHATAM', maps: ['kathmandu'] },
 ];
 /** The game a page with this address is showing. */
 export const flavorOf = (search: string): Flavor => { const id = new URLSearchParams(search).get('flavor'); return FLAVORS.find(f => f.id === id) ?? FLAVORS[0]; };

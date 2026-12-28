@@ -32,9 +32,9 @@ The first try left out or squeezed what the owner cared for (the university, Jha
 
 **Basantapur is a level of its own** ([BASANTAPUR.md](BASANTAPUR.md)): `maps/durbar.ts`, in the city and as `?map=durbar`. It waits for the owner to play it.
 
-Two games are made on this one core (`src/flavor.ts`): Salt City, and KTM City, which is Kathmandu and is shown with `?flavor=kathmandu`.
+Two games are made on this one core (`src/flavor.ts`): Salt City, and Amaravati, which is Kathmandu and is shown with `?flavor=kathmandu`.
 
-**The menus and the match display were made again on 28 December 2026** (`src/ui/`): film posters on a black ground in KTM City, a Western in Salt City. The first go was too noisy for the owner: keep it to one label a thing, nothing hanging, no banners, and no second line of words under the first. The card tables are laid, Callbreak in KTM City and 500 Rum in Salt City, and have no rules yet. The Story page has its title and one scene. The Nepali words are to be checked by somebody who reads them well.
+**The menus and the match display were made again on 28 December 2026** (`src/ui/`): film posters on a black ground in Amaravati, a Western in Salt City. The first go was too noisy for the owner: keep it to one label a thing, nothing hanging, no banners, and no second line of words under the first. The card tables are laid, Callbreak in Amaravati and 500 Rum in Salt City, and have no rules yet. The Story page has its title and one scene. The Nepali words are to be checked by somebody who reads them well.
 
 Known faults:
 

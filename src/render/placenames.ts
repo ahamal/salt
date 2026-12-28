@@ -19,7 +19,7 @@ export const kathmanduNames: PlaceNames = (() => {
     at(x, y) {
       // (beyond the parts that have an outline, the nearest place; on the road out in the hills, the city itself)
       const part = KATHMANDU.districts.find(d => within(d.area, x - E, y - E)); if (part) return SAID[part.name] ?? part.name;
-      let best = 'Kathmandu', least = 55; for (const s of spots) { const d = Math.hypot(s.x - x, s.y - y); if (d < least) { least = d; best = s.name; } }
+      let best = 'Amaravati', least = 55; for (const s of spots) { const d = Math.hypot(s.x - x, s.y - y); if (d < least) { least = d; best = s.name; } }
       return best;
     },
   };

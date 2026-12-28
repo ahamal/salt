@@ -9,7 +9,7 @@ import { MODES, MODE_IDS, Mode } from '../sim/data/modes';
 import type { Sim } from '../sim/sim';
 import type { LobbyState } from '../net/client';
 import { icon } from '../render/art/icons';
-import { C, esc, fitTitles, Lettering, shape, title, weaveUrl } from './kit';
+import { temple as templeMark, C, esc, fitTitles, Lettering, shape, title, weaveUrl } from './kit';
 import { manHat, manTopi } from './man';
 import { CardTable } from './table';
 import playRoad from './img/playk.webp'; import playAbove from './img/playk2.webp'; import playS from './img/plays.webp'; import cardsK from './img/cardsk.webp'; import cardsS from './img/cardss.webp';
@@ -37,7 +37,7 @@ export interface Game {
   tune(): void;
 }
 
-/** KTM City's Play poster: one of two for now, picked afresh each time the page is opened. */
+/** Amaravati's Play poster: one of two for now, picked afresh each time the page is opened. */
 const playK = Math.random() < 0.5 ? playRoad : playAbove;
 const root = document.documentElement, LENGTHS: [number, string][] = [[0, 'Short'], [1, 'Medium'], [2, 'Long']], POLICE: [number, string][] = [[0, 'None'], [1, 'One star'], [2, 'Two'], [3, 'Three']], SKILL: [number, string][] = [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], ON_OFF: [boolean, string][] = [[false, 'Off'], [true, 'On']];
 const ord = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
@@ -69,9 +69,11 @@ export function makeScreens(host: HTMLElement, game: Game) {
   const calm = () => settings.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------------------------------------------------------------- the pieces
-  /** The large word of a page in its city's letters, and in KTM City the Nepali one that hangs over it. */
+  /** The large word of a page in its city's letters, and in Amaravati the Nepali one that hangs over it. */
   const big = (s: string, h = 86, o: Lettering = {}) => title(s, h, { slab: !ktm, ...o });
   const nepali = (s: string, h = 72, o: Lettering = {}) => (ktm ? title(s, h, { face: C.paper, rim: C.sindoor, back: C.brick, ...o }) : '');
+  /** Amaravati's name on its front screen: the temple and the sun, the Nepali word large, the English one under it, both cut to one width so that they stand as one block. */
+  const amaravati = () => { const max = { desk: 34, side: 21.5, tall: 24 }[shape()]; return templeMark() + title('अमरावती', 400, { max }) + nepali('AMARAVATI', 400, { max }); };
   const head = (n: string, s: string, h = 86) => `<div class="head">${n ? nepali(n, 72, { side: 0.4, tall: 0.6 }) : ''}${big(s, h, { side: 0.5, tall: 0.62, max: shape() === 'tall' ? 23 : 74 })}</div>`;
   const back = (to: Page, w = 'Back') => `<button class="b back" data-go="${to}">${w}</button>`;
   const ground = '<div class="bg ground"></div>';
@@ -91,12 +93,12 @@ export function makeScreens(host: HTMLElement, game: Game) {
 
   const modeCards = (get: () => Mode, set: (m: Mode) => void) => { const k = sets.push(i => set(MODE_IDS[i])) - 1; return `<div class="games">${MODE_IDS.map((m, i) => `<button class="game" aria-pressed="${get() === m}" data-set="${k}:${i}">${pic(MODE_PIC[m])}<b>${MODES[m].name}</b></button>`).join('')}</div><p class="dim">${SHORT[get()]}</p>`; };
   /** While something is fetched or found: the game's name, a moving line, and only when it can be stopped a word and a button. */
-  const loader = () => `<div class="mid">${ktm ? title('KTM CITY', 92, { side: 0.5, tall: 0.6 }) : big('Salt City', 92, { side: 0.5, tall: 0.6 })}<div class="bar"><i></i></div>${waiting.text ? `<span>${esc(waiting.text)}</span>` : ''}${waiting.stop ? '<button class="b" data-do="stop">Stop</button>' : ''}</div>`;
+  const loader = () => `<div class="mid">${ktm ? title('AMARAVATI', 92, { side: 0.5, tall: 0.6 }) : big('Salt City', 92, { side: 0.5, tall: 0.6 })}<div class="bar"><i></i></div>${waiting.text ? `<span>${esc(waiting.text)}</span>` : ''}${waiting.stop ? '<button class="b" data-do="stop">Stop</button>' : ''}</div>`;
 
   // ---------------------------------------------------------------- the pages
   const pages: Record<Page, () => [cls: string, html: string]> = {
     home: () => ['home', `<div class="wash"></div>
-      <div class="name">${ktm ? nepali('काठमाडौं', 64, { side: 0.56, tall: 0.6 }) + (shape() === 'tall' ? title('KTM CITY', 74, { tall: 1, wide: 92 }) : title('KTM', 112, { wide: 118, side: 0.57 }) + title('CITY', 112, { wide: 118, side: 0.57 })) : shape() === 'tall' ? big('Salt City', 78, { tall: 1 }) : big('Salt', 112, { side: 0.5 }) + big('City', 112, { face: C.dust, side: 0.5 })}</div>
+      <div class="name">${ktm ? amaravati() : shape() === 'tall' ? big('Salt City', 78, { tall: 1 }) : big('Salt', 112, { side: 0.5 }) + big('City', 112, { face: C.dust, side: 0.5 })}</div>
       <div class="wall">${poster('data-go="play"', ktm ? playK : playS, 'खेल', 'Play', 'lead')}${ktm ? poster('data-go="story"', story, 'कथा', 'Story') : ''}${poster('data-go="cards"', ktm ? cardsK : cardsS, 'तास', 'Cards', ktm ? '' : 'wide')}${poster('data-go="practice"', ktm ? practiceK : practiceS, 'अभ्यास', 'Practice', 'wide')}</div>
       <button class="hop" data-do="hop">${PLANE(ktm ? 90 : 45)}<span>${ktm ? 'Fly' : 'Go'} to ${other.name}</span></button><button class="gear" data-go="settings" aria-label="Settings">${GEAR}</button>`],
     story() {
@@ -235,7 +237,7 @@ export function makeScreens(host: HTMLElement, game: Game) {
   // ---------------------------------------------------------------- what is pressed, by mouse, thumb, keys or controller
   const link = () => { const n = game.net()!, u = new URL(location.href), server = u.searchParams.get('server'); u.search = ''; if (game.flavor !== FLAVORS[0]) u.searchParams.set('flavor', game.flavor.id); u.searchParams.set('game', n.code); if (server) u.searchParams.set('server', server); return u.toString(); };
   const acts: Record<string, (v: string) => void> = {
-    // (in KTM City the little plane flies off to the right first)
+    // (in Amaravati the little plane flies off to the right first)
     hop: () => { const b = sheet.querySelector('.hop'); if (!ktm || calm() || !b) return game.land(other); if (b.classList.contains('away')) return; b.classList.add('away'); setTimeout(() => game.land(other), 650); },
     quick: () => game.quick(), nonet: () => tell('No connection'), start: () => (alone && at === 'practice' ? game.look() : game.start()), resume: () => game.resume(), look: () => game.look(), leave: () => game.leave(),
     askleave: () => (game.sim().cfg.safe ? game.leave() : ask('Leave the match?', 'Your score so far is lost.', 'Leave', 'Stay', game.leave)),

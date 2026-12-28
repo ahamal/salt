@@ -10,7 +10,7 @@ Last changed 2026-12-22.
 - **The story** is original and is the owner's. Its notes are still to come.
 - **One big Kathmandu.** The story has the whole city; each neighbourhood is also an arena for online shootouts. The first
   Kathmandu map is deleted and the city is made again from nothing. Its look is being settled on a small map, Kathmandu Yard, first.
-- **A card game for each city, Callbreak in KTM City and 500 Rum in Salt City,** as a minigame that can also be opened from the home screen.
+- **A card game for each city, Callbreak in Amaravati and 500 Rum in Salt City,** as a minigame that can also be opened from the home screen.
 - **Few maps.** Kathmandu Yard and The Yard are where we work. New Saltmarsh is what players are offered until Kathmandu is ready.
   Old Saltmarsh and Miami are hidden, and are deleted once the tests that run on them have moved. Road Test is for tests alone.
 - **If two maps need something, it goes in the shared part, never in a map.** See [HOW_IT_WORKS.md](HOW_IT_WORKS.md).

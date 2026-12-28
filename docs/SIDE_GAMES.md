@@ -1,6 +1,6 @@
 # Games inside the game
 
-A proposal, written 27 December 2026, for the owner to choose from. Nothing here is decided or built. It is for the story mode of KTM City.
+A proposal, written 27 December 2026, for the owner to choose from. Nothing here is decided or built. It is for the story mode of Amaravati.
 
 ## The further ones, and the story that holds them
 

@@ -1,4 +1,4 @@
-/* The menus. Every rule here is kept to the menus' own element, #ui, which hangs over the city: `k` on it for KTM City, `s` for Salt City. html.side is a phone on its side, html.tall one held upright. */
+/* The menus. Every rule here is kept to the menus' own element, #ui, which hangs over the city: `k` on it for Amaravati, `s` for Salt City. html.side is a phone on its side, html.tall one held upright. */
 @import './fonts.css';
 :root { --marigold: #ffb020; --paper: #fbeccb; --soot: #1d120c; --blood: #f04a35; --steel: #b9cad1; --sindoor: #c22a18; --brick: #7d2114; --night: #123c42; --sky: #10717f; --storm: #0d4551; --salt: #f6f2e6; --rock: #b9431c; --dust: #e3bb7d; --big: 1 }
 :where(#ui, #ui *) { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent }
@@ -332,7 +332,7 @@ html.tall #ui .call .talk { left: 1.6rem; right: 1.6rem; width: auto; top: 46.4r
 html.tall #ui .acts { grid-template-columns: 1fr 1fr; top: 54.4rem }
 /* bigger words: the paper sheets and the pages' own text grow, and what no longer fits is scrolled to */
 body.big #ui .in { zoom: 1.2 }
-/* (the weave is KTM City's: Salt City's table is edged in plain wood) */
+/* (the weave is Amaravati's: Salt City's table is edged in plain wood) */
 #ui.s .weave { background: #5a3a22; box-shadow: inset 0 -.4rem 0 var(--dust) }
 html.tall #ui .opts .vals { gap: .4rem }
 html.tall #ui .opts .b { padding-inline: .9rem; min-width: 4.2rem }
@@ -366,6 +366,13 @@ html.calm #ui .bar i { width: 100% }
 #ui .hop .plane { width: 4.4rem; transition: transform .2s }
 @media (hover: hover) { #ui .poster:hover { transform: translateY(-.6rem) } #ui .hop:hover .plane { transform: translate(.4rem, -.4rem) } #ui.k .hop:hover .plane { transform: translateX(.5rem) } }
 #ui.k .hop.away .plane { transform: translateX(40vw); transition: transform .65s cubic-bezier(.6, 0, .9, .5) }
+#ui.k .name { gap: .2rem; top: calc(50% - 5rem) }
+#ui .temple { display: block; width: 27rem; margin: 0 auto -4.4rem }
+html.side #ui .temple { width: 17rem; margin-bottom: -2.8rem }
+html.side #ui.k .name { top: calc(50% - 4rem) }
+/* (upright there is no room over the name: the mark stands beside it) */
+html.tall #ui.k .name { top: 5rem; grid-template-columns: auto auto; column-gap: 1rem; align-items: center }
+html.tall #ui .temple { grid-area: 1/2/3/3; width: 10rem; margin: 0 }
 /* Salt City on a computer: a little higher, and its line at the foot of the page */
 #ui.s .name { top: calc(50% - 4rem) }
 #ui.s .wall { top: calc(50% - 29rem) }
@@ -419,6 +426,6 @@ html.tall #ui .head, html.tall #ui.s .head { top: 4rem }
 html.side #ui .words, html.tall #ui .words, #ui .call .words { min-height: 0 }
 #ui .radios { position: absolute; right: 18rem; top: 3rem; width: 21rem; height: 11rem; object-fit: cover; border: .5rem solid var(--paper) }
 html.side #ui .radios, html.tall #ui .radios { display: none }
-/* KTM City: the plane flies off when pressed */
+/* Amaravati: the plane flies off when pressed */
 @media (hover: hover) { #ui.k .hop:hover .plane { transform: translateX(.5rem) } }
 #ui.k .hop.away .plane { transform: translateX(40vw); transition: transform .65s cubic-bezier(.6, 0, .9, .5) }

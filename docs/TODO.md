@@ -106,7 +106,7 @@ One big city for the story. Each neighbourhood is also an arena with its own edg
 - [ ] **Difficulty.** Easy enough to finish, hard enough to care.
 - [ ] **Words checked,** in English, and in Nepali if we offer it. `you`
 
-## 7. Cards: Callbreak in KTM City, 500 Rum in Salt City
+## 7. Cards: Callbreak in Amaravati, 500 Rum in Salt City
 
 Stands apart from the rest, so it can be made at any time.
 

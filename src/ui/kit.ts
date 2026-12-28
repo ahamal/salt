@@ -1,7 +1,7 @@
-// What every menu is made of: the colours, the painted titles, the woven edge of KTM City and the playing cards.
+// What every menu is made of: the colours, the painted titles, the woven edge of Amaravati and the playing cards.
 export const C = {
   soot: '#1d120c', paper: '#fbeccb', marigold: '#ffb020', steel: '#b9cad1', // the same in every city
-  sindoor: '#c22a18', brick: '#7d2114', // KTM City
+  sindoor: '#c22a18', brick: '#7d2114', // Amaravati
   storm: '#0d4551', salt: '#f6f2e6', rock: '#b9431c', dust: '#e3bb7d', // Salt City
 };
 /** Words made safe to put in a page: players choose their own names. */
@@ -48,8 +48,13 @@ export function fitTitles(page: HTMLElement) {
   });
 }
 
+/**
+ * Amaravati's mark: three roofs, a spire and narrow walls, one solid block of black on a round sun. After the picture of Taleju the owner chose, set by one
+ * rule: every roof has the same gentle straight slope and is two thirds as wide as the one under it; the walls are half as wide as the lowest, and they stop just short of the name, with a small gap of sun between. Nothing is drawn inside, and there is no base.
+ */
+export const temple = () => `<svg class="temple" viewBox="-290 -290 580 580" aria-hidden="true"><clipPath id="sun"><circle r="290"/></clipPath><circle r="290" fill="${C.marigold}"/><g clip-path="url(#sun)"><path transform="translate(0 36)" fill="${C.soot}" d="M0 -222L10 -178L18 -152L102 -114L98 -104L52 -80L162 -30L157 -18L84 10L240 80L234 94L118 132L118 200L-118 200L-118 132L-234 94L-240 80L-84 10L-157 -18L-162 -30L-52 -80L-98 -104L-102 -114L-18 -152L-10 -178Z"/></g></svg>`;
 const rect = (x: number, y: number, w: number, h: number, f: string, o = '') => `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="${f}" ${o}/>`;
-/** The woven edge of KTM City: stepped diamonds. */
+/** The woven edge of Amaravati: stepped diamonds. */
 function weave(x: number, y: number, w: number, h: number, ground: string): string {
   const u = h / 6; let out = rect(x, y, w, h, ground);
   for (let X = x; X < x + w; X += h) for (const [cx, cy, W, H, f] of [[2, 0.5, 2, 5, C.marigold], [1, 1.5, 4, 3, C.marigold], [0.4, 2.4, 5.2, 1.2, C.marigold], [2, 2, 2, 2, C.soot], [2.6, 2.6, 0.8, 0.8, ground]] as [number, number, number, number, string][]) if (X + (cx + W) * u <= x + w + 0.01) out += rect(X + cx * u, y + cy * u, W * u, H * u, f);

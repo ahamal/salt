@@ -1,4 +1,4 @@
-// The city from above as a map printed on paper, for KTM City: streets dark, houses clay, water blue and greens pale. (Salt City's maps are in the city's own colours: minimapCanvas.)
+// The city from above as a map printed on paper, for Amaravati: streets dark, houses clay, water blue and greens pale. (Salt City's maps are in the city's own colours: minimapCanvas.)
 import { Mat, World } from '../sim/world';
 
 export const PAPER = '#f1dcae';

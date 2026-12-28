@@ -2,7 +2,7 @@
 
 A plan, written 28 December 2026. **Nothing here is built.** It waits for the owner's yes to the questions in part 9.
 
-Line numbers are from the code as it stood that day. Files marked **(busy)** had unsaved work in them from the KTM City UI session, so their lines will move.
+Line numbers are from the code as it stood that day. Files marked **(busy)** had unsaved work in them from the Amaravati UI session, so their lines will move.
 
 ## 1. The plan in short
 
@@ -11,7 +11,7 @@ Line numbers are from the code as it stood that day. Files marked **(busy)** had
 3. **The khukuri is a real weapon you find.** Carry one and the hit button uses it. You can also hold it like any other weapon.
 4. **Guns stay as they are.** No gun's damage, speed or reach changes. The running tackle stays as it is.
 
-| Part | Salt City | KTM City |
+| Part | Salt City | Amaravati |
 |---|---|---|
 | Fists | Yes | Yes |
 | Throwing as a second slot | Yes | Yes |
@@ -84,7 +84,7 @@ No switch is needed for the khukuri. Each game has its own maps, and a weapon on
 - the other person jumping back, with the white flash that a hit already gives;
 - a short, dull thud, and a small shake of the picture on the third blow only.
 
-## 4. The khukuri (KTM City)
+## 4. The khukuri (Amaravati)
 
 ### What it is
 
@@ -255,7 +255,7 @@ Each step can be played and judged before the next. The display and controls fil
 | | Question | I recommend |
 |---|---|---|
 | 1 | Does everybody have a khukuri, or is it found? | **Found**, three or four in a match. Fists for everybody |
-| 2 | Is it in KTM City only? | **Yes.** Salt City gets fists and throwing |
+| 2 | Is it in Amaravati only? | **Yes.** Salt City gets fists and throwing |
 | 3 | How do you throw? | **Hold G to aim, let go to throw,** with the gun still in your hand |
 | 4 | Carry fewer grenades and Molotovs, now that they are easier to use? | **Yes: up to 4 of each**, not 15 |
 | 5 | What is built first? | **Fists,** then throwing, then the khukuri |

@@ -4,18 +4,20 @@
 export interface Flavor {
   /** What the code and the address call it. It does not change when the title does. */
   id: string;
-  /** The title players see. Its last word is the one drawn in colour. */
+  /** The title players see. */
   name: string;
-  /** The line under the title on the front screen. */
-  tagline: string;
-  /** What the other game's front screen says of this one, under the button that flies here. */
+  /** A few words on it, for the dev page. */
   about: string;
+  /** What is played at its card table. */
+  cards: 'Callbreak' | '500 Rum';
+  /** The word across the picture when you die. */
+  died: string;
   /** The maps its players are offered, the first being the one it starts on. */
   maps: string[];
 }
 export const FLAVORS: Flavor[] = [
-  { id: 'salt', name: 'Salt City', tagline: 'Steal it. Wreck it. Run.', about: 'Saltmarsh: four quarters round a market square', maps: ['saltmarsh2'] },
-  { id: 'kathmandu', name: 'KTM City', tagline: 'The whole valley. Still being built.', about: 'Kathmandu, laid out in plain shapes', maps: ['kathmandu'] },
+  { id: 'salt', name: 'Salt City', about: 'Four quarters round a market square', cards: '500 Rum', died: 'SALTED', maps: ['saltmarsh2'] },
+  { id: 'kathmandu', name: 'KTM City', about: 'The whole valley, in plain shapes', cards: 'Callbreak', died: 'KHATAM', maps: ['kathmandu'] },
 ];
 /** The game a page with this address is showing. */
 export const flavorOf = (search: string): Flavor => { const id = new URLSearchParams(search).get('flavor'); return FLAVORS.find(f => f.id === id) ?? FLAVORS[0]; };

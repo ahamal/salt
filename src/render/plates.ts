@@ -1,12 +1,12 @@
 // Players' names on the screen, for the game and for the lab alike. In view: a plate in their colour over the head, with the name on
 // it when they are near enough to matter and a bare mark when they are far. Out of view: an arrow at the edge, for the nearest three
 // and whoever is IT, kept clear of the display.
-import '@fontsource/barlow-condensed/latin-700.css';
+import '../ui/fonts.css';
 import './plates.css';
 
 export const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 /** Dark or light lettering, whichever reads on this colour. */
-const inkOn = (c: number) => (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11 > 140 ? '#0b1320' : '#ffffff');
+const inkOn = (c: number) => (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11 > 140 ? '#1d120c' : '#ffffff');
 
 /** Somebody to name: where they stand (x and y on the ground, z up). */
 export interface Named { name: string; color: number; x: number; y: number; z: number; it?: boolean }

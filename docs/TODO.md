@@ -106,7 +106,7 @@ One big city for the story. Each neighbourhood is also an arena with its own edg
 - [ ] **Difficulty.** Easy enough to finish, hard enough to care.
 - [ ] **Words checked,** in English, and in Nepali if we offer it. `you`
 
-## 7. Rummy 500
+## 7. Cards: Callbreak in KTM City, 500 Rum in Salt City
 
 Stands apart from the rest, so it can be made at any time.
 
@@ -116,8 +116,9 @@ Stands apart from the rest, so it can be made at any time.
 - [ ] **A plain version,** you against one bot.
 - [ ] **Bots with character:** the hoarder, the fast finisher, the careful one.
 - [ ] **Three players,** and full games to 500.
-- [ ] **The table.** Cards, hands and card backs that belong to Kathmandu; readable on a phone.
-- [ ] **On the home screen,** and at tables in the story.
+- [x] **The tables.** Cards, hands and card backs, laid out for both games; readable on a phone.
+- [x] **On the home screen.**
+- [ ] **At tables in the story.**
 - [ ] **No betting of any kind,** not even pretend: it raises the age rating.
 
 ## 8. Online
@@ -139,10 +140,10 @@ Stands apart from the rest, so it can be made at any time.
 **Done when:** nothing on screen or in the ear feels like a placeholder.
 
 - [x] **Match display.** Weapon and health, map, names, pickups.
-- [ ] **Home screen.** Story, Online, Rummy, Settings, in that order.
-- [ ] **How to play,** in pictures, for touch, keyboard and gamepad.
-- [ ] **Settings,** in three groups: sound, picture, controls.
-- [ ] **Pause, end of match, waiting and reconnecting.**
+- [x] **Home screen.** Play, Story and Cards as posters, and a plane to the other city.
+- [x] **How to play,** in pictures, for touch, keyboard and gamepad.
+- [x] **Settings.** Controls, picture, sound, and a page for everybody.
+- [x] **Pause, end of match, waiting and reconnecting.**
 - [ ] **Buttons with pictures** on the touch controls.
 - [ ] **Sound effects.** All of today's are beeps and noise made by code; replace them with real ones.
 - [ ] **Vehicles and streets by ear.** Engines, horns, crowds, temple bells, rain.

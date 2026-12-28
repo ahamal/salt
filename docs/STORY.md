@@ -12,14 +12,14 @@ It begins as GTA: Vice City does: a deal goes wrong in the first minutes, and he
 
 Five missions, fifteen to twenty minutes. It is a whole story with an end, and it uses each thing a longer one would need, once.
 
-He has no name yet. Here he is **the man**.
+He is **Ramesh Thapa**, coming home after five years of work in the Gulf. The name is a stand-in, to be changed whenever the owner likes: in the game it is to be written in one place only. Which country is left open.
 
 ### 0. Home
 
 *Playable, about three minutes. No fighting that can be won.*
 
 - **The airport, at night.** He walks out with a suitcase tied up with rope, and a television. He limps a little: the gold is in the heel of his shoe. A crowd of taxi drivers shout at him. One already knows his name.
-- **The taxi.** You are the passenger. The driver asks about Doha, about the money, about whether anybody is meeting you. He turns up the radio. Then he leaves the airport road and goes north, by the river: "Short cut, brother."
+- **The taxi.** You are the passenger. The driver asks about the Gulf, about the money, about whether anybody is meeting you. He turns up the radio. Then he leaves the airport road and goes north, by the river: "Short cut, brother."
 - **The stop.** Two motorbikes across the road, on the dark side of the trees above Guhyeshwari. You can fight. There are six. However well you do, you lose.
 - They do not search him. **They go straight to the shoe.**
 - The river. Black.
@@ -79,7 +79,7 @@ He has no name yet. Here he is **the man**.
 
 He did what he was supposed to do: went away, worked, came back with something. Everybody he meets asks what he brought. Nobody asks how it was. That is worth keeping under all the rest, however funny the rest becomes.
 
-**The question that carries on:** only two people knew which shoe. One is Dai. The other is whoever he rang from Doha the night before he flew. Who was it?
+**The question that carries on:** only two people knew which shoe. One is Dai. The other is whoever he rang the night before he flew. Who was it?
 
 ## Where it happens on our map
 
@@ -109,9 +109,9 @@ The river runs from Guhyeshwari down past Pashupati, on our map as it does in li
 
 ## To be settled
 
-- **His name,** and where he worked. `you`
+- **His real name.** Ramesh Thapa stands in for it. And which country in the Gulf, if it is ever to be said. `you`
 - **What kind of story it is.** This opening is serious, with a dry humour. The strange games in [SIDE_GAMES.md](SIDE_GAMES.md) can live beside it, as they do in Yakuza, but they cannot be the voice of it. `you`
 - **Who told them which shoe.** `you`
 - **Pashupati.** It is a holy place and people are cremated there. Waking there is strong *because* of that. Nobody is attacked there, no funeral is shown for effect, and somebody from Kathmandu reads the scene before it is built. `you`
 - **LOD is a real business.** A bar that belongs to a smuggler cannot carry its name. It needs one of ours before anybody outside sees this.
-- How the story looks around the missions, its page and its titles, is being designed with the menus (`docs/design/`), where the parts of a story are called reels.
+- How the story looks around the missions, its page and its titles, is being designed with the menus (`src/ui/screens.ts`), where the parts of a story are called reels.

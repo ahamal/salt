@@ -15,8 +15,10 @@ export interface Sticks {
   gas: number; brake: number;
   /** Start and Back on a pad. */
   pause: boolean; map: boolean;
+  /** The four arrows on a pad, which move about the menus. */
+  way: 'left' | 'right' | 'up' | 'down' | '';
 }
-export const noSticks = (): Sticks => ({ lx: 0, ly: 0, rx: 0, ry: 0, fire: false, sprint: false, jump: false, roll: false, enter: false, special: false, horn: false, next: false, prev: false, reload: false, carFire: false, gas: 0, brake: 0, pause: false, map: false });
+export const noSticks = (): Sticks => ({ lx: 0, ly: 0, rx: 0, ry: 0, fire: false, sprint: false, jump: false, roll: false, enter: false, special: false, horn: false, next: false, prev: false, reload: false, carFire: false, gas: 0, brake: 0, pause: false, map: false, way: '' });
 
 // ---------------------------------------------------------------- gamepad
 const DEAD = 0.18;
@@ -35,7 +37,7 @@ export function readPad(out: Sticks): boolean {
   out.jump = b(0); out.roll = b(1); out.special = b(1); out.enter = b(2); out.next = b(3) || b(5); out.prev = b(4);
   out.gas = v(7); out.brake = v(6); out.fire = v(7) > 0.3; out.sprint = v(6) > 0.3 || b(10); out.horn = b(10);
   out.carFire = b(5); out.reload = b(11);
-  out.pause = b(9); out.map = b(8);
+  out.pause = b(9); out.map = b(8); out.way = b(14) ? 'left' : b(15) ? 'right' : b(12) ? 'up' : b(13) ? 'down' : '';
   let any = out.lx !== 0 || out.ly !== 0 || out.rx !== 0 || out.ry !== 0 || out.gas > 0.05 || out.brake > 0.05;
   for (let i = 0; i < p.buttons.length && !any; i++) if (p.buttons[i].pressed) any = true;
   return any;
@@ -51,6 +53,13 @@ export function rumble(strength: number, ms = 140) {
 }
 
 // ---------------------------------------------------------------- touch
+/** What is drawn on the thumb buttons: movements for the jump and the roll, and the things themselves for a car and a gun. */
+const PICS = {
+  jump: '<svg viewBox="-30 -30 60 60"><path d="M-20 18Q-4-34 16 0M2-2L18 4L24-14"/></svg>',
+  roll: '<svg viewBox="-30 -30 60 60"><path d="M16-8A19 19 0 1 0 16 12M18-22V-6H2"/></svg>',
+  car: '<svg viewBox="-30 -30 60 60"><path d="M-26 12V0L-18-2L-10-14H8L18-2L26 1V12ZM-18-2H18"/><circle cx="-14" cy="13" r="5"/><circle cx="14" cy="13" r="5"/></svg>',
+  gun: '<svg viewBox="-30 -30 60 60"><path d="M-26-12H24V-2H4L0 6H-8L-12 20H-22L-18-2H-26Z"/></svg>',
+};
 // The left thumb gets a stick wherever it lands on the left of the screen; the right thumb an
 // aiming stick on the right, which fires for as long as the thumb is down (a tap is a shot the
 // way the player faces; a drag turns them to shoot that way). Buttons sit above the
@@ -61,12 +70,15 @@ export class TouchPad {
   driving = false; canEnter = false;
   /** True once a finger has touched the screen: from then on the game takes its controls from here. */
   used = false;
+  /** Left-handed: the sticks change sides, and the page shows this whole layer in a mirror (index.html). */
+  lefty = false;
   private root: HTMLElement;
   private left = { id: -1, ox: 0, oy: 0, base: null as unknown as HTMLElement, nub: null as unknown as HTMLElement };
   private right = { id: -1, ox: 0, oy: 0, base: null as unknown as HTMLElement, nub: null as unknown as HTMLElement };
   private btn: Record<string, HTMLElement> = {};
   private held = new Map<number, string>();
   private R = 56;
+  private drawn = false;
 
   constructor(parent: HTMLElement, private onTap: (what: 'pause' | 'map') => void) {
     const root = this.root = document.createElement('div');
@@ -76,8 +88,8 @@ export class TouchPad {
       st.base = document.createElement('div'); st.base.className = 'tstick'; st.nub = document.createElement('i'); st.base.appendChild(st.nub); root.appendChild(st.base);
     };
     mkStick(this.left); mkStick(this.right);
-    const mk = (key: string, label: string) => { const b = document.createElement('div'); b.className = 'tbtn t-' + key; b.textContent = label; b.dataset.k = key; root.appendChild(b); this.btn[key] = b; };
-    mk('jump', 'JUMP'); mk('roll', 'ROLL'); mk('enter', 'CAR'); mk('next', 'GUN'); mk('gas', 'GO'); mk('brake', 'STOP'); mk('special', 'DROP'); mk('carFire', 'FIRE'); mk('pause', 'II');
+    const mk = (key: string, label: string) => { const b = document.createElement('div'); b.className = 'tbtn t-' + key; b.innerHTML = label; b.dataset.k = key; root.appendChild(b); this.btn[key] = b; };
+    mk('jump', PICS.jump); mk('roll', PICS.roll); mk('enter', PICS.car); mk('next', PICS.gun); mk('gas', 'GO'); mk('brake', 'STOP'); mk('special', 'DROP'); mk('carFire', 'FIRE'); mk('pause', 'II');
     root.addEventListener('pointerdown', e => this.down(e));
     root.addEventListener('pointermove', e => this.move(e));
     const up = (e: PointerEvent) => this.up(e);
@@ -97,8 +109,7 @@ export class TouchPad {
     const vis = (k: string, on: boolean) => { this.btn[k].style.display = on ? '' : 'none'; };
     vis('jump', true); vis('roll', !d); vis('next', true); vis('enter', d || this.canEnter); vis('gas', d); vis('brake', d); vis('special', d); vis('carFire', d);
     this.root.classList.toggle('drive', d);
-    this.btn.jump.textContent = d ? 'BRAKE' : 'JUMP';
-    this.btn.enter.textContent = d ? 'OUT' : 'CAR';
+    if (d !== this.drawn) { this.drawn = d; this.btn.jump.innerHTML = d ? 'BRAKE' : PICS.jump; this.btn.enter.innerHTML = d ? 'OUT' : PICS.car; }
   }
 
   private down(e: PointerEvent) {
@@ -116,11 +127,11 @@ export class TouchPad {
       this.held.set(e.pointerId, k); t.classList.add('on'); this.buttons();
       return;
     }
-    const leftSide = e.clientX < window.innerWidth * 0.45;
+    const x = this.lefty ? window.innerWidth - e.clientX : e.clientX, leftSide = x < window.innerWidth * 0.45;
     const st = leftSide ? this.left : this.right;
     if (st.id >= 0 || (!leftSide && this.driving)) return;
     st.id = e.pointerId; st.ox = e.clientX; st.oy = e.clientY;
-    st.base.style.display = 'block'; st.base.style.left = e.clientX + 'px'; st.base.style.top = e.clientY + 'px'; st.nub.style.transform = '';
+    st.base.style.display = 'block'; st.base.style.left = x + 'px'; st.base.style.top = e.clientY + 'px'; st.nub.style.transform = '';
     if (st === this.right) this.s.fire = true;
   }
   private move(e: PointerEvent) {
@@ -129,7 +140,7 @@ export class TouchPad {
     let dx = (e.clientX - st.ox) / this.R, dy = (e.clientY - st.oy) / this.R;
     const d = Math.hypot(dx, dy);
     if (d > 1) { dx /= d; dy /= d; }
-    st.nub.style.transform = `translate(${dx * this.R}px, ${dy * this.R}px)`;
+    st.nub.style.transform = `translate(${(this.lefty ? -dx : dx) * this.R}px, ${dy * this.R}px)`;
     if (st === this.left) { this.s.lx = dx; this.s.ly = dy; this.s.sprint = d > 0.95; }
     else { this.s.rx = dx; this.s.ry = dy; }
   }

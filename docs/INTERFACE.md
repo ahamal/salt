@@ -1,5 +1,7 @@
 # Interface proposal
 
+**How things look is no longer decided here.** The menus and the display were made again on 28 December 2026 (`src/ui/`, `src/render/hud.ts`). What this says of where things sit in a match still holds.
+
 A proposal for Salt City's interface: the in-match display first, then the menus and the screens
 around a match. Built so far, straight into the game: sections 4.1 to 4.4, the prompt and pickup
 reading of 4.5, the arrow limit of 4.7, name plates in each player's colour, and the faults of

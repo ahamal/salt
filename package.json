@@ -15,6 +15,8 @@
     "netsoak": "tsx tools/netsoak.ts"
   },
   "dependencies": {
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource/alfa-slab-one": "^6.0.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "three": "^0.170.0"
   },

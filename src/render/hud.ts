@@ -5,9 +5,10 @@ import type { Renderer } from './renderer';
 import { MODES } from '../sim/data/modes';
 import { CARS, CAR_TANK } from '../sim/data/vehicles';
 import { Ev, KIND_COP, TEAMS, CALLS, MOVE } from '../sim/defs';
-import '@fontsource/barlow-condensed/latin-600.css';
 import { WDEF, Wp, PT, WP_COUNT, ptName } from '../sim/data/weapons';
 import { Plates, Named, hex } from './plates';
+import { PAPER } from './papermap';
+import type { PlaceNames } from './placenames';
 import { icon, PICKUP_PIC, PICKUP_NAME } from './art/icons';
 import { takeRise, TAKE_SECS } from './items';
 
@@ -56,6 +57,8 @@ export class Hud {
   private scoreKey = '';
   private pt = { x: 0, y: 0 };
   private frame = 0;
+  /** The name of where you are, always under the small map. */
+  private where!: HTMLElement;
 
   /** Open or close the full map (no argument: switch). */
   toggleMap(open = !this.mapOpen) {
@@ -63,7 +66,8 @@ export class Hud {
     this.full.style.display = open ? '' : 'none';
   }
 
-  constructor(private mapImg: HTMLCanvasElement, private miniImg: HTMLCanvasElement = mapImg) {
+  /** The whole map's picture and the corner's, the word for being killed, and whether the maps are printed on paper. */
+  constructor(private mapImg: HTMLCanvasElement, private miniImg: HTMLCanvasElement, private died: string, private paper: boolean, private names: PlaceNames | null) {
     const root = (this.root = document.getElementById('hud')!);
     root.innerHTML = '';
     // things drawn at a place in the world (names, arrows, prompts) lie under the display itself
@@ -86,7 +90,7 @@ export class Hud {
     const mc = el('canvas', '', mini) as HTMLCanvasElement;
     mc.width = MW; mc.height = MH;
     this.mini = mc.getContext('2d')!;
-    this.mini.imageSmoothingEnabled = false;
+    this.where = el('span', '', mini);
     // a click on the minimap opens the whole map; Tab does the same (the mouse may be captured)
     mini.title = 'Full map (Tab)';
     // (a click here must not also fire the weapon)
@@ -159,7 +163,7 @@ export class Hud {
         else this.addFeed(`${how}${name(e.victim)} ${SELF[e.cause] ?? 'died'}`);
         if (e.killer === sim.human || e.victim === sim.human) { const f = this.feedItems[this.feedItems.length - 1]; f.e.classList.add('me'); f.t += 1; }
         // (an arrest was announced when it was made, while the player lay on the ground: not again here)
-        if (e.victim === sim.human && e.cause !== 'busted') this.say('SALTED', e.killer >= 0 ? `by ${sim.players[e.killer].name}` : '', 2.6, 3);
+        if (e.victim === sim.human && e.cause !== 'busted') this.say(this.died, e.killer >= 0 ? `by ${sim.players[e.killer].name}` : '', 2.6, 3);
         else if (e.killer === sim.human) this.say('FRAG', sim.players[e.victim].name, 1.2, 1);
       } else if (e.t === 'wreck') {
         if (e.player === sim.human) this.pendingMarks.push({ x: e.x, y: e.y, z: e.z + 0.6 });
@@ -195,6 +199,7 @@ export class Hud {
         this.wantedKey = wk;
         let s = '';
         if (wk && me) {
+          s = '<b>Wanted</b>';
           // lit stars, then a blinking one for a star just shed, then the empty ones; then the pursuers still to wreck to shed the next
           for (let i = 0; i < cfg.copCap; i++) s += i < me.wanted ? pic('star', 24) : i === me.wanted && me.probT > 0 ? pic('starOff', 24, '').replace('<img', '<img class="prob"') : pic('starOff', 24);
           for (let i = 0; i < me.wanted; i++) s += `<i class="pip${i < me.wrecks ? '' : ' off'}"></i>`;
@@ -214,7 +219,8 @@ export class Hud {
       if (key !== this.scoreKey) {
         this.scoreKey = key;
         const lim = cfg.mode === 'tag' ? `${cfg.tagLimit}s as IT` : cfg.mode === 'dm' ? `first to ${cfg.fragLimit}` : cfg.mode === 'tdm' ? `first team to ${cfg.fragLimit}` : cfg.mode === 'cap' ? `first team to ${cfg.capLimit}` : cfg.mode === 'surv' ? `round ${sim.round}, first to ${cfg.roundLimit}` : `first to ${cfg.pointLimit}`;
-        let h = `<h4>${MODES[cfg.mode].name} · ${lim}</h4>`;
+        const goal = /\d{7}/.test(lim) ? '' : `<span class="goal">${lim}</span>`;
+        let h = `<h4>${MODES[cfg.mode].name}${goal && ', ' + lim}</h4>`;
         // capture: the three zones, each in the colour of the team that holds it
         if (cfg.mode === 'cap') h += `<div class="zones">${sim.zones.map((z, i) => `<span style="color:${z.owner >= 0 ? hex(TEAMS[z.owner].colors[0]) : '#9fb0c3'}">${'ABC'[i]} ●</span>`).join(' ')}</div>`;
         let team = -2;
@@ -224,7 +230,6 @@ export class Hud {
         }
         this.scores.innerHTML = h;
         // under the clock: who leads (or, if that is you, who is behind you) and what the match is played to; your own place is in your corner
-        const goal = /\d{7}/.test(lim) ? '' : `<span class="goal">${lim}</span>`;
         let rc = '';
         if (cfg.mode === 'cap') rc += `<span class="r">${sim.zones.map(z => chip(z.owner >= 0 ? hex(TEAMS[z.owner].colors[0]) : '#9fb0c3')).join('')}</span>`;
         if (sim.teams) rc += [lead, 1 - lead].map(tm => `<span class="r${me && me.team === tm ? ' me' : ''}">${chip(hex(TEAMS[tm].colors[0]))}${TEAMS[tm].name} <b class="num">${sim.teamScore(tm)}</b></span>`).join('');
@@ -298,12 +303,12 @@ export class Hud {
       }
       this.card.classList.toggle('dim', dim || !wpic);
       const ak = `${num}|${sub}|${low}|${dim}`;
-      if (ak !== this.weaponKey) { this.weaponKey = ak; this.ammo.className = (low ? 'low' : '') + (dim ? ' dim' : ''); this.ammo.innerHTML = num + (sub ? `<small>${sub}</small>` : ''); }
+      if (ak !== this.weaponKey) { this.weaponKey = ak; this.ammo.className = (low ? 'low' : '') + (dim ? ' dim' : ''); this.ammo.innerHTML = num + (sub ? `<small>${sub} left</small>` : ''); }
       // what is running: a round picture each, in a ring that empties as it runs out
       const b: string[] = [];
       const ring = (name: string, t: number, full = 0) => {
         const mx = (this.buffMax[name] = Math.max(full || t, this.buffMax[name] ?? 0));
-        b.push(`<span class="buff" style="background:conic-gradient(#ff6a2b ${Math.round((t / mx) * 50) * 2}%, rgba(11,19,32,.75) 0)">${pic(name, 24)}</span>`);
+        b.push(`<span class="buff" style="background:conic-gradient(#ffb020 ${Math.round((t / mx) * 50) * 2}%, rgba(29,18,12,.75) 0)">${pic(name, 24)}</span>`);
       };
       if (c.invulnT > 0) ring('invuln', c.invulnT); else this.buffMax.invuln = 0;
       if (c.ddT > 0) ring('double', c.ddT); else this.buffMax.double = 0;
@@ -312,7 +317,7 @@ export class Hud {
       const bk = b.join(''); if (bk !== this.buffKey) { this.buffKey = bk; this.buffs.innerHTML = bk; }
     } else if (me) {
       this.hpBar.style.width = '0%';
-      if (!sim.over) this.say(this.big.firstChild?.textContent || 'SALTED', me.out ? (sim.roundGap > 0 ? 'next round coming' : 'out until the round is over') : `respawn in ${Math.max(0, me.respawnT).toFixed(1)}`, 0.2, 3);
+      if (!sim.over) this.say(this.big.firstChild?.textContent || this.died, me.out ? (sim.roundGap > 0 ? 'next round coming' : 'out until the round is over') : `respawn in ${Math.max(0, me.respawnT).toFixed(1)}`, 0.2, 3);
     }
 
     // big message & feed timers
@@ -323,11 +328,12 @@ export class Hud {
     // name the district (and neighbourhood) when the player crosses into it
     if (c && this.frame % 20 === 0) {
       const d = sim.world.zoneAt(c.x, c.y, c.z, 'district'), n = sim.world.zoneAt(c.x, c.y, c.z, 'neighbourhood');
-      const key = (d ? d.name : '') + '|' + (n ? n.name : '');
+      const said = this.names?.at(c.x, c.y), key = said ?? (d ? d.name : '') + '|' + (n ? n.name : '');
       if (key !== this.zoneKey) {
         const first = this.zoneKey === '';
         this.zoneKey = key;
-        if (d && !first) { this.zone.innerHTML = ''; this.zone.textContent = n ? n.name : d.name; if (n) { const sm = document.createElement('small'); sm.textContent = d.name; this.zone.appendChild(sm); } this.zoneT = 2.4; this.zone.style.opacity = '1'; }
+        this.where.textContent = said ?? (n ? n.name : d ? d.name : '');
+        if (d && !first) { this.zone.innerHTML = ''; this.zone.textContent = said ?? (n ? n.name : d.name); if (n && !said) { const sm = document.createElement('small'); sm.textContent = d.name; this.zone.appendChild(sm); } this.zoneT = 2.4; this.zone.style.opacity = '1'; }
       }
     }
     if (this.zoneT > 0) { this.zoneT -= dt; if (this.zoneT < 0.6) this.zone.style.opacity = String(Math.max(0, this.zoneT / 0.6)); }
@@ -398,7 +404,7 @@ export class Hud {
       // north is always up, as on the whole map, and you are always in the middle
       const k = MW / span, sx = cx - span / 2, sy = cy - spanY / 2;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.fillStyle = '#10141b'; g.fillRect(0, 0, MW, MH);
+      g.imageSmoothingEnabled = this.paper; g.fillStyle = this.paper ? PAPER : '#10141b'; g.fillRect(0, 0, MW, MH);
       g.drawImage(this.miniImg, 0, 0, W, H, -sx * k, -sy * k, W * k, H * k);
       const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect((x - sx) * k - size / 2, (y - sy) * k - size / 2, size, size); };
       // capture: the zones, in the colour of whoever holds them
@@ -435,19 +441,17 @@ export class Hud {
       const g = this.fullG, W = sim.world.w, H = sim.world.h;
       const k = FULL / Math.max(W, H), ox = (FULL - W * k) / 2, oy = (FULL - H * k) / 2;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.imageSmoothingEnabled = false;
-      g.fillStyle = '#12233a'; g.fillRect(0, 0, FULL, FULL);
+      g.imageSmoothingEnabled = this.paper; g.fillStyle = this.paper ? PAPER : '#12233a'; g.fillRect(0, 0, FULL, FULL);
       g.drawImage(this.mapImg, 0, 0, W, H, ox, oy, W * k, H * k);
       const dot = (x: number, y: number, col: string, size: number) => { g.fillStyle = col; g.fillRect(ox + x * k - size / 2, oy + y * k - size / 2, size, size); };
       // district names, once each
-      g.font = '700 15px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const seen = new Set<string>();
+      g.font = "700 19px 'Anek Devanagari', sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const seen = new Set<string>(), write = (name: string, tx: number, ty: number) => { g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = this.paper ? PAPER : '#1d120c'; g.strokeText(name, tx, ty); g.fillStyle = this.paper ? '#1d120c' : '#fbeccb'; g.fillText(name, tx, ty); };
+      for (const p of this.names?.written ?? []) write(p.name, ox + p.x * k, oy + p.y * k);
       for (const zn of sim.world.zones) {
-        if (zn.type !== 'district' || seen.has(zn.name)) continue;
+        if (this.names || zn.type !== 'district' || seen.has(zn.name)) continue;
         seen.add(zn.name);
-        const tx = ox + ((zn.x0 + zn.x1 + 1) / 2) * k, ty = oy + ((zn.y0 + zn.y1 + 1) / 2) * k;
-        g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillText(zn.name.toUpperCase(), tx + 1, ty + 1);
-        g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText(zn.name.toUpperCase(), tx, ty);
+        write(zn.name, ox + ((zn.x0 + zn.x1 + 1) / 2) * k, oy + ((zn.y0 + zn.y1 + 1) / 2) * k);
       }
       for (const pk of sim.pickups) if (pk.active) { g.fillStyle = pk.type < WP_COUNT ? '#ffe066' : pk.type <= PT.Armor ? '#ff6b6b' : pk.type <= PT.Double ? '#ff7ad9' : '#7fe0d0'; g.beginPath(); g.arc(ox + pk.x * k, oy + pk.y * k, 2.5, 0, Math.PI * 2); g.fill(); }
       if (me && me.wanted > 0) {
@@ -468,7 +472,7 @@ export class Hud {
           const car = sim.charCar(o); g.save(); g.translate(px, py); g.rotate(car ? car.h : o.h); g.fillStyle = hex(p.color); g.beginPath(); g.moveTo(5.5, 0); g.lineTo(-3.5, 3.5); g.lineTo(-3.5, -3.5); g.closePath(); g.fill(); g.restore();
         }
       }
-      this.fullTitle.textContent = `Map, ${MODES[sim.cfg.mode].name}`;
+      this.fullTitle.textContent = this.where.textContent || 'The city';
     }
   }
 }

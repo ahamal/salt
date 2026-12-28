@@ -2,12 +2,34 @@
 import type { Ev } from '../sim/defs';
 import { Wp } from '../sim/data/weapons';
 
+/**
+ * How a car's engine sounds. It is a loop of soft thumps, one for each time a cylinder fires, no two quite alike,
+ * played slower or faster: that is what makes it an engine and not a note. Under it is the rumble of the road.
+ */
+const ENGINE = {
+  /** Thumps a second at rest, and flat out at the top of a gear. */
+  idle: 24, top: 78,
+  /** The share of top speed at which each gear runs out. */
+  gears: [0.36, 0.7, 1.12],
+  /** How unlike each other the thumps are, and how much breath is in them. */
+  rough: 0.28, breath: 0.5,
+  /** Where the muffler cuts off (Hz): at rest, and what speed and pulling away add to it. */
+  dull: 270, bright: 130, pull: 190,
+  /** Loudness: at a steady speed, and what pulling away adds to it. */
+  vol: 0.12, effort: 0.08,
+  /** Loudness of the road at full speed. */
+  road: 0.1,
+};
+/** Thumps a second in the loop as it is recorded. */
+const ENGINE_RATE = 40;
+
 export class Sound {
   ctx: AudioContext | null = null;
   private master!: GainNode;
   private noise!: AudioBuffer;
-  private engOsc: OscillatorNode | null = null;
-  private engGain: GainNode | null = null;
+  private eng: { loop: AudioBufferSourceNode; muffler: BiquadFilterNode; gain: GainNode; road: GainNode } | null = null;
+  /** The engine as it is heard, which follows the car a little late: speed (0 to 1), gear, when it last changed gear, and when it was last asked. */
+  private heard = { speed: 0, gear: 0, shift: 0, at: 0, on: false };
   private sirOsc: OscillatorNode | null = null;
   private sirGain: GainNode | null = null;
   muted = false;
@@ -24,11 +46,7 @@ export class Sound {
       this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      this.engOsc = ctx.createOscillator(); this.engOsc.type = 'sawtooth';
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-      this.engGain = ctx.createGain(); this.engGain.gain.value = 0;
-      this.engOsc.connect(lp).connect(this.engGain).connect(this.master);
-      this.engOsc.start();
+      this.eng = this.makeEngine(ctx);
       this.sirOsc = ctx.createOscillator(); this.sirOsc.type = 'square';
       this.sirGain = ctx.createGain(); this.sirGain.gain.value = 0;
       const lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 1400;
@@ -104,11 +122,58 @@ export class Sound {
     }
   }
 
+  private makeEngine(ctx: AudioContext) {
+    // the loop: 48 turns of a four-cylinder engine
+    const rate = 22050, gap = rate / ENGINE_RATE, n = Math.round(gap * 4 * 48);
+    const thumps = ctx.createBuffer(1, n, rate), d = thumps.getChannelData(0);
+    const cylinder = [1, 0.86, 0.95, 0.8];
+    for (let k = 0; k < 4 * 48; k++) {
+      const loud = cylinder[k % 4] * (1 + (Math.random() * 2 - 1) * ENGINE.rough);
+      const from = Math.round((k + (Math.random() - 0.5) * ENGINE.rough * 0.3) * gap), rise = gap * 0.11;
+      let air = 0;
+      for (let i = 0; i < gap * 1.4; i++) {
+        const shape = (i / rise) * Math.exp(1 - i / rise);
+        air += (Math.random() * 2 - 1 - air) * 0.12;
+        d[(from + i + n) % n] += loud * shape * (1 + air * 4 * ENGINE.breath);
+      }
+    }
+    let mean = 0; for (let i = 0; i < n; i++) mean += d[i] / n;
+    for (let i = 0; i < n; i++) d[i] -= mean;
+    const loop = ctx.createBufferSource(); loop.buffer = thumps; loop.loop = true;
+    const muffler = ctx.createBiquadFilter(); muffler.type = 'lowpass'; muffler.frequency.value = ENGINE.dull; muffler.Q.value = 0.5;
+    const gain = ctx.createGain(); gain.gain.value = 0;
+    loop.connect(muffler).connect(gain).connect(this.master);
+    const tyres = ctx.createBufferSource(); tyres.buffer = this.noise; tyres.loop = true; tyres.playbackRate.value = 0.35;
+    const low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 260; low.Q.value = 0.3;
+    const road = ctx.createGain(); road.gain.value = 0;
+    tyres.connect(low).connect(road).connect(this.master);
+    loop.start(); tyres.start();
+    return { loop, muffler, gain, road };
+  }
+  /** The engine of the car being driven. ratio: its speed as a share of its top speed. */
   engine(on: boolean, ratio: number) {
-    if (!this.ctx || !this.engOsc || !this.engGain) return;
-    const t = this.ctx.currentTime;
-    this.engGain.gain.setTargetAtTime(on ? 0.07 + ratio * 0.06 : 0, t, 0.08);
-    this.engOsc.frequency.setTargetAtTime(55 + ratio * 150, t, 0.06);
+    if (!this.ctx || !this.eng) return;
+    const t = this.ctx.currentTime, h = this.heard, e = this.eng, E = ENGINE;
+    const r = Math.min(1.1, Math.max(0, ratio)), dt = Math.min(0.1, t - h.at);
+    h.at = t;
+    if (!on) {
+      if (h.on) { e.gain.gain.setTargetAtTime(0, t, 0.12); e.road.gain.setTargetAtTime(0, t, 0.12); }
+      h.on = false;
+      return;
+    }
+    if (!h.on) { h.on = true; h.speed = r; h.gear = 0; while (r > E.gears[h.gear]) h.gear++; }
+    // cars here reach full speed in about a second: the ear is given longer, or the gears would rattle past
+    const pull = Math.min(1, Math.max(0, (r - h.speed) * 2.5));
+    h.speed += (r - h.speed) * (1 - Math.exp(-dt / (r > h.speed ? 0.6 : 0.35)));
+    if (t - h.shift > 0.4) {
+      if (h.gear < E.gears.length - 1 && h.speed > E.gears[h.gear]) { h.gear++; h.shift = t; }
+      else if (h.gear > 0 && h.speed < E.gears[h.gear - 1] - 0.08) { h.gear--; h.shift = t; }
+    }
+    const turning = Math.min(1, h.speed / E.gears[h.gear]), clutch = t - h.shift < 0.14 ? 0.55 : 1;
+    e.loop.playbackRate.setTargetAtTime((E.idle + (E.top - E.idle) * turning) / ENGINE_RATE, t, 0.09);
+    e.muffler.frequency.setTargetAtTime(E.dull + E.bright * h.speed + E.pull * pull, t, 0.1);
+    e.gain.gain.setTargetAtTime((E.vol + E.effort * pull) * clutch, t, 0.07);
+    e.road.gain.setTargetAtTime(E.road * h.speed * h.speed, t, 0.15);
   }
   private rotOsc: OscillatorNode | null = null; private rotGain: GainNode | null = null; private rotLfo: OscillatorNode | null = null;
   /** The beat of a helicopter's blades: a low drone chopped a dozen times a second, louder and quicker as the rotor winds up. */

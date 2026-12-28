@@ -1,0 +1,26 @@
+// The names of Kathmandu for the match display, out of the city's own description (maps/kathmandu.city.ts): which part of it a spot is
+// in, and what is written on the whole map.
+import { KATHMANDU } from '../../maps/kathmandu.city';
+
+export interface PlaceNames { /** What to call this spot. */ at(x: number, y: number): string; /** What is written on the whole map, and where its middle is. */ written: { name: string; x: number; y: number }[] }
+/** A few parts of the city are described by what they lie beside: what somebody standing there would say. */
+const SAID: Record<string, string> = { Durbar: 'Basantapur', 'Swayambhu foot': 'Swayambhu', 'Kantipath side': 'Kantipath' };
+/** The places written on the whole map, each with the way from its corner to its middle. */
+const WRITTEN: Record<string, [number, number]> = { 'Narayanhiti Palace': [17, 20], Swayambhu: [26, 30], Boudha: [27, 27], Pashupati: [12, 16], Airport: [16, 28], 'Ason Chowk': [12, 9], Basantapur: [32, 28], Dharahara: [8, 8], 'Singha Durbar': [30, 14], 'Patan Durbar': [10, 20], 'Tribhuvan University': [30, 34], Zoo: [12, 10] };
+const PARTS = ['Durbar Marg', 'New Road', 'Thamel', 'Maharajgunj', 'Sanepa', 'Jhamsikhel'];
+
+const within = (area: readonly (readonly [number, number])[], x: number, y: number) => { let is = false; for (let i = 0, j = area.length - 1; i < area.length; j = i++) { const [ax, ay] = area[i], [bx, by] = area[j]; if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) is = !is; } return is; };
+export const kathmanduNames: PlaceNames = (() => {
+  // (the description leaves out the open land round the city, which is added when it is laid out: src/map/town.ts)
+  const E = KATHMANDU.edge;
+  const spots = Object.entries(KATHMANDU.places).filter(([n]) => WRITTEN[n]).map(([name, [x, y]]) => ({ name, x: x + E + WRITTEN[name][0], y: y + E + WRITTEN[name][1] }));
+  return {
+    written: [...spots, ...PARTS.filter(n => KATHMANDU.names?.[n]).map(name => ({ name, x: KATHMANDU.names![name][0] + E, y: KATHMANDU.names![name][1] + E }))],
+    at(x, y) {
+      // (beyond the parts that have an outline, the nearest place; on the road out in the hills, the city itself)
+      const part = KATHMANDU.districts.find(d => within(d.area, x - E, y - E)); if (part) return SAID[part.name] ?? part.name;
+      let best = 'Kathmandu', least = 55; for (const s of spots) { const d = Math.hypot(s.x - x, s.y - y); if (d < least) { least = d; best = s.name; } }
+      return best;
+    },
+  };
+})();

@@ -15,6 +15,8 @@ minimap, the match display and the menus are shared by every map, old ones too.
 |---|---|---|
 | A mode's name, description, or whether it exists | `src/sim/data/modes.ts` | Menus, match display, lobby, servers, dev page |
 | The games made on this one core: each one's name, its words, and the maps it offers its players | `src/flavor.ts` | Menus and both servers (list a map under a game, run `npm run maps`, and it appears there). The page shows the first game, or the one named by `?flavor=<id>` |
+| A menu, the interval, the end of a match, settings | `src/ui/screens.ts`, one function a page | Both games. Everything can be reached with a mouse, a thumb, the arrow keys and a controller: keep it so |
+| The names on Kathmandu's maps in a match | `maps/kathmandu.city.ts` (districts, places, names); which are written is in `src/render/placenames.ts` | The name under the small map, and the whole map |
 | A map's label and description | `status` and `about` in its file in `maps/` | Dev page |
 | The width of roads and pavements | `src/map/standard.ts` | Maps marked `standard`. Buildings do not move by themselves: a map that no longer fits fails to compile and says where |
 | A vehicle's name, size, speed, strength | `src/sim/data/vehicles.ts` | The drive and the drawing |
@@ -43,7 +45,9 @@ minimap, the match display and the menus are shared by every map, old ones too.
 
 ```
 src/
-  main.ts           menus, input and the game loop
+  main.ts           input, joining matches and the game loop
+  settings.ts       what a player has chosen, kept between visits
+  ui/               every screen that is not the match: screens.ts (the pages), kit.ts (titles, colours, cards), table.ts (the card tables), ui.css
   sim/              the whole game with no drawing: what also runs on a server
     data/           modes, weapons, vehicles, people, districts, props
     ai/             traffic, pedestrians, police, emergency services, bots

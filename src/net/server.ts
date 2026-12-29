@@ -222,9 +222,10 @@ export class MatchServer {
     if (m.settings && this.state !== 'playing') {
       const s = m.settings, cur = this.settings;
       // (the map is the owner's to change: it has to be loaded, which this class cannot do)
+      // (nor are there ever fewer seats than the people already in them need)
       const next: MatchSettings = {
         map: cur.map, quick: cur.quick, mode: isMode(s.mode) ? s.mode : cur.mode,
-        length: clampInt(s.length, 0, 2, cur.length), seats: cur.seats, difficulty: clampInt(s.difficulty, 0, 2, cur.difficulty), cops: clampInt(s.cops, 0, 3, cur.cops),
+        length: clampInt(s.length, 0, 2, cur.length), seats: clampInt(s.seats, Math.max(2, ...this.clients.map(c => c.seat + 1)), 8, cur.seats), difficulty: clampInt(s.difficulty, 0, 2, cur.difficulty), cops: clampInt(s.cops, 0, 3, cur.cops),
       };
       this.settings = next;
       if (this.state === 'waiting') this.restart();

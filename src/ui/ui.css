@@ -205,8 +205,10 @@ html.side #ui .top, html.tall #ui .top { align-items: center }
 #ui .pause .t { margin-top: .6rem }
 
 /* ---- how the menus lie over the game */
-#ui.hidden { display: none }
-#ui.through { background: none }
+/* (it comes and goes over the game by fading) */
+#ui { opacity: 1 } #ui.hidden { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, visibility 0s .2s }
+#ui { transition: background-color .3s, opacity .22s }
+#ui.through { background-color: transparent }
 #ui .pages, #ui .over { position: absolute; inset: 0 }
 #ui .over { pointer-events: none; z-index: 20 }
 #ui .over > * { pointer-events: auto }
@@ -341,24 +343,24 @@ html.tall #ui .lead img { object-position: 50% 42% }
 /* ---- black behind everything */
 #ui .ground { background: #0f0b09 }
 #ui .wash { position: absolute; inset: 0; background: linear-gradient(90deg, #0f0b09e6, #0f0b0980 60%, #0f0b0966) }
-/* ---- while something loads */
+/* ---- while something loads: one quiet word, low on the left */
 #ui .loader { background: #0f0b09 }
-#ui .mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2.4rem; text-align: center }
-#ui .bar { width: 28rem; height: .4rem; background: #ffffff1f; overflow: hidden }
-#ui .bar i { display: block; height: 100%; width: 30%; background: var(--marigold); animation: run 1.1s ease-in-out infinite alternate }
-html.calm #ui .bar i { width: 100% }
+#ui .quiet { position: absolute; left: 9rem; bottom: 6rem; display: flex; align-items: center; gap: 2.4rem; font-size: 1.8rem; color: #fbeccb8c }
+#ui .quiet span { animation: hush 1.6s ease-in-out infinite alternate }
+@keyframes hush { from { opacity: .45 } }
+html.side #ui .quiet { left: 7rem; bottom: 3rem } html.tall #ui .quiet { left: 2rem; bottom: 4rem }
 /* ---- the front screen: the name on the left, and on the right the posters as one block with their edges in line: a large one, two small and a wide one.
    Under them the gear and the plane share a line, on the two outer edges. The same margin on both sides, and the city seen between. */
 #ui .name { position: absolute; left: 9rem; top: calc(50% - 2rem); transform: translateY(-50%); display: grid; gap: .6rem }
 #ui .wall { position: absolute; right: 9rem; top: calc(50% - 27rem); display: grid; grid-template: 28rem 20rem/32rem 19rem 19rem; gap: 2rem }
-#ui .poster { display: flex; flex-direction: column; background: var(--paper); color: var(--soot); padding: .7rem .7rem 0; box-shadow: 0 1rem 2.4rem #0009; transition: transform .12s }
+#ui .poster { display: flex; flex-direction: column; min-height: 0; background: var(--paper); color: var(--soot); padding: .7rem .7rem 0; box-shadow: 0 1rem 2.4rem #0009; transition: transform .12s }
 #ui .poster.lead { grid-row: 1/3 }
 #ui .poster.wide { grid-column: 2/4 }
 #ui .poster img { display: block; width: 100%; flex: 1; min-height: 0; object-fit: cover }
 #ui .poster span { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; padding: 1rem .5rem .4rem; font-weight: 800; font-stretch: 100%; font-size: 2.8rem; line-height: 1.1 }
 #ui .poster.lead span { font-size: 4.4rem }
 #ui .poster i { font-style: normal; font-size: .72em; color: var(--sindoor) }
-#ui .gear, #ui .hop { position: absolute; top: calc(50% + 25.4rem); height: 4.4rem }
+#ui .gear, #ui .hop, #ui .more { position: absolute; top: calc(50% + 25.4rem); height: 4.4rem }
 #ui .gear { left: 9rem; width: 4.4rem; display: grid; place-items: center start }
 #ui .gear svg { width: 3.8rem }
 #ui .hop { right: 9rem; display: flex; align-items: center; gap: 1.2rem; font-weight: 700; font-size: 2.4rem; line-height: 1 }
@@ -376,13 +378,13 @@ html.tall #ui .temple { grid-area: 1/2/3/3; width: 10rem; margin: 0 }
 /* Salt City on a computer: a little higher, and its line at the foot of the page */
 #ui.s .name { top: calc(50% - 4rem) }
 #ui.s .wall { top: calc(50% - 29rem) }
-#ui.s .gear, #ui.s .hop { top: auto; bottom: 3.6rem }
+#ui.s .gear, #ui.s .hop, #ui.s .more { top: auto; bottom: 3.6rem }
 #ui.s .poster span { font-family: var(--title); font-weight: 400; font-size: 2.5rem; justify-content: center }
 #ui.s .poster.lead span { font-size: 4rem }
 /* a phone on its side: the same, smaller */
 html.side #ui .name { left: 7rem; top: calc(50% - 2.6rem) }
 html.side #ui .wall { right: 7rem; top: 1.5rem; grid-template: 16.4rem 12.2rem/19rem 12rem 12rem; gap: 1.2rem }
-html.side #ui .gear, html.side #ui .hop { top: auto; bottom: .8rem }
+html.side #ui .gear, html.side #ui .hop, html.side #ui .more { top: auto; bottom: .8rem }
 html.side #ui .gear { left: 7rem }
 html.side #ui .hop { right: 7rem; font-size: 1.8rem }
 html.side #ui .hop .plane { width: 3.6rem }
@@ -390,7 +392,7 @@ html.side #ui .hop .plane { width: 3.6rem }
 html.tall #ui .name { left: 2rem; top: 5rem; transform: none }
 html.tall #ui .wall { left: 2rem; right: auto; width: min(100% - 4rem, 37rem); top: 18.6rem; bottom: 8.4rem; grid-template: minmax(0, 16.5rem) minmax(0, 16.5rem) minmax(0, 18.5rem)/1.66fr 1fr; gap: 1.2rem; align-content: end }
 html.tall #ui .poster.wide { grid-column: 1/3 }
-html.tall #ui .gear, html.tall #ui .hop { top: auto; bottom: 2rem }
+html.tall #ui .gear, html.tall #ui .hop, html.tall #ui .more { top: auto; bottom: 2rem }
 html.tall #ui .gear { left: 2rem }
 html.tall #ui .hop { right: max(2rem, 100% - 39rem); font-size: 2rem }
 html.tall #ui.s .poster.lead { grid-area: 1/1/2/3 }
@@ -412,20 +414,80 @@ html.side #ui .tick em, html.tall #ui .tick em { font-size: 1.6rem }
 #ui .code { letter-spacing: .08em }
 #ui .wayin .b { min-height: 9rem; width: 100% }
 html.side #ui .wayin .b, html.tall #ui .wayin .b { min-height: 5.8rem }
-#ui .games { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.4rem }
-#ui .game { background: #241812; padding: 1.6rem .6rem .9rem; text-align: center; display: grid; justify-items: center; gap: .8rem }
-#ui .game img { width: 5.6rem; height: 5.6rem; object-fit: contain }
-#ui .game b { font-size: 2.2rem; font-weight: 700; line-height: 1.1 }
-#ui .game[aria-pressed=true] { background: var(--paper); color: var(--soot) }
-#ui .games + .dim { margin: 1.4rem 0 2rem }
-html.side #ui .games { gap: .8rem } html.side #ui .game img, html.tall #ui .game img { width: 3.8rem; height: 3.8rem } html.side #ui .game b, html.tall #ui .game b { font-size: 1.6rem }
-html.tall #ui .games { grid-template-columns: repeat(3, 1fr); gap: .8rem }
 #ui.s .head { top: 4.6rem }
 html.side #ui .head, html.side #ui.s .head { top: 2.4rem }
 html.tall #ui .head, html.tall #ui.s .head { top: 4rem }
 html.side #ui .words, html.tall #ui .words, #ui .call .words { min-height: 0 }
-#ui .radios { position: absolute; right: 18rem; top: 3rem; width: 21rem; height: 11rem; object-fit: cover; border: .5rem solid var(--paper) }
-html.side #ui .radios, html.tall #ui .radios { display: none }
 /* Amaravati: the plane flies off when pressed */
 @media (hover: hover) { #ui.k .hop:hover .plane { transform: translateX(.5rem) } }
 #ui.k .hop.away .plane { transform: translateX(40vw); transition: transform .65s cubic-bezier(.6, 0, .9, .5) }
+/* ---- the other walls: eight cards alike, or three. They take the same room as the front screen's */
+#ui .wall.three { grid-template: 34rem/repeat(3, 23.3rem); height: 50rem; align-content: center }
+#ui .poster.off { filter: grayscale(.9) brightness(.55) }
+#ui .hop .way-back { width: 2.8rem }
+html.side #ui .wall.three { grid-template: 24rem/repeat(3, 14.5rem); height: 29.8rem }
+html.tall #ui .wall.three { grid-template: repeat(3, minmax(0, 17rem))/1fr; height: auto }
+/* a rival's hand at a card table, face down under a name */
+#ui .rival { display: flex; align-items: center; gap: 1rem } #ui .rival i { font-style: normal; font-size: 1.8rem; color: var(--steel) }
+html.side #ui .rival, html.tall #ui .rival { gap: 0 } html.side #ui .rival i, html.tall #ui .rival i { font-size: 1.4rem }
+html.side #ui .wall.three .poster span { font-size: 1.8rem; white-space: nowrap } html.side #ui .wall.three .poster i { display: none }
+/* ---- the story's saves: a slot that is used, and one that is empty */
+#ui .poster.blank { background: #1b1410; padding: 0; justify-content: center; align-items: center; box-shadow: none }
+#ui .poster.blank b { font-size: 2.4rem; font-weight: 700; color: #6b5444 } html.side #ui .poster.blank b { font-size: 1.6rem }
+#ui .poster.save i { color: #7a6552; font-weight: 700; white-space: nowrap }
+#ui .slot .poster span { font-size: 2.4rem } #ui .slot .poster i { font-size: .66em }
+html.side #ui .slot .poster span { font-size: 1.6rem; flex-direction: column; align-items: flex-start; gap: 0 } html.side #ui .wall.three .slot .poster i { display: inline }
+#ui .slot { position: relative; display: grid; grid-template: minmax(0, 1fr)/minmax(0, 1fr); min-height: 0 }
+#ui .bin { position: absolute; right: 1.4rem; top: 1.4rem; width: 4.4rem; height: 4.4rem; display: grid; place-items: center; background: #1d120cb8 }
+#ui .bin svg { width: 3rem }
+#ui .saved { position: absolute; z-index: 30; right: 3rem; bottom: 2.4rem; font-size: 1.8rem; color: #fbeccbb0; opacity: 0; transition: opacity .25s; pointer-events: none }
+#ui .saved.on { opacity: 1 }
+#ui .fade { animation: fade .5s } @keyframes fade { from { opacity: 0 } }
+/* (on wide cards the people in the pictures, who stand low in them, are what is kept) */
+html.tall #ui .wall.three .poster img { object-position: 50% 66% }
+/* ---- a page that asks: the question where the name was, four cards of the usual size, and one more thing to press beside the gear */
+#ui .question { position: absolute; left: 9rem; top: calc(50% - 2rem); transform: translateY(-50%); display: grid; gap: .4rem }
+#ui .wall.four { grid-template: 29rem/repeat(4, 19.4rem); height: 50rem; align-content: center }
+#ui .wall.four .poster span { font-size: 2.6rem }
+#ui .more { left: 15.4rem; font-weight: 700; font-size: 2.4rem; line-height: 1; padding-top: .4rem }
+html.side #ui .question { left: 7rem; top: calc(50% - 2.6rem) }
+html.side #ui .wall.four { grid-template: 18.4rem/repeat(4, 12rem); height: 29.8rem }
+html.side #ui .wall.four .poster span { font-size: 1.65rem; white-space: nowrap }
+html.side #ui .more { left: 12.4rem; font-size: 1.8rem }
+html.tall #ui .question { left: 2rem; top: 6rem; transform: none }
+html.tall #ui .wall.four { grid-template: repeat(2, minmax(0, 23rem))/1fr 1fr; height: auto }
+html.tall #ui .more { left: 7.6rem; font-size: 2rem }
+/* (the modes' names are long: one size for all of a page's cards, small enough for the longest to stay on one line) */
+#ui .wall.four .poster span { font-size: 1.95rem; white-space: nowrap }
+html.side #ui .wall.four .poster span { font-size: 1.2rem }
+html.tall #ui .wall.four .poster span { font-size: 1.6rem }
+/* ---- into a match: dark over everything, until the match is ready to be seen */
+.curtain { position: fixed; inset: 0; z-index: 30; background: #0f0b09; pointer-events: none }
+/* online: a random game, or with friends */
+#ui .wall.duo { grid-template: 36rem/repeat(2, 26rem); height: 50rem; align-content: center }
+html.side #ui .wall.duo { grid-template: 23rem/repeat(2, 16.5rem); height: 29.8rem }
+html.side #ui .wall.duo .poster span { font-size: 1.8rem; white-space: nowrap }
+html.tall #ui .wall.duo { grid-template: repeat(2, minmax(0, 23rem))/1fr; height: auto }
+
+/* ---- the room of a match for friends: the code, what can be set under it, and the people and the start on the right */
+#ui .room { position: absolute; inset: 7rem 9rem 6rem; display: grid; grid-template: auto minmax(0, 1fr) auto/minmax(0, 1fr) 27rem; gap: 4rem 4rem }
+#ui .room .b { box-shadow: none; white-space: nowrap }
+#ui .call-in { display: flex; align-items: center; gap: 2.4rem } #ui .call-in > b { font-size: 6rem; line-height: 1; font-weight: 800; letter-spacing: .1em; color: var(--marigold); padding-top: .1em }
+#ui .room .out { justify-self: end; align-self: center }
+#ui .dials { grid-row: 2/4; display: flex; flex-direction: column; justify-content: space-between; min-height: 0 }
+#ui .dial { display: flex; align-items: center; gap: 1.6rem } #ui .dial > b { flex: none; width: 9rem; font-size: 2.1rem; font-weight: 700; color: #fbeccbb0 } #ui .dial > div { display: flex; flex-wrap: wrap; gap: .3rem } #ui .dial em { font-style: normal; font-weight: 800; font-size: 2.2rem }
+#ui .dial .b { min-height: 5.4rem; min-width: 5.4rem; padding: .6rem 1.5rem .2rem; font-size: 2rem; border: 0; background: #241812 } #ui .dial .b[aria-pressed=true] { background: var(--marigold); color: var(--soot) }
+#ui .who { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; scrollbar-width: none } #ui .who > div { display: flex; align-items: center; gap: 1.4rem; height: 4.6rem; font-size: 2.1rem; border-bottom: .1rem solid #fbeccb22 }
+#ui .who i { width: 1.6rem; height: 1.6rem; flex: none } #ui .who b { font-weight: 800 } #ui .who span { margin-left: auto; font-size: 1.7rem; color: #fbeccb8c } #ui .who .bot b { font-weight: 600; color: #fbeccb8c } #ui .who .bot i { opacity: .5 } #ui .who .b { margin-left: auto; min-height: 3.6rem; font-size: 1.5rem; padding-inline: 1rem }
+#ui .begin { grid-column: 2; grid-row: 3; align-self: end; margin: 0 } #ui p.begin { font-size: 2.2rem; color: #fbeccbb0; text-align: center }
+html.side #ui .room { inset: 2rem 5rem 1.8rem; grid-template-columns: minmax(0, 1fr) 18rem; gap: 1.2rem 3rem } html.side #ui .call-in > b { font-size: 3.6rem }
+html.side #ui .dial { gap: .8rem } html.side #ui .dial > b { width: 5.6rem; font-size: 1.5rem } html.side #ui .dial .b { min-height: 3.6rem; min-width: 3.6rem; padding-inline: .9rem; font-size: 1.4rem }
+html.side #ui .who > div { height: 2.35rem; font-size: 1.5rem } html.side #ui .who span { font-size: 1.3rem }
+html.tall #ui .room { inset: 2.4rem 2rem 2rem; grid-template: auto auto minmax(0, 1fr) auto/minmax(0, 1fr) auto; gap: 2rem 1rem } html.tall #ui .call-in { gap: 1.2rem } html.tall #ui .call-in > b { font-size: 3.4rem; letter-spacing: .06em } html.tall #ui .call-in .b, html.tall #ui .room .out { padding-inline: 1rem; font-size: 1.7rem }
+html.tall #ui .dials { grid-column: 1/-1; grid-row: 2; gap: .9rem } html.tall #ui .dial { gap: 1rem } html.tall #ui .dial > b { width: 6rem; font-size: 1.7rem } html.tall #ui .dial .b { min-height: 3.8rem; min-width: 3.8rem; padding-inline: 1rem; font-size: 1.55rem }
+html.tall #ui .dial:first-child { flex-direction: column; align-items: stretch } html.tall #ui .dial:first-child > div { display: grid; grid-template-columns: 1fr 1fr }
+html.tall #ui .who { grid-column: 1/-1; grid-row: 3 } html.tall #ui .who > div { height: 2.75rem; font-size: 1.6rem } html.tall #ui .begin { grid-column: 1/-1; grid-row: 4 }
+/* ---- a question over the page comes up softly, and goes the same way */
+#ui .ask { animation: dusk .2s ease-out } #ui .ask .sheet { animation: rise .26s cubic-bezier(.16, .9, .25, 1) }
+#ui .ask.going { opacity: 0; pointer-events: none; transition: opacity .16s ease-in } #ui .ask.going .sheet { translate: 0 2.4rem; transition: translate .16s ease-in }
+@keyframes dusk { from { opacity: 0 } } @keyframes rise { from { opacity: 0; translate: 0 5rem } }

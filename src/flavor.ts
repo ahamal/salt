@@ -8,16 +8,14 @@ export interface Flavor {
   name: string;
   /** A few words on it, for the dev page. */
   about: string;
-  /** What is played at its card table. */
-  cards: 'Callbreak' | '500 Rum';
   /** The word across the picture when you die. */
   died: string;
   /** The maps its players are offered, the first being the one it starts on. */
   maps: string[];
 }
 export const FLAVORS: Flavor[] = [
-  { id: 'salt', name: 'Salt City', about: 'Four quarters round a market square', cards: '500 Rum', died: 'SALTED', maps: ['saltmarsh2'] },
-  { id: 'kathmandu', name: 'Amaravati', about: 'The whole valley, in plain shapes', cards: 'Callbreak', died: 'KHATAM', maps: ['kathmandu'] },
+  { id: 'kathmandu', name: 'Amaravati', about: 'The whole valley, in plain shapes', died: 'KHATAM', maps: ['kathmandu'] },
+  { id: 'salt', name: 'Salt City', about: 'Four quarters round a market square', died: 'SALTED', maps: ['saltmarsh2'] },
 ];
 /** The game a page with this address is showing. */
 export const flavorOf = (search: string): Flavor => { const id = new URLSearchParams(search).get('flavor'); return FLAVORS.find(f => f.id === id) ?? FLAVORS[0]; };

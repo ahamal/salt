@@ -239,3 +239,7 @@ Steps 1 and 2 give most of the change. Each later step stands on its own and can
 3. **A shipped typeface**, or stay on faces every machine already has (less sure to look the same).
 4. **"SALTED"** for the death word, or another.
 5. **Health on the ring**: try it in the lab, or leave the ring alone.
+
+## The cards' pictures
+
+Every card is a small scene, posed with the game's own cars, people and places, lit by one low sun and printed in a few flat colours (`src/ui/img/c-*.webp`, 680 by 680; the middle four fifths are what an upright card shows, and the lower middle what a wide one does). **No icon in a circle on a plain ground:** the owner turned that down on 28 December 2026 as looking machine-made. A new card gets a scene of its own: somebody doing the thing. The scripts that pose and draw them are with the other posters' in the design notes (`design-language/paint/cards`), outside this folder.

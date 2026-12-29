@@ -76,6 +76,8 @@ export class Renderer {
   private throwLine: THREE.Line | null = null; private throwRing: THREE.Mesh | null = null;
   cam = { x: 64, y: 64, z: 3, h: 16, shake: 0, yaw: -Math.PI / 2 };
   private recentreT = 0;
+  /** Coming down to the player at the start of a match: 1 is high above, 0 is where the camera belongs. It stays up while `aloft`. */
+  arrive = 0; aloft = false;
   private coverK = 0;
   /** Bracket drawn round the human player's locked target. */
   private lockMark!: THREE.Group;
@@ -173,6 +175,11 @@ export class Renderer {
     return true;
   }
 
+  /** Put the camera behind this place at once, with nothing left of where it was. */
+  snap(x: number, y: number, z: number, h: number) {
+    Object.assign(this.cam, { x, y, z, h: 12.8 * CAM_IN * this.tune.dist * (window.innerHeight < 520 ? 0.8 : 1), yaw: h, shake: 0 });
+    this.yawRate = this.lookX = this.lookY = this.tiltV = this.recentreT = 0;
+  }
   /** Swing the chase camera round behind the player straight away. */
   recentre() {
     this.recentreT = 0.35;
@@ -277,13 +284,16 @@ export class Renderer {
     this.cam.shake = Math.max(0, this.cam.shake - dt * 1.6);
     const sx = (Math.random() - 0.5) * this.cam.shake * this.tune.shake, sy = (Math.random() - 0.5) * this.cam.shake * this.tune.shake;
     {
-      const dist = this.cam.h * 1.15;
-      const fx = Math.cos(this.cam.yaw), fy = Math.sin(this.cam.yaw);
+      const base = this.cam.h * 1.15;
+      if (!this.aloft) this.arrive = Math.max(0, this.arrive - dt / 1.7);
+      // (quick at first and gently at the end, with a slight turn on the way down)
+      const up = this.arrive ** 2.6, yaw = this.cam.yaw + up * 0.45, dist = base * (1 + up * 1.9);
+      const fx = Math.cos(yaw), fy = Math.sin(yaw);
       // If a building stands between the camera and the player, swing up towards top-down
       // until the player is in view, and come back down once the lower angle has been clear a while.
       if (focus) {
         let want = TILTS[TILTS.length - 1];
-        for (const t of TILTS) if (this.sees(sim.world, focus.x, focus.y, focus.z, fx, fy, dist, t)) { want = t; break; }
+        for (const t of TILTS) if (this.sees(sim.world, focus.x, focus.y, focus.z, fx, fy, base, t)) { want = t; break; }
         // Up: as soon as the view is blocked, the aim goes to the angle that clears it. Down: only
         // once a lower angle has been clear for half a second, and then the aim drifts down steadily
         // rather than a notch at a time, so passing a row of houses does not pump the view.
@@ -299,7 +309,7 @@ export class Renderer {
         this.tiltV += (k * (this.tiltWant - this.tilt) - 2 * Math.sqrt(k) * this.tiltV) * step;
         this.tilt = Math.max(TILTS[TILTS.length - 1], Math.min(TILTS[0], this.tilt + this.tiltV * step));
         // how long the player's body has been out of sight at the angle the camera is actually at
-        this.hideT = focus.inCar || this.sees(sim.world, focus.x, focus.y, focus.z, fx, fy, dist, this.tilt) ? 0 : this.hideT + dt;
+        this.hideT = focus.inCar || this.sees(sim.world, focus.x, focus.y, focus.z, fx, fy, base, this.tilt) ? 0 : this.hideT + dt;
       }
       const tilt = this.tilt; // radians away from straight down
       // keep the player close to the middle of the screen, with only a slight bias to the

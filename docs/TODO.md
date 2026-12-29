@@ -35,6 +35,7 @@ Early, because what fails on a phone changes the art and the size of the city.
 - [ ] **Play it on your iPhone and an Android phone.** What is awkward, small, slow or hot. `you`
 - [ ] **Measure it.** Frames a second, loading time, memory and battery on each phone.
 - [ ] **Loading time.** Under five seconds on a phone; build less at the start, and show progress.
+- [ ] **New matches start slowly.** The match server unpacks the whole valley for each one: 2 to 20 seconds on this Mac. Keep one ready. Measure the live server too.
 - [ ] **Steady speed.** Thirty frames a second at least on the ordinary phone, sixty on the good one.
 - [ ] **Touch controls.** Sticks, aiming, driving, getting in and out, throwing: each tried with thumbs.
 - [ ] **Small screens.** Text and buttons readable; clear of the notch and the home bar.
@@ -106,7 +107,7 @@ One big city for the story. Each neighbourhood is also an arena with its own edg
 - [ ] **Difficulty.** Easy enough to finish, hard enough to care.
 - [ ] **Words checked,** in English, and in Nepali if we offer it. `you`
 
-## 7. Cards: Callbreak in Amaravati, 500 Rum in Salt City
+## 7. Cards: Marriage, Call Break and Gin, in both cities
 
 Stands apart from the rest, so it can be made at any time.
 
@@ -115,8 +116,8 @@ Stands apart from the rest, so it can be made at any time.
 - [ ] **Agree the rules** in the game plan. `you`
 - [ ] **A plain version,** you against one bot.
 - [ ] **Bots with character:** the hoarder, the fast finisher, the careful one.
-- [ ] **Three players,** and full games to 500.
-- [x] **The tables.** Cards, hands and card backs, laid out for both games; readable on a phone.
+- [ ] **As many players as each game wants:** Marriage up to five, Call Break four, Gin two.
+- [x] **The tables.** Cards, hands and card backs, laid out for all three games; readable on a phone.
 - [x] **On the home screen.**
 - [ ] **At tables in the story.**
 - [ ] **No betting of any kind,** not even pretend: it raises the age rating.

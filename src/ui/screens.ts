@@ -5,17 +5,31 @@ import './ui.css';
 import { Flavor, FLAVORS } from '../flavor';
 import { DEFAULTS, Scheme, Settings, save, settings } from '../settings';
 import { CALLS, TEAMS } from '../sim/defs';
-import { MODES, MODE_IDS, Mode } from '../sim/data/modes';
+import { MODES, Mode } from '../sim/data/modes';
 import type { Sim } from '../sim/sim';
 import type { LobbyState } from '../net/client';
 import { icon } from '../render/art/icons';
+import * as saves from '../saves';
 import { temple as templeMark, C, esc, fitTitles, Lettering, shape, title, weaveUrl } from './kit';
 import { manHat, manTopi } from './man';
-import { CardTable } from './table';
-import playRoad from './img/playk.webp'; import playAbove from './img/playk2.webp'; import playS from './img/plays.webp'; import cardsK from './img/cardsk.webp'; import cardsS from './img/cardss.webp';
-import practiceK from './img/practicek.webp'; import practiceS from './img/practices.webp'; import radioK from './img/radiok.webp'; import radioS from './img/radios.webp'; import story from './img/story.webp'; import temple from './img/temple.webp'; import patan from './img/patan.jpg';
+import { CardGame, CardTable } from './table';
+import playRoad from './img/playk.webp'; import cQuick from './img/c-quick.webp'; import playS from './img/plays.webp'; import cardsK from './img/cardsk.webp'; import cardsS from './img/cardss.webp';
+import practiceK from './img/practicek.webp'; import practiceS from './img/practices.webp'; import radioS from './img/radios.webp'; import story from './img/story.webp'; import temple from './img/temple.webp'; import patan from './img/patan.jpg';
+// (the cards: scenes posed with the game's own models. docs/INTERFACE.md says how they are made)
+import cDm from './img/c-dm.webp'; import cTdm from './img/c-tdm.webp'; import cCap from './img/c-cap.webp'; import cSurv from './img/c-surv.webp'; import cPoints from './img/c-points.webp'; import cTag from './img/c-tag.webp';
+import cRadios from './img/c-radios.webp'; import cMake from './img/c-make.webp'; import cJoin from './img/c-join.webp'; import cEasy from './img/c-easy.webp'; import cNormal from './img/c-normal.webp'; import cHard from './img/c-hard.webp'; import cNew from './img/c-newgame.webp'; import cLoad from './img/c-load.webp'; import cPashupati from './img/c-pashupati.webp'; import cTaxi from './img/c-taxi.webp'; import cMarriage from './img/c-marriage.webp'; import cCallBreak from './img/c-callbreak.webp'; import cGin from './img/c-gin.webp';
 
-export type Page = 'home' | 'story' | 'reel' | 'play' | 'practice' | 'friends' | 'lobby' | 'wait' | 'settings' | 'cards' | 'pause' | 'end';
+export type Page = 'home' | 'story' | 'load' | 'reel' | 'play' | 'practice' | 'level' | 'options' | 'friends' | 'lobby' | 'wait' | 'settings' | 'cards' | 'table' | 'pause' | 'end';
+/** The pages that are one wall: the city's name and the corners stay where they are, and only the cards on it fly off and on. */
+const WALLS = new Set<Page>(['home', 'play', 'practice', 'level', 'story', 'load', 'cards', 'friends']);
+/** Those that ask something: the question stands where the name was. */
+const ASKS = new Set<Page>(['practice', 'level']);
+/** How hard the bots are, as cards. */
+const SKILL_CARD = [cEasy, cNormal, cHard];
+/** The modes offered in practice. (Online, and with friends, there are all six.) */
+const PRACTICE: Mode[] = ['dm', 'tdm', 'cap', 'surv'];
+/** The pages that come and go in flight, and how far each is from the front screen: going deeper, things leave upwards and come from below; going back, the other way. */
+const DEPTH: Partial<Record<Page, number>> = { home: 0, play: 1, practice: 1, story: 1, cards: 1, options: 2, friends: 2, settings: 2, table: 2, load: 2, level: 2, reel: 3 };
 /** A match to be made for friends. */
 export interface Private { mode: Mode; length: number; seats: number; difficulty: number; cops: number; map: string; here: boolean }
 export interface Game {
@@ -31,39 +45,36 @@ export interface Game {
   hands(): 'keys' | 'pad' | 'thumbs';
   /** Whether a match can be run in this very page for friends to join. */
   canHost: boolean;
-  start(): void; resume(): void; leave(): void; look(): void; quick(): void; join(code: string): void; create(p: Private): void;
+  start(): void; resume(): void; /** Out of the match, to the front screen or another page. */ leave(to?: Page): void; /** Into an open match, in this mode if one is named. */ quick(mode?: Mode): void; join(code: string): void; create(p: Private): void;
   otherMap(id: string): void; land(f: Flavor): void;
   /** The settings that act on the picture and the sound have changed. */
   tune(): void;
 }
 
-/** Amaravati's Play poster: one of two for now, picked afresh each time the page is opened. */
-const playK = Math.random() < 0.5 ? playRoad : playAbove;
 const root = document.documentElement, LENGTHS: [number, string][] = [[0, 'Short'], [1, 'Medium'], [2, 'Long']], POLICE: [number, string][] = [[0, 'None'], [1, 'One star'], [2, 'Two'], [3, 'Three']], SKILL: [number, string][] = [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], ON_OFF: [boolean, string][] = [[false, 'Off'], [true, 'On']];
 const ord = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const colour = (c: number) => '#' + c.toString(16).padStart(6, '0');
-const MODE_PIC: Record<Mode, string> = { dm: 'skull', tdm: 'person', cap: 'flag', surv: 'health', points: 'star', tag: 'car' };
-const SHORT: Record<Mode, string> = { dm: 'Everybody for themselves.', tdm: 'Gold against Blue. You cannot hurt your own side.', cap: 'Two teams. Hold the zones A, B and C to score.', surv: 'One life a round. Last one alive takes it.', points: 'Everything scores. Wreck things in a row for more.', tag: 'Be IT for as long as you can.' };
+/** Each mode's card. */
+const MODE_CARD: Record<Mode, string> = { dm: cPoints, tdm: cTdm, cap: cCap, surv: cSurv, points: cDm, tag: cTag };
 const TABS = ['Controls', 'Picture', 'Sound', 'For everybody', 'How to play'];
 const TAB_KEYS: (keyof Settings)[][] = [['scheme', 'sens', 'autoTarget', 'assist'], ['quality', 'camTurn', 'camLean', 'camDist'], ['muted'], ['big', 'calm', 'shake', 'lefty'], []];
-const REELS = ['Home', 'Pashupati', 'What you owe', 'The taxi', 'The courtyards', 'Short'];
 const TALK: [boolean, string][] = [[false, 'Landed?'], [false, 'Brother. You landed 9 hours ago.'], [false, 'You have brought everything?'], [true, 'I was robbed'], [false, '…'], [false, 'That is not a thing that happened to you. That is a thing that happened to me.'], [false, 'Come. Wear shoes.']];
 const WHO = '<svg viewBox="-16 -22 32 32"><circle cy="-13" r="7" fill="#ffb020"/><path d="M-12 8Q-12-5 0-5Q12-5 12 8Z" fill="#ffb020"/></svg>';
 /** A plane seen from above, in one flat colour like the gear. */
 const PLANE = (turn: number) => `<svg class="plane" viewBox="-50 -50 100 100" aria-hidden="true"><path transform="rotate(${turn})" fill="#fbeccb" d="M0-46L8-34V-12L44 12V23L8 12V29L19 38V46L0 40L-19 46V38L-8 29V12L-44 23V12L-8-12V-34Z"/></svg>`;
+const ARROW = '<svg class="way-back" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M17-3.5H-5L3-12L-2-17L-18 0L-2 17L3 12L-5 3.5H17Z" fill="#fbeccb"/></svg>';
+const BIN = '<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13-10H13V-6H-13ZM-5-15H5V-10H-5ZM-10-3H10L8 16H-8Z" fill="#fbeccb"/></svg>';
 const GEAR = `<svg viewBox="-17 -17 34 34">${Array.from({ length: 8 }, (_, i) => `<rect x="-3.4" y="-15" width="6.8" height="8" fill="#fbeccb" transform="rotate(${i * 45})"/>`).join('')}<circle r="8" fill="none" stroke="#fbeccb" stroke-width="5.5"/></svg>`;
 
 export function makeScreens(host: HTMLElement, game: Game) {
   const ktm = game.flavor.id === 'kathmandu', other = FLAVORS.find(f => f !== game.flavor)!;
-  const sheet = document.createElement('div'), over = document.createElement('div'), note = document.createElement('div');
-  sheet.className = 'pages'; over.className = 'over'; note.className = 'note'; note.setAttribute('role', 'status');
-  host.classList.add(ktm ? 'k' : 's'); host.append(sheet, over, note);
+  const sheet = document.createElement('div'), over = document.createElement('div'), note = document.createElement('div'), saved = document.createElement('div');
+  sheet.className = 'pages'; over.className = 'over'; note.className = 'note'; note.setAttribute('role', 'status'); saved.className = 'saved'; saved.setAttribute('role', 'status');
+  host.classList.add(ktm ? 'k' : 's'); host.append(sheet, over, note, saved);
   host.style.setProperty('--w', weaveUrl());
-  let at: Page = 'home', from: Page = 'home', tab = 0, table: CardTable | null = null, showing = 0, noteT = 0;
+  let at: Page = 'home', from: Page = 'home', tab = 0, table: CardTable | null = null, showing = 0, noteT = 0, savedT = 0;
   let waiting = { text: '', stop: null as null | (() => void) };
-  /** Practice with nobody after you, for looking round the city. */
-  let alone = false;
   const priv: Private = { mode: 'dm', length: 1, seats: 8, difficulty: 1, cops: 2, map: '', here: false };
   const pics = new Map<string, string>(), pic = (n: string) => { let u = pics.get(n); if (!u) pics.set(n, (u = icon(n, 128, '', true).toDataURL())); return `<img src="${u}" alt="">`; };
   const calm = () => settings.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -78,7 +89,27 @@ export function makeScreens(host: HTMLElement, game: Game) {
   const back = (to: Page, w = 'Back') => `<button class="b back" data-go="${to}">${w}</button>`;
   const ground = '<div class="bg ground"></div>';
   /** A poster on the wall: a picture with its name printed under it. */
-  const poster = (what: string, img: string, n: string, word: string, cls = '') => `<button class="poster ${cls}" ${what} aria-label="${word}"><img src="${img}" alt=""><span>${word}${ktm ? `<i>${n}</i>` : ''}</span></button>`;
+  const poster = (what: string, img: string, n: string, word: string, cls = '') => `<button class="poster ${cls}" ${what} aria-label="${word}"><img src="${img}" alt=""><span>${word}${ktm && n ? `<i>${n}</i>` : ''}</span></button>`;
+  /** A save as a poster: the place it is in, what it is called, and a word on the right. */
+  const savePoster = (what: string, s: saves.Save, word: string, note: string) => `<button class="poster save" ${what} aria-label="${word}, ${note}"><img src="${[cPashupati, patan][s.part] ?? cTaxi}" alt=""><span>${word}<i>${note}</i></span></button>`;
+  /** The slot being played, and whether a slot is being picked for a new game. */
+  let now: { slot: number } | null = null, making = false;
+  /** Put away how far the story has got, with a small word in the corner. */
+  const keepStory = (slot: number, part: number) => { const ok = saves.store(slot, part); saved.textContent = ok ? 'Saved' : 'Could not save'; saved.classList.add('on'); clearTimeout(savedT); savedT = window.setTimeout(() => saved.classList.remove('on'), 1600); };
+  /** Play a slot from where it is. */
+  const playSlot = (slot: number) => { const s = saves.load(slot); if (!s) return go('story'); now = { slot }; making = false; if (s.part >= saves.MADE) tell(`${saves.PARTS[s.part] ?? 'The rest'} is not made yet`); else go('reel'); };
+  const begin = (slot: number) => { saves.wipe(slot); keepStory(slot, 0); playSlot(slot); };
+  const modePoster = (what: string, m: Mode, off = false) => poster(what, MODE_CARD[m], '', MODES[m].name, off ? 'off' : '');
+  /** A page that is a wall: the name and the corners, and whatever hangs on it. Away from the front screen the corner leads back. */
+  const wall = (cls: string, posters: string, home = false, to: Page = 'home'): [string, string] => ['home', `<div class="wash"></div>
+      <div class="name">${ktm ? amaravati() : shape() === 'tall' ? big('Salt City', 78, { tall: 1 }) : big('Salt', 112, { side: 0.5 }) + big('City', 112, { face: C.dust, side: 0.5 })}</div>
+      <div class="wall ${cls}">${posters}</div>
+      ${home ? `<button class="hop" data-do="hop">${PLANE(ktm ? 90 : 45)}<span>${ktm ? 'Fly' : 'Go'} to ${other.name}</span></button>` : `<button class="hop ret" data-go="${to}">${ARROW}<span>Back</span></button>`}<button class="gear" data-go="settings" aria-label="Settings">${GEAR}</button>`];
+
+  /** A page that asks: the question where the city's name was, and its answers as cards. */
+  const asks = (q: [string, string], cls: string, posters: string, to: Page): [string, string] => { const max = shape() === 'side' ? 16 : 23.5, o = { side: 0.55, max };
+    return ['home', `<div class="wash"></div><div class="question">${shape() === 'tall' ? big(q.join(' '), 86, { tall: 0.62 }) : big(q[0], 100, o) + big(q[1], 100, o)}</div><div class="wall ${cls}">${posters}</div>
+      <button class="hop ret" data-go="${to}">${ARROW}<span>Back</span></button><button class="gear" data-go="settings" aria-label="Settings">${GEAR}</button><button class="more" data-go="options">Options</button>`]; };
 
   // Choices on a page. Each remembers how to read and to set its own value, so a button says only which one it is.
   let sets: ((i: number) => void)[] = [];
@@ -91,48 +122,45 @@ export function makeScreens(host: HTMLElement, game: Game) {
   function applySettings() { root.classList.toggle('calm', settings.calm); document.body.classList.toggle('big', settings.big); document.body.classList.toggle('lefty', settings.lefty); }
   applySettings();
 
-  const modeCards = (get: () => Mode, set: (m: Mode) => void) => { const k = sets.push(i => set(MODE_IDS[i])) - 1; return `<div class="games">${MODE_IDS.map((m, i) => `<button class="game" aria-pressed="${get() === m}" data-set="${k}:${i}">${pic(MODE_PIC[m])}<b>${MODES[m].name}</b></button>`).join('')}</div><p class="dim">${SHORT[get()]}</p>`; };
-  /** While something is fetched or found: the game's name, a moving line, and only when it can be stopped a word and a button. */
-  const loader = () => `<div class="mid">${ktm ? title('AMARAVATI', 92, { side: 0.5, tall: 0.6 }) : big('Salt City', 92, { side: 0.5, tall: 0.6 })}<div class="bar"><i></i></div>${waiting.text ? `<span>${esc(waiting.text)}</span>` : ''}${waiting.stop ? '<button class="b" data-do="stop">Stop</button>' : ''}</div>`;
+  /** While something is fetched or found: one quiet word, and a way out if there is one. */
+  const loader = () => `<div class="quiet"><span role="status">${esc(waiting.text || 'Loading')}</span>${waiting.stop ? '<button class="b" data-do="stop">Stop</button>' : ''}</div>`;
 
   // ---------------------------------------------------------------- the pages
   const pages: Record<Page, () => [cls: string, html: string]> = {
-    home: () => ['home', `<div class="wash"></div>
-      <div class="name">${ktm ? amaravati() : shape() === 'tall' ? big('Salt City', 78, { tall: 1 }) : big('Salt', 112, { side: 0.5 }) + big('City', 112, { face: C.dust, side: 0.5 })}</div>
-      <div class="wall">${poster('data-go="play"', ktm ? playK : playS, 'खेल', 'Play', 'lead')}${ktm ? poster('data-go="story"', story, 'कथा', 'Story') : ''}${poster('data-go="cards"', ktm ? cardsK : cardsS, 'तास', 'Cards', ktm ? '' : 'wide')}${poster('data-go="practice"', ktm ? practiceK : practiceS, 'अभ्यास', 'Practice', 'wide')}</div>
-      <button class="hop" data-do="hop">${PLANE(ktm ? 90 : 45)}<span>${ktm ? 'Fly' : 'Go'} to ${other.name}</span></button><button class="gear" data-go="settings" aria-label="Settings">${GEAR}</button>`],
+    home: () => wall(ktm ? '' : 'three-up', `${poster('data-go="play"', ktm ? playRoad : playS, 'अनलाइन', 'Online', 'lead')}${ktm ? poster('data-go="story"', story, 'कथा', 'Story') : ''}${poster('data-go="cards"', ktm ? cardsK : cardsS, 'तास', 'Cards', ktm ? '' : 'wide')}${poster('data-go="practice"', ktm ? practiceK : practiceS, 'अभ्यास', 'Practice', 'wide')}`, true),
+    // Always the same three cards in the same places. With nothing saved, the two that need a save are dim.
     story() {
-      const reel = (i: number) => `<svg viewBox="-30 -30 60 60"><circle r="27" fill="${i ? '#6a574b' : C.marigold}" stroke="#1d120c" stroke-width="3"/>${[0, 72, 144, 216, 288].map(a => `<circle cx="${Math.sin(a * Math.PI / 180) * 15}" cy="${-Math.cos(a * Math.PI / 180) * 15}" r="5.6" fill="#1d120c"/>`).join('')}<circle r="6.5" fill="#fbeccb"/><text y="4" font-size="10" font-weight="800" text-anchor="middle" fill="#1d120c">${i + 1}</text></svg>`;
-      return ['', `${ground}<img class="sidepic" src="${story}" alt="">${head('कथा', 'Story')}${back('home')}<div class="in half"><button class="b main" data-go="reel">See how it opens</button><p class="dim">The story is being written.</p>
-        <ul class="reels">${REELS.map((s, i) => `<li>${reel(i)}<span><b>${i < 2 ? s : 'Not seen yet'}</b></span></li>`).join('')}</ul></div>`];
+      const none = !saves.all().length, to = (v: string) => (none ? 'data-do="nosave" aria-disabled="true"' : v), cls = none ? 'off' : '';
+      return wall('three', `${poster('data-do="newgame"', cNew, '', 'New game')}${poster(to('data-do="carry"'), story, '', 'Continue', cls)}${poster(to('data-go="load"'), cLoad, '', 'Load', cls)}`);
     },
-    reel: () => ['', `<div class="bg" style="background:${C.sindoor}"></div><svg class="still" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice"><circle cx="640" cy="330" r="250" fill="#ffb020" stroke="#fbeccb" stroke-width="7"/><image href="${temple}" x="318" y="66" width="644" height="644"/><rect y="578" width="1280" height="142" fill="#7d2114"/></svg><div class="reeltitle">${nepali('पहिलो रिल', 60)}${title('PASHUPATI', 130, { side: 0.5, tall: 0.44 })}</div><button class="b back" data-go="story">Skip</button>`],
+    // The three slots, always all three. With none free, a new game asks here which is to make way for it
+    load: () => wall('three', Array.from({ length: saves.SLOTS }, (_, slot) => { const save = saves.load(slot); return !save ? '<div class="poster blank"><b>Empty</b></div>' : `<div class="slot">${savePoster(`data-do="${making ? 'over' : 'open'}:${slot}"`, save, saves.PARTS[save.part], saves.ago(save.when))}${making ? '' : `<button class="bin" data-do="bin:${slot}" aria-label="Delete the save in ${saves.PARTS[save.part]}">${BIN}</button>`}</div>`; }).join(''), false, 'story'),
     play() {
-      const off = game.online() === false, side = off ? 'No connection' : '';
-      const ticket = (what: string, word: string, o: { lead?: boolean; off?: boolean; side?: string } = {}) => `<button class="tick ${o.lead ? 'lead' : ''} ${o.off ? 'off' : ''}" ${o.off ? 'data-do="nonet" aria-disabled="true"' : what}><b>${word}</b>${o.side ? `<em>${o.side}</em>` : ''}</button>`;
-      return ['', `${ground}<img class="sidepic" src="${ktm ? playK : playS}" alt="">${head('खेल', 'Play')}${back('home')}<div class="in half">${ticket('data-do="quick"', 'Random match', { lead: !off, off, side })}${ticket('data-go="friends"', 'With friends', { off, side })}</div>`];
+      const off = game.online() === false, to = (v: string) => (off ? 'data-do="nonet" aria-disabled="true"' : v), cls = off ? 'off' : '';
+      return wall('duo', `${poster(to('data-do="quick"'), ktm ? cQuick : playS, '', 'Quick match', cls)}${poster(to('data-go="friends"'), ktm ? cRadios : radioS, '', 'With friends', cls)}`);
     },
-    practice() {
+    practice: () => asks(['Which', 'mode?'], 'four', PRACTICE.map(m => modePoster(`data-do="try:${m}"`, m)).join(''), 'home'),
+    level: () => asks(['Which', 'level?'], 'three', SKILL.map(([n, word]) => poster(`data-do="level:${n}"`, SKILL_CARD[n], '', word)).join(''), 'practice'),
+    cards: () => wall('three', `${poster('data-do="deal:Marriage"', cMarriage, 'म्यारिज', 'Marriage')}${poster('data-do="deal:Call Break"', cCallBreak, 'कलब्रेक', 'Call Break')}${poster('data-do="deal:Gin"', cGin, 'जिन', 'Gin')}`),
+    // (the opening: a title, and then the phone. Each is saved as it is reached)
+    reel: () => (now && saves.load(now.slot)?.part !== 0) ? ['', '<div class="bg ground"></div>'] : ['fade', `<div class="bg" style="background:${C.sindoor}"></div><svg class="still" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice"><circle cx="640" cy="330" r="250" fill="#ffb020" stroke="#fbeccb" stroke-width="7"/><image href="${temple}" x="318" y="66" width="644" height="644"/><rect y="578" width="1280" height="142" fill="#7d2114"/></svg><div class="reeltitle">${nepali('पहिलो रिल', 60)}${title('PASHUPATI', 130, { side: 0.5, tall: 0.44 })}</div><button class="b back" data-do="skip">Skip</button>`],
+    options() {
       const s = settings, maps = game.maps();
-      return ['', `${ground}${head('', 'Practice', 80)}${back('home')}<div class="in high">${modeCards(() => s.mode, m => { s.mode = m; save(); })}
-        <button class="b main start" data-do="start">Start</button>
-        <div class="sheet opts">${maps.length > 1 ? row('Where', pick(maps.map(m => [m.id, m.title]), () => s.map, game.otherMap)) : ''}${row('How many bots', mine([1, 2, 3, 4, 5, 6, 7].map(n => [n, String(n)]), () => s.bots, v => (s.bots = v)))}${row('The bots are', mine(SKILL, () => s.difficulty, v => (s.difficulty = v)))}${row('They', pick<'fight' | 'still' | 'away'>([['fight', 'Fight back'], ['still', 'Stand still'], ['away', 'Leave you alone']], () => (alone ? 'away' : s.still ? 'still' : 'fight'), v => { alone = v === 'away'; s.still = v === 'still'; save(); }))}${row('Police', mine(POLICE, () => s.cops, v => (s.cops = v)))}${row('Streets', mine([[false, 'Busy'], [true, 'Empty']], () => s.quiet, v => (s.quiet = v)))}${row('Match', mine(LENGTHS, () => s.length, v => (s.length = v)))}</div></div>`];
+      return ['', `${ground}${head('', 'Options', 80)}<button class="b back" data-do="back">Back</button><div class="in high">
+        <div class="sheet opts">${maps.length > 1 ? row('Where', pick(maps.map(m => [m.id, m.title]), () => s.map, game.otherMap)) : ''}${row('How many bots', mine([1, 2, 3, 4, 5, 6, 7].map(n => [n, String(n)]), () => s.bots, v => (s.bots = v)))}${row('They', mine([[false, 'Fight back'], [true, 'Stand still']], () => s.still, v => (s.still = v)))}${row('Police', mine(POLICE, () => s.cops, v => (s.cops = v)))}${row('Streets', mine([[false, 'Busy'], [true, 'Empty']], () => s.quiet, v => (s.quiet = v)))}${row('Match', mine(LENGTHS, () => s.length, v => (s.length = v)))}</div></div>`];
     },
-    friends() {
-      if (!priv.map) priv.map = game.mapId();
-      const maps = game.maps(), p = priv;
-      return ['', `${ground}<img class="radios" src="${ktm ? radioK : radioS}" alt="">${head('', 'Friends', 80)}${back('play')}<div class="in high"><div class="two">
-        <div class="tick"><b>I have a code</b><button class="b" data-do="code">Type it</button></div>
-        <div class="tick lead"><b>Make a match</b><button class="b main" data-do="create">Make it</button></div></div>
-        ${modeCards(() => p.mode, m => (p.mode = m))}<div class="sheet opts">${maps.length > 1 ? row('Where', pick(maps.map(m => [m.id, m.title]), () => p.map, v => (p.map = v))) : ''}${row('Seats', pick([2, 3, 4, 6, 8].map(n => [n, String(n)]), () => p.seats, v => (p.seats = v)))}${row('The bots are', pick(SKILL, () => p.difficulty, v => (p.difficulty = v)))}${row('Police', pick(POLICE, () => p.cops, v => (p.cops = v)))}${row('Match', pick(LENGTHS, () => p.length, v => (p.length = v)))}${game.canHost ? row('Runs on', pick([[false, 'Our servers'], [true, 'This computer']], () => p.here, v => { p.here = v; if (v) p.map = game.mapId(); }), p.here ? 'It ends if you close this tab, and some networks will not let friends through.' : '') : ''}</div></div>`];
-    },
+    friends: () => wall('duo', `${poster('data-do="create"', cMake, '', 'Make a match')}${poster('data-do="code"', cJoin, '', 'Join a match')}`, false, 'play'),
+    // The room a match for friends waits in, and where it is made up: everything about it on one page, which the host may change while
+    // people arrive and the others watch change.
     lobby() {
-      const net = game.net()!, lb = net.lobby!, boss = lb.host === net.seat, st = lb.settings, change = (o: object) => net.admin({ settings: { ...st, ...o } });
-      return ['', `${ground}${head('', 'Waiting for friends', 70)}<button class="b back" data-do="leave">Leave</button><div class="in high">
-        <div class="two"><div class="tick lead"><b class="code">${esc(net.code.toUpperCase())}</b><button class="b paper" data-do="copy">Copy the link</button></div>
-        <div class="wayin">${boss ? '<button class="b main" data-do="begin">Start the match</button>' : '<p class="gold">The host starts the match.</p>'}</div></div>
-        <div class="two"><div class="sheet cast"><h3>Seats</h3>${lb.seats.map((s, i) => `<div class="man ${i === net.seat ? 'me' : ''}"><i style="background:${colour(s.color)}"></i><b>${esc(s.name)}</b><span>${s.bot ? 'bot' : i === lb.host ? 'host' : s.ping + ' ms'}</span>${boss && !s.bot && i !== net.seat ? `<button class="b" data-do="kick:${i}">Remove</button>` : ''}</div>`).join('')}</div>
-        ${boss ? `<div class="sheet opts">${row('Game', pick(MODE_IDS.map(m => [m, MODES[m].name]), () => st.mode as Mode, v => change({ mode: v })))}${row('Match', pick(LENGTHS, () => st.length, v => change({ length: v })))}${row('Police', pick(POLICE, () => st.cops, v => change({ cops: v })))}</div>` : ''}</div></div>`];
+      const net = game.net()!, lb = net.lobby!, boss = lb.host === net.seat, st = lb.settings, alone = lb.seats.filter(p => !p.bot).length < 2, maps = game.maps();
+      const change = (o: Partial<Private>) => { Object.assign(priv, st, o); net.admin({ settings: { ...st, ...o } }); };
+      const dial = <T,>(label: string, vals: [T, string][], now: T, set: (v: T) => void) => `<div class="dial"><b>${label}</b><div>${boss ? pick(vals, () => now, set) : `<em>${vals.find(v => v[0] === now)?.[1] ?? ''}</em>`}</div></div>`;
+      return ['', `${ground}<div class="room">
+        <div class="call-in"><b>${esc(net.code.toUpperCase())}</b><button class="b" data-do="copy">Copy link</button></div><button class="b out" data-do="leave">Leave</button>
+        <div class="dials">${dial('Mode', PRACTICE.map(m => [m, MODES[m].name] as [Mode, string]), st.mode as Mode, v => change({ mode: v }))}${maps.length > 1 ? dial('Where', maps.map(m => [m.id, m.title] as [string, string]), st.map as string, v => change({ map: v })) : ''}${dial('Bots', SKILL, st.difficulty as number, v => change({ difficulty: v }))}${dial('Police', POLICE, st.cops as number, v => change({ cops: v }))}${dial('Length', LENGTHS, st.length as number, v => change({ length: v }))}${dial('Seats', [2, 3, 4, 6, 8].map(n => [n, String(n)] as [number, string]), st.seats as number, v => change({ seats: v }))}${boss && alone && game.canHost ? dial('Runs on', [[false, 'Our servers'], [true, 'This computer']], priv.here, v => { if (v === priv.here) return; Object.assign(priv, st, { here: v }); if (v) priv.map = game.mapId(); game.create(priv); }) : ''}</div>
+        <div class="who">${lb.seats.map((p, i) => `<div class="${p.bot ? 'bot' : ''}"><i style="background:${colour(p.color)}"></i><b>${esc(p.name)}</b>${boss && !p.bot && i !== net.seat ? `<button class="b" data-do="kick:${i}">Remove</button>` : `<span>${p.bot ? 'bot' : i === lb.host ? 'host' : ''}</span>`}</div>`).join('')}</div>
+        ${boss ? '<button class="b main begin" data-do="begin">Start</button>' : '<p class="begin">Waiting for the host</p>'}</div>`];
     },
     wait: () => ['loader', loader()],
     settings() {
@@ -146,7 +174,7 @@ export function makeScreens(host: HTMLElement, game: Game) {
       ];
       return ['', `${ground}${head('', 'Settings', 80)}<button class="b back" data-do="back">Back</button><div class="in high"><div class="set"><nav>${TABS.map((w, i) => `<button class="b" aria-pressed="${tab === i}" data-do="tab:${i}">${w}</button>`).join('')}</nav><div class="sheet">${body[tab]()}${TAB_KEYS[tab].length ? '<button class="b again" data-do="reset">Put these back as they were</button>' : ''}</div></div></div>`];
     },
-    cards() { table ??= new CardTable(game.flavor.cards); return [`table ${game.flavor.cards === 'Callbreak' ? 'call' : 'rum'}`, table.html()]; },
+    table() { table ??= new CardTable('Marriage'); return [`table ${table.game === 'Call Break' ? 'call' : 'rum'}`, table.html()]; },
     pause() {
       const sim = game.sim(), net = game.net(), me = sim.players[sim.human], cfg = sim.cfg, looking = cfg.safe, live = !!net;
       const order = [...sim.players].sort((a, b) => sim.score(b) - sim.score(a)), goal = { dm: cfg.fragLimit, tdm: cfg.fragLimit, cap: cfg.capLimit, surv: cfg.roundLimit, points: cfg.pointLimit, tag: cfg.tagLimit }[cfg.mode];
@@ -186,20 +214,75 @@ export function makeScreens(host: HTMLElement, game: Game) {
   /** Something on the page that can be pressed, by what it does: to find it again when the page has been drawn afresh. */
   const mark = (e: Element | null) => { const d = (e as HTMLElement | null)?.dataset; return !d ? '' : d.go ? `[data-go="${d.go}"]` : d.do ? `[data-do="${d.do}"]` : d.set ? `[data-set="${d.set}"]` : d.slide ? `[data-slide="${d.slide}"]` : ''; };
   function draw(fresh: boolean) {
+    if (leaving) return; // (the next page is on its way, and will be drawn as things are then)
     const m = mark(document.activeElement), was = sheet.querySelector('.in')?.scrollTop ?? 0, rolled = sheet.querySelector('.roll')?.scrollTop ?? 0, had = sheet.contains(document.activeElement);
     for (const k of ['side', 'tall'] as const) root.classList.toggle(k, shape() === k);
     sets = []; slides = [];
     const [cls, html] = pages[at]();
-    sheet.innerHTML = `<div class="scr ${cls} ${fresh ? 'cut' : ''}">${html}</div>`;
-    host.classList.toggle('through', at === 'home' || at === 'pause');
+    sheet.innerHTML = `<div class="scr ${cls} ${fresh && !(at in DEPTH) ? 'cut' : ''}">${html}</div>`;
+    host.classList.toggle('through', WALLS.has(at) || at === 'pause');
     fitTitles(sheet);
     if (!fresh) { const i = sheet.querySelector('.in'), r = sheet.querySelector('.roll'); if (i) i.scrollTop = was; if (r) r.scrollTop = rolled; if (had && m) sheet.querySelector<HTMLElement>(m)?.focus({ preventScroll: true }); }
     else if (root.classList.contains('keys')) first(sheet)?.focus({ preventScroll: true });
   }
   const first = (box: HTMLElement) => box.querySelector<HTMLElement>('button.poster.lead, button.b.main, button.tick.lead, button.game[aria-pressed="true"]') ?? box.querySelector<HTMLElement>('button');
+  // ---- in flight. Nothing is pressed while cards are leaving, and nothing is drawn afresh under them while they land.
+  let leaving = false, landed = 0, debut = true, /** The next page is waiting for this one to have gone. */ due = false;
+  /** What moves on the page that is up: on a wall only its cards, unless the wall itself is being left or put up. */
+  const movers = (only: boolean) => { const scr = sheet.firstElementChild; return !scr ? [] : [...scr.querySelectorAll<HTMLElement>(only ? '.wall > *' : '.wall > *, .name, .question, .gear, .hop, .more, :scope > .head, :scope > .back, :scope > .in, :scope > .radios, :scope > .top, :scope > .zone, :scope > .seat, :scope > .calls, :scope > .acts')]; };
+  const still = (e: HTMLElement) => e.matches('.name, .question, .gear, .hop, .more');
+  /** A page with no cards on it goes and comes by fading. */
+  const dim = () => { sheet.firstElementChild?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' }); return 150; };
+  const lift = () => { sheet.firstElementChild?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' }); };
+  /** Cards leave: up when going deeper, down when going back, each with a little turn. How long it takes, in ms. */
+  function flyOut(way: number, only: boolean): number {
+    const all = movers(only);
+    if (!all.length) return dim();
+    if (!only) sheet.querySelectorAll('.scr > .bg').forEach(e => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }));
+    all.forEach((e, i) => { if (still(e)) e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }); else e.animate([{ translate: '0 0', rotate: '0deg' }, { translate: `0 ${-115 * way}vh`, rotate: `${(i % 2 ? 1 : -1) * (e.matches('.poster, .cd') ? 9 : 0)}deg` }], { duration: 150, delay: i * 12, easing: 'cubic-bezier(.55, 0, .9, .4)', fill: 'forwards' }); });
+    return 150 + all.length * 12;
+  }
+  /** Cards arrive and settle: from below or above, or for the first time of all from the right, with the city's name from the left. */
+  function flyIn(way: number, only: boolean, first = false) {
+    const all = movers(only); let k = 0;
+    if (!all.length) return lift();
+    if (!only) sheet.querySelectorAll('.scr > .bg').forEach(e => e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }));
+    for (const e of all) {
+      if (still(e) && !(first && e.matches('.name'))) { e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: first ? 250 : 40, fill: 'backwards' }); continue; }
+      const card = e.matches('.poster'), from = !first ? `0 ${115 * way}vh` : e.matches('.name') ? '-60vw 0' : '90vw 0', turn = card ? (k % 2 ? -1 : 1) * 12 : 0;
+      e.animate([{ translate: from, rotate: `${turn}deg` }, { translate: '0 0', rotate: '0deg' }], { duration: first ? 380 : 280, delay: k * (first ? 45 : 20), easing: 'cubic-bezier(.16, .9, .25, 1)', fill: 'backwards' }); k++;
+    }
+    if (first) sheet.querySelector('.wash')?.animate([{ backgroundColor: '#0f0b09' }, { backgroundColor: '#0f0b0900' }], { duration: 900, easing: 'ease-out' });
+    landed = performance.now() + (first ? 380 + k * 45 : 280 + k * 20);
+  }
+  // ---- into a match: the cards leave, the screen goes dark, and it stays dark until the match behind it is ready to be seen.
+  /** An animation over, or its time up: nothing here waits for ever on one the browser has put to sleep. */
+  const ended = (a: Animation, ms: number) => Promise.race([a.finished.catch(() => {}), new Promise(f => setTimeout(f, ms + 250))]);
+  let curtain: HTMLElement | null = null;
+  /** The page leaves and the screen fades out. Done when nothing shows. */
+  async function cover() {
+    const wait = WALLS.has(at) && !calm() ? flyOut(1, false) * 0.6 : 0, c = document.createElement('div'); c.className = 'curtain'; leaving = true;
+    curtain?.remove(); curtain = c; due = false; showing++; document.body.append(c);
+    await ended(c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: wait, easing: 'ease-out', fill: 'backwards' }), 300 + wait);
+  }
+  /** And let the match be seen. */
+  function uncover() {
+    const c = curtain; curtain = null; leaving = false; if (!c) return;
+    void ended(c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-in-out', fill: 'forwards' }), 500).then(() => c.remove());
+  }
+  /** A question over the page leaves as softly as it came. */
+  function shut(box = over.firstElementChild) { if (!box || box.classList.contains('going')) return; box.classList.add('going'); setTimeout(() => box.remove(), calm() ? 0 : 170); }
   function go(p: Page) {
-    if (p === 'settings' && at !== 'settings') from = at;
-    over.innerHTML = ''; const fresh = at !== p || host.classList.contains('hidden') || !sheet.firstChild; at = p; showing++; host.classList.remove('hidden'); draw(fresh);
+    if ((p === 'settings' || p === 'options') && at !== p) from = at;
+    shut();
+    if (due) { at = p; return; } // (it is on its way out already: this is the one that comes instead)
+    const was = at, up = !host.classList.contains('hidden') && !!sheet.firstChild, fresh = was !== p || !up || leaving, fly = fresh && p in DEPTH && !calm(), only = WALLS.has(was) && WALLS.has(p) && ASKS.has(was) === ASKS.has(p), way = (DEPTH[p] ?? 0) >= (DEPTH[was] ?? 0) ? 1 : -1;
+    at = p; const mine = ++showing; host.classList.remove('hidden');
+    if (fresh && up && !leaving && !calm()) {
+      const ms = was in DEPTH ? flyOut(way, only) : dim(); leaving = due = true;
+      setTimeout(() => { if (showing !== mine) return; leaving = due = false; draw(true); if (at in DEPTH) flyIn(way, only && WALLS.has(at)); else lift(); if (at === 'reel') void playReel(); }, ms); return;
+    }
+    leaving = false; draw(fresh); if (fly) { flyIn(1, false, debut); debut = false; }
     if (p === 'reel') void playReel();
   }
   const tell = (s: string) => { note.textContent = s; note.classList.add('on'); clearTimeout(noteT); noteT = window.setTimeout(() => note.classList.remove('on'), 5000); };
@@ -213,15 +296,16 @@ export function makeScreens(host: HTMLElement, game: Game) {
     const i = over.querySelector('input')!; asked = () => f(i.value.trim()); i.focus(); i.select();
     i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); answer(true); } if (e.key === 'Escape') answer(false); };
   }
-  let asked: (() => void) | null = null;
-  const answer = (yes: boolean) => { const f = asked; asked = null; if (yes) f?.(); over.innerHTML = ''; if (root.classList.contains('keys')) first(sheet)?.focus({ preventScroll: true }); };
+  let asked: (() => void) | null = null, ready = false;
+  const answer = (yes: boolean) => { const f = asked; asked = null; const box = over.firstElementChild; if (yes) f?.(); shut(box); if (root.classList.contains('keys')) first(sheet)?.focus({ preventScroll: true }); };
 
   // ---- the page that moves by itself. It stops if another page has been put up since.
   const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
   async function playReel() {
     const mine2 = showing, still = async (ms: number) => { await wait(ms); return showing === mine2; };
-    if (!(await still(2400))) return;
-    sheet.innerHTML = `<div class="scr chat"><img class="bg" src="${patan}" alt=""><div class="phone" aria-live="polite"></div><button class="b back" data-go="story">Skip</button></div>`;
+    const slot = now?.slot ?? 0;
+    if (saves.load(slot)?.part === 0) { if (!(await still(2400))) return; keepStory(slot, 1); }
+    sheet.innerHTML = `<div class="scr chat fade"><img class="bg" src="${patan}" alt=""><div class="phone" aria-live="polite"></div><button class="b back" data-do="skip">Skip</button></div>`;
     const phone = sheet.querySelector('.phone')!;
     if (root.classList.contains('keys')) sheet.querySelector('button')!.focus();
     for (const [me, words] of TALK) {
@@ -231,7 +315,7 @@ export function makeScreens(host: HTMLElement, game: Game) {
       p.textContent = words;
       if (!(await still(700 + words.length * 22))) return;
     }
-    if (await still(1800)) go('story');
+    if (await still(1800)) { keepStory(slot, 2); go('story'); }
   }
 
   // ---------------------------------------------------------------- what is pressed, by mouse, thumb, keys or controller
@@ -239,21 +323,29 @@ export function makeScreens(host: HTMLElement, game: Game) {
   const acts: Record<string, (v: string) => void> = {
     // (in Amaravati the little plane flies off to the right first)
     hop: () => { const b = sheet.querySelector('.hop'); if (!ktm || calm() || !b) return game.land(other); if (b.classList.contains('away')) return; b.classList.add('away'); setTimeout(() => game.land(other), 650); },
-    quick: () => game.quick(), nonet: () => tell('No connection'), start: () => (alone && at === 'practice' ? game.look() : game.start()), resume: () => game.resume(), look: () => game.look(), leave: () => game.leave(),
-    askleave: () => (game.sim().cfg.safe ? game.leave() : ask('Leave the match?', 'Your score so far is lost.', 'Leave', 'Stay', game.leave)),
-    change: () => { game.leave(); go('practice'); }, stop: () => waiting.stop?.(),
-    create: () => game.create(priv), begin: () => game.net()?.admin({ start: true }), rematch: () => game.net()?.admin({ rematch: true }), kick: v => game.net()?.admin({ kick: Number(v) }),
+    quick: () => game.quick(), // (practice asks two things, and begins)
+    try: m => { settings.mode = m as Mode; save(); go('level'); }, level: n => { settings.difficulty = Number(n); save(); game.start(); }, deal: g => { table = new CardTable(g as CardGame); go('table'); }, nonet: () => tell('No connection'), start: () => game.start(), resume: () => game.resume(), leave: () => game.leave(),
+    askleave: () => (game.sim().cfg.safe ? game.leave() : ask('Leave the match?', 'Your score so far is lost.', 'Leave', 'Stay', () => game.leave())),
+    change: () => game.leave('practice'), stop: () => waiting.stop?.(),
+    create: () => { if (!priv.map) priv.map = game.mapId(); game.create(priv); },
+    begin: () => game.net()?.admin({ start: true }), rematch: () => game.net()?.admin({ rematch: true }), kick: v => game.net()?.admin({ kick: Number(v) }),
     copy: () => { const u = link(); (navigator.clipboard?.writeText(u) ?? Promise.reject()).then(() => tell('Copied. Send it to your friends.'), () => type('Copy this link', u, 400, 'Done', () => {})); },
     code: () => type('What is the code?', '', 8, 'Go in', s => { if (s) game.join(s.toLowerCase()); }),
     name: () => type('What should people call you?', settings.name === 'You' ? '' : settings.name, 12, 'That’s me', s => { settings.name = s.replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 12) || 'You'; save(); draw(false); }),
+    // the story
+    nosave: () => tell('Nothing is saved yet'),
+    carry: () => { const s = saves.latest(); if (s) playSlot(s.slot); },
+    newgame: () => { const f = saves.free(); if (f >= 0) return begin(f); making = true; go('load'); tell('All three are full. Pick one to replace.'); },
+    open: v => playSlot(Number(v)), over: v => ask('Begin again here?', 'What is saved in it is lost.', 'Begin', 'Keep it', () => begin(Number(v))),
+    bin: v => ask('Delete this save?', 'It cannot be brought back.', 'Delete', 'Keep it', () => { saves.wipe(Number(v)); if (saves.all().length) draw(false); else go('story'); }),
+    skip: () => { const slot = now?.slot ?? 0, part = (saves.load(slot)?.part ?? 0) + 1; keepStory(slot, part); if (part < saves.MADE) { showing++; void playReel(); } else go('story'); },
     tab: v => { tab = Number(v); draw(false); }, back: () => go(from), reset: () => { for (const k of TAB_KEYS[tab]) (settings as unknown as Record<string, unknown>)[k] = DEFAULTS[k]; keep(); draw(false); },
     lift: c => { table?.lift(c); draw(false); }, sort: by => { table?.sort(by as 'suit' | 'number'); draw(false); },
     yes: () => answer(true), no: () => answer(false),
   };
-  let ready = false, early: DOMStringMap | null = null;
   const press = (d: DOMStringMap) => {
-    if (!ready && d.do !== 'hop') { early = { ...d }; waiting = { text: '', stop: null }; go('wait'); return; }
-    if (d.go) go(d.go as Page);
+    if (leaving) return;
+    if (d.go) { making = false; go(d.go as Page); }
     else if (d.set) { const [k, i] = d.set.split(':').map(Number); sets[k](i); draw(false); }
     else if (d.do) { const [name, v = ''] = d.do.split(':'); acts[name](v); }
   };
@@ -266,8 +358,10 @@ export function makeScreens(host: HTMLElement, game: Game) {
     if (over.firstChild) return answer(false);
     if (at === 'pause') return game.resume();
     if (at === 'wait') return waiting.stop?.();
-    if (at === 'cards') return go('home');
-    sheet.querySelector<HTMLElement>('.back')?.click();
+    if (at === 'table') return go('cards');
+    if (at === 'reel') return go('story'); // (it can be carried on with: what was reached is saved)
+    making = false;
+    sheet.querySelector<HTMLElement>('.back, .ret')?.click();
   }
   /** Move to the nearest thing that way. */
   function step(dx: number, dy: number) {
@@ -288,13 +382,14 @@ export function makeScreens(host: HTMLElement, game: Game) {
   void document.fonts.ready.then(() => fitTitles(sheet)); document.fonts.addEventListener('loadingdone', () => fitTitles(sheet));
 
   return {
-    get at() { return at; },
-    go, tell,
-    /** The city is loaded: the front screen can stand before it, and whatever was pressed too soon is done now. */
-    open() { ready = true; const d = early; early = null; if (d) { if (at === 'wait') go('home'); press(d); } },
-    hide() { host.classList.add('hidden'); over.innerHTML = ''; showing++; },
+    get at() { return at; }, get calm() { return calm(); }, cover, uncover,
+    // (until the city has loaded there is only the quiet word)
+    go(p: Page) { if (ready || p === 'wait') go(p); }, tell,
+    /** The city is loaded: the first page flies in before it. */
+    open(p: Page) { ready = true; go(p); },
+    hide() { host.classList.add('hidden'); shut(); showing++; leaving = due = false; },
     /** Draw the page again, because something it shows may have changed. */
-    refresh() { if (!host.classList.contains('hidden') && at !== 'reel') draw(false); },
+    refresh() { if (host.classList.contains('hidden') || at === 'reel') return; const ms = landed - performance.now(); if (ms > 0) setTimeout(() => this.refresh(), ms + 20); else draw(false); },
     /** The page for while something is fetched or found. `stop` gives it a way out. */
     wait(text: string, stop: (() => void) | null = null) { waiting = { text, stop }; if (at === 'wait' && !host.classList.contains('hidden')) draw(false); else go('wait'); },
     /** Whether this page covers the city entirely, so that nothing need be drawn behind it. */

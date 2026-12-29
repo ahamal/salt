@@ -18,8 +18,9 @@ import { hostMatch, joinPeer, Hosted } from './net/p2p';
 import { emptyInput } from './sim/defs';
 import { Sticks, noSticks, readPad, rumble, TouchPad } from './input/sticks';
 import { Flavor, FLAVORS, flavorOf, flavorUrl } from './flavor';
+import type { Mode } from './sim/data/modes';
 import { Scheme, save, settings } from './settings';
-import { makeScreens, Private } from './ui/screens';
+import { makeScreens, Page, Private } from './ui/screens';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
 /** Fetch and decode a compiled map (built by `npm run maps`). */
@@ -41,15 +42,15 @@ const ui = makeScreens(document.getElementById('ui')!, {
   net: () => (net ? { lobby: net.lobby, seat: net.seat, code: netCode, link: net.link, admin: m => net?.admin(m) } : null),
   hands: () => (touch?.used || matchMedia('(pointer: coarse)').matches ? 'thumbs' : sticks === padState ? 'pad' : 'keys'),
   canHost: typeof RTCPeerConnection !== 'undefined' && typeof Worker !== 'undefined' && !('ontouchstart' in window),
-  start: () => startMatch(), resume: () => setState('play'), leave: () => toMenu(), look: () => { viewing = true; startMatch(); }, quick: () => void quickPlay(), join: code => void joinByCode(code), create: p => void createMatch(p),
+  start: () => void enterMatch(), resume: () => setState('play'), leave: to => void leaveMatch(to), quick: mode => void quickPlay(mode), join: code => void joinByCode(code), create: p => void createMatch(p),
   // (another map means the page again, back where the choice was made)
-  otherMap: id => { settings.map = id; save(); const u = new URL(location.href); u.searchParams.delete('map'); u.searchParams.set('menu', 'practice'); location.href = u.toString(); },
+  otherMap: id => { settings.map = id; save(); const u = new URL(location.href); u.searchParams.delete('map'); u.searchParams.set('menu', 'practice'); void ui.cover().then(() => { location.href = u.toString(); }); },
   // the other city is the same page, showing that game
-  land: (f: Flavor) => { const u = flavorUrl(location.href, f); for (const k of ['map', 'menu', 'game', 'tried', 'view', 'at', 'drive']) u.searchParams.delete(k); location.href = u.toString(); },
+  land: (f: Flavor) => { const u = flavorUrl(location.href, f); for (const k of ['map', 'menu', 'game', 'tried', 'view', 'at', 'drive']) u.searchParams.delete(k); void ui.cover().then(() => { location.href = u.toString(); }); },
   tune: () => { sound.setMuted(settings.muted); applyTune(); },
 });
-// (the front screen is up at once, before the city has loaded; a link to a match or to look round waits)
-if (params.get('game') || params.get('view') === '1') ui.wait(''); else ui.go('home');
+// (one quiet word until the city has loaded; the front screen flies in then: ui.open below)
+ui.wait('');
 interface MapEntry { id: string; title: string; players: [number, number] }
 /** Whether this game offers its players that map. */
 const offered = (m: MapEntry) => flavor.maps.includes(m.id);
@@ -114,7 +115,8 @@ function makeCfg(human: boolean): MatchCfg {
 // A match on a server: `net` holds the connection and a copy of the match, and `sim` points at
 // that copy, so everything below draws it as it would a local match. Null when playing here.
 /** Where the match servers are: this site by default, or ?server=ws://host:port for another (a local one, say). */
-const serverBase = (params.get('server') || location.origin).replace(/\/$/, '');
+// (while working on the game the page and the match server are two programs: `npm run server` listens on 8787)
+const serverBase = (params.get('server') || (import.meta.env.DEV ? `http://${location.hostname}:8787` : location.origin)).replace(/\/$/, '');
 const httpBase = serverBase.replace(/^ws/, 'http'), wsBase = serverBase.replace(/^http/, 'ws');
 let net: NetClient | null = null;
 const idleInput = emptyInput();
@@ -391,7 +393,7 @@ const stopSearch = () => { search++; toMenu(); };
 /** Say how the search goes, while the menus are up (between attempts to get back into a match the last picture stands instead). */
 const seek = (text: string) => { if (state === 'menu') ui.wait(text, stopSearch); };
 /** Back to the menus with a word on why. */
-const giveUp = (why: string, page: 'home' | 'friends' = 'home') => { toMenu(); if (page !== 'home') ui.go(page); ui.tell(why); };
+const giveUp = (why: string, page: 'home' | 'friends' = 'home') => { if (state !== 'menu') return void leaveMatch(page).then(() => ui.tell(why)); toMenu(page); ui.tell(why); };
 
 /** Find out which map a match is on, and join it. */
 async function joinByCode(code: string) {
@@ -418,11 +420,11 @@ async function createMatch(priv: Private) {
   } catch (err) { if (mine === search) giveUp(`Could not make the match. ${(err as Error).message || ''}`.trim(), 'friends'); }
 }
 
-function setState(s: State) {
+function setState(s: State, page: Page = 'home') {
   state = s;
   document.body.classList.toggle('playing', s === 'play');
   hud.setVisible(s !== 'menu');
-  if (s === 'play') ui.hide(); else ui.go(s === 'paused' ? 'pause' : s === 'end' ? 'end' : net?.lobby?.state === 'waiting' ? 'lobby' : 'home');
+  if (s === 'play') ui.hide(); else ui.go(s === 'paused' ? 'pause' : s === 'end' ? 'end' : net?.lobby?.state === 'waiting' ? 'lobby' : page);
   if (s !== 'play') { sound.engine(false, 0); sound.rotor(0); sound.siren(0, 0); release(); }
   else capture();
   keys.clear(); mouse.down = false; mouse.right = false;
@@ -473,9 +475,11 @@ function joinOnline(code: string, want: string, how: 'server' | 'peer' | { conn:
     applyTune();
     endT = 0; faceChar = -1; retry = null;
     lobbyKey = '';
-    setState(cl.lobby && cl.lobby.state === 'waiting' ? 'menu' : 'play');
+    const waiting = cl.lobby?.state === 'waiting', back = state !== 'menu';
+    // (whether it is waiting or being played may only be heard a moment later: until then nothing is assumed, and the frame loop below does it)
+    if (waiting || back) setState(waiting ? 'menu' : 'play'); else if (cl.lobby) void enterOnline('online');
     const u = new URL(location.href); u.searchParams.set('game', code); u.searchParams.delete('tried'); history.replaceState(null, '', u.toString());
-    if (state === 'play') hud.say(MODES[sim.cfg.mode].title.toUpperCase(), 'online', 2.2, 2);
+    if (back && state === 'play') hud.say(MODES[sim.cfg.mode].title.toUpperCase(), 'online', 2.2, 2);
   };
   seek('Connecting…');
 }
@@ -489,10 +493,10 @@ let peerBusy = false;
 let lobbyKey = '';
 
 /** Ask the server for a match to join (an open one with room, or a new one), and join it. */
-async function quickPlay() {
+async function quickPlay(mode?: Mode) {
   const mine = ++search; seek('Finding a match…');
   try {
-    const res = await fetch(`${httpBase}/api/quick?${flavor.maps.length === 1 ? 'map' : 'prefer'}=${encodeURIComponent(flavor.maps.includes(mapId) ? mapId : flavor.maps[0])}`);
+    const res = await fetch(`${httpBase}/api/quick?${flavor.maps.length === 1 ? 'map' : 'prefer'}=${encodeURIComponent(flavor.maps.includes(mapId) ? mapId : flavor.maps[0])}${mode ? `&mode=${mode}` : ''}`);
     const j = await res.json(); if (mine !== search) return;
     if (!res.ok || !j.code) throw new Error(j.error || 'No answer from the server.');
     joinOnline(j.code, j.map);
@@ -513,7 +517,8 @@ function dropIn() {
   }
 }
 
-function startMatch() {
+/** A new match against bots, made ready but not yet begun. */
+function setUp() {
   sound.init();
   sound.setMuted(settings.muted);
   leaveNet();
@@ -523,18 +528,69 @@ function startMatch() {
   applyTune();
   endT = 0; faceChar = -1;
   if (viewing) dropIn();
-  setState('play');
+}
+/**
+ * Into a match from the menus, without a cut: the cards leave and the screen fades out; in the dark the match is made, the camera is put
+ * with the player and the streets there are drawn, with nobody moving yet; then the game fades in as the camera comes down to the player.
+ */
+let entering = false, streets: { from: number; last: number; good: number; least: number; then: () => void } | null = null;
+async function enterMatch() {
+  if (entering) return;
+  entering = true;
+  sound.init(); // (now, while it still counts as the player's own press)
+  try {
+    await ui.cover();
+    setUp();
+    await overhead(700);
+    setState('play');
+    announce();
+  } finally { entering = false; renderer.aloft = false; ui.uncover(); }
+}
+/** In the dark: the camera high over the player, and the streets there drawn, before anything is seen. Not sooner than `least` ms. */
+function overhead(least: number) {
+  const c = sim.humanChar();
+  if (c) renderer.snap(c.x, c.y, c.z, c.h);
+  if (!ui.calm) { renderer.arrive = 1; renderer.aloft = true; }
+  return new Promise<void>(then => { streets = { from: performance.now(), last: performance.now(), good: 0, least, then }; });
+}
+/** The same into a match that is running on a server already: it does not wait for us, so the dark is shorter. */
+async function enterOnline(word: string) {
+  if (entering) return;
+  entering = true;
+  const here = net, still = () => net === here && !!net && net.sim === sim;
+  try {
+    await ui.cover();
+    if (still()) await overhead(300);
+    if (!still()) return;
+    if (net!.lobby?.state === 'waiting') { setState('menu'); return; } // (it is waiting for its host after all)
+    setState('play');
+    hud.say(MODES[sim.cfg.mode].title.toUpperCase(), word, 2.2, 2);
+  } finally { entering = false; renderer.aloft = false; ui.uncover(); }
+}
+/** Out of a match, the same way: dark, and then the menus. */
+async function leaveMatch(page: Page = 'home') {
+  if (entering) return;
+  entering = true;
+  try {
+    await ui.cover();
+    toMenu(page);
+    const c = sim.playerChar(sim.players[watch % sim.players.length]); if (c) renderer.snap(c.x, c.y, c.z, c.h);
+    await new Promise<void>(then => { streets = { from: performance.now(), last: performance.now(), good: 0, least: 200, then }; });
+  } finally { entering = false; ui.uncover(); }
+}
+function startMatch() { setUp(); setState('play'); announce(); }
+function announce() {
   if (viewing) hud.say('LOOK AROUND', 'nothing can hurt you', 2.2, 2);
   else hud.say(MODES[sim.cfg.mode].title.toUpperCase(), sim.cfg.mode === 'tag' ? 'you start as IT — run' : 'go', 2.2, 2);
 }
-function toMenu() {
+function toMenu(page: Page = 'home') {
   leaveNet();
   search++; viewing = false;
   { const u = new URL(location.href), old = ['game', 'view', 'at', 'drive'].filter(k => u.searchParams.has(k)); if (old.length) { for (const k of old) u.searchParams.delete(k); history.replaceState(null, '', u.toString()); } }
   sim.restoreWorld();
   sim = new Sim(map, makeCfg(false));
   renderer.reset(sim);
-  setState('menu');
+  setState('menu', page);
 }
 
 // ------------------------------------------------------------------ loop
@@ -589,7 +645,8 @@ function frame(now: number) {
   last = now;
   pollSticks();
   autoQuality((now - lastFrameAt) / 1000); lastFrameAt = now;
-  if (!net && sim.cfg.replica && state !== 'menu') {
+  if (entering && !net && sim.cfg.replica) { /* (on the way out) */ }
+  else if (!net && sim.cfg.replica && state !== 'menu') {
     // Between attempts to get back into a match: the last picture stands, and nothing here may step it.
     if (retry && now < retry.until) {
       hud.net('lost', 0);
@@ -606,7 +663,7 @@ function frame(now: number) {
       if (!retry) retry = { until: now + 30000, next: now };
       hud.net('lost', 0);
       if (now >= retry.next) { retry.next = now + 2000; const r = retry; if (netHow === 'peer') joinOnline(netCode, mapId, 'peer'); else joinOnline(netCode, mapId); retry = r; }
-    } else if (net.state === 'refused' || dropped) {
+    } else if ((net.state === 'refused' || dropped) && !entering) {
       retry = null;
       const why = net.state === 'refused' ? ['', 'This page is out of date. Reload it and try again.', 'That match is full.', 'You were removed from the match.', 'That match has ended.'][net.refused] || (net.refused === 9 ? 'This page and the server have different versions of the map. Reload the page.' : 'The server refused the connection.') : 'The connection to the match was lost.';
       giveUp(why); void askOnline();
@@ -630,16 +687,16 @@ function frame(now: number) {
           if (key !== lobbyKey) {
             lobbyKey = key;
             if (lb.state === 'waiting') { if (state !== 'menu' || ui.at === 'wait') setState('menu'); else if (ui.at === 'lobby') ui.refresh(); }
-            else if (lb.state === 'playing' && state === 'menu') { setState('play'); hud.say(MODES[sim.cfg.mode].title.toUpperCase(), 'go', 2.2, 2); }
+            else if (state === 'menu') void enterOnline('go');
             else if (state === 'end') ui.refresh();
           }
         }
         if (sim.over && state === 'play') { endT += dt; if (endT > 2.2) setState('end'); }
-        if (!sim.over && state === 'end') { endT = 0; setState('play'); }
+        if (!sim.over && state === 'end') { endT = 0; void enterOnline('go'); }
         hud.net(net.link, net.ping);
       }
     }
-  } else if (!sim.cfg.replica && !(state === 'play' && upright.matches) && (state === 'play' || state === 'menu' || state === 'end')) {
+  } else if (!entering && !sim.cfg.replica && !(state === 'play' && upright.matches) && (state === 'play' || state === 'menu' || state === 'end')) {
     acc += dt * (state === 'end' ? 0.35 : 1);
     let n = 0;
     while (acc >= DT && n < 6) {
@@ -701,7 +758,7 @@ function frame(now: number) {
   if (state !== 'menu') { hud.onEvents(sim, sim.events); }
   if (state === 'play') sound.handle(sim.events, focus.x, focus.y, sim.human);
   // (a page that covers the whole city: nothing behind it need be drawn)
-  if (!ui.solid) renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);
+  if (!ui.solid || warm || entering) renderer.render(Math.min(1, acc / DT), state === 'paused' ? 0 : dt, focus);
   if (state !== 'menu') hud.update(sim, renderer, dt);
   if (hud.jolt > 0) { renderer.shake(hud.jolt * 0.45); if (sticks === padState) rumble(hud.jolt); hud.jolt = 0; }
   // the game-drawn reticle, only while the mouse is captured and the player is on foot
@@ -712,11 +769,23 @@ function frame(now: number) {
     reticle.style.transform = `translate(${pt2.x}px, ${pt2.y}px)`;
   } else reticle.style.display = 'none';
   sim.events.length = 0;
+  if (warm) warmUp();
+  if (streets) { const s = streets, t = performance.now(); s.good = t - s.last < 45 ? s.good + 1 : 0; s.last = t; if (t - s.from > s.least && s.good >= 8 || t - s.from > 1800) { streets = null; s.then(); } }
 }
+/**
+ * The first pictures of the city are slow: its near streets are made and its materials sent to the graphics card. That is done behind the
+ * loading word, and the first page is put up once the pictures come steadily (or after five seconds, on a machine where they never do).
+ */
+let warm: { from: number; last: number; good: number } | null = null;
+function warmUp() {
+  const w = warm!, now = performance.now(); w.good = now - w.last < 45 ? w.good + 1 : 0; w.last = now;
+  if (w.good >= 10 || now - w.from > 5000) { warm = null; ui.open(firstPage); }
+}
+const firstPage = params.get('menu') === 'practice' ? 'practice' : 'home';
 
 setState('menu');
-ui.open();
-if (params.get('menu') === 'practice') { ui.go('practice'); const u = new URL(location.href); u.searchParams.delete('menu'); history.replaceState(null, '', u.toString()); }
+if (params.get('game') || viewing) ui.open(firstPage); else warm = { from: performance.now(), last: performance.now(), good: 0 };
+if (params.get('menu')) { const u = new URL(location.href); u.searchParams.delete('menu'); history.replaceState(null, '', u.toString()); }
 void askOnline();
 // (looking round a map: into the match at once, and kept from harm)
 if (viewing) startMatch();

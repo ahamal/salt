@@ -25,16 +25,16 @@ const UP: P = [0, 1, 0], DOWN: P = [0, -1, 0], OUTWARD: P = [1, 0, 1];
 const pt = (f: Fr, a: number, y: number, o: number) => [f.wx(a, o), f.Y(y), f.wz(a, o)];
 
 /** A head or a sill: a heavy timber that runs out past its window on both sides, and a shorter one laid on it. */
-function winged(f: Fr, a: number, y: number, half: number, wing: number, up: number) { f.ledge(a - half - wing, a + half + wing, y - 0.045, y + 0.045, 0.1, TIMBER); f.ledge(a - half - wing * 0.45, a + half + wing * 0.45, y + up * 0.075 - 0.032, y + up * 0.075 + 0.032, up > 0 ? 0.14 : 0.075, WOOD); }
+export function winged(f: Fr, a: number, y: number, half: number, wing: number, up: number) { f.ledge(a - half - wing, a + half + wing, y - 0.045, y + 0.045, 0.1, TIMBER); f.ledge(a - half - wing * 0.45, a + half + wing * 0.45, y + up * 0.075 - 0.032, y + up * 0.075 + 0.032, up > 0 ? 0.14 : 0.075, WOOD); }
 /** A lattice window (tikijhya), its middle at a, y. */
-function jhya(f: Fr, a: number, y: number, w: number, h: number, on: boolean, wing = 0.26) {
+export function jhya(f: Fr, a: number, y: number, w: number, h: number, on: boolean, wing = 0.26) {
   f.p(a, y, w + 0.18, h + 0.14, TIMBER, 0.026); f.p(a, y, w, h, HOLLOW, 0.038); if (on) f.p(a, y, w, h, LIT, 0.045, f.lit);
   const n = Math.round(w / 0.11), m = Math.round(h / 0.12); for (let i = 1; i < n; i++) f.p(a - w / 2 + (w * i) / n, y, 0.026, h, LATTICE, 0.053); for (let i = 1; i < m; i++) f.p(a, y - h / 2 + (h * i) / m, w, 0.026, LATTICE, 0.061);
   winged(f, a, y + h / 2 + 0.1, w / 2 + 0.09, wing, 1); winged(f, a, y - h / 2 - 0.1, w / 2 + 0.09, wing * 0.8, -1);
   for (const s of [-1, 1]) f.p(a + s * (w / 2 + 0.09 + wing * 0.3), y + h / 2 - 0.01, wing * 0.6, 0.13, TIMBER, 0.05);
 }
 /** The great window (sanjhya): three lattices side by side in one heavy frame that leans out over the court as it rises. */
-function sanjhya(f: Fr, a: number, y0: number, y1: number, wide: number) {
+export function sanjhya(f: Fr, a: number, y0: number, y1: number, wide: number) {
   const lo = 0.1, hi = 0.36, l = a - wide / 2, r = a + wide / 2, at = (x: number, t: number, e: number): P => [x, y0 + (y1 - y0) * t, lo + (hi - lo) * t + e], sheet = (p: number, q: number, s: number, t: number, e: number, c: number, b = f.b) => f.g(at(p, s, e), at(q, s, e), at(q, t, e), at(p, t, e), c, 1, b);
   sheet(l, r, 0, 1, 0, TIMBER); for (const [x, s] of [[l, -1], [r, 1]]) face(f, [[x, y0, 0], at(x, 0, 0), at(x, 1, 0), [x, y1, 0]], WOOD, [s, 0, 0]); face(f, [[l, y0, 0], [r, y0, 0], at(r, 0, 0), at(l, 0, 0)], TIMBER, DOWN);
   const w = wide / 3; for (let i = 0; i < 3; i++) {
@@ -46,14 +46,14 @@ function sanjhya(f: Fr, a: number, y0: number, y1: number, wide: number) {
   f.ledge(l - 0.42, r + 0.42, y1, y1 + 0.09, hi + 0.06, TIMBER); f.ledge(l - 0.34, r + 0.34, y0 - 0.1, y0, lo + 0.08, TIMBER); f.ledge(l - 0.1, r + 0.1, y0 - 0.17, y0 - 0.1, lo, WOOD);
 }
 /** The timber course at a floor: a heavy beam with the ends of the joists in a row under it. */
-function course(f: Fr, a0: number, a1: number, y: number) { f.ledge(a0, a1, y - 0.05, y + 0.05, 0.09, TIMBER); const n = Math.round((a1 - a0) / 0.22); for (let i = 0; i < n; i++) f.p(a0 + ((a1 - a0) * (i + 0.5)) / n, y - 0.09, 0.1, 0.07, LATTICE, 0.05); }
+export function course(f: Fr, a0: number, a1: number, y: number) { f.ledge(a0, a1, y - 0.05, y + 0.05, 0.09, TIMBER); const n = Math.round((a1 - a0) / 0.22); for (let i = 0; i < n; i++) f.p(a0 + ((a1 - a0) * (i + 0.5)) / n, y - 0.09, 0.1, 0.07, LATTICE, 0.05); }
 /** One slope of a roof, from its low edge (a0 to a1, at height y0, o0 out) up to b0..b1 at y1, o1 out: tiles, a dark board along the edge, dark boards under it as far as the wall. */
 export function slope(f: Fr, a0: number, a1: number, y0: number, o0: number, b0: number, b1: number, y1: number, o1: number, wall: number, c: number) {
   tiles(f.b, [pt(f, a0, y0, o0), pt(f, a1, y0, o0), pt(f, b1, y1, o1), pt(f, b0, y1, o1)], c); const t = (o0 - wall) / (o0 - o1), th = 0.08;
   face(f, [[a0, y0 - th, o0], [a1, y0 - th, o0], [a1 + (b1 - a1) * t, y0 + (y1 - y0) * t - th, wall], [a0 + (b0 - a0) * t, y0 + (y1 - y0) * t - th, wall]], WOOD, DOWN, 0.8); f.q(a0, y0 - th, a1, y0 + 0.03, o0, c === GOLD ? GOLD_DARK : TIMBER);
 }
 /** A strut (tunal), leaning out from the wall to the eave: a foot, a long timber, thicker in its middle. */
-function strut(f: Fr, a: number, y0: number, y1: number, o: number) { bar(f, [a, y0, 0.05], [a, y1, o], 0.075, LATTICE); const m = (q: number): P => [a, y0 + (y1 - y0) * q, 0.05 + (o - 0.05) * q]; bar(f, m(0.3), m(0.62), 0.11, WOOD); f.box(a, y0 - 0.02, 0.05, 0.13, 0.1, 0.1, TIMBER); }
+export function strut(f: Fr, a: number, y0: number, y1: number, o: number) { bar(f, [a, y0, 0.05], [a, y1, o], 0.075, LATTICE); const m = (q: number): P => [a, y0 + (y1 - y0) * q, 0.05 + (o - 0.05) * q]; bar(f, m(0.3), m(0.62), 0.11, WOOD); f.box(a, y0 - 0.02, 0.05, 0.13, 0.1, 0.1, TIMBER); }
 
 export function drawChowk(w: World, z: Zone, b: Build, lit: Build) {
   const Z = z.params as Record<string, number>, G = w.ground, court: Court = { x0: Z.cx0, y0: Z.cy0, x1: Z.cx1, y1: Z.cy1 }, { thick: T, ground, wall: H, pitch, inner, outer, sill, ledge, clear } = CHOWK, top = H + (pitch * T) / 2;

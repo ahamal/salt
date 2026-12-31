@@ -10,4 +10,6 @@ import { kyard } from './kyard';
 import { kathmandu } from './kathmandu';
 import { durbar } from './durbar';
 import { valley } from './valley';
-export const RECIPES: Recipe[] = [kathmandu, valley, durbar, kyard, micro, saltmarsh2, saltmarsh, miami, roadtest, bendtest];
+import { k3 } from './k3';
+import { k4 } from './k4';
+export const RECIPES: Recipe[] = [kathmandu, valley, k3, k4, durbar, kyard, micro, saltmarsh2, saltmarsh, miami, roadtest, bendtest];

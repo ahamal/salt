@@ -80,7 +80,7 @@ export class TouchPad {
   private R = 56;
   private drawn = false;
 
-  constructor(parent: HTMLElement, private onTap: (what: 'pause' | 'map') => void) {
+  constructor(parent: HTMLElement, private onTap: (what: 'pause' | 'map', at?: PointerEvent) => void) {
     const root = this.root = document.createElement('div');
     root.id = 'touch';
     parent.appendChild(root);
@@ -119,7 +119,7 @@ export class TouchPad {
     const t = e.target as HTMLElement, k = t.dataset ? t.dataset.k : undefined;
     // the whole map, if it is open, closes at a touch; the small one in the corner opens it
     const fm = document.getElementById('fullmap'), mini = document.getElementById('mini');
-    if (fm && fm.style.display !== 'none') { this.onTap('map'); return; }
+    if (fm && fm.style.display !== 'none') { this.onTap('map', e); return; }
     if (!k && mini) { const b = mini.getBoundingClientRect(); if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) { this.onTap('map'); return; } }
     try { this.root.setPointerCapture(e.pointerId); } catch { /* not a pointer the browser will follow: its moves still arrive while it stays on the screen */ }
     if (k) {

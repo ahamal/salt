@@ -64,6 +64,20 @@ export class Hud {
   toggleMap(open = !this.mapOpen) {
     this.mapOpen = open;
     this.full.style.display = open ? '' : 'none';
+    this.fullG.canvas.style.cursor = this.canDrop() ? 'crosshair' : '';
+    this.onMap(open);
+  }
+  /** Told when the full map opens or closes; whether a click on it drops you there; and where the click was, in the city. */
+  onMap: (open: boolean) => void = () => {}; canDrop: () => boolean = () => false; onDrop: (x: number, y: number) => void = () => {};
+  /** The city's size, as last drawn. */
+  private city = { w: 1, h: 1 };
+  /** A press on the full map at this place on the screen. False if it was not on the city. */
+  pressMap(cx: number, cy: number): boolean {
+    if (!this.mapOpen || !this.canDrop()) return false;
+    const b = this.fullG.canvas.getBoundingClientRect(), { w: W, h: H } = this.city, k = FULL / Math.max(W, H);
+    const x = (((cx - b.left) / b.width) * FULL - (FULL - W * k) / 2) / k, y = (((cy - b.top) / b.height) * FULL - (FULL - H * k) / 2) / k;
+    if (!(x >= 0 && y >= 0 && x < W && y < H)) return false;
+    this.onDrop(x, y); return true;
   }
 
   /** The whole map's picture and the corner's, the word for being killed, and whether the maps are printed on paper. */
@@ -106,6 +120,7 @@ export class Hud {
     this.scores = el('div', '', row); this.scores.id = 'scores';
     fc.width = FULL; fc.height = FULL;
     this.fullG = fc.getContext('2d')!;
+    for (const ev of ['mousedown', 'mouseup', 'click'] as const) fc.addEventListener(ev, e => { if (!this.canDrop()) return; e.stopPropagation(); e.preventDefault(); if (ev === 'click') this.pressMap(e.clientX, e.clientY); });
     const lg = el('div', 'fmlegend', this.full);
     lg.innerHTML = '<i style="background:#ffe066"></i>weapons <i style="background:#ff6b6b"></i>health and armour <i style="background:#ff7ad9"></i>power-ups <i style="background:#7fe0d0"></i>car weapons <i style="background:#4d7dff"></i>police after someone else';
     this.hurt = el('div', '', root); this.hurt.id = 'hurt';
@@ -438,7 +453,7 @@ export class Hud {
 
     // the full map: the whole city, north up, with the same marks as the minimap
     if (this.mapOpen && this.frame % 3 === 0) {
-      const g = this.fullG, W = sim.world.w, H = sim.world.h;
+      const g = this.fullG, W = sim.world.w, H = sim.world.h; this.city.w = W; this.city.h = H;
       const k = FULL / Math.max(W, H), ox = (FULL - W * k) / 2, oy = (FULL - H * k) / 2;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.imageSmoothingEnabled = this.paper; g.fillStyle = this.paper ? PAPER : '#12233a'; g.fillRect(0, 0, FULL, FULL);

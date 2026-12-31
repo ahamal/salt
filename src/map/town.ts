@@ -10,9 +10,10 @@ import { PT, Wp } from '../sim/data/weapons';
 /** A road for cars (its lanes, 2 or 4) or a lane on foot (its width), along a smooth line through its points. */
 export interface Street { name: string; at: P[]; lanes?: 2 | 4; foot?: number; loop?: boolean; oneway?: boolean; paved?: Surface; /** Straight from point to point, each corner rounded to this radius, and an end that stops near another road is carried to the middle of it. (Without it the line goes smoothly through its points.) */ round?: number }
 /** How a district is built: how deep and wide its houses are, how high in blocks (one picked for each block, and its houses a little either side), their colours, and the ground's. */
-export interface Style { deep: number; wide: [number, number]; high: number[]; colours: Colour[]; paved: Surface; court: Surface; /** No two blocks alike: some round a park, some open on to the street, some flats on a lawn. */ vary?: boolean; /** The most ground a block may cover, and how long it may be, before an alley is cut through it. */ most: number; long: number; /** Grown up anyhow: small uneven plots, crooked lanes between them, and every house as high as it likes. */ jumble?: boolean }
+export interface Style { deep: number; wide: [number, number]; high: number[]; colours: Colour[]; paved: Surface; court: Surface; /** No two blocks alike: some round a park, some open on to the street, some flats on a lawn. */ vary?: boolean; /** The most ground a block may cover, and how long it may be, before an alley is cut through it. */ most: number; long: number; /** Grown up anyhow: small uneven plots, crooked lanes between them, and every house as high as it likes. */ jumble?: boolean;
+  /** Orderly: blocks with straight sides and no sharp corners, cut by alleys that are open at both ends, their houses square to the street. 'court': houses all round a shared court with two ways in, as in the old towns. 'rows': two rows back to back. 'garden': rows, and some blocks round a lawn. A block is no broader than `broad`. */ tidy?: 'court' | 'rows' | 'garden'; broad?: number; /** A terrace: every house of one height and one colour. */ even?: boolean; /** Its courts may be very small: a yard three blocks across will do. */ nook?: boolean; /** How wide its alleys are: 2 if nothing is said. */ alley?: number; /** Of its alleys, the share that somebody has built across at one end. */ stops?: number }
 export interface District { name: string; style: string; area: P[] }
-/** `rows`: houses in one line along one side of a road, in open country. */
+/** `rows`: houses in one line along one side of a road, in open country; or, along a lane, a bazaar's shops, which are set down before anything else in the town, with a back lane behind them. */
 export interface Row { road: string; side: 1 | -1; from: number; to: number; style: string }
 export interface CityPlan {
   name: string; size: [number, number]; /** How much open land there is round it on every side, where the hills stand. */ edge: number; rivers: { name: string; at: P[]; wide: number }[]; streets: Street[]; styles: Record<string, Style>; districts: District[]; rows: Row[];
@@ -113,8 +114,8 @@ export function layCity(described: CityPlan, places: Places): Laid {
   if (wrong.length) throw new Error(`places that stand in a road, or in one another: ${wrong.join('; ')}`);
 
   // ---------------------------------------------------------------- districts: paved all over, and cut into blocks
-  const used = merge(both, onFoot, held, greens, grow(water, 4, true)); let blockN = 0, flats = ''; const parks: Piece[] = [];
-  const lanesCut: Piece[][] = [], shut = new Near(diced(held));
+  let used = merge(both, onFoot, held, greens, grow(water, 4, true)); let blockN = 0, flats = ''; const parks: Piece[] = [];
+  const ways = new Map<Surface, Piece[][]>(), behind: Piece[] = [], lanesCut: Piece[][] = [], shut = new Near(diced(held));
   /** Whether a house's front looks on to open ground: not on to the back of a place, or a wall of one. */
   const looksOut = (h: P[]) => { const m = mix(h[0], h[1], 0.5), e = unit(sub(h[1], h[0])), x = m[0] + e[1] * 0.9, y = m[1] - e[0] * 0.9, q: P[] = [[x - 0.4, y - 0.4], [x + 0.4, y - 0.4], [x + 0.4, y + 0.4], [x - 0.4, y + 0.4]]; return !common([{ out: q, holes: [] }], shut.by(q)).length; };
   const homes = new Near(), paint = new Map<Piece, { colour: Colour; high: number; shape: PlanShape }>();
@@ -125,7 +126,7 @@ export function layCity(described: CityPlan, places: Places): Laid {
     const wider = grow([{ out: sunwise(q), holes: [] }], 0.12), near = homes.by(wider[0]?.out ?? q).map(p => ({ p, h: paint.get(p)! })).filter(o => common(wider, [o.p]).some(c => pieceArea(c) > 0.06)), n = st.colours.length;
     let colour = st.colours[k % n]; for (let i = 0; i < n; i++) { const c = st.colours[(k + i) % n]; if (!near.some(o => o.h.colour === c)) { colour = c; break; } }
     const lifts = [0, 0.5, -0.4, 0.25, -0.2, 0.75, -0.6, 1], room = (v: number) => Math.min(1, ...near.map(o => Math.abs(o.h.high - v))); let high = 0, best = -1;
-    for (let i = 0; i < 8; i++) { const v = r2(Math.max(2, base + lifts[(k + i) % 8])), r = Math.min(0.3, room(v)); if (r > best + 1e-6) { best = r; high = v; } }
+    for (let i = 0; i < 8; i++) { const v = r2(Math.max(2, base + lifts[(k + i) % 8])), r = Math.min(0.3, room(v)); if (r > best + 1e-6) { best = r; high = v; } } if (st.even) { high = base; colour = st.colours[0]; }
     const own: Piece = { out: sunwise(q), holes: [] }; made.houses++;
     const shape = add('building', q, { high, colour, in: where, ...more }); homes.add(own); paint.set(own, { colour, high, shape }); return shape;
   };
@@ -212,10 +213,29 @@ export function layCity(described: CityPlan, places: Places): Laid {
     }
     res.plots.push(p); return res;
   };
+  // a bazaar: shops shoulder to shoulder down both sides of a lane, each turned to it and tapered to the next, with a way through to the back lane now and then
+  for (const r of city.rows) {
+    const s = city.streets.find(q => q.name === r.road); if (!s?.foot) continue; const st = city.styles[r.style], L = lines.get(r.road)!, at = [0]; for (let i = 1; i < L.length; i++) at.push(at[i - 1] + dist(L[i], L[i - 1])); const end = at[at.length - 1], d0 = s.foot / 2 + 0.1;
+    const pt = (u: number, d: number): P => { let i = at.findIndex(v => v >= u); if (i < 0) i = L.length - 1; i = Math.max(1, i); const t = (u - at[i - 1]) / (at[i] - at[i - 1] || 1), p = mix(L[i - 1], L[i], t), e = unit(sub(L[Math.min(L.length - 1, i + 5)], L[Math.max(0, i - 6)])); return [p[0] - e[1] * d * r.side, p[1] + e[0] * d * r.side]; };
+    lot(`${r.road} ${r.side}`); const wide = (st.wide[0] + st.wide[1]) / 2, base = rng.pick(st.high), mine: Piece[] = [], stop = new Near(diced(used)); let u = r.from * end, k = rng.int(0, 5), run = 0;
+    while (u < r.to * end - wide * 0.7) {
+      const q = sunwise([pt(u, d0), pt(u + wide, d0), pt(u + wide, d0 + st.deep), pt(u, d0 + st.deep)]), here = join([q]), fits = here.length === 1 && dist(q[2], q[3]) > 2.2 && dist(q[0], q[1]) > 2.2 && Math.abs(areaOf(q)) > 8 && common(here, stop.by(q)).reduce((n, p) => n + pieceArea(p), 0) < 0.35 && common(here, mine).reduce((n, p) => n + pieceArea(p), 0) < 0.25;
+      if (!fits || run > 7) { u += run ? 2 : 0.8; run = 0; continue; }
+      const own = cut(here, [...stop.by(q), ...mine]).sort((a, b) => pieceArea(b) - pieceArea(a))[0]; if (!own || own.holes.length) { u += 0.8; continue; }
+      mine.push(own); u += wide; run++;
+    }
+    // (one that would stand all alone is left out)
+    for (let i = mine.length - 1; i >= 0; i--) if (!common(grow([mine[i]], 0.3), mine.filter((_, j) => j !== i)).length) mine.splice(i, 1);
+    for (const m of mine) house(sunwise(plainer(m.out, 0.03)), st, base, k++, `${r.road} bazaar`);
+    if (mine.length) { used = merge(used, mine); behind.push(...mine); }
+  }
+  if (behind.length) { const back = cut(grow(behind, 2), used); used = merge(used, back); lanesCut.push(back); ways.set('stone', [back]); }
   let free = merge(used);
+  const pool: Piece[] = [];
   for (const d of city.districts) {
     const st = city.styles[d.style], area = common(join([d.area]), whole); lay('square', cut(area, merge(grow(water, 3.2, true), greens)), { surface: st.paved, layer: 1, name: d.name });
     const open = cut(area, free); free = merge(free, area);
+    if (st.tidy) { pool.push(...open); continue; } // (these are cut up together, so that no alley of one runs into the back of the next)
     // (a corner of ground too narrow for a house is left as street)
     for (const p of grow(grow(open, -1.4), 1.4).filter(q => pieceArea(q) > 12)) for (const b of (lotAt(d.name, p), split(p, st.vary ? { ...st, most: rng.pick([700, st.most, st.most]) } : st))) for (const q of common(grow(grow([b], -1.3), 1.3), open)) {
       if (pieceArea(q) < 11 || q.holes.length) continue;
@@ -252,11 +272,129 @@ export function layCity(described: CityPlan, places: Places): Laid {
       } else { made.across++; across(q, st).forEach((h, i) => { if (Math.abs(areaOf(h)) > 5 && roomIn(join([h])) > 0.9) house(h, st, base, k0 + i, where); }); }
     }
   }
+  if (pool.length) {
+    const styleOf = (p: Piece) => { const m = p.out.reduce((a, q) => [a[0] + q[0] / p.out.length, a[1] + q[1] / p.out.length] as P, [0, 0] as P), box = join([[[m[0] - 0.3, m[1] - 0.3], [m[0] + 0.3, m[1] - 0.3], [m[0] + 0.3, m[1] + 0.3], [m[0] - 0.3, m[1] + 0.3]]]), d = city.districts.find(q => common(box, join([q.area])).length) ?? city.districts.find(q => common([p], join([q.area])).length)!; return { d, st: city.styles[d.style] }; };
+    const solid = new Near(diced(join(out.filter(s => s.kind !== 'place' && s.kind !== 'car' && !isFloor(s) && (s.from ?? 0) < 1.3 && (s.high ?? 3) > 0.5).flatMap(s => parts(s).map(q => q.px.map((x, i) => [x, q.py[i]] as P))))));
+    const QUARTER = Math.PI / 2, snap = (a: number, by: number) => { const n = Math.round(a / QUARTER) * QUARTER; return Math.abs(a - n) < by ? n : a; };
+    /** The way most of an outline's length runs, and true east or north if it is near that. */
+    const grain = (r: P[]) => { let best = 0, most = -1; for (let i = 0; i < r.length; i++) { const e = sub(r[(i + 1) % r.length], r[i]); if (len(e) < 1.5) continue; const a = Math.atan2(e[1], e[0]); let sum = 0; for (let j = 0; j < r.length; j++) { const f = sub(r[(j + 1) % r.length], r[j]), t = Math.abs(Math.sin(2 * (Math.atan2(f[1], f[0]) - a))); if (t < 0.25) sum += len(f); } if (sum > most) { most = sum; best = a; } } return snap(best, 0.03); };
+    const span = (p: Piece, a: number) => { const c = Math.cos(a), s = Math.sin(a), us = p.out.map(q => q[0] * c + q[1] * s), vs = p.out.map(q => q[1] * c - q[0] * s); return { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) }; };
+    const O: P = [0, 0], shutLanes: { lane: Piece[]; a: number; st: Style; name: string }[] = [];
+    /** Cut by alleys until no part is larger than its style allows; never by one that would stop at a wall. */
+    const carve = (p: Piece, deep = 0): Piece[] => {
+      const { st } = styleOf(p), a = grain(plainer(p.out, 0.6)), S = span(p, a), W0 = S.u1 - S.u0, H0 = S.v1 - S.v0, hole = !!p.holes.length, broad = st.broad ?? 13, long = Math.max(W0, H0), short = Math.min(W0, H0);
+      if (deep > 12 || (!hole && pieceArea(p) <= st.most && long <= st.long && short <= broad)) return [p];
+      let best: { two: Piece[]; way: Piece[] } | null = null, least = hole ? 1e9 : 60;
+      for (const along of [true, false]) { // (true: the alley runs across, at one u)
+        const L0 = along ? S.u0 : S.v0, L1 = along ? S.u1 : S.v1, L = L1 - L0, other = along ? H0 : W0; if (L < 13) continue;
+        // (how much this way is wanted: the side that is longest against what is allowed)
+        const want = (L === long ? L / st.long : Math.max(L / st.long, L / broad)), n = Math.max(2, Math.ceil(L / (L === short ? broad : Math.max(broad, st.long)))), at = L > st.long * 1.9 ? [1 / n, 1 / n + 0.06, 1 / n - 0.06, 1 - 1 / n, 0.5] : [0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68];
+        for (const f of at) {
+          const m = L0 + L * f, half = (st.alley ?? 2) / 2, way = along ? slab(O, a, m - half, m + half, -9999, 9999) : slab(O, a, -9999, 9999, m - half, m + half), lane = common([p], way), two = cut([p], way).filter(q => pieceArea(q) > 2); if (!lane.length || (!hole && two.length < 2)) continue;
+          let bad = 0; for (const g of lane) { const T = span(g, a), lo = along ? T.v0 : T.u0, hi = along ? T.v1 : T.u1; for (const [e, k] of [[lo, -1], [hi, 1]]) { const y0 = Math.min(e + k * 0.15, e + k * 1.7), y1 = Math.max(e + k * 0.15, e + k * 1.7), probe = along ? slab(O, a, m - 0.8, m + 0.8, y0, y1) : slab(O, a, y0, y1, m - 0.8, m + 0.8); if (common(probe, solid.by(probe[0].out)).some(q => pieceArea(q) > 0.15) || cut(probe, whole).some(q => pieceArea(q) > 0.3)) bad += 40; } }
+          let waste = 0; for (const q of two) { const T = span(q, a), box = (T.u1 - T.u0) * (T.v1 - T.v0), thin = Math.min(T.u1 - T.u0, T.v1 - T.v0); waste += (box - pieceArea(q)) / 40 + (thin < Math.min(7, broad * 0.6) ? 6 : 0) + (st.tidy === 'court' ? Math.max(0, broad * 0.567 - thin) * 2.4 : 0) + (pieceArea(q) < 60 ? 4 : 0); }
+          const score = bad + waste + Math.abs(f - 0.5) * 4 - want * 9 + other * 0.02; if (score < least) { least = score; best = { two, way: lane }; }
+        }
+      }
+      if (!best || (st.tidy === 'court' && !hole && least > 14 && pieceArea(p) < st.most * 1.7)) return hole && !best ? split(p, st, 9) : [p];
+      if (st.stops) shutLanes.push({ lane: best.way, a, st, name: styleOf(p).d.name }); lanesCut.push(best.way); const sf = st.paved; ways.set(sf, [...(ways.get(sf) ?? []), best.way]);
+      return best.two.flatMap(q => (pieceArea(q) > 9 ? carve(q, deep + 1) : []));
+    };
+    /** An outline fit for a court: its shortest sides taken in, and no corner sharper than a house can stand in. */
+    const squared = (r: P[]): P[] => {
+      let V = sunwise(r); for (let guard = 0; guard < 12 && V.length > 4; guard++) { const n = V.length, i = V.reduce((b, _, k) => (dist(V[k], V[(k + 1) % n]) < dist(V[b], V[(b + 1) % n]) ? k : b), 0); if (dist(V[i], V[(i + 1) % n]) > 3) break; const m = mix(V[i], V[(i + 1) % n], 0.5), j = (i + 1) % n; V[i] = m; V.splice(j, 1); }
+      return V.flatMap((v, i) => { const n = V.length, a = V[(i + n - 1) % n], b = V[(i + 1) % n], in_ = Math.PI - turnAt(a, v, b); if (in_ > 1.05) return [v]; const s = 2.1 / Math.sin(Math.max(0.2, in_ / 2)); return [mix(v, a, Math.min(0.42, s / dist(v, a))), mix(v, b, Math.min(0.42, s / dist(v, b)))]; });
+    };
+    /** Houses all round an orderly block, each as wide as the next, square corners, and two gaps in different sides that lead into the court. */
+    const courtly = (V: P[], st: Style, d: number): { houses: P[][]; court: Piece[]; gaps: P[][] } | null => {
+      const n = V.length, T = V.map((v, i) => turnAt(V[(i + n - 1) % n], v, V[(i + 1) % n])), E = V.map((v, i) => unit(sub(V[(i + 1) % n], v)));
+      const I = V.map((v, i): P => { const e = E[(i + n - 1) % n], f = E[i], m = unit([-(e[1] + f[1]), e[0] + f[0]]), k = d / Math.max(0.4, Math.cos(T[i] / 2)); return [v[0] + m[0] * k, v[1] + m[1] * k]; });
+      const sharp = T.map(t => t > 0.5), back = T.map(t => d * Math.tan(Math.max(0, t) / 2)), sides = V.map((v, i) => { const j = (i + 1) % n, L = dist(v, V[j]); return { i, j, L, a: sharp[i] ? mix(v, V[j], back[i] / L) : v, b: sharp[j] ? mix(V[j], v, back[j] / L) : V[j], run: L - (sharp[i] ? back[i] : 0) - (sharp[j] ? back[j] : 0) }; });
+      if (sides.some(s => s.run < -0.05)) return null; const court = join([I]); if (areaOf(I) < (st.nook ? 10 : 14) || roomIn(court) < (st.nook ? 1.35 : 1.7)) return null;
+      const looks = (s: (typeof sides)[0]) => looksOut([mix(s.a, s.b, 0.35), mix(s.a, s.b, 0.65)]), able = sides.filter(s => s.run > 4.3 && looks(s)).sort((a, b) => b.run - a.run); const first = able[0]; if (!first) return null;
+      // (the second way in: of the other sides, the one that faces most away from the first)
+      const second = able.slice(1).sort((a, b) => E[a.i][0] * E[first.i][0] + E[a.i][1] * E[first.i][1] - (E[b.i][0] * E[first.i][0] + E[b.i][1] * E[first.i][1]))[0], houses: P[][] = [], gaps: P[][] = [];
+      for (const s of sides) {
+        if (sharp[s.i]) { const h = (s.i + n - 1) % n; houses.push([mix(V[s.i], V[h], back[s.i] / dist(V[h], V[s.i])), V[s.i], s.a, I[s.i]]); }
+        if (s.run < 0.3 && dist(I[s.i], I[s.j]) < 0.3) continue; const wide = (st.wide[0] + st.wide[1]) / 2, bit = (t0: number, t1: number) => { houses.push([mix(s.a, s.b, t0), mix(s.a, s.b, t1), mix(I[s.i], I[s.j], t1), mix(I[s.i], I[s.j], t0)]); };
+        const fill = (t0: number, t1: number) => { const m = Math.max(1, Math.round(((t1 - t0) * s.run) / wide)), off = Array.from({ length: m + 1 }, (_, k) => (k && k < m ? rng.range(-0.16, 0.16) : 0)), at = (k: number) => t0 + ((t1 - t0) * (k + off[k])) / m; for (let k = 0; k < m; k++) bit(at(k), at(k + 1)); };
+        if (s === first || s === second) { const g = 1.15 / s.run, left = (0.5 - g) * s.run, off = left < 2.4 ? 0.5 - g : 0; if (off) { fill(2 * g, 1); gaps.push([mix(s.a, s.b, 0), mix(s.a, s.b, 2 * g), mix(I[s.i], I[s.j], 2 * g), mix(I[s.i], I[s.j], 0)]); } else { fill(0, 0.5 - g); fill(0.5 + g, 1); gaps.push([mix(s.a, s.b, 0.5 - g), mix(s.a, s.b, 0.5 + g), mix(I[s.i], I[s.j], 0.5 + g), mix(I[s.i], I[s.j], 0.5 - g)]); } } else fill(0, 1);
+      }
+      // (that they fill the ring once, and lean over nothing)
+      const all = join([...houses, ...gaps]), sum = [...houses, ...gaps].reduce((s, h) => s + Math.abs(areaOf(h)), 0); if (Math.abs(sum - all.reduce((s, p) => s + pieceArea(p), 0)) > 0.6 || cut(all, grow(join([V]), 0.06)).some(p => pieceArea(p) > 0.1)) return null;
+      // (nor one house a wedge: then the block is better in rows)
+      if (houses.some(h => { const H = sunwise(h); return roomIn(join([H])) < 0.95 || H.some((v, i) => Math.PI - turnAt(H[(i + 3) % 4], v, H[(i + 1) % 4]) < 0.9); })) return null;
+      return { houses, court: cut(join([V]), grow(all, 0.01)), gaps };
+    };
+    /** The same for a block of any shape: a band of one depth all round it, cut square to its sides wherever there is room for a house, so that at a corner one house goes round it. */
+    const banded = (V: P[], st: Style, d: number): { houses: P[][]; court: Piece[]; gaps: P[][] } | null => {
+      const inn = grow(join([V]), -d); if (inn.length !== 1 || inn[0].holes.length || pieceArea(inn[0]) < (st.nook ? 10 : 13) || roomIn(inn) < (st.nook ? 1.35 : 1.6)) return null;
+      const n = V.length, N = sunwise(inn[0].out), at = [0]; N.forEach((v, i) => at.push(at[i] + dist(v, N[(i + 1) % N.length]))); const round = at[N.length], wide = (st.wide[0] + st.wide[1]) / 2;
+      const near = (p: P) => { let best = 1e9, u = 0, q = p; N.forEach((v, i) => { const w = N[(i + 1) % N.length], e = sub(w, v), t = Math.max(0, Math.min(1, ((p[0] - v[0]) * e[0] + (p[1] - v[1]) * e[1]) / (e[0] ** 2 + e[1] ** 2 || 1))), z = mix(v, w, t), g = dist(p, z); if (g < best) { best = g; q = z; u = at[i] + t * dist(v, w); } }); return { q, u }; };
+      const cuts: { side: number; p: P; q: P; u: number }[] = [];
+      V.forEach((v, i) => {
+        const w = V[(i + 1) % n], L = dist(v, w), e = unit(sub(w, v)), a = turnAt(V[(i + n - 1) % n], v, w) > 0.45 ? d : 0, b = turnAt(v, w, V[(i + 2) % n]) > 0.45 ? d : 0, run = L - a - b; if (run < 1.6) return;
+        const m = Math.max(1, Math.round(run / wide)); for (let k = 0; k <= m; k++) { if ((k === 0 && !a) || (k === m && !b && m > 0)) { if (k === m) continue; } const t = a + (run * (k + (k && k < m ? rng.range(-0.14, 0.14) : 0))) / m, p: P = [v[0] + e[0] * t, v[1] + e[1] * t], z = near([p[0] - e[1] * d, p[1] + e[0] * d]); cuts.push({ side: i, p, q: z.q, u: z.u }); }
+      });
+      if (cuts.length < 6) return null; const houses: { at: P[]; side: number }[] = [];
+      for (let k = 0; k < cuts.length; k++) {
+        const a = cuts[k], b = cuts[(k + 1) % cuts.length], outer: P[] = [a.p]; for (let i = a.side; i !== b.side; i = (i + 1) % n) outer.push(V[(i + 1) % n]); outer.push(b.p);
+        const inner: { p: P; u: number }[] = [], span = (b.u - a.u + round) % round; if (span > round * 0.6) return null; N.forEach((v, i) => { const u = (at[i] - a.u + round) % round; if (u > 0.05 && u < span - 0.05) inner.push({ p: v, u }); }); inner.sort((x, y) => y.u - x.u);
+        const h = plainer([...outer, b.q, ...inner.map(x => x.p), a.q].filter((v, i, l) => dist(v, l[(i + 1) % l.length]) > 0.05), 0.03); if (Math.abs(areaOf(h)) < 5 || Math.abs(areaOf(h)) > Math.max(24, wide * d * 1.9) || h.length > 7 || roomIn(join([h])) < 0.85) return null; houses.push({ at: h, side: a.side === b.side ? a.side : -1 });
+      }
+      const all = join(houses.map(h => h.at)), sum = houses.reduce((t, h) => t + Math.abs(areaOf(h.at)), 0); if (Math.abs(sum - (Math.abs(areaOf(V)) - pieceArea(inn[0]))) > 1.2 || Math.abs(sum - all.reduce((t, p) => t + pieceArea(p), 0)) > 0.8) return null;
+      // (a house left out in the middle of the longest side, and of the one that faces it most nearly)
+      const sides = [...new Set(houses.map(h => h.side))].filter(i => i >= 0).map(i => ({ i, l: houses.filter(h => h.side === i) })).filter(x => x.l.every(h => looksOut([h.at[0], h.at[1]]))).sort((x, y) => y.l.length - x.l.length); if (!sides.length) return null; const way = (i: number) => unit(sub(V[(i + 1) % n], V[i])), f = way(sides[0].i), other = sides.slice(1).sort((x, y) => way(x.i)[0] * f[0] + way(x.i)[1] * f[1] - (way(y.i)[0] * f[0] + way(y.i)[1] * f[1]))[0], open = [sides[0], ...(other ? [other] : [])].map(x => x.l[x.l.length >> 1]);
+      return { houses: houses.filter(h => !open.includes(h)).map(h => h.at), court: inn, gaps: open.map(h => h.at) };
+    };
+    /** A house with a sharp corner has it cut off; one that is still no shape for a house is not built. */
+    const blunt = (h: P[]): P[] | null => {
+      let V = sunwise(h); for (let k = 0; k < 2; k++) V = V.flatMap((v, i) => { const n = V.length, a = V[(i + n - 1) % n], b = V[(i + 1) % n], in_ = Math.PI - turnAt(a, v, b); if (in_ > 1.08) return [v]; const s = 0.95 / Math.sin(Math.max(0.15, in_ / 2)); return [mix(v, a, Math.min(0.45, s / dist(v, a))), mix(v, b, Math.min(0.45, s / dist(v, b)))]; });
+      return Math.abs(areaOf(V)) > 6.4 && roomIn(join([V])) > 0.9 ? V : null;
+    };
+    const ground = grow(merge(grow(pool, 0.02)), -0.02);
+    const again = new Map<Piece, number>(), plots: { q: Piece; V: P[] }[] = [], settle = (q: Piece, deep = 0) => {
+      if (pieceArea(q) > 11 && !q.holes.length) plots.push({ q, V: plainer(q.out, 0.3) }); void deep;
+    };
+    for (const whole0 of grow(grow(ground, -1.4), 1.4).filter(q => pieceArea(q) > 12)) for (const b of carve(whole0)) for (const q of common(grow(grow([b], -1.2), 1.2), ground)) settle(q);
+    for (const { q, V } of plots) {
+      const { d, st } = styleOf(q); lotAt(d.name, q);
+      const where = `${d.name} block ${++blockN}`, base = rng.pick(st.high), k0 = rng.int(0, 7), green = st.tidy === 'garden' && rng.chance(0.25); let made1: ReturnType<typeof courtly> = null;
+      if (st.tidy === 'court' || green) for (const by of [0.45, 0.8, 1.2, 1.7]) { if (made1) break; const R = squared(plainer(q.out, by)); for (let dp = st.deep + (pieceArea(q) > 330 && (st.broad ?? 0) < 25 ? 1.2 : 0); dp >= 3 && !made1; dp -= 0.3) { made1 = courtly(R, st, dp); if (made1 && [...made1.houses, ...made1.gaps].some(h => cut(join([h]), grow([q], 0.4)).some(c => pieceArea(c) > 0.05))) made1 = null; } }
+      if (!made1 && st.tidy === 'court' && roomIn([q]) > (st.nook ? 4.2 : 5)) for (const by of [0.3, 0.6, 1, 1.5]) { if (made1) break; const R = squared(plainer(q.out, by)); for (let dp = Math.min(st.deep, roomIn([q]) - (st.nook ? 1.4 : 1.8)); dp >= (st.nook ? 2.8 : 3) && !made1; dp -= 0.4) { made1 = banded(R, st, dp); if (made1 && [...made1.houses, ...made1.gaps].some(h => cut(join([h]), grow([q], 0.4)).some(c => pieceArea(c) > 0.05))) made1 = null; } }
+      // (where that will not go round, the freer ring that older blocks are built by, with a house left out of each of two sides as the ways in)
+      if (!made1 && st.tidy === 'court') for (const by of [0.45, 0.8, 1.2]) { if (made1) break; for (let dp = Math.min(st.deep, roomIn([q]) - 1.6); dp >= 2.8 && !made1; dp -= 0.3) {
+        const R = round(plainer(q.out, by), st, dp); if (!R || R.houses.some(h => cut(join([h]), grow([q], 0.4)).some(c => pieceArea(c) > 0.02))) continue;
+        const open = [...new Set(R.edge)].filter(e => e >= 0).map(e => R.edge.map((x, i) => (x === e ? i : -1)).filter(i => i >= 0)).filter(l => l.every(i => looksOut(R.houses[i]))).sort((x, y) => y.length - x.length).slice(0, 2).map(l => l[l.length >> 1]); if (!open.length) continue;
+        made1 = { houses: R.houses.filter((_, i) => !open.includes(i)), court: R.court, gaps: open.map(i => R.houses[i]) };
+      } }
+      if (made1) {
+        made.round++; made1.houses.forEach((h, i) => { house(h, st, base, k0 + i, where); });
+        for (const c of [...made1.court, ...join(made1.gaps)]) if (pieceArea(c) > 1) { made.courts++; lay(green ? 'grass' : 'square', [c], green ? { layer: 2, in: `${where} garden` } : { surface: st.court, layer: 2, in: `${where} court` }); if (green) parks.push(c); }
+        // (what stands in the middle of an old court: a little shrine in some, a well in some, and nothing in the rest)
+        const m = made1.court.slice().sort((a, b) => pieceArea(b) - pieceArea(a))[0], what = rng.next(); if (!green && m && pieceArea(m) > 26 && what < 0.6) {
+          const c = lie(m.out).mid, round8 = (r: number): P[] => Array.from({ length: 8 }, (_, k): P => [c[0] + r * Math.cos(((k + 0.5) * Math.PI) / 4), c[1] + r * Math.sin(((k + 0.5) * Math.PI) / 4)]);
+          if (what < 0.33) { add('building', round8(0.8), { high: 0.3, colour: 'stone', in: `${where} shrine` }); add('building', round8(0.48), { high: 1.15, colour: 'white', in: `${where} shrine` }); add('building', round8(0.16), { high: 1.6, colour: 'gold', in: `${where} shrine` }); }
+          else { add('building', round8(0.62), { high: 0.5, colour: 'stone', in: `${where} well` }); add('building', round8(0.36), { high: 0.56, colour: 'grey', in: `${where} well` }); }
+        }
+      } else {
+        const a = grain(V), S = span(join([V])[0], a), short = Math.min(S.u1 - S.u0, S.v1 - S.v0); if (short > 12.6 && again.get(q) !== 2) { const across = S.u1 - S.u0 < S.v1 - S.v0, m = across ? (S.u0 + S.u1) / 2 : (S.v0 + S.v1) / 2, way = across ? slab(O, a, m - 1, m + 1, -9999, 9999) : slab(O, a, -9999, 9999, m - 1, m + 1), lane = common([q], way); lanesCut.push(lane); ways.set(st.paved, [...(ways.get(st.paved) ?? []), lane]); for (const t of cut([q], way)) { if (pieceArea(t) > 14 && !t.holes.length) { again.set(t, 2); plots.push({ q: t, V: plainer(t.out, 0.3) }); } } continue; }
+        made.across++; for (const h0 of across(q, st)) { const h = blunt(h0); if (h) house(h, st, base, k0 + made.houses, where); } }
+    }
+    // here and there an alley somebody has built across: it can still be walked from its other end
+    shutLanes.forEach(({ lane, a, st, name }) => { for (const g of lane) { lotAt(name, g); const T = span(g, a), across = T.u1 - T.u0 < T.v1 - T.v0, L = across ? T.v1 - T.v0 : T.u1 - T.u0; if (L < 8 || L > 32 || !rng.chance(st.stops!)) continue; const lo = across ? T.v0 : T.u0, q = across ? slab(O, a, -9999, 9999, lo + 0.4, lo + 3) : slab(O, a, lo + 0.4, lo + 3, -9999, 9999); for (const h of common([g], q)) if (pieceArea(h) > 3.4 && roomIn([h]) > 0.8) house(plainer(h.out, 0.02), st, rng.pick(st.high), rng.int(0, 7), `${name} block ${++blockN}`); } });
+    // every house has open ground at its door: one that others have closed in on every side is left out, and its plot is their yard
+    const inside = (r: P[], x: number, y: number) => { let is = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) is = !is; return is; }, gone = new Set<PlanShape>(), all = [...paint];
+    const taken2 = (x: number, y: number) => { const q: P[] = [[x - 0.1, y - 0.1], [x + 0.1, y - 0.1], [x + 0.1, y + 0.1], [x - 0.1, y + 0.1]]; return solid.by(q).some(p => inside(p.out, x, y)) || homes.by(q).some(p => !gone.has(paint.get(p)!.shape) && inside(p.out, x, y)); };
+    for (const [p, h] of all) { const V = p.out; if (!V.some((v, i) => { const b = V[(i + 1) % V.length], L = dist(v, b); if (L < 1.3) return false; const e = unit(sub(b, v)), m = mix(v, b, 0.5); return [0.5, 1.1].every(k => !taken2(m[0] + e[1] * k, m[1] - e[0] * k)); })) gone.add(h.shape); }
+    for (const g of gone) { out.splice(out.indexOf(g), 1); made.houses--; }
+  }
+  const tidied = join(city.districts.filter(d => city.styles[d.style].tidy).map(d => d.area)), messy = city.districts.filter(d => !city.styles[d.style].tidy);
   for (const { s, b } of walks) lay('lane', b, { surface: s.paved ?? 'cobble', layer: 60, name: s.name });
-  lay('lane', merge(...lanesCut), { surface: 'cobble', layer: 50 });
+  { const own = [...ways.values()].flat(), rest = lanesCut.filter(l => !own.includes(l)); if (rest.length) lay('lane', merge(...rest), { surface: 'cobble', layer: 50 }); for (const [sf, l] of ways) lay('lane', merge(...l), { surface: sf, layer: 50 }); }
   // ---------------------------------------------------------------- rows in open country, one house deep, each turned to the road and tapered to its neighbour
   const built = new Near([...diced(free), ...diced(grow(water, 3)), ...out.filter(s => s.kind === 'building').map(s => ({ out: sunwise(corners(s) as P[]), holes: [] }))]);
-  for (const r of city.rows) {
+  for (const r of city.rows.filter(q => roads.some(o => o.name === q.road))) {
     const st = city.styles[r.style], L = lines.get(r.road)!, wide = wideOf(roads.find(o => o.name === r.road)!), at = [0]; for (let i = 1; i < L.length; i++) at.push(at[i - 1] + dist(L[i], L[i - 1])); const end = at[at.length - 1];
     const pt = (s: number, d: number): P => { let i = at.findIndex(v => v >= s); if (i < 0) i = L.length - 1; i = Math.max(1, i); const t = (s - at[i - 1]) / (at[i] - at[i - 1] || 1), p = mix(L[i - 1], L[i], t), e = unit(sub(L[Math.min(L.length - 1, i + 3)], L[Math.max(0, i - 4)])); return [p[0] - e[1] * d * r.side, p[1] + e[0] * d * r.side]; };
     lot(`${r.road} ${r.side}`); let s = r.from * end, k = rng.int(0, 7), run = 0; const d0 = wide / 2 + 1.06;
@@ -269,7 +407,7 @@ export function layCity(described: CityPlan, places: Places): Laid {
     }
   }
   // a slit too narrow to walk down, between a house and what stands beside it, is taken into the house
-  { const street = new Near(diced(merge(both, onFoot, ...lanesCut))), stay = new Near(diced(merge(both, onFoot, ...lanesCut, held))), open = cut(join(city.districts.map(d => d.area)), merge(both, onFoot, ...lanesCut, held, greens, grow(water, 1), join(out.filter(s => s.kind === 'building').map(s => corners(s) as P[]))));
+  { const street = new Near(diced(merge(both, onFoot, ...lanesCut))), stay = new Near(diced(merge(both, onFoot, ...lanesCut, held))), open = cut(cut(join(messy.map(d => d.area)), tidied), merge(both, onFoot, ...lanesCut, held, greens, grow(water, 1), join(out.filter(s => s.kind === 'building').map(s => corners(s) as P[]))));
     for (const p of cut(open, grow(grow(open, -0.45), 0.5))) {
       if (pieceArea(p) < 0.4 || p.holes.length) continue; const wide = grow([p], 0.06); let best: Piece | null = null, most = 0.05;
       for (const h of homes.by(p.out)) { const a = common(wide, [h]).reduce((n, c) => n + pieceArea(c), 0); if (a > 0.01 && paint.get(h)!.shape.from) { best = null; break; } if (a > most) { most = a; best = h; } } if (!best) continue; // (nor in front of an arch: that is the way in)

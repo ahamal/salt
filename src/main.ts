@@ -140,7 +140,7 @@ const padState = noSticks();
 let sticks: Sticks | null = null;
 let padPause = false, padMap = false, padGo = false, padBack = false, padWay: Sticks['way'] = '';
 const touch: TouchPad | null = ('ontouchstart' in window || new URLSearchParams(location.search).has('touch'))
-  ? new TouchPad(document.body, what => { if (what === 'map') hud.toggleMap(); else if (state === 'play') setState('paused'); })
+  ? new TouchPad(document.body, (what, e) => { if (what === 'map') { if (!e || !hud.pressMap(e.clientX, e.clientY)) hud.toggleMap(); } else if (state === 'play') setState('paused'); })
   : null;
 const usingKeys = () => { if (!touch || !touch.used) sticks = null; };
 window.addEventListener('keydown', usingKeys);
@@ -195,8 +195,17 @@ function release() {
 }
 document.addEventListener('pointerlockchange', () => {
   // Esc releases the mouse; treat that as a pause, as players expect
-  if (document.pointerLockElement !== canvas && state === 'play' && wantsCapture()) setState('paused');
+  if (document.pointerLockElement !== canvas && state === 'play' && wantsCapture() && !(hud.mapOpen && canDrop())) setState('paused');
 });
+/** A click on the whole map drops you there: while looking round, and in any match here while working on the game. Never online, nor in a match on the public site. */
+const canDrop = () => !net && (viewing || import.meta.env.DEV);
+hud.canDrop = canDrop;
+// (the mouse is let go while the map is up, so that there is a pointer to click with)
+hud.onMap = open => { if (!canDrop() || state !== 'play') return; if (open) release(); else capture(); };
+hud.onDrop = (x, y) => {
+  const c = sim.humanChar(); if (!c || state !== 'play' || !drop(x, y)) return;
+  renderer.snap(c.x, c.y, c.z, c.h); faceChar = -1; hud.toggleMap(false);
+};
 const pt2 = { x: 0, y: 0 }, gp = { x: 0, y: 0 };
 /** Move the reticle by the mouse travel since last tick, in screen space, and store it back in world terms. */
 function steerReticle(c: Char) {
@@ -507,14 +516,22 @@ async function quickPlay(mode?: Mode) {
 
 /** ?at=x,y while looking round: start there, or at the nearest place somebody fits, and with &drive=1 at the wheel of a car. The map viewer's Play uses it. */
 function dropIn() {
-  const at = params.get('at')?.split(',').map(Number), me = sim.players.find(p => !p.bot), c = me && sim.playerChar(me), w = map.world, G = w.ground, drive = params.get('drive') === '1', room = drive ? 1.2 : 0.3;
-  if (!at || !at.every(Number.isFinite) || !c) return;
+  const at = params.get('at')?.split(',').map(Number);
+  if (at && at.every(Number.isFinite)) drop(at[0], at[1], params.get('drive') === '1');
+}
+/** Put the player down here, on foot or at the wheel of a car, or at the nearest place somebody fits. False if there is none near. */
+function drop(ax: number, ay: number, drive = false): boolean {
+  const me = sim.players.find(p => !p.bot), c = me && sim.playerChar(me), w = map.world, G = w.ground, room = drive ? 1.2 : 0.3;
+  if (!c) return false;
   const fits = (x: number, y: number) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].every(([a, b]) => w.inb(Math.floor(x + a * room), Math.floor(y + b * room)) && Math.abs(w.surface(x + a * room, y + b * room, w.lv - 0.1) - G) < 0.05) && w.hitMat !== Mat.Water && !!map.nav.reach[map.nav.nodeAt(x, y, G)];
   map.nav.flood(map.nav.nodeAt(map.spawns[0].x, map.spawns[0].y, map.spawns[0].z)); // (nowhere shut in)
   for (let r = 0; r < 30; r += 0.5) for (let k = 0, n = Math.max(1, Math.round(r * 6)); k < n; k++) {
-    const x = at[0] + Math.cos((k / n) * Math.PI * 2) * r, y = at[1] + Math.sin((k / n) * Math.PI * 2) * r; if (!fits(x, y)) continue;
-    c.x = c.px = x; c.y = c.py = y; c.z = c.pz = G; if (drive) sim.enterCar(c, sim.addCar(1, x, y, G, -Math.PI / 2)); return;
+    const x = ax + Math.cos((k / n) * Math.PI * 2) * r, y = ay + Math.sin((k / n) * Math.PI * 2) * r; if (!fits(x, y)) continue;
+    const car = sim.charCar(c); if (car) { if (car.driver === c.id) car.driver = -1; if (car.rider === c.id) car.rider = -1; c.car = -1; }
+    c.door = c.climb = 0; c.onCar = -1; c.mantleT = c.drownT = c.rollT = 0; c.vx = c.vy = c.vz = 0; c.grounded = true; c.fallFrom = G;
+    c.x = c.px = x; c.y = c.py = y; c.z = c.pz = G; if (drive) sim.enterCar(c, sim.addCar(1, x, y, G, -Math.PI / 2)); return true;
   }
+  return false;
 }
 
 /** A new match against bots, made ready but not yet begun. */

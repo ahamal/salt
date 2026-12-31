@@ -28,6 +28,8 @@ Deploying needs `npx wrangler login` on the new computer, then `npm run build` a
 
 The first try left out or squeezed what the owner cared for (the university, Jhamsikhel, New Road, Durbar Marg), and they said so the same day. All are back. Before leaving out or shrinking any part of the city, name it and ask.
 
+**K4 is the map being built on: the owner walked K3 and K4 and chose it** (30 December 2026; [K4.md](K4.md), `?map=k3&view=1`, `?map=k4&view=1`): real streets, about the size of the first map (K1, `kathmandu`), small houses. K3 is the first go, kept as it was; K4 is K3 with courtyards, more temples and few dead ends. Work only on K4. **[K4_DETAIL.md](K4_DETAIL.md) says what every thing in it is**, and where its pictures are: read it before adding any detail. K1, the second (K2, `valley`) and K3 stay as they are until the owner says to delete them. Say which map a link opens. While looking round, a click on the whole map (Tab) drops the player there.
+
 **Look around** on the front screen (`?view=1`) is the city with nobody attacking, for going over the map.
 
 **Basantapur is a level of its own** ([BASANTAPUR.md](BASANTAPUR.md)): `maps/durbar.ts`, in the city and as `?map=durbar`. It was laid out again after the real one on 30 December 2026, with the owner; there is only this one Basantapur now.

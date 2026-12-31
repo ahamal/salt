@@ -85,7 +85,7 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 11. Singha Durbar to Baneshwor
 
-- [ ] **Singha Durbar**: the great white front of 1908 with its columns, long pools and fountains before it; the gates; ministries behind. [ ] **Maitighar Mandala**: the painted mandala bed at the crossing. [ ] **Maitidevi**. [ ] **Convention Centre**, Baneshwor. [ ] **Babar Mahal Revisited**. [ ] **Supreme Court**.
+- [x] **Singha Durbar**: the great white front of 1908 with its columns, long pools and fountains before it; the gates; ministries behind. [x] **Maitighar Mandala**: the painted mandala bed at the crossing. [?] **Maitidevi**. [x] **Convention Centre**, Baneshwor. [?] **Babar Mahal Revisited**. [x] **Supreme Court**.
 
 ## 12. The old quarters of the south
 
@@ -93,7 +93,7 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 13. The rest of Patan
 
-- [ ] **Golden Temple**'s court. [ ] **Kumbheshwar**: five roofs, one of three such in the country; the tank in its court; Bagalamukhi; Konti Hiti. [ ] **Nag Bahal**, the great painted Buddha. [ ] **Rato Machhindranath**: three roofs, green and red, in its walled lawn, beasts on pillars before it. [ ] **Minnath**. [ ] **Mahabouddha**: the tower of nine thousand terracotta Buddhas, shut in by houses. [ ] **Uku Bahal** (Rudra Varna): its courtyard zoo of metal beasts and the Rana statue. [ ] **Patan Dhoka**, the painted gate. [ ] **Pim Bahal Pokhari** and its stupa. [ ] **Lagankhel stupa**, one of Ashoka's four, a grassy mound. [x] **Central Zoo** at Jawalakhel with its pond. [?] **Pulchowk Campus**. [?] **Labim Mall**. [?] **Patan Hospital**.
+- [?] **Golden Temple**'s court. [x] **Kumbheshwar**: five roofs, one of three such in the country; the tank in its court; Bagalamukhi; Konti Hiti. [?] **Nag Bahal**, the great painted Buddha. [?] **Rato Machhindranath**: three roofs, green and red, in its walled lawn, beasts on pillars before it. [x] **Minnath**. [x] **Mahabouddha**: the tower of nine thousand terracotta Buddhas, shut in by houses. [?] **Uku Bahal** (Rudra Varna): its courtyard zoo of metal beasts and the Rana statue. [x] **Patan Dhoka**, the painted gate. [?] **Pim Bahal Pokhari** and its stupa. [x] **Lagankhel stupa**, one of Ashoka's four, a grassy mound. [x] **Central Zoo** at Jawalakhel with its pond. [?] **Pulchowk Campus**. [?] **Labim Mall**. [?] **Patan Hospital**.
 
 ## 14. Along the Bagmati and the south-west
 

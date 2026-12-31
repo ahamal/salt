@@ -4,6 +4,8 @@
 
 `maps/durbar.ts` is Basantapur as it stands in Kathmandu's map, and by itself as a small map of its own: `/?map=durbar&flavor=kathmandu`. For 4 to 8 players, on foot. It is in plain blocks, for the owner to play before anything is drawn.
 
+> **30 December 2026: laid out again after the real one.** The owner walked the old level in the city and wanted it familiar: open streets and not doorways under houses, and things where they are in Kathmandu. `maps/durbar.ts` now follows OpenStreetMap and photographs, tidied. A slanting street comes from Makhan past the temples to Maru; the palace is white to the south and west; Mohan Chowk runs north from it; Taleju has no walls. What the owner asked for on top: temples a little smaller, straight and with room round them; the square short and wide (23 by 13), with kiosks and low tables and no loose blocks; the side to New Road open, and in the deathmatch only a line on the ground there; no Kot. Two versions were turned down on the way: one tight and haphazard, one tidy but not familiar. **What follows is about the level as it was before, kept for its measurements.**
+
 **In one sentence:** a palace shut in on every side, where two loops of courts cross in Nasal Chowk, and every way from one place to the next is a doorway under a building.
 
 What was asked for: that it be shut in, as the real one is, with doorways that lead into the chowks and not open streets. Before this one could stroll through it, and Nasal Chowk was a passage five blocks wide.
@@ -32,7 +34,7 @@ Measured with bots, four matches of five minutes:
 
 The last is over: with few players the middle draws them all. Watch it when people play. Bots cannot say whether it is fun.
 
-**Ours, and not so in Kathmandu:** the palace is lower than it is, so that its roofs can be played on; Mohan and Sundari Chowk are left out; the row of houses all round is closed, where streets really come in.
+**Ours, and not so in Kathmandu:** the palace is lower than it is, so that its roofs can be played on; Sundari Chowk is left out; the row of houses all round is closed, where streets really come in.
 
 ---
 

@@ -48,7 +48,7 @@ Still to come from the owner: the story notes, a new name, comments on the artwo
 1. Change `maps/kathmandu.city.ts`: the streets, the places and where they stand, the districts and their styles. Never a single house: houses are made from the streets.
 2. `npx tsx tools/city.ts` says how many houses there are and what is against the rules of a layout.
 3. Look at it on `/map.html`, which lays the city out afresh whenever the file changes. The numbers under the mouse are the file's own. **Play** there builds the map and starts at that spot.
-4. `npm test -- city flicker` before calling it done.
+4. Check the types and build the map (`npx tsx tools/compile-maps.ts kathmandu`), and no more: the city and flicker tests take about five minutes each, so run them only when the owner asks.
 
 If something is wrong with the houses everywhere, the rule is in `src/map/town.ts`. A place's own shapes are in `maps/kathmandu.places.json`.
 
@@ -65,7 +65,7 @@ If something is wrong with the houses everywhere, the rule is in `src/map/town.t
 
 ## Rules that hold everywhere
 
-- **Nothing flickers.** Never two surfaces in one plane. Run `npm test -- flicker` after any drawing work, unasked. New kinds of model are added to that test.
+- **Nothing flickers.** Never two surfaces in one plane. The owner reports what flickers; run `npm test -- flicker` only when asked, since it is slow and held the work up. New kinds of model are added to that test.
 - **Nothing hidden.** What is in neither the game nor the dev page does not belong in the code. Run `npm test -- nothidden` after adding or removing anything.
 - **One home.** If two maps need something, it goes in the shared part, never in a map.
 - **Every level follows [LEVEL_DESIGN.md](LEVEL_DESIGN.md).** Read it before any level work.

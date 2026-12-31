@@ -87,7 +87,7 @@ try {
 }
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const paper = flavor.id === 'kathmandu', mapImg = paper ? paperMap(map.world) : minimapCanvas(map.world);
-const hud = new Hud(mapImg, paper ? mapImg : minimapCanvas(map.world, true), flavor.died, paper, paper ? (await import('./render/placenames')).kathmanduNames : null);
+const hud = new Hud(mapImg, paper ? mapImg : minimapCanvas(map.world, true), flavor.died, paper, paper ? (await import('./render/placenames')).placeNames(mapId) : null);
 const sound = new Sound();
 sound.muted = settings.muted;
 

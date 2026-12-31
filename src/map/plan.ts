@@ -25,8 +25,10 @@ export interface PlanShape {
   in?: string;
   /** A building: the height of its top, and of its underside if one can go beneath. A stair: from what height to what. */
   high?: number; from?: number; colour?: Colour;
+  /** A building with no inward corner: a tiled roof on it that slopes up from every side, by so much for each block; and how far it spreads beyond the walls. */
+  roof?: number; eave?: number;
   /** A temple: steps round its foot; the height of each storey up to its roof; how much narrower each storey is than the last; an open ground floor; the height it stands on (from), as a tree on a hill has too. */
-  steps?: number; tops?: number[]; taper?: number; open?: boolean;
+  steps?: number; /** What its steps are of: stone, if nothing is said. */ base?: Colour; tops?: number[]; taper?: number; open?: boolean;
   surface?: Surface;
   /** A road: how many lanes it has in all, a block to each: 4 if nothing is said. */
   lanes?: 2 | 4;
@@ -98,11 +100,24 @@ export function convex(q: [number, number][]): [number, number][][] {
 
 /** One solid of a shape, its heights over the street. `step`: part of a stair or a terrace, which is climbed and does not bar the way. */
 export type Part = Partial<Solid> & { px: number[]; py: number[]; z0: number; z1: number; mat: number; step?: boolean };
+/** A roof that slopes up from every side of an outline: over each side, the ground that is nearer to it than to any other. */
+function hipped(out: [number, number][], z: number, slope: number, eave: number): Part[] {
+  const p = area(out) < 0 ? out.slice().reverse() : out, n = p.length;
+  // each side's line, moved out by the eave: how far a point is inside it is x * a + y * b + c
+  const L = p.map((v, i) => { const w = p[(i + 1) % n], l = Math.hypot(w[0] - v[0], w[1] - v[1]) || 1, a = -(w[1] - v[1]) / l, b = (w[0] - v[0]) / l; return [a, b, -(a * v[0] + b * v[1]) + eave]; });
+  const E = L.map((m, i): [number, number] => { const k = L[(i + n - 1) % n], d = k[0] * m[1] - k[1] * m[0]; return Math.abs(d) < 1e-6 ? [p[i][0] - m[0] * eave, p[i][1] - m[1] * eave] : [(k[1] * m[2] - m[1] * k[2]) / d, (m[0] * k[2] - k[0] * m[2]) / d]; });
+  return L.flatMap((m, i): Part[] => {
+    let q = E;
+    for (let j = 0; j < n && q.length > 2; j++) if (j !== i) { const f = (v: [number, number]) => v[0] * (L[j][0] - m[0]) + v[1] * (L[j][1] - m[1]) + L[j][2] - m[2]; q = q.flatMap((v, k) => { const w = q[(k + 1) % q.length], a = f(v), b = f(w), cut: [number, number][] = (a > 1e-9 && b < -1e-9) || (a < -1e-9 && b > 1e-9) ? [[v[0] + ((w[0] - v[0]) * a) / (a - b), v[1] + ((w[1] - v[1]) * a) / (a - b)]] : []; return a >= -1e-9 ? [v, ...cut] : cut; }); }
+    return q.length < 3 || Math.abs(area(q)) < 0.05 ? [] : [{ px: q.map(v => v[0]), py: q.map(v => v[1]), z0: z, z1: z, top: TOP_PLANE, a: m[0] * slope, b: m[1] * slope, cx: E[i][0], cy: E[i][1], mat: Mat.Plain, tint: PLAIN.roof[0], roof: true }];
+  });
+}
 /** What a shape is made of. */
 export function parts(s: PlanShape): Part[] {
   if (s.kind === 'building') {
     const small = Math.min(s.w, s.h) < 1.2;
-    return convex(corners(s)).map(p => ({ px: p.map(c => c[0]), py: p.map(c => c[1]), z0: s.from ?? 0, z1: Math.max((s.from ?? 0) + 0.1, s.high ?? 3), mat: Mat.Plain, tint: PLAIN[s.colour ?? 'house'][0], ...(small ? { roof: true } : {}) }));
+    const walls: Part[] = convex(corners(s)).map(p => ({ px: p.map(c => c[0]), py: p.map(c => c[1]), z0: s.from ?? 0, z1: Math.max((s.from ?? 0) + 0.1, s.high ?? 3), mat: Mat.Plain, tint: PLAIN[s.colour ?? 'house'][0], ...(small ? { roof: true } : {}) }));
+    return s.roof && walls.length === 1 ? [...walls, ...hipped(corners(s), (s.high ?? 3) - 0.05, s.roof, s.eave ?? 0.3)] : walls;
   }
   const mx = s.x + s.w / 2, my = s.y + s.h / 2;
   if (s.kind === 'stairs') {
@@ -116,7 +131,7 @@ export function parts(s: PlanShape): Part[] {
   const spin = (p: Part): Part => { const a = ((s.turn ?? 0) * Math.PI) / 180, c = Math.cos(a), k = Math.sin(a); if (!a) return p; const at = (x: number, y: number) => [mx + (x - mx) * c - (y - my) * k, my + (x - mx) * k + (y - my) * c], q = p.px.map((x, i) => at(x, p.py[i])); const o = { ...p, px: q.map(v => v[0]), py: q.map(v => v[1]) }; if (p.top === TOP_PLANE) { [o.cx, o.cy] = at(p.cx!, p.cy!); o.a = p.a! * c - p.b! * k; o.b = p.a! * k + p.b! * c; } return o; };
   const put = (r: number, z0: number, z1: number, tint: number, more: Partial<Part> = {}) => out.push(spin({ ...box(mx, my, r), z0, z1, mat: Mat.Plain, tint, roof: true, ...more }));
   const half = Math.max(0.3, Math.min(s.w, s.h) / 2 - (n ? 0.55 + (n - 1) * 0.36 : 0));
-  for (let i = 0; i < n; i++) put(half + 0.55 + (n - 1 - i) * 0.36, 0, foot + (i + 1) * STEP, PLAIN.stone[0], { roof: undefined, step: true });
+  for (let i = 0; i < n; i++) put(half + 0.55 + (n - 1 - i) * 0.36, 0, foot + (i + 1) * STEP, PLAIN[s.base ?? 'stone'][0], { roof: undefined, step: true });
   let z = foot + n * STEP, r = half;
   tops.forEach((high, i) => {
     const last = i === tops.length - 1, next = last ? 0.15 : r * taper, lip = z + high, eave = r + (last ? 0.45 : 0.6), top = lip + (eave - next) * 0.55;

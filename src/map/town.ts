@@ -8,9 +8,9 @@ import { Rng } from '../sim/rng';
 import { PT, Wp } from '../sim/data/weapons';
 
 /** A road for cars (its lanes, 2 or 4) or a lane on foot (its width), along a smooth line through its points. */
-export interface Street { name: string; at: P[]; lanes?: 2 | 4; foot?: number; loop?: boolean; oneway?: boolean; paved?: Surface }
+export interface Street { name: string; at: P[]; lanes?: 2 | 4; foot?: number; loop?: boolean; oneway?: boolean; paved?: Surface; /** Straight from point to point, each corner rounded to this radius, and an end that stops near another road is carried to the middle of it. (Without it the line goes smoothly through its points.) */ round?: number }
 /** How a district is built: how deep and wide its houses are, how high in blocks (one picked for each block, and its houses a little either side), their colours, and the ground's. */
-export interface Style { deep: number; wide: [number, number]; high: number[]; colours: Colour[]; paved: Surface; court: Surface; /** The most ground a block may cover, and how long it may be, before an alley is cut through it. */ most: number; long: number }
+export interface Style { deep: number; wide: [number, number]; high: number[]; colours: Colour[]; paved: Surface; court: Surface; /** No two blocks alike: some round a park, some open on to the street, some flats on a lawn. */ vary?: boolean; /** The most ground a block may cover, and how long it may be, before an alley is cut through it. */ most: number; long: number; /** Grown up anyhow: small uneven plots, crooked lanes between them, and every house as high as it likes. */ jumble?: boolean }
 export interface District { name: string; style: string; area: P[] }
 /** `rows`: houses in one line along one side of a road, in open country. */
 export interface Row { road: string; side: 1 | -1; from: number; to: number; style: string }
@@ -50,8 +50,34 @@ function shifted(c: CityPlan): CityPlan {
   const m = (p: P): P => [p[0] + c.edge, p[1] + c.edge], all = (l: P[]) => l.map(m);
   return { ...c, rivers: c.rivers.map(r => ({ ...r, at: all(r.at) })), streets: c.streets.map(s => ({ ...s, at: all(s.at) })), districts: c.districts.map(d => ({ ...d, area: all(d.area) })), places: Object.fromEntries(Object.entries(c.places).map(([k, p]) => [k, m(p)])), greens: c.greens.map(all), names: Object.fromEntries(Object.entries(c.names ?? {}).map(([k, p]) => [k, m(p)])) };
 }
+/** Streets of straights and round corners, given as points close enough together for a smooth line through them to be the same. */
+function straightened(streets: Street[]): Street[] {
+  const drawn = (s: Street): P[] => {
+    if (!s.round) return s.at; const V = s.at, n = V.length, o: P[] = [], last = s.loop ? n : n - 1, put = (p: P) => { if (!o.length || dist(o[o.length - 1], p) > 0.4) o.push(p); }, cut = (i: number) => { const a = V[(i + n - 1) % n], v = V[i], b = V[(i + 1) % n], t = Math.abs(turnAt(a, v, b)); return Math.min(s.round! * Math.tan(t / 2), dist(a, v) * 0.48, dist(v, b) * 0.48); };
+    const run = (a: P, b: P) => { const m = Math.max(1, Math.round(dist(a, b) / 7)); for (let k = 0; k <= m; k++) put(mix(a, b, k / m)); };
+    for (let i = 0; i < last; i++) {
+      const a = V[i], b = V[(i + 1) % n], L = dist(a, b), c0 = s.loop || i > 0 ? cut(i) : 0, c1 = s.loop || i + 1 < n - 1 ? cut((i + 1) % n) : 0; run(mix(a, b, c0 / L), mix(b, a, c1 / L));
+      if (c1 > 0.05) { const c = V[(i + 2) % n], p = mix(b, a, c1 / L), q = mix(b, c, c1 / dist(b, c)), t = turnAt(a, b, c), R = c1 / Math.tan(Math.abs(t) / 2), e = unit(sub(b, a)), k = Math.sign(t), m: P = [p[0] - e[1] * R * k, p[1] + e[0] * R * k], a0 = Math.atan2(p[1] - m[1], p[0] - m[0]), steps = Math.max(2, Math.ceil((Math.abs(t) * R) / 3)); for (let j = 1; j < steps; j++) put([m[0] + R * Math.cos(a0 + (t * j) / steps), m[1] + R * Math.sin(a0 + (t * j) / steps)]); put(q); }
+    }
+    if (s.loop && dist(o[0], o[o.length - 1]) < 0.5) o.pop(); return o;
+  };
+  const lines = new Map(streets.map(s => [s, drawn(s)]));
+  /** Where a street's end is carried to: straight on (or back) the way it was going to the road it stops near; or if that way misses, to the nearest point of it. */
+  const on = (p: P, before: P, of: Street): P => {
+    const u = unit(sub(p, before)); let ahead = p, least = 9, near = p, close = 6;
+    for (const [o, l] of lines) { if (o === of || (of.lanes && !o.lanes)) continue; for (let i = 0; i < l.length - (o.loop ? 0 : 1); i++) {
+      const a = l[i], b = l[(i + 1) % l.length], e = sub(b, a), d = u[0] * e[1] - u[1] * e[0], w = sub(a, p);
+      if (Math.abs(d) > 0.35 * len(e)) { const s = (w[0] * e[1] - w[1] * e[0]) / d, t = (w[0] * u[1] - w[1] * u[0]) / d; if (t >= -0.02 && t <= 1.02 && Math.abs(s) < least) { least = Math.abs(s); ahead = [p[0] + u[0] * s, p[1] + u[1] * s]; } }
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1]) / (e[0] ** 2 + e[1] ** 2 || 1))), q = mix(a, b, t), g = dist(p, q); if (g < close) { close = g; near = q; }
+    } }
+    return least < 9 ? ahead : near;
+  };
+  return streets.map(s => { if (!s.round) return s; if (s.loop) return { ...s, at: lines.get(s)! }; const at = s.at.slice(); const n = at.length; at[0] = on(s.at[0], s.at[1], s); at[n - 1] = on(s.at[n - 1], s.at[n - 2], s); return { ...s, at: drawn({ ...s, at }) }; });
+}
 export function layCity(described: CityPlan, places: Places): Laid {
-  const city = shifted(described), MARGIN = 0, [W, H] = city.size, rng = new Rng(20261227), out: PlanShape[] = []; let seq = 0;
+  const moved = shifted(described), city = { ...moved, streets: straightened(moved.streets) }, MARGIN = 0, [W, H] = city.size, rng = new Rng(20261227), out: PlanShape[] = []; let seq = 0;
+  /** Everything is drawn by lot from a seed of its own (a block's from where it stands, a road's from its name), so that a change in one place does not shuffle the houses of another. */
+  const lot = (of: string) => { let h = 2166136261; for (let i = 0; i < of.length; i++) h = Math.imul(h ^ of.charCodeAt(i), 16777619); rng.seed(h >>> 0); rng.next(); }, lotAt = (of: string, p: Piece) => { const l = p.out.reduce((a, q) => [a[0] + q[0] / p.out.length, a[1] + q[1] / p.out.length], [0, 0]); lot(`${of} ${Math.round(l[0] / 2)} ${Math.round(l[1] / 2)}`); };
   const id = (k: string) => k + (++seq).toString(36), made = { round: 0, across: 0, houses: 0, courts: 0 };
   /** A shape from an outline on the map. */
   const from = (kind: PlanShape['kind'], at: P[], more: Partial<PlanShape>): PlanShape => {
@@ -87,7 +113,7 @@ export function layCity(described: CityPlan, places: Places): Laid {
   if (wrong.length) throw new Error(`places that stand in a road, or in one another: ${wrong.join('; ')}`);
 
   // ---------------------------------------------------------------- districts: paved all over, and cut into blocks
-  const used = merge(both, onFoot, held, greens, grow(water, 4, true)); let blockN = 0;
+  const used = merge(both, onFoot, held, greens, grow(water, 4, true)); let blockN = 0, flats = ''; const parks: Piece[] = [];
   const lanesCut: Piece[][] = [], shut = new Near(diced(held));
   /** Whether a house's front looks on to open ground: not on to the back of a place, or a wall of one. */
   const looksOut = (h: P[]) => { const m = mix(h[0], h[1], 0.5), e = unit(sub(h[1], h[0])), x = m[0] + e[1] * 0.9, y = m[1] - e[0] * 0.9, q: P[] = [[x - 0.4, y - 0.4], [x + 0.4, y - 0.4], [x + 0.4, y + 0.4], [x - 0.4, y + 0.4]]; return !common([{ out: q, holes: [] }], shut.by(q)).length; };
@@ -144,32 +170,85 @@ export function layCity(described: CityPlan, places: Places): Laid {
       for (const o of [a, b]) { const e = sub(v, o), at = Math.atan2(e[1], e[0]), two = [...common([p], slab(v, at, -300, 300, -300, 0)), ...common([p], slab(v, at, -300, 300, 0, 300))].filter(q => pieceArea(q) > 0.5); if (two.length < 2 || Math.min(...two.map(pieceArea)) < 9) continue; const waste = two.reduce((n, q) => { const l = lie(plainer(q.out, 0.4)); return n + l.long * l.wide - pieceArea(q); }, 0); if (waste < bs) { bs = waste; best = two; } }
     }
     if (best) return best.flatMap(q => across(q, st, deep + 1));
-    const l = lie(plainer(p.out, 0.35)), n = Math.max(1, Math.round(l.long / rng.range(st.wide[0], st.wide[1]))), two = l.wide > st.deep * 1.55, res: P[][] = [];
-    for (let k = 0; k < n; k++) for (const [v0, v1] of two ? [[-300, 0], [0, 300]] : [[-300, 300]]) for (const q of common([p], slab(l.mid, l.a, (k ? -l.long / 2 : -l.long) + (l.long * k) / (k ? n : 1), k === n - 1 ? l.long : -l.long / 2 + (l.long * (k + 1)) / n, v0, v1))) res.push(plainer(q.out, 0.12));
+    const l = lie(plainer(p.out, 0.35)), n = Math.max(1, Math.round(l.long / rng.range(st.wide[0], st.wide[1]))), two = l.wide > st.deep * 1.55, res: P[][] = [], far = l.wide / 2 - st.deep, yard = !!st.vary && far > 1.6;
+    // (in a district that varies, one too deep for two rows has a garden between them)
+    if (yard) { const g = common([p], slab(l.mid, l.a, -300, 300, -far, far)); lay('grass', g, { layer: 2 }); parks.push(...g); }
+    for (let k = 0; k < n; k++) for (const [v0, v1] of yard ? [[-300, -far], [far, 300]] : two ? [[-300, 0], [0, 300]] : [[-300, 300]]) for (const q of common([p], slab(l.mid, l.a, (k ? -l.long / 2 : -l.long) + (l.long * k) / (k ? n : 1), k === n - 1 ? l.long : -l.long / 2 + (l.long * (k + 1)) / n, v0, v1))) res.push(plainer(q.out, 0.12));
     // (one too thin to be a house is joined to whichever it lies along)
     const slight = (q: P[]) => Math.abs(areaOf(q)) / Math.max(...q.map((a, i) => dist(a, q[(i + 1) % q.length]))) < 1.7;
     for (let i = res.length - 1; i >= 0; i--) if (slight(res[i])) {
       const wide = grow(join([res[i]]), 0.08); let best = -1, most = 0.03; res.forEach((r, j) => { if (j !== i) { const a = common(wide, join([r])).reduce((n, c) => n + pieceArea(c), 0); if (a > most) { most = a; best = j; } } });
-      if (best >= 0) { const one = grow(grow(merge(join([res[i]]), join([res[best]])), 0.05), -0.05); if (one.length === 1 && !one[0].holes.length) { res[best] = plainer(one[0].out, 0.12); res.splice(i, 1); } }
+      if (best >= 0) { const one = grow(grow(merge(join([res[i]]), join([res[best]])), 0.05), -0.05); if (one.length === 1 && !one[0].holes.length) { // (made plainer, it may lean a hair over a neighbour: that is given back)
+        let q = plainer(one[0].out, 0.12); const over = common(join([q]), join(res.filter((_, j) => j !== i && j !== best))); if (over.some(c => pieceArea(c) > 0.02)) q = plainer(one[0].out, 0.02); res[best] = q; res.splice(i, 1); } }
     }
     return res;
+  };
+  /** Ground built over with no plan: cut in two at any point, a little askew, and each part again, until the parts are plots. The first cuts are lanes; now and then a plot is left open. */
+  const jumble = (p: Piece, st: Style, lanes = true): { plots: Piece[]; yards: Piece[] } => {
+    const ground = pieceArea(p), l = lie(plainer(p.out, 0.3)), lane = lanes && ground > 190, least = st.wide[0] * 0.75, res = { plots: [] as Piece[], yards: [] as Piece[] };
+    if (!p.holes.length && !lane && ground < rng.range(st.wide[0], st.wide[1]) * st.deep && l.long < st.deep * 2) { (ground > 9 && ground < 26 && rng.chance(0.07) ? res.yards : res.plots).push(p); return res; }
+    // a lane that goes nowhere: in from the street, and it stops at somebody's wall, or turns a corner first and stops there
+    const opens = (lane: Piece[]) => common(grow(lane, 0.4), merge(both, onFoot, ...lanesCut)).reduce((n, q) => n + pieceArea(q), 0) > 0.5;
+    if (lanes && !p.holes.length && ground > 120 && rng.chance(0.6)) for (let i = 0; i < 10; i++) {
+      const u = l.long * rng.range(-0.22, 0.22), a = l.a + rng.range(-0.12, 0.12), c = Math.cos(l.a), s = Math.sin(l.a), mid: P = [l.mid[0] + u * c, l.mid[1] + u * s], face = rng.chance(0.5) ? 1 : -1, end = l.wide * rng.range(0, 0.24), half = rng.range(1, 1.15), turn = rng.chance(0.55) ? (rng.chance(0.5) ? 1 : -1) : 0, arm = half + rng.range(3.4, 5.5);
+      // (v runs from the street end, at -300, to where the lane stops)
+      const box = (u0: number, u1: number, v0: number, v1: number) => common([p], face > 0 ? slab(mid, a, u0, u1, v0, v1) : slab(mid, a, u0, u1, -v1, -v0)), way = box(-half, half, -300, end), elbow = turn > 0 ? box(half, arm, end - 2 * half, end) : turn < 0 ? box(-arm, -half, end - 2 * half, end) : [];
+      const side = (k: 1 | -1) => (turn === k ? [...(k > 0 ? box(half, arm, -300, end - 2 * half) : box(-arm, -half, -300, end - 2 * half)), ...(k > 0 ? box(arm, 300, -300, end) : box(-300, -arm, -300, end))] : k > 0 ? box(half, 300, -300, end) : box(-300, -half, -300, end)), rest = [...box(-300, 300, end, 300), ...side(1), ...side(-1)].filter(q => pieceArea(q) > 0.05);
+      if (way.length !== 1 || !opens(way) || rest.some(q => lie(q.out).wide < least || roomIn([q]) < least * 0.42)) continue;
+      lanesCut.push(merge(way, elbow)); for (const q of rest) { const r = jumble(q, st, lanes); res.plots.push(...r.plots); res.yards.push(...r.yards); }
+      return res;
+    }
+    // (of a few tries, the first that leaves no part too thin to be a house)
+    for (let i = 0; i < 12; i++) {
+      const u = l.long * rng.range(-0.2, 0.2), a = l.a + rng.range(-1, 1) * (lane ? 0.16 : 0.1), c = Math.cos(l.a), s = Math.sin(l.a), mid: P = [l.mid[0] + u * c, l.mid[1] + u * s], half = lane ? rng.range(1, 1.25) : 0;
+      const two = [...common([p], slab(mid, a, -300, -half, -300, 300)), ...common([p], slab(mid, a, half, 300, -300, 300))].filter(q => pieceArea(q) > 0.05);
+      if (two.length < 2 || (i < 11 && two.some(q => lie(q.out).wide < Math.min(least, l.wide * 0.85) || roomIn([q]) < Math.min(least, l.wide * 0.85) * 0.42))) continue;
+      if (i === 11 && lane && !p.holes.length) return jumble(p, st, false); // (no room for a lane)
+      if (lane && i < 11 && !opens(common([p], slab(mid, a, -half, half, -300, 300)))) continue; // (shut in at both ends)
+      if (i === 11 && !lane && !p.holes.length && l.long < st.deep * 2.4) break;
+      if (lane) lanesCut.push(common([p], slab(mid, a, -half, half, -300, 300)));
+      for (const q of two) { const r = jumble(q, st, lanes); res.plots.push(...r.plots); res.yards.push(...r.yards); }
+      return res;
+    }
+    res.plots.push(p); return res;
   };
   let free = merge(used);
   for (const d of city.districts) {
     const st = city.styles[d.style], area = common(join([d.area]), whole); lay('square', cut(area, merge(grow(water, 3.2, true), greens)), { surface: st.paved, layer: 1, name: d.name });
     const open = cut(area, free); free = merge(free, area);
     // (a corner of ground too narrow for a house is left as street)
-    for (const p of grow(grow(open, -1.4), 1.4).filter(q => pieceArea(q) > 12)) for (const b of split(p, st)) for (const q of common(grow(grow([b], -1.3), 1.3), open)) {
+    for (const p of grow(grow(open, -1.4), 1.4).filter(q => pieceArea(q) > 12)) for (const b of (lotAt(d.name, p), split(p, st.vary ? { ...st, most: rng.pick([700, st.most, st.most]) } : st))) for (const q of common(grow(grow([b], -1.3), 1.3), open)) {
       if (pieceArea(q) < 11 || q.holes.length) continue;
-      const where = `${d.name} block ${++blockN}`, base = rng.pick(st.high), k0 = rng.int(0, 7), room = roomIn([q]); let made1 = null as ReturnType<typeof round>;
+      lotAt(d.name, q); const where = `${d.name} block ${++blockN}`, sort = st.vary ? rng.next() : 1, ground = pieceArea(q), base = rng.pick(st.high), k0 = rng.int(0, 7), room = roomIn([q]);
+      if (st.jumble) {
+        const { plots, yards } = jumble(q, st); made.across++; for (const y of yards) { made.courts++; lay('square', [y], { surface: st.court, layer: 2 }); }
+        for (const h of plots) if (pieceArea(h) > 5 && roomIn([h]) > 0.9) house(plainer(h.out, 0.02), st, rng.pick(st.high), rng.int(0, 7), where);
+        continue;
+      }
+      // flats: a few long buildings side by side on a lawn
+      if (sort < 0.24 && ground > 380 && room > 8 && flats !== d.name) { flats = d.name; // (one such block to a district)
+        const l = lie(plainer(q.out, 0.4)), run = l.long - 4, n = Math.max(1, Math.round((run + 6) / 13)), w = Math.min(7.5, (run - 6 * (n - 1)) / n), step = n > 1 ? (run - w) / (n - 1) : 0, inner = grow([q], -2), tall = rng.pick([4.6, 5.4, 6.2]); lay('grass', [q], { layer: 2 }); parks.push(q);
+        for (let i = 0; i < n; i++) { const u = n > 1 ? -run / 2 + step * i : -w / 2; for (const [v0, v1] of l.wide > 26 ? [[-300, -2.2], [2.2, 300]] : [[-300, 300]]) for (const h of common(inner, slab(l.mid, l.a, u, u + w, v0, v1))) if (pieceArea(h) > 16 && roomIn([h]) > 1.6) house(plainer(h.out, 0.3), st, tall, k0 + i, where); }
+        continue;
+      }
+      let made1 = null as ReturnType<typeof round>;
       for (const by of [0.45, 0.8, 1.2]) { if (made1 || room < 5) break; for (let dp = Math.min(st.deep, room - 1.7); dp >= 3 && !made1; dp -= 0.5) { made1 = round(plainer(q.out, by), st, dp); if (made1 && made1.houses.some(h => cut(join([h]), grow([q], 0.4)).some(c => pieceArea(c) > 0.02))) made1 = null; } } // (its outline was made plainer: none may lean out over the pavement by that)
       if (made1) {
         made.round++; const { houses, edge, court } = made1, big = court.reduce((s, c) => s + pieceArea(c), 0);
         // the way in: the ground floor left out of a house in the longest side, and of one in the side across from it if the court is large
         const sides = [...new Set(edge)].filter(e => e >= 0).map(e => ({ e, n: edge.filter(x => x === e).length, w: Math.max(...houses.filter((_, i) => edge[i] === e).map(h => dist(h[0], h[1]))) })).filter(s => s.w > 2.4 && houses.every((h, i) => edge[i] !== s.e || looksOut(h))).sort((a, b) => b.n - a.n), arch = new Set<number>();
         for (const s of sides.slice(0, big > 70 ? 2 : 1)) { const l = edge.map((e, i) => [e, i]).filter(([e]) => e === s.e); arch.add(l[l.length >> 1][1]); }
-        houses.forEach((h, i) => house(h, st, base, k0 + i, where, arch.has(i) ? { from: 1.5, name: undefined } : {}));
-        for (const c of court) if (pieceArea(c) > 3) { made.courts++; lay('square', [c], { surface: st.court, layer: 2 }); }
+        // (in a district that varies: a park in place of the court, and it may be open to the street, one side of the ring left out)
+        const green = big > 45 && (sort < 0.86 || big > 170) && st.vary, off = green && sort < 0.58 && sides.length > 2 ? sides[rng.int(0, Math.min(2, sides.length - 1))].e : -9, gone = houses.filter((_, i) => edge[i] === off);
+        houses.forEach((h, i) => { if (edge[i] !== off) house(h, st, base, k0 + i, where, arch.has(i) ? { from: 1.5, name: undefined } : {}); });
+        if (green) {
+          const lawn = gone.length ? merge(court, join(gone)) : court, m = lie(court.slice().sort((a, b) => pieceArea(b) - pieceArea(a))[0].out).mid; lay('grass', lawn, { layer: 2 }); parks.push(...lawn); made.courts++;
+          // a walk to the middle from each way in, and a stone seat there
+          if (roomIn(court) < 2.6) continue;
+          const ins = gone.length ? [mix(gone[gone.length >> 1][0], gone[gone.length >> 1][1], gone.length % 2 ? 0.5 : 0)] : [...arch].map(i => mix(houses[i][2], houses[i][3], 0.5)), round8 = (r: number): P[] => Array.from({ length: 12 }, (_, k): P => [m[0] + r * Math.cos((k * Math.PI) / 6), m[1] + r * Math.sin((k * Math.PI) / 6)]);
+          lay('square', common(merge(join([round8(Math.min(3, roomIn(court) * 0.55))]), ...ins.map(p => slab(m, Math.atan2(p[1] - m[1], p[0] - m[0]), 0, dist(p, m) + 0.3, -0.9, 0.9))), lawn), { surface: 'stone', layer: 3 });
+          if (big > 90) add('building', round8(1.1), { high: 0.45, colour: 'stone', in: `${where} seat` });
+        } else for (const c of court) if (pieceArea(c) > 3) { made.courts++; lay('square', [c], { surface: st.court, layer: 2 }); }
       } else { made.across++; across(q, st).forEach((h, i) => { if (Math.abs(areaOf(h)) > 5 && roomIn(join([h])) > 0.9) house(h, st, base, k0 + i, where); }); }
     }
   }
@@ -180,7 +259,7 @@ export function layCity(described: CityPlan, places: Places): Laid {
   for (const r of city.rows) {
     const st = city.styles[r.style], L = lines.get(r.road)!, wide = wideOf(roads.find(o => o.name === r.road)!), at = [0]; for (let i = 1; i < L.length; i++) at.push(at[i - 1] + dist(L[i], L[i - 1])); const end = at[at.length - 1];
     const pt = (s: number, d: number): P => { let i = at.findIndex(v => v >= s); if (i < 0) i = L.length - 1; i = Math.max(1, i); const t = (s - at[i - 1]) / (at[i] - at[i - 1] || 1), p = mix(L[i - 1], L[i], t), e = unit(sub(L[Math.min(L.length - 1, i + 3)], L[Math.max(0, i - 4)])); return [p[0] - e[1] * d * r.side, p[1] + e[0] * d * r.side]; };
-    let s = r.from * end, k = rng.int(0, 7), run = 0; const d0 = wide / 2 + 1.06;
+    lot(`${r.road} ${r.side}`); let s = r.from * end, k = rng.int(0, 7), run = 0; const d0 = wide / 2 + 1.06;
     while (s < r.to * end - 3) {
       const w = rng.range(st.wide[0], st.wide[1]), q = [pt(s, d0), pt(s + w, d0), pt(s + w, d0 + st.deep), pt(s, d0 + st.deep)], here = join([q]);
       // (on the outside of a bend a straight front leans a hair over the pavement: that much is trimmed off it)
@@ -238,14 +317,15 @@ export function layCity(described: CityPlan, places: Places): Laid {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of near.get(key(x + i * 6, y + j * 6)) ?? []) if (dist(t, [x, y]) < gap) return;
     const p: P = [r2(x), r2(y)]; trees.push(p); const k = key(x, y), l = near.get(k); if (l) l.push(p); else near.set(k, [p]);
   };
-  for (let i = 0; i < 9000; i++) { const x = rng.range(MARGIN, W - MARGIN), y = rng.range(MARGIN, H - MARGIN); if (clear(soft, x, y, 0.6, v => !v)) plant(x, y, 4.2 + rng.next() * 2); }
+  for (const s of out) if (s.kind === 'square' && s.layer === 3) stamp(soft, [corners(s) as P[]], 0);
+  lot('trees'); for (let i = 0; i < 9000; i++) { const x = rng.range(MARGIN, W - MARGIN), y = rng.range(MARGIN, H - MARGIN), gap = 4.2 + rng.next() * 2; if (clear(soft, x, y, 0.6, v => !v)) plant(x, y, gap); }
   // (and closer together on the greens: those are woods)
-  for (const g of greens) { const xs = g.out.map(p => p[0]), ys = g.out.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); for (let i = 0; i < (x1 - x0) * (y1 - y0); i++) { const x = rng.range(x0, x1), y = rng.range(y0, y1); if (clear(soft, x, y, 0.6, v => !v)) plant(x, y, 2.6 + rng.next()); } }
+  for (const g of [...greens, ...parks]) { lotAt('wood', g); const xs = g.out.map(p => p[0]), ys = g.out.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); for (let i = 0; i < (x1 - x0) * (y1 - y0); i++) { const x = rng.range(x0, x1), y = rng.range(y0, y1), gap = 2.8 + rng.next(); if (clear(soft, x, y, 0.6, v => !v)) plant(x, y, gap); } }
   for (const s of [...out]) if (s.kind === 'square' && s.layer === 2 && s.w * s.h > 60) plant(s.x + s.w / 2, s.y + s.h / 2, 3);
   for (const [x, y] of trees) out.push({ id: id('t'), kind: 'tree', x, y, w: 0, h: 0 });
   // parked cars: along the kerb of the wide roads, and here and there beside the others
   const parked: P[] = [], roadLines = new Map(roads.map(r => [r, roadLine(r)]));
-  for (const r of roads) if (!r.loop || wideOf(r) > 2) { const L = roadLine(r), off = wideOf(r) > 2 ? 1.4 : 0.45; for (let i = 30; i < L.length - 30; i += 38 + rng.int(0, 40)) { const side = rng.chance(0.5) ? 1 : -1, e = unit(sub(L[i + 1], L[i - 1])), x = L[i][0] - e[1] * off * side, y = L[i][1] + e[0] * off * side; if (!free1(x, y, 1.1) || parked.some(p => dist(p, [x, y]) < 14) || roads.some(o => o !== r && roadLines.get(o)!.some(p => dist(p, [x, y]) < wideOf(o) / 2 + 5))) continue; parked.push([x, y]); out.push({ id: id('v'), kind: 'car', x: r2(x), y: r2(y), w: 0, h: 0, turn: Math.round((Math.atan2(e[1] * side, e[0] * side) * 180) / Math.PI + 360) % 360 }); } }
+  for (const r of roads) if (!r.loop || wideOf(r) > 2) { lot(`cars ${r.name}`); const L = roadLine(r), off = wideOf(r) > 2 ? 1.4 : 0.45; for (let i = 30; i < L.length - 30; i += 38 + rng.int(0, 40)) { const side = rng.chance(0.5) ? 1 : -1, e = unit(sub(L[i + 1], L[i - 1])), x = L[i][0] - e[1] * off * side, y = L[i][1] + e[0] * off * side; if (!free1(x, y, 1.1) || parked.some(p => dist(p, [x, y]) < 14) || roads.some(o => o !== r && roadLines.get(o)!.some(p => dist(p, [x, y]) < wideOf(o) / 2 + 5))) continue; parked.push([x, y]); out.push({ id: id('v'), kind: 'car', x: r2(x), y: r2(y), w: 0, h: 0, turn: Math.round((Math.atan2(e[1] * side, e[0] * side) * 180) / Math.PI + 360) % 360 }); } }
   // ---------------------------------------------------------------- where players appear, and what there is to pick up: spread over the squares and the lanes, each as far from the rest as there is room for
   const spots: P[] = []; for (const { s } of walks) lines.get(s.name)!.forEach((p, i) => { if (i % 6 === 3) spots.push(p); }); for (const s of out) if (s.kind === 'square' && (s.layer ?? 0) > 1) for (let y = s.y + 1.5; y < s.y + s.h; y += 3) for (let x = s.x + 1.5; x < s.x + s.w; x += 3) spots.push([x, y]);
   for (const s of out) if (s.kind === 'lane' && s.layer === 50) spots.push([s.x + s.w / 2, s.y + s.h / 2]);

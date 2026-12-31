@@ -55,11 +55,11 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 6. Rani Pokhari and Ghantaghar
 
-- [ ] **Rani Pokhari**: the pond, the causeway from the west, Balgopaleshwar's temple rebuilt in 2020 in the shikhara form of Pratap Malla's time, four corner shrines, the elephant of stone on the south bank with its riders, the rail.
-- [ ] **Ghantaghar**: the clock tower as rebuilt after 1934; Trichandra College's long front.
-- [ ] **Durbar High School**, as rebuilt in 2020, white, columned.
-- [ ] **Jame Masjid** and **Kashmiri Masjid**: their minarets and domes, on Ghantaghar's road.
-- [ ] **Ratna Park**, and **the old Bus Park** with its buses, microbuses and tempos.
+- [x] **Rani Pokhari**: the pond, the causeway from the west, Balgopaleshwar's temple rebuilt in 2020 in the shikhara form of Pratap Malla's time, four corner shrines, the elephant of stone on the south bank with its riders, the rail.
+- [x] **Ghantaghar**: the clock tower as rebuilt after 1934; Trichandra College's long front.
+- [x] **Durbar High School**, as rebuilt in 2020, white, columned.
+- [x] **Jame Masjid** and **Kashmiri Masjid**: their minarets and domes, on Ghantaghar's road.
+- [x] **Ratna Park**, and **the old Bus Park** with its buses, microbuses and tempos.
 
 ## 7. Narayanhiti and Durbar Marg
 
@@ -81,7 +81,7 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 10. Tundikhel
 
-- [ ] **Tundikhel**: the great open parade ground, the pavilion, statues of men on horses at its corners, football and goats. [ ] **Khula Manch**. [ ] **City Hall** (Rastriya Sabha Griha). [ ] **Bhrikuti Mandap** with its fairground wheel. [ ] **Bhadrakali**, open to the sky in the middle of the road. [ ] **Sahid Gate**: the arch, four martyrs' busts and the king's. [ ] **Dasharath Stadium**: its open ring, lamp masts, the long stand.
+- [x] **Tundikhel**: the great open parade ground, the pavilion, statues of men on horses at its corners, football and goats. [?] **Khula Manch**. [x] **City Hall** (Rastriya Sabha Griha). [?] **Bhrikuti Mandap** with its fairground wheel. [x] **Bhadrakali**, open to the sky in the middle of the road. [x] **Sahid Gate**: the arch, four martyrs' busts and the king's. [x] **Dasharath Stadium**: its open ring, lamp masts, the long stand.
 
 ## 11. Singha Durbar to Baneshwor
 

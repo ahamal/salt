@@ -12,7 +12,6 @@ import { FX } from '../render/art/fx';
 import { Item, sheet, check } from './audit';
 import { addExtras } from './extra';
 import { addKathmandu, KTM_ROAD } from './kathmandu';
-import { addBasantapur } from './basantapur';
 import { Plates } from '../render/plates';
 import { CARS } from '../sim/data/vehicles';
 import { makeUnbuilt, UNBUILT, UNBUILT_NAMES, STYLES } from '../render/art/buildings';
@@ -524,7 +523,7 @@ function setTime(t: 'day' | 'dusk' | 'night') {
 
 // ------------------------------------------------------------------ the rest of the artwork: yards to the east, Kathmandu to the west
 const API = { scene, fx, place, label, count, ticks, figure, nightOnly, isNight: night, button: (row: string, text: string, fn: () => void) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; $(row).appendChild(b); return b; } };
-const EXTRA = addExtras(API), KATHMANDU = addKathmandu(API), BASANTAPUR = addBasantapur(API);
+const EXTRA = addExtras(API), KATHMANDU = addKathmandu(API);
 VEHICLES.filter(v => v.city === 'kathmandu').forEach((v, i) => parked(v, KTM_ROAD.x - 6 + (i % 5) * 4, KTM_ROAD.z + (i < 5 ? 0.6 : -1.3), i));
 
 // ------------------------------------------------------------------ the camera
@@ -532,7 +531,7 @@ let shakeOn = false;
 { const b = document.createElement('button'); b.textContent = 'Camera shake: off'; b.onclick = () => { shakeOn = !shakeOn; b.textContent = 'Camera shake: ' + (shakeOn ? 'on' : 'off'); b.classList.toggle('on', shakeOn); }; $('cams').appendChild(b); }
 /** A place to go to: its name, where it is, and how it is seen first: by one of the game's two cameras, or by the free one from so far off and leaning so far from straight down. */
 export type Station = [name: string, x: number, z: number, height?: 'drive' | 'foot' | [dist: number, pitch: number]];
-const STATIONS: Station[] = [...EXTRA.stations, ...KATHMANDU, ...BASANTAPUR.stations, ['Kathmandu vehicles', KTM_ROAD.x - 2, KTM_ROAD.z], ['People', -14, 5.2], ['Animation', -2.5, 4.6], ['On the stage', 11.5, 5], ['Props', -12.5, -4.6], ['Effects', 3.5, -6], ['Trees and water', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -24, 'drive'], ['All of the stage', 0, 0, 'drive']];
+const STATIONS: Station[] = [...EXTRA.stations, ...KATHMANDU, ['Kathmandu vehicles', KTM_ROAD.x - 2, KTM_ROAD.z], ['People', -14, 5.2], ['Animation', -2.5, 4.6], ['On the stage', 11.5, 5], ['Props', -12.5, -4.6], ['Effects', 3.5, -6], ['Trees and water', 15.5, -4.5], ['Car park', -7.4, 20.2], ['Buildings', 0, -24, 'drive'], ['All of the stage', 0, 0, 'drive']];
 const cam = { x: -2.5, z: 4.6, yaw: -Math.PI / 2, pitch: 0.95, dist: 4.5, chase: false };
 function placeCamera() {
   if (cam.chase && ui.follow) { cam.x = ease(cam.x, ui.follow.position.x, 0.016, 0.15); cam.z = ease(cam.z, ui.follow.position.z, 0.016, 0.15); }
@@ -595,7 +594,6 @@ function group<T extends string>(id: string, items: [string, T][], get: () => T,
   const goBtns = new Map<string, HTMLButtonElement>(), subjects = [...document.querySelectorAll<HTMLElement>('#menu section')];
   const goTo = (s: Station) => {
     cam.chase = false; cam.x = s[1]; cam.z = s[2]; cam.yaw = -Math.PI / 2; if (Array.isArray(s[3])) { ui.cam = 'close'; [cam.dist, cam.pitch] = s[3]; } else ui.cam = s[3] ?? 'foot'; paintCam();
-    if (BASANTAPUR.stations.includes(s)) BASANTAPUR.open();
     for (const [n, b] of goBtns) b.classList.toggle('on', n === s[0]);
     for (const e of subjects) e.classList.toggle('here', e.contains(goBtns.get(s[0])!));
     $('where').textContent = s[0];

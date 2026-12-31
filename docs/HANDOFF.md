@@ -30,7 +30,7 @@ The first try left out or squeezed what the owner cared for (the university, Jha
 
 **Look around** on the front screen (`?view=1`) is the city with nobody attacking, for going over the map.
 
-**Basantapur is a level of its own** ([BASANTAPUR.md](BASANTAPUR.md)): `maps/durbar.ts`, in the city and as `?map=durbar`. It waits for the owner to play it.
+**Basantapur is a level of its own** ([BASANTAPUR.md](BASANTAPUR.md)): `maps/durbar.ts`, in the city and as `?map=durbar`. It was laid out again after the real one on 30 December 2026, with the owner; there is only this one Basantapur now.
 
 Two games are made on this one core (`src/flavor.ts`): Amaravati, which is Kathmandu and is what the page shows by itself, and Salt City, shown with `?flavor=salt`. (The first in the list is the one that needs no flag.)
 

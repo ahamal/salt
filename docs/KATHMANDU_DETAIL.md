@@ -63,15 +63,15 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 7. Narayanhiti and Durbar Marg
 
-- [ ] **Narayanhiti Palace**: the pink-brown front of 1969, its tall thin tower like a temple's roofs, the wide stair, the south gate with its guards; gardens; the crown museum.
-- [ ] **Durbar Marg**: the straight avenue from the gate to King Mahendra's statue, hotels, airline offices, shops; Annapurna hotel; Tindhara.
-- [ ] **Garden of Dreams** (Kaiser Mahal): six pavilions, three ponds, the pergola, the amphitheatre, urns, the elephant pair; the palace library.
-- [ ] **Yak & Yeti**: Lal Durbar's white palace with the new hotel's brick wings behind. [ ] **Jai Nepal Cinema**. [ ] **Nag Pokhari** with its serpent on a pillar. [ ] **Kamal Pokhari**.
+- [x] **Narayanhiti Palace**: the pink-brown front of 1969, its tall thin tower like a temple's roofs, the wide stair, the south gate with its guards; gardens; the crown museum.
+- [x] **Durbar Marg**: the straight avenue from the gate to King Mahendra's statue, hotels, airline offices, shops; Annapurna hotel; Tindhara.
+- [x] **Garden of Dreams** (Kaiser Mahal): six pavilions, three ponds, the pergola, the amphitheatre, urns, the elephant pair; the palace library.
+- [?] **Yak & Yeti**: Lal Durbar's white palace with the new hotel's brick wings behind. [?] **Jai Nepal Cinema**. [x] **Nag Pokhari** with its serpent on a pillar. [x] **Kamal Pokhari**.
 
 ## 8. Thamel
 
-- [ ] **Thamel Chowk**, **Narsingh Chowk**, **Mandala Street**, **Saatghumti**, **Jyatha**: narrow fronts five floors high buried in signs, prayer flags across, trekking shops with jackets hung out, singing bowls, rickshaws, bookshops, wires.
-- [ ] **Kathmandu Guest House**: the old Rana house with its garden court. [ ] **LOD**. [ ] **Purple Haze**. [ ] **Chhetrapati**: the round iron bandstand (dabali) in the crossing. [ ] **Thamel Bahal** (Bhagwan Bahal, Vikramasila).
+- [x] **Thamel Chowk**, **Narsingh Chowk**, **Mandala Street**, **Saatghumti**, **Jyatha**: narrow fronts five floors high buried in signs, prayer flags across, trekking shops with jackets hung out, singing bowls, rickshaws, bookshops, wires.
+- [?] **Kathmandu Guest House**: the old Rana house with its garden court. [?] **LOD**. [?] **Purple Haze**. [?] **Chhetrapati**: the round iron bandstand (dabali) in the crossing. [x] **Thamel Bahal** (Bhagwan Bahal, Vikramasila).
 
 ## 9. New Road, Dharahara, Bir Hospital
 

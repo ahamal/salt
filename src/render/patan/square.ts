@@ -16,16 +16,16 @@ import TREES from './trees.json';
 type Piece = (name: string, draw: (k: Ink) => void) => void;
 const at = (x: number, y: number) => ({ x: x * M, y: y * M });
 /** Steps from half breadth `r0` to `r1`, both in metres, `n` of them, `high` in drawing units. */
-const steps = (r0: number, r1: number, n: number, high: number): [number, number][] => Array.from({ length: n }, (_, i) => [(r0 + ((r1 - r0) * i) / Math.max(1, n - 1)) * M, (high * (i + 1)) / n]);
+export const steps = (r0: number, r1: number, n: number, high: number): [number, number][] => Array.from({ length: n }, (_, i) => [(r0 + ((r1 - r0) * i) / Math.max(1, n - 1)) * M, (high * (i + 1)) / n]);
 const ROCK = 0xa89a80, ROCK2 = 0x8f826c, ROCK3 = 0xbcae90;
 
 /** The ribbed tower of a stone temple (shikhara), narrowing in a curve to a ringed neck and a gilt pot. */
-function spire(k: Ink, x: number, y: number, up: number, r: number, h: number, c = ROCK, c2 = ROCK2, n = 12) {
+export function spire(k: Ink, x: number, y: number, up: number, r: number, h: number, c = ROCK, c2 = ROCK2, n = 12) {
   const N = 9, R = (t: number) => r * (1 - 0.62 * Math.pow(t, 1.7)); for (let i = 0; i < N; i++) { const a = R(i / N), b = R((i + 1) / N), y0 = up + (h * i) / N; k.b.prism(n, a * 2, h / N + 0.01, x, y0 + h / N / 2, y, i % 2 ? c : c2, { tx: b / a, tz: b / a }); for (let q = 0; q < 4; q++) { const m = mid(k, x, y, q); m.box(0, y0 + h / N / 2, a * 0.92, a * 0.62, (h / N) * 0.86, a * 0.26, i % 2 ? c2 : c, 1.06); } }
   const t = up + h; k.b.prism(12, r * 0.72, 0.1 * r + 0.05, x, t + 0.05, y, c2).prism(12, r * 0.98, 0.14, x, t + 0.15, y, c, { tx: 0.86, tz: 0.86 }).prism(12, r * 0.6, 0.1, x, t + 0.27, y, c2); gajur(k, x, y, t + 0.3, r * 0.85);
 }
 /** A king, or Garuda, on a lotus at the top of a tall stone pillar, facing side `q`. */
-function pillar(k: Ink, x: number, y: number, h: number, q: number, king: boolean) {
+export function pillar(k: Ink, x: number, y: number, h: number, q: number, king: boolean) {
   k.b.box(1.0, 0.22, 1.0, x, 0.11, y, STONE).box(0.8, 0.22, 0.8, x, 0.33, y, STONE2).box(0.44, h - 0.4, 0.44, x, h / 2 + 0.2, y, 0xa39a86, { tx: 0.8, tz: 0.8 }).box(0.5, 0.12, 0.5, x, h * 0.72, y, STONE2).prism(12, 0.42, 0.22, x, h + 0.1, y, STONE2, { tx: 1.9, tz: 1.9 }).prism(12, 0.84, 0.12, x, h + 0.26, y, STONE); const f = mid(k, x, y, q), z = h + 0.32;
   if (king) { f.box(0, z + 0.12, 0, 0.5, 0.24, 0.5, GOLD2); f.box(0, z + 0.4, 0, 0.3, 0.36, 0.26, GOLD); f.box(0, z + 0.68, 0.02, 0.22, 0.22, 0.2, GOLD); f.box(0, z + 0.84, 0, 0.24, 0.12, 0.22, GOLD, 1.1); f.box(0, z + 0.34, 0.2, 0.34, 0.08, 0.1, GOLD); f.box(0, z + 0.7, -0.32, 0.1, 1.0, 0.1, GOLD2); f.box(0, z + 1.16, -0.18, 0.34, 0.12, 0.42, GOLD2); f.box(0, z + 1.3, -0.1, 0.12, 0.12, 0.2, GOLD); }
   else { // Garuda: down on one knee, his palms together, a tall crown, his wings folded behind him like a cloak of feathers
@@ -33,7 +33,7 @@ function pillar(k: Ink, x: number, y: number, h: number, q: number, king: boolea
     for (const e of [-1, 1]) for (const [v, w, h, a, c] of [[0.5, 0.17, 0.34, 0.16, GOLD], [0.34, 0.2, 0.34, 0.22, GOLD2], [0.2, 0.2, 0.3, 0.29, GOLD]] as number[][]) b(e * a, v, -0.17 - (0.5 - v) * 0.12, w, h, 0.05, c); b(0, 0.34, -0.2, 0.2, 0.6, 0.05, GOLD2); }
 }
 /** An elephant of stone: a round back, a great domed head between ears like fans, a trunk that hangs and curls at the tip. `y` is what it stands on; `kneel`: down on its knees. */
-function elephantOn(f: Fr, a: number, y: number, o: number, s: number, kneel: boolean, C: number, D: number) {
+export function elephantOn(f: Fr, a: number, y: number, o: number, s: number, kneel: boolean, C: number, D: number) {
   const L = kneel ? 0.16 : 0.42, B = (u: number, v: number, w: number, x: number, h: number, z: number, c: number) => f.box(a + u * s, y + v * s, o + w * s, x * s, h * s, z * s, c);
   for (const u of [-1, 1]) for (const w of [-0.34, 0.16]) B(u * 0.19, L / 2, w, 0.21, L, 0.22, D); if (kneel) for (const u of [-1, 1]) B(u * 0.19, 0.07, 0.36, 0.19, 0.14, 0.34, D);
   B(0, L + 0.2, -0.1, 0.62, 0.36, 0.86, C); B(0, L + 0.41, -0.12, 0.5, 0.12, 0.7, C); B(0, L + 0.5, -0.14, 0.34, 0.07, 0.5, C); B(0, L + 0.24, -0.55, 0.5, 0.3, 0.1, D); B(0, L + 0.12, -0.61, 0.05, 0.36, 0.05, D);
@@ -45,7 +45,7 @@ function elephantOn(f: Fr, a: number, y: number, o: number, s: number, kneel: bo
 const tusker = (f: Fr, a: number, o: number) => { f.box(a, 0.3, o, 0.78, 0.6, 1.1, BRICK2); f.box(a, 0.62, o, 0.86, 0.09, 1.18, STONE); elephantOn(f, a, 0.66, o - 0.08, 0.82, false, 0xc9bb9c, 0xb0a182); f.box(a, 1.24, o - 0.2, 0.26, 0.26, 0.22, 0xd8c49a); f.box(a, 1.18, o - 0.06, 0.34, 0.1, 0.16, 0xd8c49a); f.box(a, 1.47, o - 0.2, 0.2, 0.2, 0.18, 0xc9bb9c); f.box(a, 1.6, o - 0.2, 0.16, 0.12, 0.15, GOLD2); };
 /** Those before Hari Shankar are down on their knees. */
 const elephant = (f: Fr, a: number, o: number, s: number) => { f.box(a, 0.24 * s, o, 0.86 * s, 0.48 * s, 1.16 * s, STONE); f.box(a, 0.5 * s, o, 0.92 * s, 0.06 * s, 1.22 * s, STONE2); elephantOn(f, a, 0.52 * s, o - 0.08 * s, 0.8 * s, true, 0x9a9488, 0x857f74); };
-const stairs = (f: Fr, a: number, w: number, high: number, from: number, to: number, n = 6) => { for (let i = 0; i < n; i++) f.box(a, (high * (n - i)) / n / 2, from + ((to - from) * (i + 0.5)) / n, w, (high * (n - i)) / n, (to - from) / n + 0.01, i % 2 ? STONE : STONE2); };
+export const stairs = (f: Fr, a: number, w: number, high: number, from: number, to: number, n = 6) => { for (let i = 0; i < n; i++) f.box(a, (high * (n - i)) / n / 2, from + ((to - from) * (i + 0.5)) / n, w, (high * (n - i)) / n, (to - from) / n + 0.01, i % 2 ? STONE : STONE2); };
 
 export function drawTemples(piece: Piece, perch: Perch[]) {
   const T = (name: string, o: Omit<Temple, 'x' | 'y'> & { x: number; y: number }, more?: (k: Ink, x: number, y: number) => void) => piece(name, k => { const p = at(o.x, o.y); temple(k, { ...o, ...p, perch }); more?.(k, p.x, p.y); });
@@ -111,7 +111,7 @@ export function drawTown(piece: Piece) {
 }
 const COAT = [0xb5604a, 0xa9573f, 0xb86a50, 0xe9dfca, 0xd9a97c, 0xb5604a, 0xe3c48c, 0xa9573f, 0xd8b0a4, 0xa85a44];
 /** A house further off: walls, a window to each bay on the sides that are seen, a plain roof. About a twentieth of the work of one on the square. */
-function plain(k: Ink, h: number[][], H: number, seed: number, built: (x: number, y: number) => boolean) {
+export function plain(k: Ink, h: number[][], H: number, seed: number, built: (x: number, y: number) => boolean) {
   let p = h, a = 0; p.forEach((q, i) => { const r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; }); if (a > 0) p = p.slice().reverse(); const c = COAT[seed % 10], n = p.length, tiled = n === 4 && rnd(seed, 8) < 0.55;
   p.forEach((q, i) => { const r = p[(i + 1) % n], L = Math.hypot(r[0] - q[0], r[1] - q[1]); if (L < 0.1) return; const ux = (r[0] - q[0]) / L, uz = (r[1] - q[1]) / L, f = new Fr(k.b, k.lit, q[0] * U, 0, q[1] * U, ux, uz, -uz, ux), W = L * U; f.q(0, 0, W, H, 0, c); if (!tiled) f.q(0, H, W, H + 0.28, 0, c, 0.88); if (built((q[0] + r[0]) / 2 - uz * 0.3, (q[1] + r[1]) / 2 + ux * 0.3)) return;
     const m = Math.max(1, Math.round(W / 1.4)), w = W / m, fl = Math.round((H - 0.1) / 1.42); f.q(0.08, 0.06, W - 0.08, 1.16, 0.012, [0x4a2e20, 0x5c3b27, 0x2b5a68, 0x6b4a32][seed % 4]); for (let j = 0; j < m; j++) { f.p(w * (j + 0.5), 0.6, w * 0.7, 0.9, HOLLOW, 0.024); f.p(w * (j + 0.5), 0.34, w * 0.6, 0.22, [0xd8304e, 0xf0901e, 0x2a8cc8, 0xe8dcc0][(j + seed) % 4], 0.036); } for (let s = 1; s < fl; s++) for (let j = 0; j < m; j++) { const x = w * (j + 0.5), y = s * 1.42 + 0.72; f.p(x, y, Math.min(0.56, w * 0.5), 0.78, TIMBER, 0.012); f.p(x, y, Math.min(0.42, w * 0.38), 0.62, 0x2a2420, 0.024); f.p(x, y, Math.min(0.42, w * 0.38), 0.62, LIT, 0.03, k.lit); } });

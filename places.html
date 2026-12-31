@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kathmandu, place by place</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b9d3e6; font: 600 14px/1.2 "Barlow Condensed", "Helvetica Neue", system-ui, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 5px; }
+  button { font: inherit; color: #f3efe6; background: rgba(16, 14, 12, 0.82); border: 0; border-radius: 4px; padding: 7px 10px 6px; cursor: pointer; }
+  button:hover { background: #ff6a2b; color: #14100c; }
+  #stats { position: fixed; right: 8px; top: 8px; color: #f3efe6; background: rgba(16, 14, 12, 0.7); padding: 5px 8px; font-size: 12px; }
+</style>
+</head>
+<body><canvas id="c"></canvas><div id="bar"></div><div id="stats"></div><script type="module" src="/src/lab/places.ts"></script></body>
+</html>

@@ -13,7 +13,7 @@ export type View = [x: number, y: number, far: number, round: number, down: numb
 export type XY = [number, number];
 /** What an area says of its people; done by people.ts, which is only there when the citizens are. All in metres. */
 export interface Folk {
-  add(key: string, x: number, y: number, h: number, up?: number, act?: string, hands?: string): void; stall(key: string, x: number, y: number, h: number): void; walk(path: number[][], keys: string[], loop?: boolean): void;
+  add(key: string, x: number, y: number, h: number, up?: number, act?: string, hands?: string): void; stall(key: string, x: number, y: number, h: number): void; /** `wide`: how far from the line they may stray in all, in metres. */ walk(path: number[][], keys: string[], loop?: boolean, wide?: number): void;
   /** `n` of them standing about within `r` of a place, looking at it (`face`) or anywhere. */ gather(x: number, y: number, r0: number, r1: number, n: number, face?: boolean, keys?: string[]): void;
   /** Sitting on the ground or a step at a height, looking `h`. */ sit(key: string, x: number, y: number, h: number, up?: number): void;
   flock(n: number, x: number, y: number, r: number, share: number): void; cow(x: number, y: number, h: number, kind?: number): void; vehicle(name: string, x: number, y: number, h: number): void; monkey(x: number, y: number, h: number, up?: number): void; /** Traffic along a road, on the left. */ drive(path: number[][], names: string[], half: number): void;

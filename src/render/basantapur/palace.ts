@@ -90,7 +90,7 @@ export function drawPalace(piece: (name: string, draw: (k: Ink) => void) => void
       const m = (u0 + u1) / 2, x = (A[0] + (B[0] - A[0]) * m) * U, y = (A[1] + (B[1] - A[1]) * m) * U, hy = ((u1 - u0) * long * U) / 2 - 0.02, hx = (deep * U) / 2;
       for (let q = 0; q < 4; q++) { const f = wallAt(k, x, y, q, q % 2 ? hy : hx, q % 2 ? hx : hy, 4, turn), L = (q % 2 ? hy : hx) * 2; bricks(f, 0, L, 0, H, i === 1 ? BRICK : 0xb0593f, 40 + i * 4 + q); if (!(q % 2)) continue; course(f, 0, L, 1.62);
         const n = q === 1 ? 3 : 2, w = L / n; for (let j = 0; j < n; j++) { if (q === 1) shop(f, w * (j + 0.5), 0.08, w * 0.72, 1.36, i * 9 + j, [0x24758a, 0x3f7a52, 0x8c3a2a][(i + j) % 3]); if (!(i === 1 && q === 1)) jhya(f, w * (j + 0.5), 2.12, 0.46, 0.42, rnd(i, j, q) < 0.6, 0.18); } if (i === 1 && q === 1) sanjhya(f, L / 2, 1.95, 2.75, L * 0.74); for (let j = 0; j < 6; j++) strut(f, (L * (j + 0.5)) / 6, H - 0.5, H + 0.02, 0, 0.5); }
-      hip(k, x, y, hx, hy, turn, H, 0.62, 1.05, i === 1 ? 0x9c6248 : TILE, { gable: true, perch });
+      hip(k, x, y, hx, hy, turn, H, 0.62, 1.05, i === 1 ? 0x9c6248 : TILE, { gable: true, end: i === 1 ? BRICK : 0xb0593f, perch });
     }
   });
 

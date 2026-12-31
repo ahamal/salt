@@ -117,11 +117,12 @@ export function gajur(k: Ink, x: number, y: number, up: number, s: number, white
   const c = white ? LIME : GOLD, d = white ? LIME2 : GOLD2; k.b.box(0.5 * s, 0.12 * s, 0.5 * s, x, up + 0.04 * s, y, d).prism(10, 0.44 * s, 0.1 * s, x, up + 0.14 * s, y, c).prism(10, 0.34 * s, 0.26 * s, x, up + 0.31 * s, y, c, { tx: 0.62, tz: 0.62 }).prism(8, 0.3 * s, 0.05 * s, x, up + 0.46 * s, y, d).prism(8, 0.18 * s, 0.2 * s, x, up + 0.57 * s, y, c, { tx: 0.6, tz: 0.6 }).prism(6, 0.1 * s, 0.34 * s, x, up + 0.82 * s, y, GOLD, { tx: 0.1, tz: 0.1 });
 }
 /** A long roof over a range, sloping down on all four sides from one straight ridge; `hx`, `hy` are half the walls' size. Straight slopes, a plain level eave, a heavy ridge. */
-export function hip(k: Ink, x: number, y: number, hx: number, hy: number, turn: number, lip: number, eave: number, rise: number, c = TILE, o: { cloth?: boolean; perch?: Perch[]; gable?: boolean } = {}) {
+export function hip(k: Ink, x: number, y: number, hx: number, hy: number, turn: number, lip: number, eave: number, rise: number, c = TILE, o: { cloth?: boolean; perch?: Perch[]; gable?: boolean; /** What the end walls of a gabled roof are. */ end?: number } = {}) {
   const long = hx >= hy, r = long ? (o.gable ? hx + eave - 0.2 : hx - hy) : o.gable ? hy + eave - 0.2 : hy - hx, top = lip + rise;
   for (let q = 0; q < 4; q++) {
     const f = mid(k, x, y, q, 4, turn), A = (q % 2 ? hy : hx) + eave, O = (q % 2 ? hx : hy) + eave, W = q % 2 ? hx : hy, side = long === !(q % 2);
-    if (side) { slope(f, -A, A, lip, O, -r, r, top, 0, W, c); o.perch?.push({ f, e: A, l: lip, i: O, t: top, k: 0 }); } else if (o.gable) { f.g([-W - eave + 0.1, lip, O - eave + 0.05], [W + eave - 0.1, lip, O - eave + 0.05], [0, top, O - eave + 0.05], [0, top, O - eave + 0.05], WOOD); continue; } else slope(f, -A, A, lip, O, 0, 0, top, r, W, c);
+    if (!o.gable || side) f.q(-(A - eave), lip - 0.02, A - eave, lip + (rise * (eave - 0.02)) / (side ? O : Math.max(0.1, O - r)), O - eave, TIMBER); // (the wall goes up to the boards of the roof)
+    if (side) { slope(f, -A, A, lip, O, -r, r, top, 0, W, c); o.perch?.push({ f, e: A, l: lip, i: O, t: top, k: 0 }); } else if (o.gable) { const w = A - eave; f.g([-w, lip - 0.02, O - eave + 0.03], [w, lip - 0.02, O - eave + 0.03], [0, lip + (rise * w) / (w + eave), O - eave + 0.03], [0, lip + (rise * w) / (w + eave), O - eave + 0.03], o.end ?? WOOD); continue; } else slope(f, -A, A, lip, O, 0, 0, top, r, W, c);
     if (o.cloth) cloth(f, A, lip, O); if (!o.gable) bar(f, side ? [A, lip + 0.06, O] : [A, lip + 0.06, O], side ? [r, top + 0.04, 0] : [0, top + 0.04, r], 0.13, RIDGE);
   }
   const g = mid(k, x, y, long ? 0 : 1, 4, turn); if (r > 0.05) g.box(0, top + 0.05, 0, r * 2 + 0.16, 0.14, 0.2, RIDGE);
@@ -131,7 +132,7 @@ export function hip(k: Ink, x: number, y: number, hx: number, hy: number, turn: 
 export interface Tier { /** Half the roof's breadth at its edge, and the height of that edge. */ e: number; l: number; /** Half the breadth of what stands on it, and the height where that begins. */ i: number; t: number }
 export interface Temple {
   x: number; y: number; n?: number; turn?: number; /** Each step, from the lowest: half its breadth, and its top. */ steps: [number, number][]; half: number; tiers: Tier[];
-  body: 'brick' | 'posts' | 'carved' | 'none'; face?: number; upper?: 'brick' | 'cream'; tile?: number; cloth?: boolean; top?: 'gold' | 'white'; topSize?: number; struts?: number; from?: number; doorsOn?: number[]; leaf?: number; perch?: Perch[]; stair?: number; gilt?: boolean; ring?: number;
+  body: 'brick' | 'posts' | 'carved' | 'none'; face?: number; upper?: 'brick' | 'cream'; tile?: number; cloth?: boolean; top?: 'gold' | 'white'; topSize?: number; struts?: number; from?: number; doorsOn?: number[]; leaf?: number; perch?: Perch[]; stair?: number; gilt?: boolean; ring?: number; /** The room behind the posts; carved arches between the posts; a row of little bells under every eave. */ room?: number; arches?: boolean; bells?: boolean; edge?: number;
 }
 export function temple(k: Ink, o: Temple) {
   const n = o.n ?? 4, t = Math.tan(Math.PI / n), turn = o.turn ?? 0, base = o.steps.length ? o.steps[o.steps.length - 1][1] : o.from ?? 0, tile = o.tile ?? TILE, seed = Math.round(o.x * 7 + o.y * 13), every = Array.from({ length: n }, (_, q) => q), up = o.struts ?? (n > 4 ? 2 : 4);
@@ -147,8 +148,9 @@ export function temple(k: Ink, o: Temple) {
   if (o.body !== 'none') for (const q of every) {
     const L = H * 2 * t, on = !o.doorsOn || o.doorsOn.includes(q), m = M(q);
     if (o.body === 'posts') { // an open aisle round a white room, under a deep carved beam
-      const w = H - 0.42, f = W(q, w), l = w * 2 * t; f.q(0, base, l, roof0 + 0.4, 0, CREAM); if (on) doors(f, l / 2, base + 0.03, Math.min(0.62, l * 0.3), 1.15, 0x6b2a20, 1); if (n === 4) for (const s of [-1, 1]) blind(f, l / 2 + s * l * 0.33, base + 0.3, 0.34, 0.8, 0xd9c8a6);
-      const c = Math.max(2, Math.round(L / 0.85)); for (let i = 0; i < c; i++) { const a = -H * t + 0.1 + ((L - 0.2) * i) / (c - 1 || 1); m.box(a, base + 0.07, H - 0.08, 0.26, 0.14, 0.26, STONE); m.box(a, (base + roof0) / 2, H - 0.08, 0.13, roof0 - base, 0.13, WOOD); m.box(a, base + 0.6, H - 0.08, 0.18, 0.2, 0.18, TIMBER); m.box(a, roof0 - 0.36, H - 0.08, 0.56, 0.1, 0.16, CARVED); m.box(a, roof0 - 0.26, H - 0.08, 0.78, 0.1, 0.17, WOOD); }
+      const w = H - 0.42, f = W(q, w), l = w * 2 * t; f.q(0, base, l, roof0 + 0.4, 0, o.room ?? CREAM); if (on) doors(f, l / 2, base + 0.03, Math.min(0.62, l * 0.3), 1.15, 0x6b2a20, 1); if (n === 4 && !o.room) for (const s of [-1, 1]) blind(f, l / 2 + s * l * 0.33, base + 0.3, 0.34, 0.8, 0xd9c8a6);
+      const c = o.arches ? Math.max(4, Math.round(L / 0.62) + 1) : Math.max(2, Math.round(L / 0.85)); for (let i = 0; i < c; i++) { const a = -H * t + 0.1 + ((L - 0.2) * i) / (c - 1 || 1); m.box(a, base + 0.07, H - 0.08, 0.26, 0.14, 0.26, STONE); m.box(a, (base + roof0) / 2, H - 0.08, 0.13, roof0 - base, 0.13, WOOD); m.box(a, base + 0.6, H - 0.08, 0.18, 0.2, 0.18, TIMBER); m.box(a, roof0 - 0.36, H - 0.08, 0.56, 0.1, 0.16, CARVED); m.box(a, roof0 - 0.26, H - 0.08, 0.78, 0.1, 0.17, WOOD); }
+      if (o.arches) for (let i = 0; i + 1 < c; i++) { const W = (L - 0.2) / (c - 1), a = -H * t + 0.1 + W * (i + 0.5); m.p(a, roof0 - 0.34, W, 0.24, CARVED, H - 0.05); torana(m, a, roof0 - 0.5, W * 0.42, H - 0.04, CARVED, WOOD); for (const s of [-1, 1]) m.p(a + s * W * 0.4, roof0 - 0.56, W * 0.14, 0.24, CARVED, H - 0.03); }
       m.box(0, roof0 - 0.12, H - 0.07, L + 0.1, 0.2, 0.22, CARVED); m.box(0, roof0 + 0.03, H - 0.05, L + 0.2, 0.12, 0.3, TIMBER); const d = Math.round(L / 0.16); for (let i = 0; i < d; i++) m.box(-L / 2 + ((i + 0.5) * L) / d, roof0 - 0.05, H + 0.06, 0.07, 0.07, 0.06, WOOD);
     } else {
       const f = W(q, H); bricks(f, 0, L, base, roof0 + 0.5, BRICK, seed + q * 5); course(f, 0, L, roof0 - 0.5); f.ledge(0, L, base, base + 0.1, 0.06, STONE);
@@ -162,8 +164,8 @@ export function temple(k: Ink, o: Temple) {
   o.tiers.forEach((r, i) => {
     const next = o.tiers[i + 1], wall = i ? o.tiers[i - 1].i : H;
     for (const q of every) {
-      const f = M(q); slope(f, -r.e * t, r.e * t, r.l, r.e, -r.i * t, r.i * t, r.t, r.i, wall, tile); o.perch?.push({ f, e: r.e * t, l: r.l, i: r.i, t: r.t, k: r.e }); if (o.cloth !== false) cloth(f, r.e * t, r.l, r.e, i ? 0.19 : 0.24);
-      bar(f, [r.e * t, r.l + 0.05, r.e], [r.i * t, r.t + 0.03, r.i], n > 6 ? 0.08 : 0.12, RIDGE); if (n === 4) f.box(r.e * t - 0.02, r.l + 0.09, r.e - 0.02, 0.13, 0.13, 0.13, RIDGE); // (only a small tip at the corner)
+      const f = M(q); slope(f, -r.e * t, r.e * t, r.l, r.e, -r.i * t, r.i * t, r.t, r.i, wall, tile); o.perch?.push({ f, e: r.e * t, l: r.l, i: r.i, t: r.t, k: r.e }); if (o.cloth !== false) cloth(f, r.e * t, r.l, r.e, i ? 0.19 : 0.24); if (o.bells) { const c = Math.round((r.e * 2 * t) / 0.24); for (let j = 0; j < c; j++) { const a = -r.e * t + ((j + 0.5) * r.e * 2 * t) / c; f.p(a, r.l - 0.13, 0.012, 0.1, 0x4a4038, r.e - 0.03); f.box(a, r.l - 0.2, r.e - 0.03, 0.055, 0.065, 0.055, j % 2 ? 0xcfc6ae : 0xb8a878); } }
+      const edge = o.edge ?? RIDGE; bar(f, [r.e * t, r.l + 0.05, r.e], [r.i * t, r.t + 0.03, r.i], n > 6 ? 0.08 : 0.12, edge); if (n === 4) f.box(r.e * t - 0.02, r.l + 0.09, r.e - 0.02, 0.13, 0.13, 0.13, edge); // (only a small tip at the corner)
       const s = Math.max(1, Math.min(up, Math.round((wall * 2 * t) / 0.7) + 1)), y1 = r.l + ((r.t - r.l) * 0.16 * (r.e - 0.2)) / r.e, low = Math.min(0.85, (r.e - wall) * 0.95); for (let j = 0; j < s; j++) { const a = s === 1 ? 0 : -wall * t + 0.12 + ((wall * 2 * t - 0.24) * j) / (s - 1); strut(f, a * 1.0, r.l - low, y1 - 0.04, wall, r.e - 0.24, j % 2 ? CARVED : 0x8a4a30); }
       if (n === 4) bar(f, [wall * t, r.l - low, wall], [r.e * t - 0.3, y1 - 0.04, r.e - 0.3], 0.11, WOOD);
       if (!next) continue; const w = W(q, r.i), l = r.i * 2 * t, y0 = r.t, h = next.l - r.t; if (o.upper === 'cream') w.q(0, y0 - 0.15, l, next.l + 0.4, 0, CREAM); else bricks(w, 0, l, y0 - 0.15, next.l + 0.4, BRICK, seed + q + i * 11); w.ledge(0, l, y0 + 0.02, y0 + 0.14, 0.07, TIMBER);

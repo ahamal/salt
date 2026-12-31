@@ -1,0 +1,5 @@
+// Patan Durbar Square, on a page of its own (patan.html). Development only.
+import { drawPatan } from '../render/patan';
+import { show, type Crowd } from './place';
+
+show({ 'The whole square': [-4.2, -3.9, 59.6, 0, 50, 0], 'From the arcade': [-4.2, -6.1, 25.5, 0, 9, 2.2], 'As in the game': [-7.2, -12.2, 18.8, 0, 58, 0], 'From the south': [-5.5, 6.6, 20.8, 18, 20, 1.6], 'Krishna Mandir': [-10.1, -14.0, 8.0, 43, -10, 2.9], 'Golden gate': [-2.5, -10.8, 6.9, -88, 6, 1.6], 'Degutale': [-1.7, -3.3, 18.3, -60, 18, 3], 'Manga Hiti': [2.8, -18.3, 12.7, 52, 40, 0], 'Bhimsen': [-5.5, -22.2, 10.0, 58, 20, 1.5], 'Mul Chowk': [2.2, 5.0, 17.2, 14, 48, 0], 'Sundari Chowk': [-2.2, 11.9, 5.3, -88, 4, 1.5], 'Taleju’s bell and the fountain': [-9.4, 4.4, 13.3, -30, 24, 1.4], 'Garden and tank': [14.4, 7.2, 36.0, 30, 36, 0], 'Mangal Bazar': [2.8, 17.2, 21.1, -20, 26, 1], 'Swotha': [-1.4, -53.7, 13.9, 20, 34, 1], 'Golden Temple': [-32.1, -59.3, 19.4, 95, 44, 0.6], 'The whole of it': [-4.2, -19.4, 116.3, 0, 55, 0] }, drawPatan, Object.values(import.meta.glob<Crowd>('../render/patan/people.ts', { eager: true }))[0]);

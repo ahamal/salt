@@ -74,7 +74,7 @@ export function drawDhara(w: World, z: Zone, b: Build, lit: Build, into: THREE.G
   { const { u, v, r, h } = VAT, y = G + DHARA.floor; b.prism(12, r * 1.6, h, X + u, y + h / 2, Y + v, WORN, { tx: 1.25, tz: 1.25 }).prism(12, r * 2.04, 0.07, X + u, y + h - 0.02, Y + v, COPING).prism(12, r * 1.66, 0.012, X + u, y + h + 0.018, Y + v, DARK).prism(12, r * 1.5, 0.012, X + u, y + h + 0.028, Y + v, WATER); }
 
   // ---- the two rest houses: a brick floor, dark carved posts, one wide hipped roof with a red valance under its edge
-  for (const [ru, rv] of REST.at) {
+  for (const [ru, rv] of z.params?.bare ? [] : REST.at) { // (`bare`: only the pit; whoever puts it up has rest houses of its own)
     const { wide: W, deep: D, floor, under, eave: e, rise } = REST, m = D / 2, top = under + rise, C = { ox: ru, oz: rv + D }, f = frame(C.ox, C.oz, 1, 0), at = (a: number, d: number, sx: number, sz: number, y0: number, y1: number, c: number, t = 1) => box(ru + a - sx / 2, ru + a + sx / 2, rv + D - d - sz / 2, rv + D - d + sz / 2, y0, y1, c, t);
     for (const [g, L] of [[f, W], [frame(ru + W, rv + D, 0, -1), D], [frame(ru + W, rv, -1, 0), W], [frame(ru, rv, 0, 1), D]] as [Fr, number][]) { bricks(g, 0, L, 0, floor - 0.06, BRICK, 5); g.box(L / 2, floor - 0.03, -0.09, L + 0.06, 0.07, 0.24, COPING); g.box(L / 2, under - 0.13, -0.2, L - 0.1, 0.13, 0.13, TIMBER); g.box(L / 2, under - 0.03, -0.2, L + 0.1, 0.07, 0.2, WOOD); }
     flat(ru + 0.2, ru + W - 0.2, rv + 0.2, rv + D - 0.2, floor - 0.01, PAVER, 0.9);
@@ -88,7 +88,7 @@ export function drawDhara(w: World, z: Zone, b: Build, lit: Build, into: THREE.G
   }
 
   // ---- the white chaitya behind it
-  { const { u, v, steps, dome } = CHAITYA, x = X + u, y = Y + v; steps.forEach(([r, h], i) => { const y0 = i ? steps[i - 1][1] : 0; b.box(r * 2, h - y0, r * 2, x, G + (h + y0) / 2, y, WHITE, { tone: 1 - i * 0.03 }).box(r * 2 + 0.05, 0.035, r * 2 + 0.05, x, G + h - 0.018, y, WHITE); });
+  if (!z.params?.bare) { const { u, v, steps, dome } = CHAITYA, x = X + u, y = Y + v; steps.forEach(([r, h], i) => { const y0 = i ? steps[i - 1][1] : 0; b.box(r * 2, h - y0, r * 2, x, G + (h + y0) / 2, y, WHITE, { tone: 1 - i * 0.03 }).box(r * 2 + 0.05, 0.035, r * 2 + 0.05, x, G + h - 0.018, y, WHITE); });
     const h = G + steps[2][1]; b.prism(12, dome * 1.9, 0.14, x, h + 0.07, y, WHITE, { tone: 0.95 }).prism(12, dome * 1.7, 0.26, x, h + 0.27, y, WHITE, { tx: 0.9, tz: 0.9 }).prism(12, dome * 1.53, 0.2, x, h + 0.5, y, WHITE, { tx: 0.45, tz: 0.45 }).box(0.24, 0.17, 0.24, x, h + 0.67, y, WHITE).box(0.3, 0.04, 0.3, x, h + 0.77, y, GOLD); for (let i = 0; i < 5; i++) b.prism(8, 0.24 - i * 0.04, 0.06, x, h + 0.82 + i * 0.07, y, GOLD, { tone: i % 2 ? 0.85 : 1 }); b.prism(6, 0.07, 0.16, x, h + 1.22, y, GOLD, { tx: 0.1, tz: 0.1 }); }
   return pour(falls, into);
 }

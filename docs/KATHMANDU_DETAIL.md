@@ -37,21 +37,21 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 4. The bazaar: Ason to Indra Chowk
 
-- [ ] **Ason Chowk**: Annapurna's three gilded roofs, hung with bells; Ganesh's small gilded two; Narayan's; the fish stone; six streets meeting; the floor of vegetables, spices, brass, dried fish; the leaning houses with carved windows over the shops.
-- [ ] **Kel Tole**, **Seto Machhindranath** (Jana Bahal): the pillar in the gate with its Buddha; the court; the two-roofed gilded temple, caged against pigeons; the metal lamps; the Greek lady; string sellers at the gate.
-- [ ] **Indra Chowk**: Akash Bhairav's house over the street, its four gilt griffins rearing from the balcony, white and coloured tiles; the Shiva temple on five steps with shawl sellers; the bead sellers' lane, Rakhi Bazaar (Pote Pasal).
-- [ ] **Mahabouddha stupa**, white, in its square of clothes and electronics shops; Bhotahiti.
-- [ ] **Nardevi road's end, Bangemudha**: the wooden stump stuck with coins for toothache, and the dentists' shops; the small standing Buddha of the fifth century.
-- [ ] **Makhan Tole** down to Taleju.
+- [x] **Ason Chowk**: Annapurna's three gilded roofs, hung with bells; Ganesh's small gilded two; Narayan's; the fish stone; six streets meeting; the floor of vegetables, spices, brass, dried fish; the leaning houses with carved windows over the shops.
+- [x] **Kel Tole**, **Seto Machhindranath** (Jana Bahal): the pillar in the gate with its Buddha; the court; the two-roofed gilded temple, caged against pigeons; the metal lamps; the Greek lady; string sellers at the gate.
+- [x] **Indra Chowk**: Akash Bhairav's house over the street, its four gilt griffins rearing from the balcony, white and coloured tiles; the Shiva temple on five steps with shawl sellers; the bead sellers' lane, Rakhi Bazaar (Pote Pasal).
+- [x] **Mahabouddha stupa**, white, in its square of clothes and electronics shops; Bhotahiti.
+- [x] **Nardevi road's end, Bangemudha**: the wooden stump stuck with coins for toothache, and the dentists' shops; the small standing Buddha of the fifth century.
+- [x] **Makhan Tole** down to Taleju.
 
 ## 5. The old quarters of the north-west
 
-- [ ] **Naradevi**: Neta Ajima's three roofs with its gilded lions; the dance platform before it; Narsingh.
-- [ ] **Itum Bahal**: the longest court in the city; Kichandra Bahal with its carved gate, its brass panels of Guru Mapa eating a child; three white chaityas in a line.
-- [ ] **Yetkha Bahal**: the stupa in its court and the carved windows and struts of the old monastery, among the oldest there are.
-- [ ] **Kathesimbhu**: the little Swayambhu, with its own Harati and its small copies.
-- [ ] **Thahiti**: the stupa over the spring, in the middle of the crossing; Nateshwar's temple with its metal door of instruments.
-- [ ] **Raktakali**.
+- [x] **Naradevi**: Neta Ajima's three roofs with its gilded lions; the dance platform before it; Narsingh.
+- [x] **Itum Bahal**: the longest court in the city; Kichandra Bahal with its carved gate, its brass panels of Guru Mapa eating a child; three white chaityas in a line.
+- [x] **Yetkha Bahal**: the stupa in its court and the carved windows and struts of the old monastery, among the oldest there are.
+- [x] **Kathesimbhu**: the little Swayambhu, with its own Harati and its small copies.
+- [x] **Thahiti**: the stupa over the spring, in the middle of the crossing; Nateshwar's temple with its metal door of instruments.
+- [?] **Raktakali**.
 
 ## 6. Rani Pokhari and Ghantaghar
 

@@ -75,9 +75,9 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 9. New Road, Dharahara, Bir Hospital
 
-- [ ] **New Road** and its **gate**; **Bishal Bazaar**; **Juddha statue**; the pipal tree with its shoe shiners and newspaper readers; gold shops.
-- [ ] **Dharahara** as rebuilt in 2021 (22 floors, balcony, dome and spire), with the stump of the old one beside it, and **Sundhara**, the golden spouts in their sunken court; the General Post Office.
-- [ ] **Bir Hospital**. [ ] **Mahankal** with its gilded front and those who touch their heads to it from the road. [ ] **Sankata**. [ ] **Central Jail**. [ ] **Khichapokhari**.
+- [x] **New Road** and its **gate**; **Bishal Bazaar**; **Juddha statue**; the pipal tree with its shoe shiners and newspaper readers; gold shops.
+- [x] **Dharahara** as rebuilt in 2021 (22 floors, balcony, dome and spire), with the stump of the old one beside it, and **Sundhara**, the golden spouts in their sunken court; the General Post Office.
+- [x] **Bir Hospital**. [x] **Mahankal** with its gilded front and those who touch their heads to it from the road. [?] **Sankata**. [?] **Central Jail**. [?] **Khichapokhari**.
 
 ## 10. Tundikhel
 
@@ -89,7 +89,7 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 12. The old quarters of the south
 
-- [ ] **Jaisideval**: the tall three-roofed Shiva on seven steps, erotic struts, the great rough linga stone. [ ] **Ram Chandra**. [ ] **Bhimsensthan**: the god of traders over his row of shops. [ ] **Atko Narayan**. [ ] **Te Bahal** and Bhadrakali of the grinding stone. [ ] **Hyumat, Lagan** with its stupa; **Freak Street**'s far end. [ ] **Pachali Bhairav** by the river.
+- [?] **Jaisideval**: the tall three-roofed Shiva on seven steps, erotic struts, the great rough linga stone. [x] **Ram Chandra**. [?] **Bhimsensthan**: the god of traders over his row of shops. [?] **Atko Narayan**. [?] **Te Bahal** and Bhadrakali of the grinding stone. [?] **Hyumat, Lagan** with its stupa; **Freak Street**'s far end. [?] **Pachali Bhairav** by the river.
 
 ## 13. The rest of Patan
 

@@ -20,8 +20,8 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 ## 1. Swayambhu
 
 - [x] **Swayambhu** (the hill; `/places.html?place=swayambhu`). The white dome, flattened, splashed with saffron in petals; the gilded cube with the eyes on four sides and the nose like a question mark; thirteen gilded rings, the crown and its cloth; nine gilded shrines let into the dome, with chain curtains; prayer wheels all round. Before it at the head of the 365 steps, the great vajra on its drum. Anantapur and Pratappur, the two white shikharas either side. Harati's gilded pagoda. Shantipur, Vasupur, the forest of votive chaityas, the Karmaraja monastery. The long eastern stair with its yellow and red Buddhas at the foot, and beasts in pairs up it. Prayer flags from the spire to the trees. Monkeys.
-- [ ] **Swayambhu foot**: the gate, the three great golden Buddhas of Buddha Park on the west side, the wheel wall, the ring road.
-- [ ] **National Museum**, Chhauni: the old arsenal of Bhimsen Thapa, in the French manner.
+- [x] **Swayambhu foot**: the gate, the three great golden Buddhas of Buddha Park on the west side, the wheel wall, the ring road.
+- [?] **National Museum**, Chhauni: the old arsenal of Bhimsen Thapa, in the French manner.
 
 ## 2. Boudha
 
@@ -30,10 +30,10 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 3. Pashupati
 
-- [ ] **Pashupati**: the two-roofed temple, gilded, square, its four silver doors; the great gilded bull Nandi on the west facing it; the gold trident; the court, shut to those who are not Hindus; the west gate, painted; Vasuki, Unmatta Bhairav, Kirtimukh Bhairav; Panch Dewal's five white domes and the old people's home.
-- [ ] **The ghats**: Arya Ghat with Bachhareshwari, Bhasmeshwar Ghat's burning platforms, two stone bridges over the Bagmati, the steps on both sides.
-- [ ] **Pashupati east bank**: the row of fifteen stone shrines of Shiva (Pandra Shivalaya), all alike; the stair up to Mrigasthali; Vishwarup, Gorakhnath's shikhara and its chaitya-like tombs in the wood; sadhus; monkeys; the evening aarti.
-- [ ] **Guhyeshwari**: its low court with four gilded serpents holding up an open crown over the pit.
+- [x] **Pashupati**: the two-roofed temple, gilded, square, its four silver doors; the great gilded bull Nandi on the west facing it; the gold trident; the court, shut to those who are not Hindus; the west gate, painted; Vasuki, Unmatta Bhairav, Kirtimukh Bhairav; Panch Dewal's five white domes and the old people's home.
+- [x] **The ghats**: Arya Ghat with Bachhareshwari, Bhasmeshwar Ghat's burning platforms, two stone bridges over the Bagmati, the steps on both sides.
+- [x] **Pashupati east bank**: the row of fifteen stone shrines of Shiva (Pandra Shivalaya), all alike; the stair up to Mrigasthali; Vishwarup, Gorakhnath's shikhara and its chaitya-like tombs in the wood; sadhus; monkeys; the evening aarti.
+- [x] **Guhyeshwari**: its low court with four gilded serpents holding up an open crown over the pit.
 
 ## 4. The bazaar: Ason to Indra Chowk
 
@@ -93,27 +93,27 @@ Marks: `[ ]` to do, `[~]` being done, `[x]` done and compared, `[?]` done, but n
 
 ## 13. The rest of Patan
 
-- [ ] **Golden Temple**'s court. [ ] **Kumbheshwar**: five roofs, one of three such in the country; the tank in its court; Bagalamukhi; Konti Hiti. [ ] **Nag Bahal**, the great painted Buddha. [ ] **Rato Machhindranath**: three roofs, green and red, in its walled lawn, beasts on pillars before it. [ ] **Minnath**. [ ] **Mahabouddha**: the tower of nine thousand terracotta Buddhas, shut in by houses. [ ] **Uku Bahal** (Rudra Varna): its courtyard zoo of metal beasts and the Rana statue. [ ] **Patan Dhoka**, the painted gate. [ ] **Pim Bahal Pokhari** and its stupa. [ ] **Lagankhel stupa**, one of Ashoka's four, a grassy mound. [ ] **Central Zoo** at Jawalakhel with its pond. [ ] **Pulchowk Campus**. [ ] **Labim Mall**. [ ] **Patan Hospital**.
+- [ ] **Golden Temple**'s court. [ ] **Kumbheshwar**: five roofs, one of three such in the country; the tank in its court; Bagalamukhi; Konti Hiti. [ ] **Nag Bahal**, the great painted Buddha. [ ] **Rato Machhindranath**: three roofs, green and red, in its walled lawn, beasts on pillars before it. [ ] **Minnath**. [ ] **Mahabouddha**: the tower of nine thousand terracotta Buddhas, shut in by houses. [ ] **Uku Bahal** (Rudra Varna): its courtyard zoo of metal beasts and the Rana statue. [ ] **Patan Dhoka**, the painted gate. [ ] **Pim Bahal Pokhari** and its stupa. [ ] **Lagankhel stupa**, one of Ashoka's four, a grassy mound. [x] **Central Zoo** at Jawalakhel with its pond. [?] **Pulchowk Campus**. [?] **Labim Mall**. [?] **Patan Hospital**.
 
 ## 14. Along the Bagmati and the south-west
 
-- [ ] **Tripureshwor Mahadev**: the last of the great three-roofed temples, in its wide court. [ ] **Kalmochan**: the Mughal dome with gilded griffins at its corners. [ ] **Teku Dobhan**, where the rivers meet, shrines and ghats. [ ] **Kalimati Market**. [ ] **Soaltee Hotel**.
+- [x] **Tripureshwor Mahadev**: the last of the great three-roofed temples, in its wide court. [?] **Kalmochan**: the Mughal dome with gilded griffins at its corners. [?] **Teku Dobhan**, where the rivers meet, shrines and ghats. [x] **Kalimati Market**. [?] **Soaltee Hotel**.
 
 ## 15. The north
 
-- [ ] **Balaju Park** (Baisdhara): twenty-two spouts in a row, the small sleeping Vishnu. [ ] **New Bus Park**. [ ] **British**, **French**, **American Embassies**. [ ] **Hotel Shangri-La**, **Radisson**, **Dusit Princess**. [ ] **Teaching Hospital**. (The embassies are drawn from the street only, as anybody passing sees them.)
+- [x] **Balaju Park** (Baisdhara): twenty-two spouts in a row, the small sleeping Vishnu. [x] **New Bus Park**. [?] **British**, **French**, **American Embassies**. [?] **Hotel Shangri-La**, **Radisson**, **Dusit Princess**. [?] **Teaching Hospital**. (The embassies are drawn from the street only, as anybody passing sees them.)
 
 ## 16. Chabahil and the way east
 
-- [ ] **Chabahil stupa** (Charumati), as rebuilt, with its old chaityas; [ ] **Chandra Binayak**.
+- [x] **Chabahil stupa** (Charumati), as rebuilt, with its old chaityas; [x] **Chandra Binayak**.
 
 ## 17. The airport
 
-- [ ] **Airport**: the brick terminal with its long arches of 1989, the apron, the tower, the **runway**. [ ] **Aircraft Museum**: the old Airbus of Turkish Airlines on the grass.
+- [x] **Airport**: the brick terminal with its long arches of 1989, the apron, the tower, the **runway**. [x] **Aircraft Museum**: the old Airbus of Turkish Airlines on the grass.
 
 ## 18. Kirtipur
 
-- [ ] **Tribhuvan University**: the central library, the lawns and gates. [ ] **Kirtipur** on its hill: Bagh Bhairav, Uma Maheshwar, Chilancho stupa.
+- [x] **Tribhuvan University**: the central library, the lawns and gates. [x] **Kirtipur** on its hill: Bagh Bhairav, Uma Maheshwar, Chilancho stupa.
 
 ## After the drawing
 

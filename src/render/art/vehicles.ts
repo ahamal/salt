@@ -852,11 +852,12 @@ const BURNT = new THREE.MeshLambertMaterial({ color: PAL.burnt });
 export class BikeArt implements VehicleArt {
   group = new THREE.Group();
   tris = 0;
-  private lean = new THREE.Group(); private fork = new THREE.Group(); private wheels: THREE.Mesh[] = []; private rider: Figure;
+  private lean = new THREE.Group(); private fork = new THREE.Group(); private wheels: THREE.Mesh[] = []; private rider: Figure | null = null;
   private headMat = new THREE.MeshBasicMaterial({ color: PAL.headlightOff }); private tailMat = new THREE.MeshBasicMaterial({ color: PAL.tailOff });
   private fan: THREE.Mesh; private roll = 0; private wr: number;
   private cycle: boolean;
-  constructor(color: number, look: Look, kind: 'moto' | 'cycle' | 'scooter' | 'police' = 'moto') {
+  /** (No look, no rider: a bicycle that somebody is pushing.) */
+  constructor(color: number, look: Look | null, kind: 'moto' | 'cycle' | 'scooter' | 'police' = 'moto') {
     const cycle = this.cycle = kind === 'cycle', scoot = kind === 'scooter';
     const add = (p: THREE.Object3D, b: Build, m: THREE.Material = SOLID) => { const x = b.mesh(m); p.add(x); this.tris += b.tris; return x; };
     const CHROME = 0xbfc5ca, across = { rx: Math.PI / 2 };
@@ -916,10 +917,12 @@ export class BikeArt implements VehicleArt {
     }
     add(this.lean, body); add(this.fork, fk);
     // the rider is one of the city's people, sat on the saddle: hips on the seat, hands on the bars
-    const f = this.rider = new Figure(look), rx = seat[0], ry = seat[1] - 0.26;
-    f.calm = true;
-    f.root.position.set(rx, ry, 0); f.s.seat = cycle ? 2 : scoot ? 3 : 1; f.s.legs = legs; f.s.grip = [HD[0] - barBack - rx, HD[1] + barY - ry, barZ];
-    this.lean.add(f.root); this.tris += f.tris;
+    if (look) {
+      const f = this.rider = new Figure(look), rx = seat[0], ry = seat[1] - 0.26;
+      f.calm = true;
+      f.root.position.set(rx, ry, 0); f.s.seat = cycle ? 2 : scoot ? 3 : 1; f.s.legs = legs; f.s.grip = [HD[0] - barBack - rx, HD[1] + barY - ry, barZ];
+      this.lean.add(f.root); this.tris += f.tris;
+    }
     this.fan = new THREE.Mesh(FAN, ADD); this.fan.position.set(hubX + wr, 0.02, 0); this.fan.scale.set(0.8, 1, 0.6); this.group.add(this.fan);
   }
   update(dt: number, d: CarDrive) {
@@ -927,7 +930,7 @@ export class BikeArt implements VehicleArt {
     this.fork.rotation.y = -d.steer * 0.4;
     this.roll = ease(this.roll, clamp(d.lat * 0.045, -0.5, 0.5), dt, 0.12);
     this.lean.rotation.x = this.roll;
-    this.rider.s.speed = this.cycle ? Math.abs(d.speed) * 0.45 : 0; this.rider.update(dt);
+    if (this.rider) { this.rider.s.speed = this.cycle ? Math.abs(d.speed) * 0.45 : 0; this.rider.update(dt); }
     this.headMat.color.setHex(d.night ? PAL.headlight : PAL.headlightOff);
     this.tailMat.color.setHex(d.brake ? PAL.brake : d.night ? PAL.tail : PAL.tailOff);
     this.fan.visible = d.night && !this.cycle;

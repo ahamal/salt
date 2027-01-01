@@ -2,6 +2,7 @@
 // the player and rises with speed, and everything in the world drawn with the models of the art
 // direction (src/render/art): vehicles (cars.ts), people (chars.ts), street props (props.ts),
 // pickups and shots (items.ts), effects (effects.ts).
+import { NEAR } from './near';
 import { World, Shape } from '../sim/world';
 import { SIZE } from '../sim/tuning';
 import * as THREE from 'three';
@@ -369,6 +370,7 @@ export class Renderer {
       this.sun.target.position.copy(t);
       this.sun.position.copy(t).addScaledVector(f, -SUN_D);
     }
+    NEAR.length = 0; for (const c of sim.chars) if (!c.dead) NEAR.push({ x: c.x, y: c.y, z: c.z });
     this.world.update(time);
     // soft-lock bracket: four corners that spin slowly round the locked target
     {

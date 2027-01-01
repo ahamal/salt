@@ -27,6 +27,8 @@ export interface PlanShape {
   high?: number; from?: number; colour?: Colour;
   /** A building with no inward corner: a tiled roof on it that slopes up from every side, by so much for each block; and how far it spreads beyond the walls. */
   roof?: number; eave?: number;
+  /** A roof that rises from these sides only, each given by the way in from it: two that face each other make a plain roof with a ridge and two gables, one alone a roof with a single slope. */
+  rises?: [number, number][];
   /** A temple: steps round its foot; the height of each storey up to its roof; how much narrower each storey is than the last; an open ground floor; the height it stands on (from), as a tree on a hill has too. */
   steps?: number; /** What its steps are of: stone, if nothing is said. */ base?: Colour; tops?: number[]; taper?: number; open?: boolean;
   surface?: Surface;
@@ -112,11 +114,18 @@ function hipped(out: [number, number][], z: number, slope: number, eave: number)
     return q.length < 3 || Math.abs(area(q)) < 0.05 ? [] : [{ px: q.map(v => v[0]), py: q.map(v => v[1]), z0: z, z1: z, top: TOP_PLANE, a: m[0] * slope, b: m[1] * slope, cx: E[i][0], cy: E[i][1], mat: Mat.Plain, tint: PLAIN.roof[0], roof: true }];
   });
 }
+/** A roof that rises from some sides only (`rises`). */
+function risen(out: [number, number][], z: number, slope: number, from: [number, number][]): Part[] {
+  const L = from.map(([a, b]) => ({ a, b, c: Math.min(...out.map(v => v[0] * a + v[1] * b)) }));
+  return convex(out).flatMap(p => L.flatMap((m, i): Part[] => { let q = p; L.forEach((o, j) => { if (j === i) return; const f = (v: [number, number]) => v[0] * (o.a - m.a) + v[1] * (o.b - m.b) - o.c + m.c; q = q.flatMap((v, k): [number, number][] => { const w = q[(k + 1) % q.length], a = f(v), b = f(w); return [...(a >= -1e-9 ? [v] : []), ...((a > 1e-9 && b < -1e-9) || (a < -1e-9 && b > 1e-9) ? [[v[0] + ((w[0] - v[0]) * a) / (a - b), v[1] + ((w[1] - v[1]) * a) / (a - b)] as [number, number]] : [])]; }); });
+    return q.length < 3 || Math.abs(area(q)) < 0.05 ? [] : [{ px: q.map(v => v[0]), py: q.map(v => v[1]), z0: z, z1: z, top: TOP_PLANE, a: m.a * slope, b: m.b * slope, cx: m.a * m.c, cy: m.b * m.c, mat: Mat.Plain, tint: PLAIN.roof[0], roof: true }]; }));
+}
 /** What a shape is made of. */
 export function parts(s: PlanShape): Part[] {
   if (s.kind === 'building') {
     const small = Math.min(s.w, s.h) < 1.2;
     const walls: Part[] = convex(corners(s)).map(p => ({ px: p.map(c => c[0]), py: p.map(c => c[1]), z0: s.from ?? 0, z1: Math.max((s.from ?? 0) + 0.1, s.high ?? 3), mat: Mat.Plain, tint: PLAIN[s.colour ?? 'house'][0], ...(small ? { roof: true } : {}) }));
+    if (s.roof && s.rises) return [...walls, ...risen(corners(s), (s.high ?? 3) - 0.05, s.roof, s.rises)];
     return s.roof && walls.length === 1 ? [...walls, ...hipped(corners(s), (s.high ?? 3) - 0.05, s.roof, s.eave ?? 0.3)] : walls;
   }
   const mx = s.x + s.w / 2, my = s.y + s.h / 2;

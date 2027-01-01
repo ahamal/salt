@@ -24,6 +24,7 @@ import { isHouse, drawHouse } from './houses';
 import { drawChowk } from './chowk';
 import { drawDhara } from './dhara';
 import { drawMandap } from './mandap';
+import { drawAson } from './ason';
 import { newari, concrete, tiledRoof, TILES, PAINT } from './kathmandu';
 
 const GLASS = 0x2c3f55, GLASS_PALE = 0x5d7c9c, DARK = 0x2b2f33, DOOR = 0x2a190e, GRAVEL = 0x7d7a73, TAR = 0x3f4247, METAL = 0x9aa7ad, WHITE = 0xf2efe6, STONE = 0xcfc8b8, STEP = 0x9e958a, IRON = 0x24282d;
@@ -715,7 +716,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
       recs.push(rec);
     }
   }
-  const angled = w.zones.filter(isHouse), modern = w.zones.filter(z => z.type === 'deco' && (z.params?.kind === 'chowk' || z.params?.kind === 'dhara' || z.params?.kind === 'mandap'));
+  const angled = w.zones.filter(isHouse), modern = w.zones.filter(z => z.type === 'deco' && (z.params?.kind === 'chowk' || z.params?.kind === 'dhara' || z.params?.kind === 'mandap' || z.params?.kind === 'ason'));
   if (!recs.length && !angled.length && !modern.length) return null;
 
   const recOf = (x: number, y: number) => (w.inb(x, y) ? own[w.i2(x, y)] - 1 : -1);
@@ -1185,7 +1186,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
 
   // ---- houses at any angle
   for (const z of angled) { const P = patchOf(z as unknown as Rec); into = P.g; drawHouse(w, z, P.b, P.lit, text); }
-  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
+  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'ason') { const f = drawAson(w, z, P.b, P.lit, P.g); if (f) moving.push(f); } else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
 
   // ---- the meshes
   const solid = cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })), glow = cutMat(new THREE.MeshBasicMaterial({ color: LIT }));

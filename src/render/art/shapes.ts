@@ -5,7 +5,21 @@ import * as THREE from 'three';
 import { settle } from './settle';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
-const LUMP = new THREE.IcosahedronGeometry(0.5, 0);
+const LUMP = new THREE.IcosahedronGeometry(0.5, 0), LUMP1 = new THREE.IcosahedronGeometry(0.5, 1), BALL = new THREE.IcosahedronGeometry(0.5, 2);
+/** A box with its edges and corners cut off, `r` in: 44 triangles for a plain box's 12, and nothing about it looks like a brick. */
+function softBox(sx: number, sy: number, sz: number, r: number): number[] {
+  type C = [number, number, number]; const h: C = [sx / 2, sy / 2, sz / 2], S = [-1, 1], out: number[] = [];
+  /** The corner at (a, b, c), on the face that looks along axis k. */
+  const at = (k: number, s: C): C => [0, 1, 2].map(i => s[i] * (h[i] - (i === k ? 0 : r))) as C;
+  const face = (p: C[]) => {
+    const u = p[1].map((v, i) => v - p[0][i]), v = p[2].map((q, i) => q - p[0][i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (n[0] * p[0][0] + n[1] * p[0][1] + n[2] * p[0][2] < 0) p = p.slice().reverse(); for (let i = 1; i + 1 < p.length; i++) out.push(...p[0], ...p[i], ...p[i + 1]);
+  };
+  const mk = (k: number, a: number, b: number, c: number): C => { const s: number[] = [0, 0, 0]; s[k] = a; s[(k + 1) % 3] = b; s[(k + 2) % 3] = c; return s as C; };
+  for (let k = 0; k < 3; k++) { const m = (k + 1) % 3; for (const a of S) { face([at(k, mk(k, a, -1, -1)), at(k, mk(k, a, 1, -1)), at(k, mk(k, a, 1, 1)), at(k, mk(k, a, -1, 1))]); for (const b of S) face([at(k, mk(k, a, b, -1)), at(k, mk(k, a, b, 1)), at(m, mk(k, a, b, 1)), at(m, mk(k, a, b, -1))]); } }
+  for (const a of S) for (const b of S) for (const c of S) face([at(0, [a, b, c]), at(1, [a, b, c]), at(2, [a, b, c])]);
+  return out;
+}
 const prisms = new Map<number, THREE.BufferGeometry>();
 function prismGeo(n: number): THREE.BufferGeometry {
   let g = prisms.get(n);
@@ -42,6 +56,22 @@ export class Build {
   /** Where each piece starts and how many corners it has, so that a check can look at the pieces one by one (src/lab/audit.ts). */
   private pieces: number[] = [];
 
+  /** `soft`: edges cut off, round things rounder. For the masked dancer only (art/people.ts); everybody and everything else is plain boxes. */
+  constructor(private soft = false) {}
+
+  /** One soft box. Its taper and its slopes run evenly from its foot to its top. */
+  private round(sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, o: PieceOpt | undefined, r: number) {
+    const p = softBox(sx, sy, sz, r), tx = o?.tx ?? 1, tz = o?.tz ?? 1;
+    this.m.makeRotationFromEuler(this.e.set(o?.rx ?? 0, o?.ry ?? 0, o?.rz ?? 0)); this.c.setHex(color).multiplyScalar(o?.tone ?? 1); this.pieces.push(this.pos.length / 3, p.length / 3);
+    for (let i = 0; i < p.length; i += 3) {
+      const up = p[i + 1] / sy + 0.5, on = p[i] / sx + 0.5; let vx = p[i], vy = p[i + 1], vz = p[i + 2];
+      if (o?.nose !== undefined) vz *= 1 + (o.nose - 1) * on;
+      vy -= up * ((o?.drop ?? 0) * on + (o?.dropBack ?? 0) * (1 - on)); vx = vx * (1 + (tx - 1) * up) + (o?.dx ?? 0) * up; vz = vz * (1 + (tz - 1) * up) + (o?.dz ?? 0) * up;
+      this.v.set(vx, vy, vz).applyMatrix4(this.m); this.pos.push(this.v.x + x, this.v.y + y, this.v.z + z); this.col.push(this.c.r, this.c.g, this.c.b);
+    }
+    this.tris += p.length / 9; return this;
+  }
+
   private add(geo: THREE.BufferGeometry, sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, o?: PieceOpt) {
     const p = geo.getAttribute('position');
     const tx = o?.tx ?? 1, tz = o?.tz ?? 1, dx = o?.dx ?? 0, dz = o?.dz ?? 0;
@@ -61,9 +91,9 @@ export class Build {
     return this;
   }
   /** A box, its middle at x, y, z; sx is its length (forward), sy its height, sz its width. */
-  box(sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(BOX, sx, sy, sz, x, y, z, color, o); }
+  box(sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { const m = Math.min(sx, sy, sz); return this.soft && m >= 0.034 ? this.round(sx, sy, sz, x, y, z, color, o, Math.min(0.036, m * 0.27)) : this.add(BOX, sx, sy, sz, x, y, z, color, o); }
   /** A prism of n sides standing on its end: d across, h high. Turn it with rx or rz to lay it down. */
-  prism(n: number, d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(prismGeo(n), d, h, d, x, y, z, color, o); }
+  prism(n: number, d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(prismGeo(this.soft ? (n < 8 ? 10 : 14) : n), d, h, d, x, y, z, color, o); }
 
   /** A bar from one point to another in the upright plane that runs front to back (x forward, y up), at a given z: frames, forks, struts. Laid from point to point, it cannot miss what it joins. */
   tube(x0: number, y0: number, x1: number, y1: number, thick: number, color: number, z = 0) {
@@ -84,7 +114,9 @@ export class Build {
   }
 
   /** A faceted lump, d across and h high: tree tops and shrubs. */
-  lump(d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(LUMP, d, h, d, x, y, z, color, o); }
+  lump(d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(this.soft ? LUMP1 : LUMP, d, h, d, x, y, z, color, o); }
+  /** A ball, as near round as flat faces make it. */
+  ball(d: number, h: number, x: number, y: number, z: number, color: number, o?: PieceOpt) { return this.add(BALL, d, h, d, x, y, z, color, o); }
 
   /**
    * Cut a hole in everything gathered so far. The hole runs across (along z), from `z` outwards on both sides, and its outline seen from the

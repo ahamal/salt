@@ -12,8 +12,9 @@ const GREY = 0x8b929c, SLATE = 0x4b525d, NECK = 0x3f6f62, PALE = 0xb9bec4, FOOT 
 const SPELL = 120, PARTY = 6;
 const rnd = (a: number, b: number, c = 0) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
 
-/** `count` of them. `spot`: a place to sit, from three numbers between 0 and 1. `x`, `z`: the middle of what they fly round. `mat`: what they are painted with. */
-export function pigeons(count: number, spot: (a: number, b: number, c: number) => Perch, x: number, z: number, mat: THREE.Material): { group: THREE.Group; update(time: number): void } {
+/** `count` of them. `spot`: a place to sit, from three numbers between 0 and 1. `x`, `z`: the middle of what they fly round. `mat`: what they are painted with. `shy`: who they are afraid of, in the
+ *  same places as `spot` gives: one that comes close puts up those on the ground at once. */
+export function pigeons(count: number, spot: (a: number, b: number, c: number) => Perch, x: number, z: number, mat: THREE.Material, shy?: () => { x: number; y: number }[]): { group: THREE.Group; update(time: number): void } {
   const b = new Build(); // the body leans on its breast; wings folded; the head on a green neck
   b.box(0.15, 0.075, 0.085, 0, 0.075, 0, GREY, { tx: 0.8, tz: 0.7, rz: 0.12 }).box(0.09, 0.022, 0.05, -0.105, 0.066, 0, SLATE, { rz: 0.14 }).box(0.042, 0.065, 0.045, 0.068, 0.125, 0, NECK, { rz: -0.2 }).box(0.045, 0.036, 0.036, 0.084, 0.166, 0, SLATE).box(0.024, 0.01, 0.012, 0.114, 0.161, 0, BILL).box(0.02, 0.05, 0.03, 0.005, 0.02, 0, FOOT);
   const wing = new Build(); wing.box(0.1, 0.008, 0.17, 0, 0, 0.085, PALE, { tx: 0.75 }).box(0.026, 0.024, 0.14, -0.034, 0, 0.09, SLATE);
@@ -37,9 +38,11 @@ export function pigeons(count: number, spot: (a: number, b: number, c: number) =
     return to.set(x + Math.cos(a) * r, y, z + Math.sin(a) * r);
   };
   const update = (time: number) => {
-    let up = 0;
+    let up = 0; const feared = shy ? shy() : [];
     for (let i = 0; i < count; i++) {
       const g = Math.floor(i / PARTY), late = time + rnd(g, 41) * SPELL, n = Math.floor(late / SPELL); let f = plans[i]; if (!f || f.n !== n) f = plans[i] = plan(i, n);
+      // (frightened: one still to fly this spell goes now; one that has flown goes round and comes back to where it was)
+      if (feared.length) { const now = late - n * SPELL, done = now > f.start + f.long, at = done ? f.B : f.A; if ((done || f.start - now > 0.15) && at[1] < 0.3 && feared.some(c => (c.x - at[0]) ** 2 + (c.y - at[2]) ** 2 < 6)) { if (done) f = plans[i] = { ...f, A: f.B, a0: Math.atan2(f.B[2] - z, f.B[0] - x), r0: f.r1, turn: f.turn < 0 ? -6.2832 : 6.2832 }; f.start = now + 0.12 * rnd(i, n, 61); f.long = Math.max(3.4, f.long * 0.62); } }
       const u = (late - n * SPELL - f.start) / f.long, size = 0.9 + 0.25 * rnd(i, 1); let yaw = 0, tip = 0;
       if (u > 0 && u < 1) {
         fly(f, u, here); fly(f, Math.min(1, u + 0.01), next); if (u > 0.985) fly(f, u - 0.01, next).multiplyScalar(-1).addScaledVector(here, 2);

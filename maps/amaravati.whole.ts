@@ -10,6 +10,8 @@ import { rnd } from '../src/render/basantapur/kit';
 const B = 0.277, metres = (p: number[][]) => p.map(q => [q[0] / B, q[1] / B]);
 
 export const SWAYAMBHU: P = [-322.5, -113], BOUDHA: P = [354, -190];
+/** Ways into courts whose doors are drawn shut, from the middle of each. */
+const DOORS: Record<string, [P, P, number?][]> = { 'Tripureshwor Mahadev': [[[0, -5], [0, -13], 1.6], [[0, 5], [0, 13], 1.6]], 'Uku Bahal': [[[-0.6, -1.7], [-0.6, 8], 1.3]] };
 export const WHOLE: Ask[] = [
   // the hilltop, on a level top of the city's own hill; nothing of the town round its foot
   { id: 'Swayambhu', area: 'swayambhu', from: [0, 0], at: SWAYAMBHU, q: [[-20, -37], [13.5, -37], [15, -12], [14, 9.5], [-17, 9.5], [-21, -6]], up: TOP, flat: true, close: 2.4, but: ['Rails', 'The gate', 'Rest house'], floor: 'stone' },
@@ -31,11 +33,11 @@ export const WHOLE: Ask[] = [
   { id: 'Chabahil', area: 'chabahil', from: [0, 0], at: [262, -174], q: [[-11, -25], [26, -25], [26, 26], [-11, 26]], heart: [[[-5, -10], [8, -10], [8, 7], [-5, 7]]], near: 16, close: 2.4, floor: 'dirt' },
   // the old town of Kirtipur along its ridge, from Uma Maheshwar to the tiger's temple; and the university among its trees
   { id: 'Kirtipur', area: 'kirtipur', from: [0, 0], at: [-285, 488], q: [[-78, -50], [-60, -54], [-20, -44], [-10, -34], [-10, -18], [-40, -16], [-76, -30]], up: KIRTI, flat: true, close: 2.4, floor: 'brick' },
-  { id: 'Tribhuvan University', area: 'university', from: [0, 0], at: [-234, 344], q: [[-80, -38], [-20, -48], [-5, -30], [4, -8], [0, 18], [-20, 28], [-46, 32], [-80, 10]], heart: [[[-80, -38], [-20, -48], [-5, -30], [4, -8], [0, 18], [-20, 28], [-46, 32], [-80, 10]]], near: 0, floor: 'grass' },
+  { id: 'Tribhuvan University', area: 'university', from: [0, 0], at: [-234, 344], q: [[-80, -38], [-20, -48], [-5, -30], [4, -8], [0, 18], [-20, 28], [-46, 32], [-80, 10]], heart: [[[-80, -38], [-20, -48], [-5, -30], [4, -8], [0, 18], [-20, 28], [-46, 32], [-80, 10]]], near: 0, floor: 'grass', through: [[[-13, -12], [-13, 5], 1.6]] },
   // the lesser temples and courts, each at its own size among the houses that stand close about it
   ...([['Jaisideval', 'southwest', [-14, -80], [-148, 136], 5, 5], ['Te Bahal', 'southwest', [-22, -63], [-102, 166], 5, 5], ['Bhimsensthan', 'southwest', [-34, -142], [-168, 104], 4.5, 4.5], ['Atko Narayan', 'southwest', [-3.5, -133], [-136, 110], 4, 4],
     ['Kumbheshwar', 'patannorth', [45, -28], [207, 283], 10, 9.5], ['Nag Bahal', 'patannorth', [11.5, 17.5], [131, 341], 6.5, 7], ['Mahabouddha', 'patansouth', [43.5, -38.8], [212, 436], 3.6, 3.6], ['Uku Bahal', 'patansouth', [47.8, -12.9], [218, 456], 6, 6],
     ['Rato Machhindranath', 'patansouth', [-70.7, -78], [134, 428], 9, 9], ['Minnath', 'patansouth', [-31.6, -67.3], [160, 431], 5, 5], ['Lagankhel stupa', 'patansouth', [-59.3, 88.1], [139, 486], 8.5, 8.5],
     ['Tripureshwor Mahadev', 'riverside', [-17, -20], [44, 223], 9.5, 9.5], ['Kalmochan', 'riverside', [21, 19], [68, 226], 5.5, 5.5], ['Maitidevi', 'maitidevi', [2, -3], [206, 22], 4.5, 4.5], ['Guhyeshwari', 'pashupati', [82, -13], [392, -82], 9, 9]] as [string, string, P, P, number, number][])
-    .map(([id, area, from, at, w, h]): Ask => { const r = (m: number): P[] => [[from[0] - w - m, from[1] - h - m], [from[0] + w + m, from[1] - h - m], [from[0] + w + m, from[1] + h + m], [from[0] - w - m, from[1] + h + m]]; return { id, area, from, at, q: r(7), heart: [r(0)], near: 5.5, close: 1.6, floor: /^Guhy|Lagan/.test(id) ? 'grass' : 'brick', ...(area === 'pashupati' ? { flat: true } : {}) }; }),
+    .map(([id, area, from, at, w, h]): Ask => { const r = (m: number): P[] => [[from[0] - w - m, from[1] - h - m], [from[0] + w + m, from[1] - h - m], [from[0] + w + m, from[1] + h + m], [from[0] - w - m, from[1] + h + m]]; return { id, area, from, at, q: r(7), heart: [r(0)], near: 5.5, close: 1.6, floor: /^Guhy|Lagan/.test(id) ? 'grass' : 'brick', ...(area === 'pashupati' ? { flat: true } : {}), ...(DOORS[id] ? { through: DOORS[id] } : {}) }; }),
 ];

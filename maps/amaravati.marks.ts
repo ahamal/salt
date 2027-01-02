@@ -47,7 +47,7 @@ put('Bhadrakali', 'tundikhel', [18, -27], [100, 135], ['Bhadrakali', 'West range
 put('The stadium', 'tundikhel', [-29, 106], [56, 187], ['Terraces*', 'The covered stand', 'Masts of lights', 'Track and field', 'The screen'], { grow: 0.66, tris: 18000, open: true }); put('Mahankal', 'newroad', [60.7, -84.4], [42, 83], ['Mahankal'], { grow: 0.9, tris: 14000 });
 
 // ---------------------------------------------------------------- 4. New Road and Dharahara
-put('New Road gate', 'newroad', [41.7, -60], [25.6, 95], ['New Road Gate'], { turn: 8, tris: 4000, grow: 1.3, open: true }); put('Juddha statue', 'newroad', [-66.8, -61.2], [-66.6, 83.6], ['Juddha Shumsher'], { tris: 2000, grow: 1.15 });
+put('New Road gate', 'newroad', [41.7, -60], [25.6, 95], ['New Road Gate'], { turn: 8, tris: 4000, grow: 1.3, open: true }); put('Juddha statue', 'newroad', [-66.8, -61.2], [-66.6, 83.6], ['Juddha Shumsher'], { tris: 2000, grow: 1.15, shun: true });
 put('Bishal Bazaar', 'newroad', [-59.8, -83.7], [-46, 70.6], ['Bishal Bazaar'], { tris: 4000, grow: 0.76 }); put('Dharahara', 'newroad', [31, 21.5], [4, 136], ['Dharahara', 'The old tower’s stump', 'Glass cone', 'Sundhara', 'Garden in patterns', 'General Post Office', 'The round building', 'Park rail'], { tris: 38000, grow: 0.92, open: true });
 put('Central Jail', 'newroad', [19.1, 117.2], [-22, 172], ['Central Jail'], { tris: 9000 }); put('Sankata', 'newroad', [14.2, -19.9], [-4, 112], ['Sankata', 'Bhadrakali of the grindstone'], { tris: 7000 }); put('White stupa of New Road', 'newroad', [41, -26.6], [18, 112], ['White stupa', 'Ganesh by the stupa'], { tris: 8000 });
 put('Te Bahal', 'southwest', [-22.5, -63.3], [-102, 166], ['Tukan Bahal’s stupa', 'Tukan Bahal’s chaityas'], { tris: 7000, grow: 1.2 });

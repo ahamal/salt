@@ -46,14 +46,27 @@ const PARKED: [number, P, P, number, string[]][] = [
 ];
 export const parked = (): PlanShape[] => PARKED.flatMap(([n, a, d, turn, what], k) => Array.from({ length: n }, (_, i): PlanShape => ({ id: `c${k}.${i}`, kind: 'car', x: a[0] + d[0] * i, y: a[1] + d[1] * i, w: 0, h: 0, turn, drive: what[(i * 3 + k) % what.length] })));
 /** Where one starts: never at a holy place itself. */
+/** The eight grounds where matches are fought, and how far each reaches: the old town, Thamel, the parks, Basantapur, New Road, Patan, Boudha, Swayambhu. */
+export const GROUNDS: { n: string; box: [number, number, number, number] }[] = [{ n: 'The old town', box: [-72, -36, 46, 56] }, { n: 'Thamel', box: [-85, -190, 38, -125] }, { n: 'The parks', box: [44, -36, 134, 76] }, { n: 'Basantapur', box: [-152, 30, -66, 104] }, { n: 'New Road', box: [-72, 62, 32, 156] }, { n: 'Patan', box: [120, 322, 222, 442] }, { n: 'Boudha', box: [304, -240, 402, -140] }, { n: 'Swayambhu', box: [-368, -160, -252, -80] }];
+/** (only there: the first to come in starts on one of them, and the rest near whoever is there already) */
 const STARTS: P[] = [
-  [80, 22], [96, 10], [60, 70], [55, 112], [118, 70], [100, 122], [54, 168], [36, 204], [22, 76], [20, 128], [-64, 90], [-14, 88], [10, 150], [-30, 160], [-140, 128], [-160, 112], [-176, 200], [44, 210], [-120, 216], [-226, 158], [-300, 136], [-270, -90], [-286, -10], [-240, 60], [98, -116], [124, -84], [146, -98], [186, -100], [188, -44], [84, -224],
-  [134, -222], [200, -278], [230, -262], [158, 102], [160, 186], [246, 210], [206, 32], [254, -170], [354, -146], [300, -200], [392, -200], [258, -60], [350, -68], [330, 110], [318, 142], [300, 60], [136, 272], [60, 330], [30, 372], [-30, 320], [108, 334], [152, 346], [194, 346], [150, 398], [204, 424], [140, 440], [120, 470], [98, 436], [-262, 320], [-240, 360], [-166, -262], [-60, -272], [-20, -240], [-300, 60],
+  // the old town (Ason has its own), the parks, New Road
+  [-43.6, 20.6], [-55, 27.4], [-61.4, 36], [1, 47.6], [-48.4, -15.4], [-54.6, -42.6], [-38.2, -66.4], [-30, 44], [22, 38],
+  [56, 11], [80, 12], [64, 28], [54, 44], [74, 44], [50, 62], [76, 62], [100, 4], [110, -12], [100, 58], [112, 66], [112, 78], [128, 88], [66, -25],
+  [-62.6, 78.6], [-44, 80.4], [-16, 90], [18, 90], [-6, 108], [-10, 143], [6, 129], [20, 146], [-24, 100], [-46, 100],
+  // Patan: its squares, its courts, the lanes between
+  [158, 352], [158, 392], [172, 404], [198, 356], [194, 400], [160, 340], [204, 334], [140, 336], [140, 350], [122, 352], [127, 417.4], [141, 434.4], [210, 440], [172, 352],
+  // Boudha, on the walk round it and in the lanes, never on it; and the foot of Swayambhu and its woods, never at the stupa
+  [354, -165.6], [331, -182], [378, -182], [334, -206], [374, -206], [354, -213.6], [354, -152], [318, -176], [392, -192], [348, -236], [372, -232], [320, -226],
+  [-272, -101], [-262, -106], [-268, -126], [-280, -88], [-300, -84], [-330, -84], [-344, -64], [-364, -108], [-352, -150], [-316, -160], [-290, -148], [-296, -152],
 ];
 /** What there is to find: in courts, on terraces, at the ends of things. */
 const FINDS: [P, number][] = [
   [[66.7, -2], Wp.Rocket], [[118, 92], PT.Armor], [[56, 187], Wp.Grenade], [[5, 128], PT.Armor], [[-22, 163], Wp.Shotgun], [[200, 110], PT.Armor], [[192, 130], Wp.Rocket], [[158, 190], PT.Health], [[118, -184], Wp.Rocket], [[140, -150], PT.Health], [[46, -128], PT.Armor], [[12, 396], Wp.Grenade], [[132, 302], Wp.SMG], [[176, 400], PT.Armor], [[150, 362], Wp.SMG], [[198, 340], PT.Health], [[140, 342], Wp.Shotgun], [[134, 418], PT.Health], [[139, 494], Wp.Rocket],
   [[300, -222], PT.Health], [[384, -214], Wp.SMG], [[350, -236], PT.Armor], [[268, -196], Wp.Shotgun], [[340, 76], PT.Armor], [[318, 158], Wp.Rocket], [[390, 200], Wp.Grenade], [[-296, -14], PT.Armor], [[-360, -130], Wp.SMG], [[-282, -60], PT.Health], [[-164, -270], PT.Armor], [[-50, -292], Wp.SMG], [[-276, 346], Wp.Rocket], [[-300, 156], PT.Health], [[-216, 160], Wp.Shotgun], [[-136, 220], Wp.Grenade], [[44, 232], PT.Armor], [[244, 184], PT.Health], [[206, 14], Wp.SMG], [[104, 100], Wp.Shotgun], [[140, -282], PT.Health], [[108, -256], Wp.SMG], [[76, -228], Wp.Shotgun], [[-148, 146], PT.Health], [[-102, 172], Wp.SMG],
+  // (the grounds: a prize in the open at the middle of each, and the rest down lanes and in courts)
+  [[-61, 29.4], PT.Armor], [[-47.8, 20.1], Wp.SMG], [[-58.6, -41.6], Wp.Shotgun], [[1.4, 44], PT.Health], [[-36.6, 23.4], Wp.Shotgun], [[64, 35], PT.Armor], [[62, 60], Wp.Rocket], [[99, -8], Wp.Shotgun], [[104, 60], Wp.SMG], [[119, 86], Wp.Grenade], [[53.6, 24], PT.Health], [[-40, 77.4], PT.Armor], [[-4, 116], Wp.Shotgun], [[2, 131], Wp.Rocket], [[18, 134], PT.Health], [[-67.5, 86.4], Wp.SMG], [[14.6, 104], Wp.Grenade],
+  [[160, 382], Wp.Shotgun], [[172, 396], PT.Armor], [[196, 374], Wp.Rocket], [[134, 431], Wp.SMG], [[208, 434], PT.Health], [[328.6, -190], PT.Armor], [[380, -186], Wp.Shotgun], [[354, -160], Wp.SMG], [[338, -232], Wp.Grenade], [[366, -214], PT.Health], [[-274, -106], PT.Health], [[-346, -61.6], Wp.Shotgun], [[-322, -146], Wp.SMG], [[-290, -116], Wp.Grenade], [[-356, -124], PT.Armor], [[-304, -104], Wp.Shotgun],
 ];
 export const starts = (): PlanShape[] => STARTS.map((p, i): PlanShape => ({ id: `s${i}`, kind: 'start', x: p[0], y: p[1], w: 0, h: 0, turn: (Math.atan2(40 - p[1], 40 - p[0]) * 180) / Math.PI }));
 export const finds = () => FINDS.map(([p, type]) => ({ x: p[0], y: p[1], type }));

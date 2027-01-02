@@ -17,7 +17,7 @@ import { addTile } from '../src/map/tiles';
 import { KIRTI, MARKS, TOP } from './amaravati.marks';
 import { ASON } from './ason';
 import { THAMEL } from './thamel';
-import { DURBAR } from './durbar';
+import { DURBAR, ITEMS as SQUARE_ITEMS, STARTS as SQUARE_STARTS } from './durbar';
 import { finds, parked, stair, starts, trees, type Lie } from './amaravati.life';
 import data from './amaravati.net.json';
 import names from './amaravati.names.json';
@@ -30,7 +30,7 @@ const net = data as unknown as { ways: Way[]; squares: Named[]; courts: Named[];
 export const AT: P = [405, 330], SIZE: P = [840, 860];
 
 // ---- the places that are built in files of their own, and where each stands by its own nought
-const basantapur: Place = (() => { const shapes = (DURBAR.shapes as Omit<PlanShape, 'id'>[]).map((s, i) => ({ ...s, id: `b${i}`, ...(s.layer !== undefined ? { layer: s.layer + 20 } : {}) })) as PlanShape[], floor = shapes.filter(s => s.kind === 'square' || s.kind === 'grass' || s.kind === 'building' || s.kind === 'temple'); return { id: 'basantapur', ground: grow(grow(join(floor.map(s => corners(s) as P[])), 0.6), -0.55), shapes, spots: [], draw: () => {} }; })();
+const basantapur: Place = (() => { const shapes = (DURBAR.shapes as Omit<PlanShape, 'id'>[]).map((s, i) => ({ ...s, id: `b${i}`, ...(s.layer !== undefined ? { layer: s.layer + 20 } : {}) })) as PlanShape[], floor = shapes.filter(s => s.kind === 'square' || s.kind === 'grass' || s.kind === 'building' || s.kind === 'temple'); return { id: 'basantapur', ground: grow(grow(join(floor.map(s => corners(s) as P[])), 0.6), -0.55), shapes: [...shapes.filter(s => s.kind !== 'start'), ...SQUARE_STARTS.map(([x, y, turn], i): PlanShape => ({ id: `st${i}`, kind: 'start', x, y, w: 0, h: 0, turn }))], spots: SQUARE_ITEMS.map(([x, y, type]) => ({ x, y, type })), draw: () => {} }; })();
 export const PLACES: { place: Place; at: P }[] = [{ place: ASON, at: [0, 0] }, { place: THAMEL, at: [-24, -151] }, { place: basantapur, at: [-144.1, 36.6] }];
 
 // ---- how the ordinary streets of each quarter are built
@@ -104,6 +104,8 @@ const WAYS: Way[] = (() => {
 
 /** Where houses are kept low, since they stand between the camera and something worth seeing: a round, and how many floors over the ground floor at most. */
 const LOW: [P, number, number][] = [[[-9.5, -91.5], 4.6, 0], [[-5, 152], 8.5, 1], [[11, 152], 9, 1], [[22, 150], 6, 1]];
+/** One low row of roofs to run along at each of the fighting grounds that has no such thing of its own. */
+const RUNS: [P, number][] = [[[-52, 33], 17], [[-2, 50], 14], [[-120, 92], 18], [[50, 20], 24], [[-6, 97], 26], [[150, 400], 30], [[176, 420], 24], [[340, -162], 30], [[-262, -96], 24]];
 /** Gullies that lead to what was put in later. */
 const OWN: Way[] = ([['To The Courtyard', [[-15.6, -88.6], [-5, -88.4]]], ['To Central Courtyard', [[-12.5, -94.7], [-4.5, -94.7]]]] as [string, P[]][]).map(([n, p]) => ({ n, k: 'gully', w: 1.8, p }));
 const lay = (marked: Piece[]) => {
@@ -113,7 +115,7 @@ const lay = (marked: Piece[]) => {
   const ways = [...WAYS, ...OWN, ...ringLanes, back], roads = merge(...WAYS.filter(w => w.k === 'road').map(w => band(w.p, w.w / 2, w.loop))), held = cut(merge(places, parks, join(big.map(b => b.q)), join(green.map(g => g.q)), cut(join(plots.map(p => p.q)), places), one(stupa), ...HILLS.map(h => one(h.foot)), cut(marked, places)), cut(roads, places));
   // (a place no street touches gets a gully of its own, from its nearest side)
   { const net1 = merge(...ways.map(w => band(w.p, w.w / 2 + 0.2, w.loop))); for (const p of plots) { if (common(one(p.q), net1).length) continue; const c: P = [(p.q[0][0] + p.q[2][0]) / 2, (p.q[0][1] + p.q[2][1]) / 2]; let least = 1e9, to: P = c; for (const w of ways) for (let i = 1; i < w.p.length; i++) { const [a, b] = [w.p[i - 1], w.p[i]], L = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * (b[0] - a[0]) + (c[1] - a[1]) * (b[1] - a[1])) / L)), q: P = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = Math.hypot(q[0] - c[0], q[1] - c[1]); if (d < least) { least = d; to = q; } } ways.push({ n: `To ${p.n}`, k: 'gully', w: 2, p: [c, to] }); } }
-  const built = infill({ ways, set: ring, open: [...net.squares.map(s => ({ q: s.q, paved: s.n === 'Yetkha Bahal' ? 'brick' as const : 'stone' as const })), ...net.courts.map(c => ({ q: c.q, paved: 'brick' as const }))], taken: merge(held, banks), quarters: QUARTERS, yards: merge(cut(join(plots.map(p => p.q)), cut(roads, places)), moved(basantapur.ground, -144.1, 36.6), cut(marked, places), parks, one(stupa)), trades, seed: 1000 });
+  const built = infill({ ways, set: ring, open: [...net.squares.map(s => ({ q: s.q, paved: s.n === 'Yetkha Bahal' ? 'brick' as const : 'stone' as const })), ...net.courts.map(c => ({ q: c.q, paved: 'brick' as const }))], taken: merge(held, banks), quarters: QUARTERS, low: LOW, runs: RUNS, yards: merge(cut(join(plots.map(p => p.q)), cut(roads, places)), moved(basantapur.ground, -144.1, 36.6), cut(marked, places), parks, one(stupa)), trades, seed: 1000 });
   for (const g of green) S.push(outline('grass', g.n, g.q, { layer: 6 }));
   for (const g of greens) S.push(outline(g.water ? 'water' : 'grass', g.n, g.q, { layer: g.water ? 8 : 7 }));
   for (const r of rivers) { for (const p of grow(r.a, 1.6)) S.push(outline('square', r.n, p.out, { surface: 'stone', layer: 9, plain: true })); for (const p of r.a) S.push(outline('water', r.n, p.out, { layer: 10 })); }
@@ -138,6 +140,7 @@ const lay = (marked: Piece[]) => {
   const goal: P = [HILL[0] + 12, HILL[1] + 3], from: P = [-274.6, -103.4], far = Math.hypot(goal[0] - from[0], goal[1] - from[1]), at = (t: number): P => [from[0] + (goal[0] - from[0]) * t, from[1] + (goal[1] - from[1]) * t]; let t0 = 0, t1 = 1; while (rise(at(t0)) <= 0) t0 += 0.1 / far; while (rise(at(t1)) >= TOP - 0.001) t1 -= 0.1 / far;
   S.push(...stair(at(t0), at(Math.min(1, t1 + 0.2 / far)), 3, TOP), outline('square', 'Swayambhu', (() => { const u = [(goal[0] - from[0]) / far, (goal[1] - from[1]) / far], e = at(t0 + 0.5 / far); return [[from[0] - u[1] * 1.5, from[1] + u[0] * 1.5], [from[0] + u[1] * 1.5, from[1] - u[0] * 1.5], [e[0] + u[1] * 1.5, e[1] - u[0] * 1.5], [e[0] - u[1] * 1.5, e[1] + u[0] * 1.5]] as P[]; })(), { surface: 'stone', layer: 7, plain: true }));
   S.push(outline('building', 'Swayambhu', circle([HILL[0] + 1, HILL[1] + 1], 12.5, 20), { from: TOP - 0.2, high: TOP + 0.05, colour: 'stone', top: 'walk' }));
+  for (const [i, t] of built.stairs.entries()) { const L = Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]), m: P = [(t.a[0] + t.b[0]) / 2, (t.a[1] + t.b[1]) / 2]; S.push({ id: `rs${i}`, kind: 'stairs', in: 'Roofs', x: m[0] - L / 2, y: m[1] - 0.45, w: L, h: 0.9, turn: (Math.atan2(t.b[1] - t.a[1], t.b[0] - t.a[0]) * 180) / Math.PI, slant: true, from: 0, high: t.high, skinned: true }); console.log(`  a stair to the roofs at ${t.a.map(v => v.toFixed(1))} to ${t.b.map(v => v.toFixed(1))}`); }
   const streets = merge(...ways.filter(w => w.k !== 'gully').map(w => band(w.p, w.w / 2, w.loop))), wet = merge(banks, join(PONDS.map(([, x, y, w, h]) => rect(x, y, w + 2, h + 2))), join(greens.filter(g => g.water).map(g => g.q)), grow(roads, 0.5)), inAny = (l: typeof wet, p: P) => l.some(k => within(k.out, p) && !k.holes.some(h => within(h, p)));
   return { S, built, streets, barred: (p: P) => inAny(wet, p), stairLine: [at(t0), at(t1)] as [P, P] };
 };
@@ -170,8 +173,8 @@ export const amaravati: Recipe = {
     // (starts and things to find that were set down in a house or a pond are moved to the nearest open ground that can be walked to)
     const free = new Uint8Array(W * H), been = new Uint8Array(W * H), open = (x: number, y: number) => { if (w.shape[w.idx(x, y, G - 1)] !== Shape.Cube || w.mat[w.idx(x, y, G - 1)] === Mat.Water) return false; for (let b = 0.1; b < 1; b += 0.2) for (let a = 0.1; a < 1; a += 0.2) if (w.surface(x + a, y + b, G + 6) > G + 0.3) return false; return true; };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) free[y * W + x] = open(x, y) ? 1 : 0; const go = [AT[1] * W + AT[0] + 3]; for (let r = 0; !free[go[0]] && r < 400; r++) go[0] = (AT[1] + (r % 20)) * W + AT[0] + Math.floor(r / 20); been[go[0]] = 1; while (go.length) { const i = go.pop()!; for (const k of [i + 1, i - 1, i + W, i - W]) if (free[k] && !been[k]) { been[k] = 1; go.push(k); } }
-    const mend = (p: { x: number; y: number }, what: string) => { const X = Math.floor(p.x), Y = Math.floor(p.y); if (been[Y * W + X]) return; for (let r = 1; r < 14; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.max(Math.abs(a), Math.abs(b)) === r && been[(Y + b) * W + X + a]) { p.x = X + a + 0.5; p.y = Y + b + 0.5; return; } console.log(`  ${what} at ${p.x - AT[0]}, ${p.y - AT[1]}: nowhere near it can be walked to`); }, own = PLACES.reduce((n, { place }) => n + place.spots.length, 0), theirs = PLACES.reduce((n, { place }) => n + place.shapes.filter(s => s.kind === 'start').length, 0);
-    map.spawns.slice(theirs).forEach(p => mend(p, 'a start')); map.spots.slice(own).forEach(p => mend(p, 'something to find'));
+    const mend = (p: { x: number; y: number }, what: string) => { const X = Math.floor(p.x), Y = Math.floor(p.y); if (been[Y * W + X]) return; for (let r = 1; r < 14; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.max(Math.abs(a), Math.abs(b)) === r && been[(Y + b) * W + X + a]) { p.x = X + a + 0.5; p.y = Y + b + 0.5; return; } console.log(`  ${what} at ${p.x - AT[0]}, ${p.y - AT[1]}: nowhere near it can be walked to`); };
+    map.spawns.forEach(p => mend(p, 'a start')); map.spots.forEach(p => mend(p, 'something to find'));
     map.paveCells = [...foot].sort((a, b) => a - b);
     city.built.draw(map, AT[0], AT[1]); for (const { place, at } of PLACES) place.draw(map, AT[0] + at[0], AT[1] + at[1]); land.draw(map, AT[0], AT[1]); plant(map, grown, city.built.fields, AT[0], AT[1], THINGS, [...city.S, ...city.built.shapes].filter(s => s.kind === 'stairs' && s.slant).map(s => [s.x + s.w / 2, s.y + s.h / 2, s.turn ?? 0, s.w, s.h, s.from ?? 0, s.high ?? 1, s.w > 8 ? 1 : 0]));
     { const kinds = new Set(CITIZENS.map(c => c.key)), wrong = SCENES.flatMap(p => [...(p.scene.folk ?? []).map(f => f[0]), ...(p.scene.stalls ?? []).map(f => f[0]), ...(p.scene.walks ?? []).flatMap(w => w.who)].filter(k => !kinds.has(k)).map(k => `${p.n}: nobody is called ${k}`)); if (wrong.length) throw new Error(wrong.join('; ')); }

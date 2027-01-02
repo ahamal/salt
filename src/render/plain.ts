@@ -42,7 +42,7 @@ function front(f: Fr, L: number, H: number, h: PlainHouse, S: Set_, on: string, 
     for (let i = 0; i <= k; i++) f.box(Math.min(L - 0.07, Math.max(0.07, w * i)), (G - 0.3) / 2, 0.05, 0.14, G - 0.3, 0.14, S.frame);
     f.box(L / 2, G - 0.16, 0.07, L - 0.1, 0.3, 0.1, near(h.s, S.board)); if (h.s % 3 === 0) { const a = near(h.s >> 2, S.awning); f.g([0.1, G - 0.5, 0.95], [L - 0.1, G - 0.5, 0.95], [L - 0.1, G - 0.3, 0.1], [0.1, G - 0.3, 0.1], a); f.q(0.1, G - 0.6, L - 0.1, G - 0.5, 0.95, a, 0.85); } }
     // (a walk before the shops, under a slab on square white pillars)
-    if (S.arcade && L > 1.6) { f.box(L / 2, G + 0.06, 0.42, L, 0.14, 0.84, S.line); f.box(L / 2, G + 0.16, 0.8, L, 0.2, 0.08, S.frame); for (let i = 0; i <= k; i++) f.box(Math.min(L - 0.1, Math.max(0.1, w * i)), G / 2, 0.74, 0.2, G, 0.2, S.frame); }
+    if (S.arcade && L > 1.6 && h.f > 1) { f.box(L / 2, G + 0.06, 0.42, L, 0.14, 0.84, S.line); f.box(L / 2, G + 0.16, 0.8, L, 0.2, 0.08, S.frame); for (let i = 0; i <= k; i++) f.box(Math.min(L - 0.1, Math.max(0.1, w * i)), G / 2, 0.74, 0.2, G, 0.2, S.frame); }
   } else if (on !== 'b' || main) {
     const x = n > 1 ? s * 0.5 : L / 2; if (main && L > 0.8) { f.p(x, 0.74, 0.82, 1.48, S.frame, 0.02); f.p(x, 0.72, 0.62, 1.4, near(h.s, S.door), 0.034); f.box(x, 0.05, 0.1, 0.96, 0.1, 0.22, 0x99907f); }
     for (let j = main ? 1 : 0; j < n && L > 1.1; j++) { const y = 0.95; f.p(s * (j + 0.5), y, S.wide + 0.14, S.high * 0.9, S.frame, 0.02); f.p(s * (j + 0.5), y, S.wide - 0.04, S.high * 0.9 - 0.18, pane, 0.034); }

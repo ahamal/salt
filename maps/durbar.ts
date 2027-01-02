@@ -137,13 +137,13 @@ const TOWN: CityPlan = {
 };
 
 /** What there is to pick up (docs/LEVEL_DESIGN.md 3.8): plain guns in the quiet corners, health on the ways to the heart, the strong things apart. */
-const ITEMS: [x: number, y: number, type: number, up?: number][] = [
+export const ITEMS: [x: number, y: number, type: number, up?: number][] = [
   [11, 20, Wp.SMG], [44.2, -5, Wp.Shotgun], [62.7, 12, Wp.Shotgun], [59.8, 20, Wp.SMG], [62.8, 34, Wp.SMG], [50.4, 59, Wp.Shotgun], [30.2, 59, Wp.SMG], [8.2, 55, Wp.Shotgun], [-4, 37.6, Wp.SMG], [-4, 51.2, Wp.SMG], [64, 43.8, Wp.Shotgun],
   [21.6, 25, PT.Health], [33.4, 9, PT.Health], [37, 26.6, PT.Health], [53.4, 25.4, PT.Health], [56.6, 37, PT.Health], [17.2, 35, PT.Health], [38, 54.4, PT.Health], [29, 34.8, PT.Health],
   [22.2, 48.2, Wp.Molotov], [33.6, 17, Wp.Electro], [57.6, 20, PT.Armor], [12.6, 40, Wp.Rocket], [53.4, 37, Wp.Flame], [51, 43, PT.Armor], [33.4, 35.5, Wp.Grenade],
 ];
 /** Where people come back, and the way each looks. */
-const STARTS: [number, number, number][] = [[11.2, 14, 90], [43.8, -4, 90], [46.6, 12.6, 90], [61.6, 20, 180], [62.8, 26, 90], [62.8, 37, 90], [66, 43.8, 180], [50.4, 57, 270], [30.4, 57, 270], [28, 49.9, 0], [8.2, 53, 270], [-3, 51, 0], [-4, 37.4, 0], [8.4, 29.4, 0], [21, 18.6, 0], [34.4, 15, 90], [27.2, 35.6, 180], [33.6, 30.6, 0], [57, 34, 180], [36, 43, 0], [20.6, 34, 180], [30.4, 10.6, 0]];
+export const STARTS: [number, number, number][] = [[11.2, 14, 90], [43.8, -4, 90], [46.6, 12.6, 90], [61.6, 20, 180], [62.8, 26, 90], [62.8, 37, 90], [66, 43.8, 180], [50.4, 57, 270], [30.4, 57, 270], [28, 49.9, 0], [8.2, 53, 270], [-3, 51, 0], [-4, 37.4, 0], [8.4, 29.4, 0], [21, 18.6, 0], [34.4, 15, 90], [27.2, 35.6, 180], [33.6, 30.6, 0], [57, 34, 180], [36, 43, 0], [20.6, 34, 180], [30.4, 10.6, 0]];
 
 /** A house's outline with every corner sharper than 65 degrees cut off square, a block or so back: no house comes to a blade. */
 const blunt = (s: PlanShape) => {

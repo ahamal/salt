@@ -20,7 +20,7 @@ const WOODS: [string, Box, number, number, Box[]?, Plant[]?][] = [
 ];
 /** Rows of trees, by their two ends. */
 const ROWS: [P, P, number, Plant[]?][] = [
-  [[36, 76], [30, 117], 4], [[79, 76], [79, 117], 4], [[38, 75.5], [78, 75.5], 4.4], [[49, -27], [88, -33], 4.2], [[49.4, -22], [49.4, -12], 4.2], [[49.2, -2], [47.4, 10], 4.2], [[84, -28], [83.4, 24], 4.2], [[50, 11.5], [74, 26], 4.4],
+  [[36, 76], [30, 117], 4], [[79, 76], [79, 117], 4], [[38, 75.5], [78, 75.5], 4.4], [[49, -27], [88, -33], 4.2], [[84, -28], [83.4, 24], 4.2], [[50, 11.5], [74, 26], 4.4],
   // (Durbar Marg's jacarandas, on both its pavements)
   [[91.3, -42], [95.1, -118], 5.5, ['bloom']], [[97.1, -42], [100.9, -118], 5.5, ['bloom']],
   [[164, 106.5], [187, 106.5], 3.4], [[164, 117.5], [187, 117.5], 3.4], [[88, -130], [88, -148], 3.6], [[108, -130], [108, -148], 3.6], [[149, 183], [167, 184], 4], [[149, 204], [167, 204], 4],
@@ -39,7 +39,7 @@ export function trees(l: Lie, feet: P[][], hillBoxes: Box[]): Tree[] {
 const PARKED: [number, P, P, number, string[]][] = [
   // (motorbikes wall to wall along New Road's north pavement and by the statue)
   [10, [-33, 84.2], [0.72, 0.114], 80, ['Motorbike', 'Scooter', 'Motorbike']], [10, [-8, 88.15], [0.72, 0.114], 80, ['Scooter', 'Motorbike']], [6, [-63.6, 88], [0.1, 0.75], 5, ['Motorbike', 'Scooter']], [5, [9, 41.8], [0.8, 0.05], 92, ['Motorbike', 'Scooter']],
-  [6, [98, 52], [3, 0], 90, ['Painted bus', 'Bus']], [6, [98, 64], [3, 0], 90, ['Microbus', 'Painted bus']], [8, [-76, -290], [3.4, 0], 90, ['Painted bus', 'Bus', 'Painted truck']], [7, [-74, -280], [3.6, 0], 90, ['Bus', 'Painted bus']],
+  [6, [98, 52], [3, 0], 90, ['Painted bus', 'Bus']], [6, [98, 64], [3, 0], 90, ['Microbus', 'Painted bus']], [8, [-76, -287.6], [3.4, 0], 90, ['Painted bus', 'Bus', 'Painted truck']], [7, [-74, -280.6], [3.6, 0], 90, ['Bus', 'Painted bus']],
   [6, [326, 66], [0, 2.6], 0, ['Town taxi', 'Hatchback', 'SUV']], [6, [326, 104], [0, 2.6], 0, ['Town taxi', 'Town taxi', 'Microbus']], [4, [44, 205], [3.6, 0], 90, ['Microbus', 'Motorbike']], [5, [-230, 176], [3, 0], 90, ['Painted truck', 'Pickup', 'Overloaded truck']], [3, [108, 8], [2.4, 0], 90, ['Town taxi', 'Scooter']],
   [3, [170, 92], [2.4, 0], 90, ['SUV', 'Hatchback']], [4, [235, 205], [3, 0], 90, ['SUV', 'Hatchback', 'Microbus']], [3, [80, 443], [0, 2.4], 0, ['Ambulance', 'Scooter']], [3, [31, 51], [0, 2.4], 0, ['Ambulance', 'Scooter']], [4, [186, -284], [2.8, 0], 90, ['Ambulance', 'Hatchback']], [3, [-268, -95], [0, 2.4], 0, ['Town taxi', 'Scooter']],
   [4, [353, -150.5], [2.2, 0], 90, ['Town taxi', 'Scooter', 'Cycle rickshaw']], [3, [266, -88], [2.4, 0], 90, ['Town taxi', 'Scooter']], [3, [30, 398], [0, 2.2], 180, ['Scooter', 'Auto rickshaw']], [2, [96, -122], [4, 0], 90, ['SUV']],

@@ -37,6 +37,8 @@ export function trees(l: Lie, foot: P[], hillBoxes: Box[]): Tree[] {
 }
 /** What is parked: how many, from where, which way the row goes and how far apart, which way each faces, and what it is. */
 const PARKED: [number, P, P, number, string[]][] = [
+  // (motorbikes wall to wall along New Road's north pavement and by the statue)
+  [10, [-33, 83.15], [0.72, 0.114], 80, ['Motorbike', 'Scooter', 'Motorbike']], [10, [-8, 87.1], [0.72, 0.114], 80, ['Scooter', 'Motorbike']], [6, [-63.6, 88], [0.1, 0.75], 5, ['Motorbike', 'Scooter']], [5, [9, 41.8], [0.8, 0.05], 92, ['Motorbike', 'Scooter']],
   [6, [98, 52], [3, 0], 90, ['Painted bus', 'Bus']], [6, [98, 64], [3, 0], 90, ['Microbus', 'Painted bus']], [8, [-76, -290], [3.4, 0], 90, ['Painted bus', 'Bus', 'Painted truck']], [7, [-74, -280], [3.6, 0], 90, ['Bus', 'Painted bus']],
   [6, [326, 66], [0, 2.6], 0, ['Town taxi', 'Hatchback', 'SUV']], [6, [326, 104], [0, 2.6], 0, ['Town taxi', 'Town taxi', 'Microbus']], [4, [44, 205], [3.6, 0], 90, ['Microbus', 'Motorbike']], [5, [-230, 176], [3, 0], 90, ['Painted truck', 'Pickup', 'Overloaded truck']], [3, [108, 8], [2.4, 0], 90, ['Town taxi', 'Scooter']],
   [3, [170, 92], [2.4, 0], 90, ['SUV', 'Hatchback']], [4, [235, 205], [3, 0], 90, ['SUV', 'Hatchback', 'Microbus']], [3, [80, 443], [0, 2.4], 0, ['Ambulance', 'Scooter']], [3, [31, 51], [0, 2.4], 0, ['Ambulance', 'Scooter']], [4, [186, -284], [2.8, 0], 90, ['Ambulance', 'Hatchback']], [3, [-268, -95], [0, 2.4], 0, ['Town taxi', 'Scooter']],

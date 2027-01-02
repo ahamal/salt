@@ -25,7 +25,7 @@ export function drawScene(w: World, z: Zone, into: THREE.Group): (time: number) 
   const make = () => {
     g = new THREE.Group(); g.position.set(p.x, w.ground + (p.up ?? 0), p.y); into.add(g); g.updateMatrixWorld(true); const c = crowd(g, []), more: ((dt: number, t: number) => void)[] = [];
     for (const [k, x, y, a, act, hands, up] of S.folk ?? []) c.add(k, x, y, rad(a), up ?? 0, act, hands);
-    for (const [k, x, y, a] of S.stalls ?? []) c.stall(k, x, y, rad(a));
+    for (const [k, x, y, a] of S.stalls ?? []) if (citizen(k).stall) c.stall(k, x, y, rad(a)); else c.add(k, x, y, rad(a)); // (a balloon seller carries what is sold)
     for (const q of S.walks ?? []) { const n = g.children.length; c.walk(q.way, q.who, q.round, q.wide ?? 1.4); if (q.up) for (const o of g.children.slice(n)) o.userData.up = q.up; }
     for (const [n, x, y, rx, ry, up] of S.flocks ?? []) { const h = new THREE.Group(); h.position.y = up ?? 0; g.add(h); const k = crowd(h, []); k.flock(n, x, y, [], [[x, y, rx, ry]], 1); more.push((dt, t) => k.ticks.forEach(f => f(dt, t))); }
     (S.waiting ?? []).forEach(([k, x, y, a], i) => { if (k === 'rickshaw') { const v = new CycleRickshawArt([0xc92a2a, 0x2a6fc0, 0x3f8f4a, 0xd0862a][i % 4], citizen('rickshaw_puller').look(i + 1)); v.group.scale.setScalar(SIZE); v.group.position.set(x, 0.02, y); v.group.rotation.y = rad(a); g!.add(v.group); more.push(dt => v.update(dt, { speed: 0, ...IDLE })); } else { const o = makeFruitBicycle([0x2f4a3f, 0x7a2f2a][i % 2]).group; o.scale.setScalar(SIZE); o.position.set(x, 0.02, y); o.rotation.y = rad(a); g!.add(o); } });

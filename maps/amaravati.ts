@@ -11,6 +11,7 @@ import { lying, moved, stand, type Place } from '../src/map/place';
 import type { placed } from '../src/map/marks';
 import { GREAT, PATHS, THINGS } from './amaravati.parks';
 import { SCENES, trades } from './amaravati.scenes';
+import { CITIZENS } from '../src/render/art/citizens';
 import { addTile } from '../src/map/tiles';
 import { MARKS, TOP } from './amaravati.marks';
 import { ASON } from './ason';
@@ -34,13 +35,13 @@ export const PLACES: { place: Place; at: P }[] = [{ place: ASON, at: [0, 0] }, {
 // ---- how the ordinary streets of each quarter are built
 const OLD: Manner = { set: 'old', floors: [2, 3, 2, 3, 3, 2, 1], south: 1, tile: 46, sheet: 6, street: 'stone', gully: 'brick', colours: 5, like: [0, 0, 3, 0, 1, 3, 2, 0, 4] };
 const PAINTED: Manner = { set: 'painted', floors: [3, 2, 3, 4, 3, 2], south: 2, tile: 4, sheet: 12, street: 'tar', gully: 'stone', colours: 8, like: [0, 1, 2, 3, 4, 5, 6, 7] };
-const WHITE: Manner = { set: 'white', rule: { wide: [2.6, 3.6], deep: 3.8, most: 5, least: 3.4 }, floors: [3, 3, 4, 3], south: 2, tile: 0, sheet: 0, street: 'paving', gully: 'stone', colours: 4, like: [0, 0, 1, 2, 0, 3] };
+const WHITE: Manner = { set: 'white', rule: { wide: [2.6, 3.6], deep: 3.8, most: 5, least: 3.4 }, floors: [3, 3, 4, 3], south: 1, tile: 0, sheet: 0, street: 'paving', gully: 'stone', colours: 4, like: [0, 0, 1, 2, 0, 3] };
 const PATAN: Manner = { ...OLD, set: 'patan', floors: [2, 2, 3, 2, 3, 2], tile: 62, sheet: 3, street: 'brick', gully: 'brick', colours: 4, like: [0, 0, 1, 2, 0, 1, 3] };
 /** The newer parts: houses that stand by themselves, with green behind them. */
 const GARDEN: Manner = { set: 'garden', floors: [2, 1, 2, 3, 2, 1], south: 1, tile: 8, sheet: 8, street: 'paving', gully: 'stone', colours: 6, like: [0, 1, 2, 3, 0, 4, 1, 5], rows: { wide: [2.7, 3.7], deep: [2.8, 3.8], gap: 1.3, joined: [4, 1], spare: 16, trees: 46, fields: 42 } };
 const STUPA: Manner = { ...GARDEN, set: 'stupa', floors: [2, 2, 3, 2], tile: 0, sheet: 0, colours: 5, like: [0, 1, 2, 0, 3, 1, 4], gully: 'brick', street: 'brick' };
 /** Along the great roads of the middle of the city: taller, and wall to wall. */
-const MIDDLE: Manner = { ...GARDEN, set: 'painted', floors: [3, 2, 3, 4, 3], south: 2, colours: 8, like: [1, 4, 0, 5, 2, 3, 4, 1], rows: { wide: [2.6, 3.6], deep: [3, 4], gap: 1.3, joined: [5, 3], spare: 8, trees: 40, fields: 12 } };
+const MIDDLE: Manner = { ...GARDEN, set: 'painted', floors: [3, 2, 3, 4, 3], south: 1, colours: 8, like: [1, 4, 0, 5, 2, 3, 4, 1], rows: { wide: [2.6, 3.6], deep: [3, 4], gap: 1.3, joined: [5, 3], spare: 8, trees: 40, fields: 12 } };
 const WOODED: Manner = { ...GARDEN, rows: { ...GARDEN.rows!, spare: 50, trees: 64, fields: 30 } };
 const plot = (n: string): P[] => net.plots.find(p => p.n.split(' ')[0] === n)!.q;
 const QUARTERS: Ground['quarters'] = [
@@ -58,7 +59,7 @@ type Gate = ['n' | 's' | 'e' | 'w', number, number];
 const GROUND: Record<string, { on: Surface | 'grass'; box?: [number, number, number, number]; wall?: Gate[]; of?: 'brick' | 'white' | 'stone' }> = {
   'Thamel House': { on: 'stone', box: [-23.8, -104.9, -15.5, -97.1] }, 'The Courtyard': { on: 'stone', box: [-22, -94.9, -15.3, -87.5] }, 'Central Courtyard': { on: 'stone', box: [-13.8, -103.6, -6.2, -95.6] },
   Ghantaghar: { on: 'paving', box: [95, -17, 121, 13] }, 'Jame Masjid': { on: 'paving' }, 'Bus Park': { on: 'paving' }, 'Bhrikuti Mandap': { on: 'grass' }, 'City Hall': { on: 'paving' }, Bhadrakali: { on: 'brick' }, 'Sahid Gate': { on: 'grass' }, Stadium: { on: 'paving' }, 'Bir Hospital': { on: 'paving' }, Mahankal: { on: 'brick' },
-  'Juddha statue': { on: 'paving' }, 'Bishal Bazaar': { on: 'paving' }, Dharahara: { on: 'paving' }, 'Central Jail': { on: 'paving' }, Sankata: { on: 'brick' }, 'Te Bahal': { on: 'brick' }, Jaisideval: { on: 'brick' }, Bhimsensthan: { on: 'stone' }, 'Atko Narayan': { on: 'brick' }, 'Tripureshwor Mahadev': { on: 'brick' }, Kalmochan: { on: 'brick' }, 'Teku Dobhan': { on: 'stone' },
+  'Juddha statue': { on: 'paving' }, 'Bishal Bazaar': { on: 'paving', box: [-51.6, 61.5, -37.6, 80.6] }, Dharahara: { on: 'grass' }, 'Central Jail': { on: 'paving' }, Sankata: { on: 'brick' }, 'Te Bahal': { on: 'brick' }, Jaisideval: { on: 'brick' }, Bhimsensthan: { on: 'stone' }, 'Atko Narayan': { on: 'brick' }, 'Tripureshwor Mahadev': { on: 'brick' }, Kalmochan: { on: 'brick' }, 'Teku Dobhan': { on: 'stone' },
   'Kalimati Market': { on: 'paving' }, 'Soaltee Hotel': { on: 'grass', wall: [['e', 150, 5], ['n', -296, 3]], of: 'white' }, 'Narayanhiti Palace': { on: 'grass', box: [73, -197, 163, -128.6], wall: [['s', 98, 14], ['e', -160, 4], ['n', 110, 4]], of: 'brick' }, 'Yak & Yeti': { on: 'grass' }, 'Jai Nepal Cinema': { on: 'paving' }, 'Nag Pokhari': { on: 'grass' }, 'Kamal Pokhari': { on: 'grass' },
   'French Embassy': { on: 'grass', wall: [['s', 108, 3], ['e', -250, 2]], of: 'white' }, 'British Embassy': { on: 'grass', wall: [['e', -232, 3], ['n', 78, 2]], of: 'brick' }, 'Radisson Hotel': { on: 'paving' }, 'Hotel Shangri-La': { on: 'grass' }, 'Dusit Princess': { on: 'paving' }, 'American Embassy': { on: 'grass', wall: [['w', -279, 3], ['s', 236, 2]], of: 'white' }, 'Teaching Hospital': { on: 'paving' },
   'Singha Durbar': { on: 'grass', box: [161, 72, 223, 152], wall: [['w', 112, 11], ['n', 192, 4], ['e', 120, 4]], of: 'white' }, 'Maitighar Mandala': { on: 'grass' }, 'Supreme Court': { on: 'paving', box: [165, 153, 192, 175] }, 'Convention Centre': { on: 'paving' }, Maitidevi: { on: 'brick' }, 'Chabahil stupa': { on: 'brick' }, 'Boudha Park': { on: 'grass' },
@@ -92,7 +93,7 @@ const WAYS: Way[] = (() => {
 })();
 
 /** Where houses are kept low, since they stand between the camera and something worth seeing: a round, and how many floors over the ground floor at most. */
-const LOW: [P, number, number][] = [[[-9.5, -91.5], 4.6, 0]];
+const LOW: [P, number, number][] = [[[-9.5, -91.5], 4.6, 0], [[-5, 152], 8.5, 1], [[11, 152], 9, 1], [[22, 150], 6, 1]];
 /** Gullies that lead to what was put in later. */
 const OWN: Way[] = ([['To The Courtyard', [[-15.6, -88.6], [-5, -88.4]]], ['To Central Courtyard', [[-12.5, -94.7], [-4.5, -94.7]]]] as [string, P[]][]).map(([n, p]) => ({ n, k: 'gully', w: 1.8, p }));
 const lay = (marked: Piece[]) => {
@@ -158,6 +159,7 @@ export const amaravati: Recipe = {
     map.spawns.slice(theirs).forEach(p => mend(p, 'a start')); map.spots.slice(own).forEach(p => mend(p, 'something to find'));
     map.paveCells = [...foot].sort((a, b) => a - b);
     city.built.draw(map, AT[0], AT[1]); for (const { place, at } of PLACES) place.draw(map, AT[0] + at[0], AT[1] + at[1]); land.draw(map, AT[0], AT[1]); plant(map, grown, city.built.fields, AT[0], AT[1], THINGS);
+    { const kinds = new Set(CITIZENS.map(c => c.key)), wrong = SCENES.flatMap(p => [...(p.scene.folk ?? []).map(f => f[0]), ...(p.scene.stalls ?? []).map(f => f[0]), ...(p.scene.walks ?? []).flatMap(w => w.who)].filter(k => !kinds.has(k)).map(k => `${p.n}: nobody is called ${k}`)); if (wrong.length) throw new Error(wrong.join('; ')); }
     for (const p of SCENES) { const [x, y] = [p.at[0] + AT[0], p.at[1] + AT[1]]; w.zones.push({ type: 'deco', name: p.n, x0: Math.floor(x - 2), y0: Math.floor(y - 2), x1: Math.floor(x + 2), y1: Math.floor(y + 2), l0: G, l1: G + 4, params: { kind: 'scene', x, y, up: p.up ?? 0, reach: p.reach, scene: p.scene } } as never); if (p.mats) addTile(map, { kind: 'ason', x: AT[0], y: AT[1], z: G, p: { mats: p.mats.map(([a, b, back, what, brolly]) => ({ x: a, y: b, a: back, seed: what, brolly: !!brolly })) } }, x, y, p.reach); }
     w.zones.push({ type: 'deco', name: 'Kasthamandap', x0: Math.floor(AT[0] - 143), y0: Math.floor(AT[1] + 79), x1: Math.floor(AT[0] - 138), y1: Math.floor(AT[1] + 85), l0: G, l1: G + 6, params: { kind: 'mandap', x: AT[0] - 140.6, y: AT[1] + 81.9, k: 1 / 1.6 } } as never);
     console.log(`  ${city.built.houses} plain houses, ${MARKS.length} landmarks`); return map;

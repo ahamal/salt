@@ -20,7 +20,7 @@ const OLD: Set_ = { walls: [0xb9694e, 0xe9e0cd, 0xd9b98a, 0x9c5640, 0x9fb3a6], f
 /** Painted concrete and new brick, as round Thamel and along the newer streets: wider windows, flat roofs. */
 const PAINTED: Set_ = { ...OLD, carved: false, walls: [0xdf9f86, 0xe6d8b6, 0xb5b1a7, 0xdc8450, 0xe4e0d6, 0xecd08a, 0xb0604a, 0xcf918c], frame: 0xefe6d4, pane: [0x2c3e48, 0x34505c], line: 0xd6cdbb, door: [0x6a4a34, 0x3f5a68], board: [0x1f5fa8, 0xc92a2a, 0x2b7f48, 0xf0c030, 0x5a2f8a], awning: [0xb83a2c, 0x2f6a4a, 0x3f6fa8], deck: [0xb5aea2, 0xa9a399, 0xbfb6a6], sheet: [0x6c8fb4, 0x8f979c, 0xa5503f], wide: 0.72, high: 0.78, gap: 1.45 };
 /** New Road's fronts: white and cream, of one height near enough, with plain bands. */
-const WHITE: Set_ = { ...PAINTED, walls: [0xe9e4d6, 0xe3d8bf, 0xd9d6cf, 0xe8dcc8], frame: 0xf6f2e8, line: 0xf6f2e8, pane: [0x33444e, 0x3c4f58], board: [0x8a1f24, 0x1f3f7a, 0x26262a, 0xc8922a], awning: [0x8a1f24, 0xc8922a, 0x2f5a4a], gap: 1.35 };
+const WHITE: Set_ = { ...PAINTED, walls: [0xe9e4d6, 0xe3d8bf, 0xd9d6cf, 0xe8dcc8], frame: 0xf6f2e8, line: 0xf6f2e8, pane: [0x33444e, 0x3c4f58], board: [0x8a1f24, 0x1f3f7a, 0x26262a, 0xc8922a], awning: [0x8a1f24, 0xc8922a, 0x2f5a4a], gap: 1.35, arcade: true };
 /** Patan: redder brick than the old town's, little plaster, tiles on most roofs. */
 const PATAN: Set_ = { ...OLD, walls: [0xa8553c, 0xb9694e, 0xc07a58, 0xe2d3b8], line: 0x4e2f20, tile: [0x9a5a42, 0xa9684c, 0x8a503c], door: [0x4a2c1e, 0x5a3424], board: [0x6a3a22, 0x8a5a2a, 0x2f5f58] };
 /** Round the two great stupas: houses in the colours monasteries are painted in. */
@@ -41,6 +41,8 @@ function front(f: Fr, L: number, H: number, h: PlainHouse, S: Set_, on: string, 
     for (let i = 0; i < k; i++) { const x = w * (i + 0.5), hot = near(h.s + i * 3, S.board); f.box(x, 0.34, 0.14, w * 0.8, 0.5, 0.24, near(h.s + i, [0xc89a5a, 0xb5765a, 0x8a9a6a, 0xd8c08a])); f.p(x, 1, w * 0.72, 0.42, near(h.s * 3 + i, [0xe8c078, 0xd9a860, 0xf2d9a0]), 0.032); void hot; }
     for (let i = 0; i <= k; i++) f.box(Math.min(L - 0.07, Math.max(0.07, w * i)), (G - 0.3) / 2, 0.05, 0.14, G - 0.3, 0.14, S.frame);
     f.box(L / 2, G - 0.16, 0.07, L - 0.1, 0.3, 0.1, near(h.s, S.board)); if (h.s % 3 === 0) { const a = near(h.s >> 2, S.awning); f.g([0.1, G - 0.5, 0.95], [L - 0.1, G - 0.5, 0.95], [L - 0.1, G - 0.3, 0.1], [0.1, G - 0.3, 0.1], a); f.q(0.1, G - 0.6, L - 0.1, G - 0.5, 0.95, a, 0.85); } }
+    // (a walk before the shops, under a slab on square white pillars)
+    if (S.arcade && L > 1.6) { f.box(L / 2, G + 0.06, 0.42, L, 0.14, 0.84, S.line); f.box(L / 2, G + 0.16, 0.8, L, 0.2, 0.08, S.frame); for (let i = 0; i <= k; i++) f.box(Math.min(L - 0.1, Math.max(0.1, w * i)), G / 2, 0.74, 0.2, G, 0.2, S.frame); }
   } else if (on !== 'b' || main) {
     const x = n > 1 ? s * 0.5 : L / 2; if (main && L > 0.8) { f.p(x, 0.74, 0.82, 1.48, S.frame, 0.02); f.p(x, 0.72, 0.62, 1.4, near(h.s, S.door), 0.034); f.box(x, 0.05, 0.1, 0.96, 0.1, 0.22, 0x99907f); }
     for (let j = main ? 1 : 0; j < n && L > 1.1; j++) { const y = 0.95; f.p(s * (j + 0.5), y, S.wide + 0.14, S.high * 0.9, S.frame, 0.02); f.p(s * (j + 0.5), y, S.wide - 0.04, S.high * 0.9 - 0.18, pane, 0.034); }

@@ -23,3 +23,9 @@ path('Tundikhel', 'dirt', 1.3, [32, 79], [47, 93], [66, 104], [80, 117]); path('
 at(['fountain', 104, 111.6, 0, 1.3], ['bed', 99.5, 111.8, 0, 0.8], ['bed', 108.5, 111.8, 0, 0.8], ['bed', 48.8, 157.5, 0, 1], ['bed', 59.4, 157.5, 0, 1]); path('Ghantaghar', 'brick', 2, [93, -8], [110, -8]); lamps([95.5, -12], [95.5, 10], 7.3, 90); at(['bench', 99, -3, 0], ['bench', 105.6, -12.6, 180]);
 // (Bhrikuti Mandap: a fair on grass, with swings)
 path('Bhrikuti Mandap', 'brick', 2, [104, 82], [134, 82]); path('Bhrikuti Mandap', 'brick', 1.8, [119, 72], [121, 93]); at(['arch', 104.4, 82, 90, 2.4], ['swing', 127.5, 76, 0], ['swing', 130, 76.4, 0], ['swing', 127.5, 88.6, 0], ['bench', 112, 84.4], ['bench', 126, 84.4]);
+
+// ---------------------------------------------------------------- 4. New Road and Dharahara
+// (black lamps along both pavements; the pipal where the papers are read; a lawn round the white tower with paths between its parts)
+for (let x = -56; x < 24; x += 8) { const y = 81.2 + (x + 62) * 0.158; at(['lamp', r2(x + 0.3), r2(y - 1.95), 9], ['lamp', r2(x - 3.4), r2(y + 1.35), 9]); } pipal(-39.9, 74.6, 0.72);
+path('Dharahara', 'paving', 2, [-11, 138.5], [22, 141]); path('Dharahara', 'paving', 2.2, [-1.6, 146.5], [-1.4, 124], [14, 130.5]); path('Dharahara', 'paving', 9, [-3.4, 139.4], [0.6, 139.6]); path('Dharahara', 'paving', 5, [1.6, 140.6], [6.4, 140.8]); path('Dharahara', 'brick', 2, [14.4, 129], [14.6, 147]);
+at(['bench', 8.6, 137.4, 0], ['bench', 10.4, 143.6, 180], ['bench', -6.6, 129.6, 90], ['board', 0.8, 145.6, 0], ['bed', -6.2, 145.4, 0, 0.8], ['bed', 3.4, 145.6, 0, 0.8], ['bed', -8.4, 131.6, 0, 0.9]); lamps([-10, 136.6], [20, 138.8], 7.5); GREAT.push({ x: -8.6, y: 126, kind: 'round', size: 1.5 }, { x: 4.6, y: 126.4, kind: 'pine', size: 1.3 }, { x: 9.6, y: 146.2, kind: 'round', size: 1.2 }, { x: -11, y: 145.6, kind: 'bloom', size: 1.2 }, { x: 21, y: 133.4, kind: 'round', size: 1.3 });

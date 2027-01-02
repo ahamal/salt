@@ -4,8 +4,8 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 3, the rest of the city, flat.
-- **Last finished:** step 2, the first stitch (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=385,275`.
+- **Next:** step 4, the whole city standing. It stands already in the worktree: 12,000 houses, 132 landmarks; being mended.
+- **Last finished:** step 3, the flat map (2 January 2027).
 - **In the way:** nothing.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
 - **Kept up to:** 2 January 2027.
@@ -17,7 +17,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 | 0 | Memory: one place for it, old plans put away | DONE 2 January 2027 |
 | 1 | Loading | DONE 2 January 2027. From opening the page to walking, everything in sight drawn: Ason 0.9 s (was 8.5 by the same measure), Thamel 1.3 (6.8), K4 1.1 (5.1). A trial city of 1,000 by 900 blocks, 33,000 houses (`?map=widetest`): 1.2 s, under 400 MB, longest stop driving across 23 ms. Ason rebuilt in 3 s, Thamel in 5 |
 | 2 | The first stitch: Thamel, Ason and Basantapur in one walk | DONE 2 January 2027. `?map=amaravati`: 5,350 houses, opens in 1.5 s, built in 17 s. Bots crossed it for three minutes and none got stuck; traffic runs through Thamel, Thahiti, Chhetrapati and New Road |
-| 3 | The rest of the city, flat | to do. The north-west is done and has the owner's yes |
+| 3 | The rest of the city, flat | DONE 2 January 2027. 91 places, 631 streets and gullies, 15 plots with 130 joins. No two plots overlap, nothing has changed sides, and between any two great places there are a road and a way no car can follow. A stranger shown it without names said Kathmandu, and found the old town, palace, parks, both stupas and Patan |
 | 4 | The whole city, standing | to do |
 | 5 | Quarter by quarter | 0 of 13 |
 | 6 | Making it fun | to do |
@@ -27,7 +27,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 Blocks. Ason's middle is 0, 0; x runs east and y south. 0.277 blocks to a metre for every place; the ground between places is pressed together.
 
-On the map itself Ason's middle is at 385, 275 (`AT` in `maps/amaravati.ts`): add that to get the numbers of `&at=`. It stays there whatever is added.
+On the map itself Ason's middle is at 405, 330 (`AT` in `maps/amaravati.ts`): add that to get the numbers of `&at=`. The map is 840 by 860.
 
 | Put in | By its own | At |
 |---|---|---|
@@ -36,37 +36,49 @@ On the map itself Ason's middle is at 385, 275 (`AT` in `maps/amaravati.ts`): ad
 | Thamel, `maps/thamel.ts` | middle | about -24, -151, so that Thamel Chowk falls where the flat map has it. It is wider than the flat map's Thamel: the flat map makes room |
 | The flat north-west, `town.json` and `houses.json` | as it is | reaches from -377 to 98 across and -220 to 122 down. Swayambhu's top is at -315, -113 |
 
-**First guesses for the rest**, to start from and move as needed. Nothing changes sides, no place is made smaller.
-
-| | About |
-|---|---|
-| Narayanhiti Palace | 140, -160 |
-| Singha Durbar | 170, 170 |
-| Convention Centre | 300, 270 |
-| Kalimati Market | -190, 170 |
-| Balaju Park | -130, -260 |
-| Boudha | 470, -180 |
-| Pashupati | 380, -50 |
-| Airport | 470, 110 |
-| Patan Durbar | 150, 420 |
-| Central Zoo | 0, 440 |
-| Tribhuvan University | -270, 360 |
-
-Together about 950 by 850 blocks. Size is no longer what limits it (step 1).
+Where every place stands is in `maps/amaravati.net.json` (`places`: middle, and how wide and deep), and for each landmark in `maps/amaravati.marks.ts`.
 
 ## What makes it itself
 
-Written at the start of step 3: five to seven things a quarter, a line each, and the ground each needs. And the same for the city as a whole. Ason's and Thamel's are in part 2 of the brief.
+Sizes in blocks (3.6 metres). The pictures behind each list are named in `T/areas/quarters/<number-name>/LOOKED.md` (Thamel's in `T/areas/thamel-pictures/LOOKED.md`); `T` is `~/Desktop/work/kathmandu-map`.
+
+**The city as a whole:** two white stupas with eyes, one on a wooded hill in the west, one in a ring of houses in the east; old brick lanes that all run to one crowded crossing; the white tower over the roofs; the pond with its white temple, and the long green field below it; the gold roofs by the river where nobody raises a voice; boards and wires in Thamel; Patan across the water, redder and quieter; the valley's hills all round.
+
+| Quarter | What makes it itself, and the ground it needs |
+|---|---|
+| 1 The old town | Ason's crowd (34 across); Akash Bhairav's long house with gilt beasts, and cloth hung on temple steps at Indra Chowk (9); Jana Bahal's gold temple in its court (14 by 11); brass and shawls at Kel Tole (a street 4 wide); Basantapur's stepped temples, white palace and pigeons (73 by 57); a white stupa at the end of a dark gully, Yetkha and Kathesimbhu (14) |
+| 2 Thamel | In part 2 of the brief; and the Garden of Dreams behind its wall (23 by 17) |
+| 3 Rani Pokhari and the parks | The pond, its temple and causeway (30 by 30); Ghantaghar (4, and tall); Tundikhel, long and empty between trees (40 by 70); the long white school across the water (23); Sahid Gate's pointed arch (12); the stadium's oval (30 by 40) |
+| 4 New Road and Dharahara | The white tower, seen from everywhere (4, its park 36 by 25); the gate with three ways through (8); one straight wide street of shops (100 by 5); Juddha on his pedestal (4, room round it 8); Sankata in its small square (11); the sunken tank of Sundhara (9) |
+| 5 Patan | Krishna Mandir, all of stone, and Garuda on his pillar (7); the row of temples facing the brick palace (54 by 60); the Golden Temple's court (14); Kumbheshwar's five roofs (20 by 18); Mahabouddha's spire in a court too small for it (12); Rato Machhindranath on his lawn (20); bronze |
+| 6 Boudha | The white dome, its terraces and its gold spire with eyes (38); flags from the spire; the wall of prayer wheels; one ring of houses that face it (60 across); the gate and its short street (5 wide); the yellow Guru Lhakhang; maroon robes |
+| 7 Swayambhu | The wooded hill (86 by 60); the dome with its round spire (22); two white towers beside it; the long stair from the east (18 up); the great thunderbolt and lions; monkeys; the view |
+| 8 Pashupati | Two gold roofs (11); the steps and the clean river (10 wide); fifteen white-capped shrines in a row (25); two stone bridges; the wooded bank (34 by 66); sadhus. Quiet |
+| 9 The palace side | Narayanhiti's pink tower behind its white gate and lawn (90 by 66); Durbar Marg, broad, with its jacarandas and King Mahendra (8 wide); Lal Durbar; the serpent's pillar in Nag Pokhari (20 by 16); Kamal Pokhari (26 by 18) |
+| 10 The south and the river | Jaisideval on its tall steps (13); Tripureshwor inside its rest houses (18 by 21); Kalmochan's white dome (13); Bhimsensthan, shops underneath (5); stone lanes; the river with its road |
+| 11 The east side | Singha Durbar: domed gate, long pool, long white front (62 by 80); the mandala on its round (13) and the great flag; the Convention Centre's tiled hats (26 by 20); tall houses round Maitighar |
+| 12 Across the river | The zoo's lake behind its gate (46 by 38); Labim's open brick court (16 by 12); Pulchowk's campus green (46 by 32); walled lanes with trees |
+| 13 The ends | The brick terminal and its tower, and aeroplanes in a row (56 by 64); the runway (10 by 200); Balaju's row of spouts, and Vishnu asleep (32 by 26); the university's library (60 by 46); hills |
 
 ## The plots
 
-Written in step 3, trimmed once at the end of step 4, and fixed from then on. Each place's outline, its joins (where, which way, how wide) and its share of triangles. Detail grows inward: plain houses give way, the edge doesn't.
+The flat map: [with names](../../kathmandu-map/areas/drawn/whole-city-flat.png), [without](../../kathmandu-map/areas/drawn/whole-city-flat-no-names.png). The outlines are in `maps/amaravati.net.json` (`plots`), every spot where a street crosses from one into the next in `maps/amaravati.joins.json`: street, the two plots, where, which way, how wide. Ground is in square blocks. Weight is the most a screen of it may be, in triangles.
 
-| Plot | Outline | Joins | Triangles |
+| Plot | Ground | Reaches, from Ason | Weight |
 |---|---|---|---|
-| Ason | -34, -34 to 34, 34 as built; its six streets run on to about 48 | where those streets end, in `maps/ason.land.json` | 340,000 in view today |
-| Thamel | -61, -46 to 62, 26 from its own middle, as built | its streets' ends, in `maps/thamel.land.json` | 460,000 in view today |
-| Basantapur | 64 by 57, as built | to be read from `maps/durbar.ts` | not measured |
+| 1 The old town | 39,800 | -208, -76 to 50, 122 | 450,000 |
+| 2 Thamel | 32,800 | -203, -219 to 63, -56 | 450,000 |
+| 3 Rani Pokhari and the parks | 27,700 | 27, -40 to 158, 210 | 250,000 |
+| 4 New Road and Dharahara | 14,700 | -82, 62 to 35, 208 | 350,000 |
+| 5 Patan | 41,500 | -6, 298 to 264, 518 | 400,000 |
+| 6 Boudha | 26,800 | 245, -270 to 426, -100 | 300,000 |
+| 7 Swayambhu | 52,900 | -392, -283 to -201, 70 | 250,000 |
+| 8 Pashupati | 17,600 | 245, -124 to 426, 38 | 250,000 |
+| 9 The palace side | 62,200 | -12, -314 to 258, 14 | 200,000 |
+| 10 The south and the river | 57,300 | -378, 40 to 222, 294 | 200,000 |
+| 11 The east side | 23,700 | 143, -26 to 264, 252 | 200,000 |
+| 12 Across the river | 43,900 | -186, 240 to 236, 464 | 200,000 |
+| 13 The ends | 90,700 in three pieces | north-west, south-east, south-west | 200,000 |
 
 ## The places
 
@@ -267,6 +279,11 @@ One line each: what, and why.
 - **The flat map's 3,802 houses were not used, only its streets, gullies and courts**: divided afresh, the houses share their walls and leave no pits.
 - **Cars run on stone and asphalt streets without road paint** (`traffic` on a way): through Thamel, Thahiti to Kantipath, Chhetrapati to the river. Not through Ason or Indra Chowk.
 - **Paknajol stands a little further west and Lekhnath Marg further north** than on the flat map: Thamel needed the room.
+
+- **The flat map is as wide as the city needs to be: 820 by 840, not 950 by 850.** The runway is pressed to 200 blocks; the ring road keeps its real shape.
+- **Two footbridges over the Bagmati** (Teku, Shankhamul) so that there is a way no car can follow into Patan.
+- **Landmarks are taken out of their accurate drawings piece by piece** (`maps/amaravati.marks.ts`): each names the pieces that matter, where it stands, how much larger it is and how many triangles it may have. `src/map/marks.ts` leaves its smallest parts out and reads off what is solid. `npx tsx tools/marks.ts <area>` lists what there is.
+- **Houses in the newer quarters stand in rows by themselves, with green behind** (`rows` in a `Manner`). Wall to wall everywhere would be 25,000 houses and dull.
 
 ## Left over
 

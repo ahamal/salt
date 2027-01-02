@@ -150,3 +150,6 @@ const TRADE: [XY, number, Trade[]][] = [
   [[0, 0], 50, ['spice', 'cloth', 'grain', 'electric', 'topi', 'plastic', 'sweets', 'cycle']],
 ];
 export const trades = (p: readonly [number, number]): Trade[] | undefined => TRADE.find(([c, r]) => Math.hypot(c[0] - p[0], c[1] - p[1]) < r)?.[2];
+
+/** Who is at the resting places by the way: two or three on the stone under the tree, at some of them a tea stall, a cow, hens' worth of pigeons. */
+export const rests = (at: readonly (readonly [number, number])[]): Place1[] => at.map(([x, y], i) => { const WHO = ['old_man', 'porter', 'old_woman', 'man', 'newar_woman', 'sadhu', 'student', 'trekker', 'sari_woman'], seat = (k: number): NonNullable<Scene['folk']>[number] => { const a = 40 + k * 62 + i * 17, c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180); return [WHO[(i * 2 + k) % 9], c * 1.28, s * 1.28, a, 'cross', k % 3 === 1 ? 'phone' : '', 0.42]; }; return { n: 'By the way', at: [x, y], reach: 4, scene: { folk: [seat(0), seat(1), ...(i % 2 ? [seat(2)] : [])], ...(i % 3 === 0 ? { stalls: [['tea_stall', 2.5, 1.2, 180]] } : i % 3 === 1 ? { cows: [[-2.6, 1.4, i * 40]] } : { flocks: [[14, 2.4, 1.6, 0.7, 0.6]] }) } } as Place1; });

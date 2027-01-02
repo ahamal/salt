@@ -14,7 +14,7 @@ export interface Flavor {
   maps: string[];
 }
 export const FLAVORS: Flavor[] = [
-  { id: 'kathmandu', name: 'Amaravati', about: 'The whole valley, in plain shapes', died: 'KHATAM', maps: ['kathmandu'] },
+  { id: 'kathmandu', name: 'Amaravati', about: 'The whole valley, in plain shapes', died: 'KHATAM', maps: ['amaravati'] },
   { id: 'salt', name: 'Salt City', about: 'Four quarters round a market square', died: 'SALTED', maps: ['saltmarsh2'] },
 ];
 /** The game a page with this address is showing. */

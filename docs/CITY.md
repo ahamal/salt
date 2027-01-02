@@ -4,8 +4,8 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 5, quarter 9, the palace side.
-- **Last finished:** step 4, the whole city standing (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=759,166` (Boudha), `&at=135,226` (the foot of Swayambhu), `&at=578,705` (Patan).
+- **Next:** step 6, making it fun.
+- **Last finished:** step 5, all thirteen quarters (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=405,333` (Ason), `&at=345,358` (Indra Chowk), `&at=290,413` (Basantapur), `&at=575,710` (Patan), `&at=759,166` (Boudha), `&at=135,226` (Swayambhu).
 - **In the way:** nothing.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
 - **Kept up to:** 2 January 2027.
@@ -19,7 +19,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 | 2 | The first stitch: Thamel, Ason and Basantapur in one walk | DONE 2 January 2027. `?map=amaravati`: 5,350 houses, opens in 1.5 s, built in 17 s. Bots crossed it for three minutes and none got stuck; traffic runs through Thamel, Thahiti, Chhetrapati and New Road |
 | 3 | The rest of the city, flat | DONE 2 January 2027. 91 places, 631 streets and gullies, 15 plots with 130 joins. No two plots overlap, nothing has changed sides, and between any two great places there are a road and a way no car can follow. A stranger shown it without names said Kathmandu, and found the old town, palace, parks, both stupas and Patan |
 | 4 | The whole city, standing | DONE 2 January 2027. 11,600 houses, 132 landmarks, 2,200 trees, traffic, people, 107 starting places. Walking after 1.6 to 1.9 seconds anywhere. Ring road driven at speed: no stop over a twentieth of a second. Boudha to Swayambhu walked, 957 blocks. Bots ran 450 to 800 blocks each in two minutes and none got stuck. The check for the whole map takes 15 seconds; what it still says is under Left over |
-| 5 | Quarter by quarter | 8 of 13: the old town, Thamel, the parks, New Road, Patan, Boudha, Swayambhu, Pashupati |
+| 5 | Quarter by quarter | DONE 2 January 2027. Shown sixteen pictures of the first eight quarters without names, a stranger knew fourteen; the two it did not (the New Road gate, Sahid Gate) were turned or made larger since |
 | 6 | Making it fun | to do |
 | 7 | The last walk | to do |
 
@@ -198,70 +198,70 @@ Also here: the monasteries round the ring, Chandra Binayak (drawn: boudha, chaba
 | Pashupati east bank DONE 2 January 2027 | full | pashupati | drawn | 75 | 1017 E, 93 N |
 | Guhyeshwari DONE 2 January 2027 | light | pashupati | drawn | 16 | 1120 E, 130 N |
 
-**9. The palace side**
+**9. The palace side** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Narayanhiti Palace | full | narayanhiti | drawn | 25 | 213 E, 255 N |
-| Yak & Yeti | light | narayanhiti | guess | 4 | 211 E, 126 N |
-| Jai Nepal Cinema | light | nagpokhari | guess | 11 | 258 E, 186 N |
-| Nag Pokhari | ground | nagpokhari | drawn | 24 | 331 E, 187 N |
-| Kamal Pokhari | ground | nagpokhari | drawn | 16 | 355 E, 104 N |
-| French Embassy | light | lazimpat | guess | – | 191 E, 387 N |
-| British Embassy | light | lazimpat | guess | – | 125 E, 415 N |
-| Radisson Hotel | light | lazimpat | guess | – | 217 E, 404 N |
-| Hotel Shangri-La | light | lazimpat | guess | – | 265 E, 552 N |
-| Dusit Princess | light | not drawn | not found in the code | – | 268 E, 479 N |
-| American Embassy | light | maharajgunj | guess | – | 649 E, 941 N |
-| Teaching Hospital | light | maharajgunj | guess | 10 | 484 E, 882 N |
+| ★ Narayanhiti Palace DONE 2 January 2027 | full | narayanhiti | drawn | 25 | 213 E, 255 N |
+| Yak & Yeti DONE 2 January 2027 | light | narayanhiti | guess | 4 | 211 E, 126 N |
+| Jai Nepal Cinema DONE 2 January 2027 | light | nagpokhari | guess | 11 | 258 E, 186 N |
+| Nag Pokhari DONE 2 January 2027 | ground | nagpokhari | drawn | 24 | 331 E, 187 N |
+| Kamal Pokhari DONE 2 January 2027 | ground | nagpokhari | drawn | 16 | 355 E, 104 N |
+| French Embassy DONE 2 January 2027 | light | lazimpat | guess | – | 191 E, 387 N |
+| British Embassy DONE 2 January 2027 | light | lazimpat | guess | – | 125 E, 415 N |
+| Radisson Hotel DONE 2 January 2027 | light | lazimpat | guess | – | 217 E, 404 N |
+| Hotel Shangri-La DONE 2 January 2027 | light | lazimpat | guess | – | 265 E, 552 N |
+| Dusit Princess DONE 2 January 2027 | light | not drawn | not found in the code | – | 268 E, 479 N |
+| American Embassy DONE 2 January 2027 | light | maharajgunj | guess | – | 649 E, 941 N |
+| Teaching Hospital DONE 2 January 2027 | light | maharajgunj | guess | 10 | 484 E, 882 N |
 
 Also here: Durbar Marg, Lal Durbar (drawn: narayanhiti); Lazimpat, Naxal, Maharajgunj as streets.
 
-**10. The south of the old town, and the river**
+**10. The south of the old town, and the river** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| Jaisideval | full | southwest | drawn | 20 | 201 W, 212 S |
-| Bhimsensthan | light | southwest | drawn | 10 | 220 W, 150 S |
-| Atko Narayan | light | southwest | guess | 1 | 169 W, 134 S |
-| Tripureshwor Mahadev | full | riverside | drawn | 16 | 63 E, 454 S |
-| Teku Dobhan | ground | teku | guess | 1 | 233 W, 496 S |
-| Kalimati Market | light | kalimati | drawn | 4 | 338 W, 244 S |
-| Soaltee Hotel | light | soaltee | guess | 4 | 573 W, 223 S |
+| Jaisideval DONE 2 January 2027 | full | southwest | drawn | 20 | 201 W, 212 S |
+| Bhimsensthan DONE 2 January 2027 | light | southwest | drawn | 10 | 220 W, 150 S |
+| Atko Narayan DONE 2 January 2027 | light | southwest | guess | 1 | 169 W, 134 S |
+| Tripureshwor Mahadev DONE 2 January 2027 | full | riverside | drawn | 16 | 63 E, 454 S |
+| Teku Dobhan DONE 2 January 2027 | ground | teku | guess | 1 | 233 W, 496 S |
+| Kalimati Market DONE 2 January 2027 | light | kalimati | drawn | 4 | 338 W, 244 S |
+| Soaltee Hotel DONE 2 January 2027 | light | soaltee | guess | 4 | 573 W, 223 S |
 
 Also here: Kalmochan (drawn: riverside), Lagan, Hyumat, Pachali Bhairav (drawn: southwest, guesses).
 
-**11. The east side**
+**11. The east side** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Singha Durbar | full | singhadurbar | drawn | 15 | 312 E, 271 S |
-| ★ Maitighar Mandala | ground | singhadurbar | drawn | 9 | 221 E, 396 S |
-| Convention Centre | light | baneshwor | drawn | 7 | 687 E, 540 S |
-| Maitidevi | light | maitidevi | guess | 2 | 590 E, 40 S |
+| ★ Singha Durbar DONE 2 January 2027 | full | singhadurbar | drawn | 15 | 312 E, 271 S |
+| ★ Maitighar Mandala DONE 2 January 2027 | ground | singhadurbar | drawn | 9 | 221 E, 396 S |
+| Convention Centre DONE 2 January 2027 | light | baneshwor | drawn | 7 | 687 E, 540 S |
+| Maitidevi DONE 2 January 2027 | light | maitidevi | guess | 2 | 590 E, 40 S |
 
 Also here: Supreme Court (drawn: singhadurbar), Dilli Bazaar, Baneshwor as streets.
 
-**12. Across the river**
+**12. Across the river** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| Pulchowk Campus | light | pulchowk | guess | 1 | 278 E, 757 S |
-| Labim Mall | light | pulchowk | guess | 9 | 132 E, 926 S |
-| Central Zoo | full | zoo | drawn | 10 | 42 W, 1050 S |
+| Pulchowk Campus DONE 2 January 2027 | light | pulchowk | guess | 1 | 278 E, 757 S |
+| Labim Mall DONE 2 January 2027 | light | pulchowk | guess | 9 | 132 E, 926 S |
+| Central Zoo DONE 2 January 2027 | full | zoo | drawn | 10 | 42 W, 1050 S |
 
 Also here: Jhamsikhel, Sanepa, Jawalakhel, Kupondole, UN Park as streets and green.
 
-**13. The ends of the city**
+**13. The ends of the city** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Airport | full | airport | drawn | 17 | 1243 E, 299 S |
-| Airport runway | ground | airport | drawn | 17 | 1315 E, 299 S |
-| Aircraft Museum | light | airport | drawn | 4 | 1140 E, 417 S |
-| Tribhuvan University | light | university | drawn | 10 | 740 W, 796 S |
-| Balaju Park | ground | balaju | drawn | 15 | 312 W, 806 N |
-| New Bus Park | light | balaju | drawn | 2 | 114 W, 787 N |
+| ★ Airport DONE 2 January 2027 | full | airport | drawn | 17 | 1243 E, 299 S |
+| Airport runway DONE 2 January 2027 | ground | airport | drawn | 17 | 1315 E, 299 S |
+| Aircraft Museum DONE 2 January 2027 | light | airport | drawn | 4 | 1140 E, 417 S |
+| Tribhuvan University DONE 2 January 2027 | light | university | drawn | 10 | 740 W, 796 S |
+| Balaju Park DONE 2 January 2027 | ground | balaju | drawn | 15 | 312 W, 806 N |
+| New Bus Park DONE 2 January 2027 | light | balaju | drawn | 2 | 114 W, 787 N |
 
 Also here: Kirtipur on its hill, seen from afar (drawn: kirtipur); Kalanki, Koteshwor, the ring road, the edge.
 
@@ -300,7 +300,14 @@ One line each: what, and why.
 - **Boudha can be climbed** by a stair on its south side; it is white stone and was not there in life (people go in by the north).
 - **Buddha Park's three Buddhas** stand south of Swayambhu's hill, not west of it, where the ring road left no room.
 
+- **Wooded hills close the valley** at its corners: Nagarjun, Gokarna, Godavari, Chobhar, and Kirtipur with its temples and stupa on top. All can be run up.
+- **Narayanhiti stands close behind its gate**, so that it is seen from Durbar Marg; its garden lies behind it.
+- **Buildings taken smaller than life keep their height** (`tall` in `amaravati.marks.ts`): hospital, hotels, embassies.
+- **The embassies are what their outlines and pictures from above show**, inside their walls. Nothing happens there.
+
 ## Left over
+
+- Guesses that no picture settled: Jai Nepal's front, the Radisson, Shangri-La, Dusit Princess (an empty forecourt so far), the three embassies, Lazimpat as a street, Dilli Bazaar, Maitidevi's temple, Minnath, Patan Hospital, Pachali Bhairav, Kalimati's sheds, the Soaltee, Jhamsikhel's cafés, Kupondole, UN Park, the Aircraft Museum, Kalanki, Koteshwor.
 
 - The check still names: five or six single houses that are a hair open at a corner, a few pockets shut in behind landmarks (Boudha's terraces, Chabahil, Basantapur's inner yards, Minnath), houses overlapping by a third of a block in Thamel. Each belongs to its quarter in step 5.
 

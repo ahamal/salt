@@ -36,7 +36,7 @@ export class Board {
   /** How much of an outline is taken already, as a share of it. */
   share(q: P[]) { const xs = q.map(p => p[0]), ys = q.map(p => p[1]), Q = this.Q; let n = 0, t = 0; for (let y = Math.floor((Math.min(...ys) - this.y0) * Q); y <= (Math.max(...ys) - this.y0) * Q; y++) for (let x = Math.floor((Math.min(...xs) - this.x0) * Q); x <= (Math.max(...xs) - this.x0) * Q; x++) { if (!inPoly(q, (x + 0.5) / Q + this.x0, (y + 0.5) / Q + this.y0)) continue; n++; if (x < 0 || y < 0 || x >= this.W || y >= this.H || this.b[y * this.W + x]) t++; } return n ? t / n : 1; }
 }
-const FLAT = /street|paved|way round|inside the wall|in brick|court, |ground|greens|under it|kerb/i, HUNG = /flag|wire|banner.*over|garland/i;
+const FLAT = /street|paved|way round|inside the wall|in brick|court, |ground|greens|under it|kerb/i, HUNG = /flag|wire|banner.*over|garland|posts and chain|lamps down|boards on the lamps|signs over|avenue trees/i;
 /** What of a line lies inside. */
 function clip(p: number[][], q: number[][]): number[][][] {
   const out: number[][][] = []; let run: number[][] = []; const end = () => { if (run.length > 1) out.push(run); run = []; };

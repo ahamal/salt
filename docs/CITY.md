@@ -4,8 +4,8 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 2, the first stitch.
-- **Last finished:** step 1, loading (2 January 2027).
+- **Next:** step 3, the rest of the city, flat.
+- **Last finished:** step 2, the first stitch (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=385,275`.
 - **In the way:** nothing.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
 - **Kept up to:** 2 January 2027.
@@ -16,7 +16,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 |---|---|---|
 | 0 | Memory: one place for it, old plans put away | DONE 2 January 2027 |
 | 1 | Loading | DONE 2 January 2027. From opening the page to walking, everything in sight drawn: Ason 0.9 s (was 8.5 by the same measure), Thamel 1.3 (6.8), K4 1.1 (5.1). A trial city of 1,000 by 900 blocks, 33,000 houses (`?map=widetest`): 1.2 s, under 400 MB, longest stop driving across 23 ms. Ason rebuilt in 3 s, Thamel in 5 |
-| 2 | The first stitch: Thamel, Ason and Basantapur in one walk | to do |
+| 2 | The first stitch: Thamel, Ason and Basantapur in one walk | DONE 2 January 2027. `?map=amaravati`: 5,350 houses, opens in 1.5 s, built in 17 s. Bots crossed it for three minutes and none got stuck; traffic runs through Thamel, Thahiti, Chhetrapati and New Road |
 | 3 | The rest of the city, flat | to do. The north-west is done and has the owner's yes |
 | 4 | The whole city, standing | to do |
 | 5 | Quarter by quarter | 0 of 13 |
@@ -26,6 +26,8 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 ## The frame
 
 Blocks. Ason's middle is 0, 0; x runs east and y south. 0.277 blocks to a metre for every place; the ground between places is pressed together.
+
+On the map itself Ason's middle is at 385, 275 (`AT` in `maps/amaravati.ts`): add that to get the numbers of `&at=`. It stays there whatever is added.
 
 | Put in | By its own | At |
 |---|---|---|
@@ -260,6 +262,11 @@ One line each: what, and why.
 - **People are only dressed within 34 blocks of the picture.** Everybody else goes on walking, unseen.
 - **Online play counts in 64ths of a block** (it was hundredths), so a map may be 1,023 blocks wide. The map builder refuses a wider one.
 - **`maps/list.ts` is the list of maps now**; `npm run dev` builds only those that changed.
+- **How a place goes in** (`src/map/place.ts`): its file gives its ground, its shapes and its drawing about a nought of its own; `PLACES` in `maps/amaravati.ts` says where it stands; alone, its recipe adds grass and a road round it. The city lays its own floor under everything and builds nowhere on a place's ground.
+- **What lies between places is never drawn by hand** (`src/map/infill.ts`): the streets are lines in `maps/amaravati.net.json`; the land between them is divided into houses by `src/map/divide.ts`, which halves it again and again square to the street, lets a gully into a block too deep for two rows, and gives slivers to a neighbour. A quarter's `Manner` says how many floors, which colours, what paving.
+- **The flat map's 3,802 houses were not used, only its streets, gullies and courts**: divided afresh, the houses share their walls and leave no pits.
+- **Cars run on stone and asphalt streets without road paint** (`traffic` on a way): through Thamel, Thahiti to Kantipath, Chhetrapati to the river. Not through Ason or Indra Chowk.
+- **Paknajol stands a little further west and Lekhnath Marg further north** than on the flat map: Thamel needed the room.
 
 ## Left over
 

@@ -6,7 +6,7 @@ export interface Fabric { area: string; /** What spot of the area (its own block
 export const FABRIC: Fabric[] = [
   { area: 'boudha', from: [0, 0], at: [354, -190], box: [290, -249, 416, -130], plots: ['6'] }, { area: 'chabahil', from: [2, 0], at: [264, -174], box: [246, -262, 312, -101], plots: ['6'] },
   { area: 'swayambhu', from: [0, 0], at: [-322.5, -113], box: [-390, -209, -200, -34], plots: ['7'] }, { area: 'museum', from: [-4, 0], at: [-296, -22], box: [-360, -80, -201, 36], plots: ['7'] },
-  { area: 'nagpokhari', from: [-3, -41], at: [182, -112], box: [140, -144, 258, 2], plots: ['9', '3'] }, { area: 'narayanhiti', from: [24, 30], at: [124, -94], box: [56, -127, 175, -12], plots: ['9', '3'] },
+  { area: 'nagpokhari', from: [-3, -41], at: [182, -112], box: [140, -144, 258, 2], plots: ['9', '3'] }, { area: 'narayanhiti', from: [0, 0], at: [114, -118], box: [56, -134, 188, -12], plots: ['9', '3'] },
   { area: 'lazimpat', from: [21, 66], at: [137, -233], box: [16, -311, 214, -190], plots: ['9'] }, { area: 'maharajgunj', from: [-85, 24], at: [200, -290], box: [158, -314, 258, -223], plots: ['9'] },
   { area: 'ranipokhari', from: [36, -24], at: [114, -6], box: [92, -40, 158, 60], plots: ['3'] }, { area: 'tundikhel', from: [35, -138], at: [105, 109], box: [86, 88, 156, 210], plots: ['3'] },
   { area: 'newroad', from: [14, -20], at: [-4, 112], box: [-82, 99, 34, 208], plots: ['4'] },
@@ -16,4 +16,10 @@ export const FABRIC: Fabric[] = [
   { area: 'pulchowk', from: [12, -43], at: [126, 292], box: [23, 246, 206, 420], plots: ['12', '5'] }, { area: 'zoo', from: [24, 8], at: [29, 388], box: [-70, 311, 84, 449], plots: ['12', '5'] },
   { area: 'patannorth', from: [12, 18], at: [131, 341], box: [86, 262, 231, 402], plots: ['5', '12'] }, { area: 'patansouth', from: [44, -39], at: [212, 436], box: [76, 368, 250, 508], plots: ['5'] },
   { area: 'balaju', from: [94, 39], at: [-62, -285], box: [-216, -304, 60, -165], plots: ['13a'] }, { area: 'airport', from: [-8, -48], at: [343, 147], box: [240, 10, 322, 284], plots: ['13b'] },
+  // (and where no accurate area lies over the city: real houses and lanes of the like from another part of the same side of town)
+  { area: 'balaju', from: [0, 0], at: [-95, -212], box: [-226, -262, 60, -110], plots: ['13a', '9'] }, { area: 'lazimpat', from: [0, 0], at: [205, -165], box: [158, -224, 258, -60], plots: ['9'] }, { area: 'chabahil', from: [0, 0], at: [330, -118], box: [254, -150, 426, -90], plots: ['6'] },
+  { area: 'lazimpat', from: [0, 0], at: [110, -250], box: [8, -314, 216, -186], plots: ['9'] }, { area: 'kalimati', from: [0, 0], at: [-280, -205], box: [-345, -262, -224, -150], plots: ['7', '13a'] }, { area: 'soaltee', from: [0, 0], at: [-290, 50], box: [-362, -28, -204, 130], plots: ['7', '10'] },
+  { area: 'kalimati', from: [0, 0], at: [-232, 215], box: [-300, 150, -165, 270], plots: ['10'] }, { area: 'riverside', from: [0, 0], at: [-20, 225], box: [-90, 204, 50, 250], plots: ['10'] }, { area: 'riverside', from: [-40, 0], at: [180, 232], box: [90, 204, 226, 252], plots: ['10', '11'] },
+  { area: 'pulchowk', from: [0, 0], at: [-60, 300], box: [-150, 246, 40, 420], plots: ['12'] }, { area: 'pulchowk', from: [0, 0], at: [60, 340], box: [-32, 246, 130, 446], plots: ['12', '5'] }, { area: 'baneshwor', from: [0, 0], at: [262, 280], box: [196, 210, 306, 346], plots: ['13b'] }, { area: 'airport', from: [-60, 40], at: [262, 90], box: [240, 0, 316, 240], plots: ['13b'] },
+  { area: 'patansouth', from: [0, 0], at: [60, 440], box: [0, 330, 150, 510], plots: ['5'] }, { area: 'maitidevi', from: [0, 0], at: [185, 180], box: [143, 120, 262, 240], plots: ['11', '3'] }, { area: 'tundikhel', from: [0, 0], at: [120, 30], box: [90, -40, 158, 212], plots: ['3'] },
 ];

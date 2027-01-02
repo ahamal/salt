@@ -1,5 +1,7 @@
 # K4: what everything is
 
+*Put away on 2 January 2027. The city is now built by [FINISH_KATHMANDU.md](../FINISH_KATHMANDU.md) and [CITY.md](../CITY.md).*
+
 For whoever adds the detail. K4 is in plain blocks; this says what each block stands for, and where to look before drawing it. The tables are made from the map itself (`kathmandu-map/k3/guide.py`), so if the map changes, make them again.
 
 **Before drawing anything, open its folder.** `~/Desktop/work/kathmandu-map/places/by-place/` has one for each main place: `above.jpg` is the place from the air, and the rest are photographs. Look at both. The view from above says where things stand; a photograph says what they are made of. Then make it tidier than it is.
@@ -168,7 +170,7 @@ In the map file the court of block 12 is called `… block 12 court`, and what s
 | **Central Zoo** | 181, 411 | A big green pond, old trees, cages round the edge | `central-zoo` (from above, no photographs) |
 | **Tribhuvan University** | 41, 391 | Brick halls in woods: an eight-sided one, the library round a court, rows of departments | `tribhuvan-university` (from above, 6 photographs) |
 | **Pashupati east bank** | 410, 159 | A row of small stone Shiva shrines facing the temple across the river | `pashupati` (from above, 6 photographs) |
-| **Basantapur** | 129, 227 | See [BASANTAPUR.md](BASANTAPUR.md). Settled with the owner: do not change its layout | `basantapur` (from above, 6 photographs) |
+| **Basantapur** | 129, 227 | See [BASANTAPUR.md](../BASANTAPUR.md). Settled with the owner: do not change its layout | `basantapur` (from above, 6 photographs) |
 
 ## The parts of the city
 

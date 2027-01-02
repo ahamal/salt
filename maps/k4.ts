@@ -1,4 +1,4 @@
-// Kathmandu, the fourth map (K4): described in k4.city.ts, its places kept in k4.places.json, with the Basantapur of durbar.ts, and laid out by src/map/town.ts. docs/K4.md says how and why.
+// Kathmandu, the fourth map (K4): described in k4.city.ts, its places kept in k4.places.json, with the Basantapur of durbar.ts, and laid out by src/map/town.ts. docs/archive/K4.md says how and why.
 import type { Recipe } from '../src/map/recipe';
 import { buildPlan, corners, type Colour, type Plan, type PlanShape } from '../src/map/plan';
 import { areaOf, common, join, plainer, type P } from '../src/map/outline';

@@ -1,4 +1,4 @@
-// Kathmandu: the whole city, in plain blocks. It is described in kathmandu.city.ts, its places are kept in kathmandu.places.json, and src/map/town.ts lays it out; docs/KATHMANDU.md says how and why.
+// Kathmandu: the whole city, in plain blocks. It is described in kathmandu.city.ts, its places are kept in kathmandu.places.json, and src/map/town.ts lays it out; docs/archive/KATHMANDU.md says how and why.
 import type { Recipe } from '../src/map/recipe';
 import { buildPlan } from '../src/map/plan';
 import { layCity, type Places } from '../src/map/town';

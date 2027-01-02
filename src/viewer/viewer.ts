@@ -1,5 +1,5 @@
 // The map viewer (map.html): the whole of Kathmandu from above and in 3D, with its names, how far one place is from another, where the mouse is in the numbers
-// maps/kathmandu.city.ts uses, and Play from any spot. It changes nothing: the city is made from that file (docs/KATHMANDU.md).
+// maps/kathmandu.city.ts uses, and Play from any spot. It changes nothing: the city is made from that file (docs/archive/KATHMANDU.md).
 import '@fontsource/barlow-condensed/700.css';
 import { Stage, type View, type Pt } from './view';
 import { called, isPoint, type Plan, type PlanShape } from '../map/plan';

@@ -4,17 +4,17 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 0, memory. Nothing has been started.
-- **Last finished:** nothing yet.
+- **Next:** step 1, loading.
+- **Last finished:** step 0, memory (2 January 2027).
 - **In the way:** nothing.
-- **Worktree and branch:** none yet.
-- **Kept up to:** 2 January 2027, at commit `55ff6a6`.
+- **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
+- **Kept up to:** 2 January 2027.
 
 ## The steps
 
 | | Step | State |
 |---|---|---|
-| 0 | Memory: one place for it, old plans put away | to do |
+| 0 | Memory: one place for it, old plans put away | DONE 2 January 2027 |
 | 1 | Loading | to do. K4 6.8 s, Thamel 7.2 s, Ason 12.6 s from opening the page to walking |
 | 2 | The first stitch: Thamel, Ason and Basantapur in one walk | to do |
 | 3 | The rest of the city, flat | to do. The north-west is done and has the owner's yes |

@@ -1,4 +1,4 @@
-// Kathmandu, described: its rivers, streets, places and districts. This is the whole of what is decided by hand; src/map/town.ts makes the city from it (docs/KATHMANDU.md).
+// Kathmandu, described: its rivers, streets, places and districts. This is the whole of what is decided by hand; src/map/town.ts makes the city from it (docs/archive/KATHMANDU.md).
 // Places are in blocks, x east and y south, from the corner of the city: the map has `edge` more all round, for the hills. A road's line goes smoothly through its points. Change a line here and everything along it follows.
 import type { CityPlan, Style } from '../src/map/town';
 

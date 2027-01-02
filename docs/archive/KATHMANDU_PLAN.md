@@ -1,5 +1,7 @@
 # Kathmandu: the plan for the game's map
 
+*Put away on 2 January 2027. The city is now built by [FINISH_KATHMANDU.md](../FINISH_KATHMANDU.md) and [CITY.md](../CITY.md).*
+
 Written 30 December 2026. This is a plan. Nothing in the game has been changed for it.
 
 **In one sentence:** a ring road round a valley, a green strip of parks down the middle, old lanes to the west of it and avenues to the east, Patan over the river, and a great sight at each edge.
@@ -19,7 +21,7 @@ Two kinds of people will play this map.
 
 The map is not a survey. It has to be **right in order, wrong in size**: everything the correct side of everything else, on the correct road, but closer together, with the famous things bigger than life.
 
-It has two jobs, from the [game plan](GAME_PLAN.md):
+It has two jobs, from the [game plan](../GAME_PLAN.md):
 
 1. **The story** has the whole city. You drive across it, get chased across it, and learn it.
 2. **Each neighbourhood is also an arena** for an online match, played by itself.
@@ -40,7 +42,7 @@ The new method has to make each of these impossible, not just less likely.
 
 ## 3. The method: one shrink for the whole city
 
-The real roads, rivers and landmarks come from the [real map](../../kathmandu-map/README.md). They are then put through **one squeeze**, the same for everything.
+The real roads, rivers and landmarks come from the [real map](../../../kathmandu-map/README.md). They are then put through **one squeeze**, the same for everything.
 
 Think of the real map printed on rubber. We let the middle stay large and press the outskirts together. Rubber can stretch, but two places on it can never swap sides, and two roads that cross still cross. So the order of the city cannot go wrong, whatever sizes we choose.
 
@@ -48,7 +50,7 @@ Then comes one more step. The landmarks are swollen to a size worth playing in, 
 
 I have tried this, to see whether it works before asking you to agree to it:
 
-![The real city, and the same city squeezed](kathmandu-shrink.svg)
+![The real city, and the same city squeezed](../kathmandu-shrink.svg)
 
 *The right side is raw: straight out of the machine, not tidied. Kinks and loose ends in the roads are to be cleaned by hand.*
 
@@ -79,7 +81,7 @@ It changes gradually from one to the next. The last row is where the city is mos
 
 ### Three speeds
 
-The [level design handbook](LEVEL_DESIGN.md) says there are three ways to be somewhere in this game: in a car, on foot and on a roof. In this city they are three different maps laid over each other.
+The [level design handbook](../LEVEL_DESIGN.md) says there are three ways to be somewhere in this game: in a car, on foot and on a roof. In this city they are three different maps laid over each other.
 
 | | Where it is best | What beats it |
 |---|---|---|
@@ -131,7 +133,7 @@ Driving at speed you pass 80 blocks in ten seconds. So on every main road there 
 
 Eight places are built as arenas. Each has a different feel, so that choosing a map is a real choice.
 
-![The eight fighting grounds](kathmandu-grounds.svg)
+![The eight fighting grounds](../kathmandu-grounds.svg)
 
 | Ground | In a sentence | How it fights | Heart | Players |
 |---|---|---|---|---|
@@ -158,7 +160,7 @@ The player numbers follow the handbook: about 1,000 to 1,300 blocks of ground ea
 
 ### Holy places
 
-[The story](STORY.md) already says that nobody is attacked at Pashupati, and that it is read by somebody from Kathmandu before it is built. So **Pashupati is not an arena.** It is a story place, quiet, and the more powerful for it.
+[The story](../STORY.md) already says that nobody is attacked at Pashupati, and that it is read by somebody from Kathmandu before it is built. So **Pashupati is not an arena.** It is a story place, quiet, and the more powerful for it.
 
 For Boudha and Swayambhu I propose that fights happen in the streets, rings and steps around them, and never on the stupa itself, which cannot be climbed or damaged. If you would rather leave those two out of matches altogether, the other six are enough to begin with.
 
@@ -179,7 +181,7 @@ These are not arenas. Each gets **one job**, so that none is just filler.
 | **Jhamsikhel and Sanepa** | Cafes and quiet lanes south of the river |
 | **The airport** | Where the story starts. One long open run beside the ring road |
 | **The university** | Green, open and far from everything, for races and practice |
-| **The zoo** | A joke waiting to happen. See [the side games](SIDE_GAMES.md) |
+| **The zoo** | A joke waiting to happen. See [the side games](../SIDE_GAMES.md) |
 
 **Neighbourhoods look different on purpose.** I have most of the building styles already: packed old houses, leafy blocks, modern flats, crowded and haphazard. What changes is that each is used in one part of the city and means something there.
 

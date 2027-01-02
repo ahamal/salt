@@ -1,5 +1,7 @@
 # Kathmandu, laid out again
 
+*Put away on 2 January 2027. The city is now built by [FINISH_KATHMANDU.md](../FINISH_KATHMANDU.md) and [CITY.md](../CITY.md).*
+
 Written 27 December 2026, before the work was begun. What came of it is at the end.
 
 ## Why
@@ -59,7 +61,7 @@ Salt City's map carries no such outlines, and is not to change at all.
 - **Round Maitidevi** (the four blocks between Gyaneshwor road and the ring road): very dense and haphazard, as the owner asked (`jumble` in a style). Small uneven plots, crooked narrow lanes, dead ends (some turn a corner first and stop at a wall), low houses against high ones, no parks.
 - **Before Boudha:** a small park on the right as one turns off the ring road, with a chautari in the middle and a walk through to Guhyeshwari's gate.
 - **Middle, north to south:** Narayanhiti and its lawn; Palace road; Rani Pokhari, Ratna Park, Khula Manch and Tundikhel, the stadium, Sahid Gate. **Durbar Marg** starts at the palace gate and runs down the east of them, its first block all tall fronts and hotels. Kantipath runs down the west.
-- **West of Kantipath:** Thamel, where the nights are: tight, all narrow lanes, its chowks only small junctions and never open squares, with **Purple Haze**, a small house with a purple sign just west of Thamel Marg, below the Guest House, and **LOD**, the biggest house in Thamel, north-east of it over the road, shut in behind other houses and entered down an alley (as the real two stand); then the old town (Thahiti, Kathesimbhu, Asan, Indra Chowk), then Basantapur and the palace, shut in and entered by doorways ([BASANTAPUR.md](BASANTAPUR.md)), then **New Road**, with pale shop fronts on both sides and its gate at the Kantipath end, and Dharahara.
+- **West of Kantipath:** Thamel, where the nights are: tight, all narrow lanes, its chowks only small junctions and never open squares, with **Purple Haze**, a small house with a purple sign just west of Thamel Marg, below the Guest House, and **LOD**, the biggest house in Thamel, north-east of it over the road, shut in behind other houses and entered down an alley (as the real two stand); then the old town (Thahiti, Kathesimbhu, Asan, Indra Chowk), then Basantapur and the palace, shut in and entered by doorways ([BASANTAPUR.md](../BASANTAPUR.md)), then **New Road**, with pale shop fronts on both sides and its gate at the Kantipath end, and Dharahara.
 - **East:** the hotels; **Singha Durbar**, the largest building in the city, with gardens before it and two courts behind. The road along the foot of Tundikhel runs straight up to its gate, which is what one sees at the end of it.
 - **Bus Park**, east of Tundikhel: the old one, small (20 by 17: the owner found the first far too big), with five buses that can be driven away.
 - **Ratna Park to Pashupati:** still plain streets. A square with a festival chariot was tried here and turned down: it is not what people of Kathmandu know the place for. What goes in is to be real.

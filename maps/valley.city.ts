@@ -1,4 +1,4 @@
-// Kathmandu again, for playing in: what is next to what is as it is in the real city, and how big and how far is as it is best to drive and fight in (docs/KATHMANDU_PLAN.md).
+// Kathmandu again, for playing in: what is next to what is as it is in the real city, and how big and how far is as it is best to drive and fight in (docs/archive/KATHMANDU_PLAN.md).
 // It is described as maps/kathmandu.city.ts is. Its roads are straights with round corners (`round`), and an end that stops near another road is carried on to it.
 import type { CityPlan } from '../src/map/town';
 import { KATHMANDU } from './kathmandu.city';

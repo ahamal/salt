@@ -1,4 +1,4 @@
-// Kathmandu, the fourth map (K4): the third (k3.ts) with the old town tidied. docs/K4.md says how it was thought out.
+// Kathmandu, the fourth map (K4): the third (k3.ts) with the old town tidied. docs/archive/K4.md says how it was thought out.
 // Every road, lane and river here is a real one: traced from OpenStreetMap (© OpenStreetMap contributors, ODbL), squeezed all together so that nothing changes sides, and then smoothed.
 // How wide a street is comes from how wide it is in life: a main road has four lanes, an ordinary one two, and the old town's four and five metre streets are lanes on foot.
 // Numbers are blocks from the city's own corner; the map has `edge` more all round.

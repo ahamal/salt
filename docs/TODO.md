@@ -73,6 +73,8 @@ One neighbourhood, one mission and one match, all finished to the standard of th
 
 ## 5. Build Kathmandu
 
+**Led by [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md) and [CITY.md](CITY.md) since 2 January 2027**: what is done and what is next is there, and the list below is older.
+
 One big city for the story. Each neighbourhood is also an arena with its own edges for online shootouts.
 
 **Done when:** every neighbourhood passes the level design tests alone, and the whole city can be crossed without a dull stretch.

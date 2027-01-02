@@ -1,4 +1,4 @@
-// Lays out a city from a short description of it: rivers, streets, places and districts in, a plan of every shape out (plan.ts). docs/KATHMANDU.md says why it goes
+// Lays out a city from a short description of it: rivers, streets, places and districts in, a plan of every shape out (plan.ts). docs/archive/KATHMANDU.md says why it goes
 // the way it does. Streets come first. What is left of the land between them is cut into blocks, and the blocks into houses, so that no two
 // things can claim the same ground, and houses that stand side by side are cut from one line and share it.
 import { P, Piece, Near, diced, join, merge, cut, common, grow, band, areaOf, pieceArea, plainer, lighter, fill } from './outline';

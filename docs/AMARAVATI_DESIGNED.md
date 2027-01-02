@@ -3,6 +3,8 @@
 The plan for a Kathmandu that is better to play in, and better to live in, than the one I have drawn so far.
 Written 31 December 2026. **Built so far: Ason** (`?map=ason`, 1 January 2027).
 
+**For what each quarter should be like, not for how to build it.** The work is led by [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md) and [CITY.md](CITY.md); the widths, heights and order of work below are out of date, and part 8 of the brief has the ones that hold.
+
 1. [The short of it](#1-the-short-of-it)
 2. [What went wrong](#2-what-went-wrong)
 3. [The idea](#3-the-idea)
@@ -518,7 +520,7 @@ Each square has two or three scenes and changes them with the hour. Between scen
 
 ## 14. How it plays, and where the story goes
 
-The eight fighting grounds of the [last plan](KATHMANDU_PLAN.md) stay. What this plan adds is room for them to work.
+The eight fighting grounds of the [last plan](archive/KATHMANDU_PLAN.md) stay. What this plan adds is room for them to work.
 
 | Ground | Widest circle between the houses, in the accurate one | Designed |
 |---|---|---|

@@ -4,8 +4,8 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 4, the whole city standing. It stands already in the worktree: 12,000 houses, 132 landmarks; being mended.
-- **Last finished:** step 3, the flat map (2 January 2027).
+- **Next:** step 5, quarter 1, the old town.
+- **Last finished:** step 4, the whole city standing (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=759,166` (Boudha), `&at=135,226` (the foot of Swayambhu), `&at=578,705` (Patan).
 - **In the way:** nothing.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
 - **Kept up to:** 2 January 2027.
@@ -18,7 +18,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 | 1 | Loading | DONE 2 January 2027. From opening the page to walking, everything in sight drawn: Ason 0.9 s (was 8.5 by the same measure), Thamel 1.3 (6.8), K4 1.1 (5.1). A trial city of 1,000 by 900 blocks, 33,000 houses (`?map=widetest`): 1.2 s, under 400 MB, longest stop driving across 23 ms. Ason rebuilt in 3 s, Thamel in 5 |
 | 2 | The first stitch: Thamel, Ason and Basantapur in one walk | DONE 2 January 2027. `?map=amaravati`: 5,350 houses, opens in 1.5 s, built in 17 s. Bots crossed it for three minutes and none got stuck; traffic runs through Thamel, Thahiti, Chhetrapati and New Road |
 | 3 | The rest of the city, flat | DONE 2 January 2027. 91 places, 631 streets and gullies, 15 plots with 130 joins. No two plots overlap, nothing has changed sides, and between any two great places there are a road and a way no car can follow. A stranger shown it without names said Kathmandu, and found the old town, palace, parks, both stupas and Patan |
-| 4 | The whole city, standing | to do |
+| 4 | The whole city, standing | DONE 2 January 2027. 11,600 houses, 132 landmarks, 2,200 trees, traffic, people, 107 starting places. Walking after 1.6 to 1.9 seconds anywhere. Ring road driven at speed: no stop over a twentieth of a second. Boudha to Swayambhu walked, 957 blocks. Bots ran 450 to 800 blocks each in two minutes and none got stuck. The check for the whole map takes 15 seconds; what it still says is under Left over |
 | 5 | Quarter by quarter | 0 of 13 |
 | 6 | Making it fun | to do |
 | 7 | The last walk | to do |
@@ -285,7 +285,14 @@ One line each: what, and why.
 - **Landmarks are taken out of their accurate drawings piece by piece** (`maps/amaravati.marks.ts`): each names the pieces that matter, where it stands, how much larger it is and how many triangles it may have. `src/map/marks.ts` leaves its smallest parts out and reads off what is solid. `npx tsx tools/marks.ts <area>` lists what there is.
 - **Houses in the newer quarters stand in rows by themselves, with green behind** (`rows` in a `Manner`). Wall to wall everywhere would be 25,000 houses and dull.
 
+- **Trimmed once, at the end of step 4:** the ring road came in by up to 45 blocks in the west, south-west, south-east and north-west, where nothing was remembered; streets and plots there came with it. Plots and joins are fixed from now on.
+- **Green is fields and trees, not lawn** (`src/render/green.ts`): mustard, paddy and vegetables behind the houses of the newer quarters, jacarandas on Durbar Marg, pines and broad trees on the hill.
+- **On a map this large, people and cars are put near the players** (`src/sim/ai/near.ts`), not drawn by lot from the whole of it.
+- **Changing a landmark:** its line in `maps/amaravati.marks.ts`, then `npx tsx tools/compile-maps.ts amaravati` (80 seconds for the whole city). `through` opens a way into a court; `up` stands it on a hill.
+
 ## Left over
+
+- The check still names: five or six single houses that are a hair open at a corner, a few pockets shut in behind landmarks (Boudha's terraces, Chabahil, Basantapur's inner yards, Minnath), houses overlapping by a third of a block in Thamel. Each belongs to its quarter in step 5.
 
 - **Thamel lacks most of its courtyard restaurants.** Two are in: the one with a band, after New Orleans, and the one with two fires, after Northfield. Still missing, with pictures in `areas/thamel-pictures/courtyard-restaurants/` (227) and notes in `LOOKED.md` there: Thamel House, an old brick house on the street with a terrace behind; The Courtyard, pots and wooden posts round a blue seated figure; Central Courtyard, white walls and carved black windows round a stone stupa. The owner asked for these more than once.
 - People and pigeons walk through each other. To be solved once, for the whole game.

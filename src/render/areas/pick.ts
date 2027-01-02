@@ -1,7 +1,7 @@
 // The landmarks of the accurate drawings, one by one, for the city to take what it needs of them (src/map/marks.ts): each by its name, drawn about the middle of its own area. Used when a map is built, never in the game.
 import * as THREE from 'three';
 import { Build } from '../art/shapes';
-import { Site, putInto, streets, walls, type Area } from './engine';
+import { ground, Site, putInto, streets, walls, type Area } from './engine';
 import { U, type Ink, type Perch } from '../basantapur/kit';
 
 export interface Piece { name: string; b: Build; /** Where its middle was put, in drawing units, and which way it was turned (degrees), if it was drawn about a middle of its own. */ at?: [number, number, number]; }
@@ -22,7 +22,7 @@ export class Store extends Site {
 }
 const known = new Map<string, Piece[]>();
 /** Everything drawn for an area, but its ordinary houses, its streets and its ground. */
-export function storeOf(name: string, area: Area, only?: { streets: [number, string, number[][], string][]; walls: number[][][] }): Piece[] {
+export function storeOf(name: string, area: Area, only?: { streets: [number, string, number[][], string][]; walls: number[][][]; ground?: boolean }): Piece[] {
   // (`only`: some of its streets and walls, and nothing else)
-  if (only) { const s = new Store({ ...area, data: { ...area.data, streets: only.streets, walls: only.walls } }); streets(s); walls(s); return s.kept; }
+  if (only) { const s = new Store({ ...area, data: { ...area.data, streets: only.streets, walls: only.walls } }); if (only.ground) { ground(s); return s.kept.filter(p => p.name.startsWith('Ground ')); } streets(s); walls(s); return s.kept; }
   let k = known.get(name); if (!k) { const s = new Store(area); area.draw(s); known.set(name, k = s.kept); } return k; }

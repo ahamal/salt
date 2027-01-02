@@ -50,8 +50,10 @@ function rng(seed: number) { let s = (seed * 9301 + 49297) % 2147483647; return 
 const hash = (x: number, y: number, salt = 0) => (Math.imul(x + 11, 73856093) ^ Math.imul(y + 7, 19349663) ^ Math.imul(salt + 3, 83492791)) >>> 0;
 
 /** One surface's picture, to be repeated over the ground: its colour and its pattern in thin lines. `tile` is how many blocks one copy covers. */
-function surfaceTexture(m: number): { tex: THREE.Texture; tile: number } {
-  const pat = PATTERN[m] ?? '', base = m === QUAY ? QUAY_COL : COL[m] ?? 0x888888;
+/** On a map whose ground is told in true shapes, so that what is laid here goes on from what Ason and Thamel lay for themselves: the asphalt of Thamel's streets, and the flagstones of the old town. */
+const CITY: Record<number, number> = { [Mat.Alley]: 0x77787b, [Mat.Stone]: 0x9a907f };
+function surfaceTexture(m: number, own?: number): { tex: THREE.Texture; tile: number } {
+  const pat = PATTERN[m] ?? '', base = own ?? (m === QUAY ? QUAY_COL : COL[m] ?? 0x888888);
   const S = pat ? (pat === 'quay' ? 256 : 512) : 16, tile = pat === 'road' || pat === 'grass' || pat === 'sand' ? 8 : pat === 'quay' ? 2 : 4, u = S / tile;
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d')!, r = rng(m * 31 + 7);
@@ -240,12 +242,13 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   const laneBox = new Map<number, number[]>();
   let flatMat: THREE.Material | null = null, solidMat: THREE.Material | null = null;
   const tiles = new Map<number, { tex: THREE.Texture; tile: number }>();
-  const picture = (m: number) => { let t = tiles.get(m); if (!t) tiles.set(m, t = surfaceTexture(m)); return t; };
+  const picture = (m: number) => { let t = tiles.get(m); if (!t) tiles.set(m, t = surfaceTexture(m, shaped ? CITY[m] : undefined)); return t; };
   /** What each block's top is paved in, where it was drawn here (0: not). */
   const tops = new Uint8Array(w.shape.length);
   /** The ground in its true shapes, where the map carries them (map/groundplan.ts), by patch: then no block's own top or side is drawn at street level. */
   const shapes = new Map<number, GroundPatch>(); for (const z of w.zones) if (z.type === 'deco' && z.params?.kind === 'ground') shapes.set(patch(z.x0, z.y0), JSON.parse(z.params.data as string) as GroundPatch);
   const shaped = shapes.size > 0;
+  const tarred = (x: number, y: number) => w.inb(Math.floor(x), Math.floor(y)) && w.mat[w.idx(Math.floor(x), Math.floor(y), G - 1)] === Mat.Road;
   const topM = (x: number, y: number, l: number) => (x < 0 || y < 0 || x >= W || y >= H || l < 0 || l >= LV ? 0 : tops[w.idx(x, y, l)]);
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), p3 = new THREE.Vector3(), s3 = new THREE.Vector3();
   /** Stand something built in the lab's way (x forward, y up) on the map at (x, y), its foot at height z, turned by ry and sized by k. */
@@ -559,13 +562,14 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
           lg.pointAt(sg, a, LP);
           if (!within(LP.x, LP.y, LP.x, LP.y, 4)) continue; // (nor does the part of one that is off elsewhere)
           const px = LP.x, py = LP.y, hx = LP.hx, hy = LP.hy, lx = hy, ly = -hx;
+          if (shaped && !tarred(px, py)) continue; // (a lane that only runs along a street of stone)
           const nb = lg.segAt(px + lx, py + ly, LP.z + 0.015);
           if (!nb || nb === sg) continue;
           const nh = lg.headingAt(nb, lg.along(nb, px + lx, py + ly)), dot = Math.cos(nh) * hx + Math.sin(nh) * hy;
           if (dot > 0.7) mark(px + lx * 0.5, py + ly * 0.5, hx, hy, -0.25 * K, 0.25 * K, -0.03 * K, 0.03 * K, LP.z, WHITE);
           else if (dot < -0.7 && sg.id < nb.id) for (const o of [-0.0525 * K, 0.0525 * K]) mark(px + lx * (0.5 + o), py + ly * (0.5 + o), hx, hy, -0.52, 0.52, -0.0175 * K, 0.0175 * K, LP.z, YELLOW);
         }
-        if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) { lg.pointAt(sg, sg.len - 0.07, LP); mark(LP.x, LP.y, LP.hx, LP.hy, -0.06 * K, 0.06 * K, -0.45, 0.45, LP.z, WHITE); }
+        if (sg.to >= 0 && (lg.juncs[sg.to].signal || sg.out.some(c => lg.conns[c].yields))) { lg.pointAt(sg, sg.len - 0.07, LP); if (!shaped || tarred(LP.x, LP.y)) mark(LP.x, LP.y, LP.hx, LP.hy, -0.06 * K, 0.06 * K, -0.45, 0.45, LP.z, WHITE); }
         continue;
       }
       const dx = DIRX[sg.dir], dy = DIRY[sg.dir], lx = dy, ly = -dx; // (lx, ly): left of the way the lane runs

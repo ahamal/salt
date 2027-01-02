@@ -52,7 +52,7 @@ export const OTHERS: [Yard, Thing[]][] = [
 /** The brick centre's parts, across and down in it: its middle, half its size, how high. Two wings of the tower, then the low ones. Between the last two is the gate. */
 export const WINGS: Thing[] = [{ a: 0, b: -6.5, hw: 7.5, hh: 2.5, high: 7.9 }, { a: 5.1, b: -0.6, hw: 2.4, hh: 3.4, high: 7.4 }, { a: 5.3, b: 4.8, hw: 2.2, hh: 2, high: 2 }, { a: 0, b: 7.7, hw: 7.5, hh: 1.3, high: 2.1 }, { a: -6.2, b: -2.1, hw: 1.3, hh: 1.9, high: 2 }, { a: -6.2, b: 4.1, hw: 1.3, hh: 2.3, high: 2 }];
 /** Rickshaws waiting, with the way each faces; motorbikes in a row: where it starts, which way it runs, how many. */
-export const WAITING: [number, number, number][] = [[1.3, 13.1, 20], [0.2, 9.2, 75], [-26.4, -2.9, 60], [37.2, 17.2, 10]];
-export const BIKES: [number, number, number, number][] = [[-2.3, 8.2, 78, 4], [-10.5, -11.5, 100, 4], [-35.9, -34.1, 88, 4], [40.5, 21.9, 12, 6]];
+export const WAITING: [number, number, number][] = [[-3.6, 11.7, 75], [0.2, 9.2, 75], [-26.4, -2.9, 60], [37.2, 17.2, 10]];
+export const BIKES: [number, number, number, number][] = [[-3.05, 8.2, 78, 4], [-10.5, -11.5, 100, 4], [-35.9, -34.1, 88, 4], [40.5, 21.9, 12, 6]];
 /** Small white taxis waiting for a fare, with the way each faces. */
-export const TAXIS: [number, number, number][] = [[46.5, 20.9, 12.5], [44, 20.35, 12.5], [22.5, 15.9, 11], [-3.1, 22.5, 82]];
+export const TAXIS: [number, number, number][] = [[46.9, 19.1, 12.5], [44.4, 18.55, 12.5], [22.8, 14.95, 11], [-3.1, 22.5, 82]];

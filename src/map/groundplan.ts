@@ -18,7 +18,7 @@ export const roadLine = (s: PlanShape): P[] => (s.pts ? bendLine(s).map(q => [q.
 export const thin = (l: P[]): P[] => { const keep: P[] = [l[0]]; for (let i = 1, last = 0; i < l.length; i++) { const a = l[last], b = l[i], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let far = 0; for (let k = last + 1; k < i; k++) far = Math.max(far, Math.abs((l[k][0] - a[0]) * (b[1] - a[1]) - (l[k][1] - a[1]) * (b[0] - a[0])) / n); if (far > 0.008 && i - 1 > last) { keep.push(l[i - 1]); last = i - 1; } } keep.push(l[l.length - 1]); return keep; };
 /** All the carriageways as one shape, the corners of its junctions rounded; and the same with its pavements. */
 export function roadShape(shapes: PlanShape[]): { road: Piece[]; both: Piece[] } {
-  const all = merge(shapes.filter(s => s.kind === 'road').flatMap(s => band(thin(s.loop ? roadLine(s).slice(0, -1) : roadLine(s)), wideOf(s) / 2, s.loop)));
+  const all = merge(shapes.filter(s => s.kind === 'road' && !s.bare).flatMap(s => band(thin(s.loop ? roadLine(s).slice(0, -1) : roadLine(s)), wideOf(s) / 2, s.loop)));
   const road = lighter(grow(grow(all, CORNER, true), -CORNER, true), 0.01);
   return { road, both: lighter(grow(road, PAVE, true), 0.01) };
 }
@@ -35,7 +35,7 @@ export function groundOf(plan: Plan): GroundPlan {
   for (const { s } of order) {
     const own = common(floor(s), [whole]), shown = cut(own, over); if (!shown.length) continue;
     if (s.kind === 'water') water = merge(water, shown); else add(s.kind === 'grass' ? Mat.Grass : SURFACE[s.surface ?? (s.kind === 'lane' ? 'cobble' : 'brick')], shown);
-    if (s.kind === 'square' && s.surface !== 'paving') { const strip = common(cut(own, grow(own, -BORDER)), shown); if (strip.length) edges.push(['border', strip]); }
+    if (s.kind === 'square' && s.surface !== 'paving' && !s.plain) { const strip = common(cut(own, grow(own, -BORDER)), shown); if (strip.length) edges.push(['border', strip]); }
     over = merge(over, own);
   }
   add(Mat.Dirt, cut([whole], over)); add(Mat.Road, common(road, [whole])); add(Mat.Pavement, pave);

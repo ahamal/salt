@@ -3,7 +3,7 @@
 import type { Recipe } from '../src/map/recipe';
 
 const FILES: Record<string, () => Promise<Record<string, unknown>>> = {
-  kathmandu: () => import('./kathmandu'), valley: () => import('./valley'), k3: () => import('./k3'), k4: () => import('./k4'), ason: () => import('./ason'), thamel: () => import('./thamel'), durbar: () => import('./durbar'), kyard: () => import('./kyard'), micro: () => import('./micro'),
+  amaravati: () => import('./amaravati'), kathmandu: () => import('./kathmandu'), valley: () => import('./valley'), k3: () => import('./k3'), k4: () => import('./k4'), ason: () => import('./ason'), thamel: () => import('./thamel'), durbar: () => import('./durbar'), kyard: () => import('./kyard'), micro: () => import('./micro'),
   saltmarsh2: () => import('./saltmarsh2'), saltmarsh: () => import('./saltmarsh'), miami: () => import('./miami'), roadtest: () => import('./roadtest'), bendtest: () => import('./bendtest'), widetest: () => import('./widetest'),
 };
 export const IDS = Object.keys(FILES);

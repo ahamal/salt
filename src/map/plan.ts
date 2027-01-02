@@ -10,7 +10,7 @@ import { groundOf, layGround } from './groundplan';
 
 export type Kind = 'building' | 'temple' | 'stairs' | 'tree' | 'road' | 'lane' | 'square' | 'grass' | 'water' | 'place' | 'start' | 'car' | 'note';
 export type Colour = keyof typeof PLAIN;
-export type Surface = 'brick' | 'stone' | 'cobble' | 'paving' | 'dirt';
+export type Surface = 'brick' | 'stone' | 'cobble' | 'paving' | 'dirt' | 'tar';
 /** One shape. Places are in blocks, x east and y south; heights in blocks over the street. */
 export interface PlanShape {
   id: string; kind: Kind;
@@ -34,12 +34,18 @@ export interface PlanShape {
   surface?: Surface;
   /** A road: how many lanes it has in all, a block to each: 4 if nothing is said. */
   lanes?: 2 | 4;
+  /** A road: only its lanes, on a street that is laid and paved by something else. */
+  bare?: boolean;
+  /** Drawn by something that knows more about it (render/tiles.ts), and here only solid. */
+  skinned?: boolean;
   /** A road that bends: every lane goes one way, in the order of its points. With `loop`, a roundabout. */
   oneway?: boolean;
   /** A road: 0 east and west, 1 north and south. A stair: the way it climbs, 0 east, 1 south, 2 west, 3 north. */
   dir?: number;
   /** A stair that runs any way at all: it climbs along its own x, turned by `turn`. */
   slant?: boolean;
+  /** A floor: with no border round it, as part of something larger. */
+  plain?: boolean;
   /** Which of two overlapping floors lies on top: the higher. */
   layer?: number;
   /** For a car: which one always stands there, by its name (src/sim/data/vehicles.ts). Any, if none is named. */
@@ -60,7 +66,7 @@ export const marginOf = (p: { inland?: boolean }) => (p.inland ? 0 : MARGIN);
 const G = 3, LV = 18;
 /** A step anybody walks up. */
 const STEP = 0.328125;
-export const SURFACE: Record<Surface, number> = { brick: Mat.Brick, stone: Mat.Stone, cobble: Mat.Cobble, paving: Mat.Pavement, dirt: Mat.Dirt };
+export const SURFACE: Record<Surface, number> = { brick: Mat.Brick, stone: Mat.Stone, cobble: Mat.Cobble, paving: Mat.Pavement, dirt: Mat.Dirt, tar: Mat.Alley };
 
 /** A shape's corners on the map, in order going clockwise. */
 export function corners(s: PlanShape): [number, number][] {
@@ -212,13 +218,13 @@ export function floors(plan: Plan): Floors {
   const MARGIN = marginOf(plan), [W, H] = plan.size, use = new Uint8Array(W * H), mat = new Uint8Array(W * H), of = new Int32Array(W * H).fill(-1), S = plan.shapes;
   const land = (i: number) => { const x = i % W, y = (i / W) | 0; return x >= MARGIN && y >= MARGIN && x < W - MARGIN && y < H - MARGIN; };
   for (let i = 0; i < W * H; i++) { use[i] = land(i) ? Floor.Bare : Floor.Sea; mat[i] = land(i) ? Mat.Dirt : Mat.Water; }
-  const set = (i: number, k: number, what: Floor, m: number) => { if (use[i] !== Floor.Sea) { use[i] = what; mat[i] = m; of[i] = k; } }, lay = (k: number, what: Floor, m: number) => cells(S[k], W, H, i => set(i, k, what, m)), way = new Map(S.flatMap((s, k) => (s.kind === 'road' ? [[k, roadCells(s, W, H)] as const] : [])));
+  const set = (i: number, k: number, what: Floor, m: number) => { if (use[i] !== Floor.Sea) { use[i] = what; mat[i] = m; of[i] = k; } }, lay = (k: number, what: Floor, m: number) => cells(S[k], W, H, i => set(i, k, what, m)), way = new Map(S.flatMap((s, k) => (s.kind === 'road' && !s.bare ? [[k, roadCells(s, W, H)] as const] : [])));
   const of1 = (...kinds: Kind[]) => S.map((s, i) => i).filter(i => kinds.includes(S[i].kind)).sort((a, b) => (S[a].layer ?? 0) - (S[b].layer ?? 0) || a - b);
   const soft = (k: number) => cells(S[k], W, H, i => { if (use[i] !== Floor.Pave) set(i, k, S[k].kind === 'water' ? Floor.Water : Floor.Grass, S[k].kind === 'water' ? Mat.Water : Mat.Grass); }), under = (k: number) => (S[k].layer ?? 0) < 0;
   for (const k of of1('water', 'grass').filter(under)) soft(k);
-  for (const k of of1('road')) for (const i of way.get(k)!) for (let dy = -PAVE_W; dy <= PAVE_W; dy++) for (let dx = -PAVE_W; dx <= PAVE_W; dx++) set(i + dy * W + dx, k, Floor.Pave, Mat.Pavement);
+  for (const k of of1('road').filter(k => way.has(k))) for (const i of way.get(k)!) for (let dy = -PAVE_W; dy <= PAVE_W; dy++) for (let dx = -PAVE_W; dx <= PAVE_W; dx++) set(i + dy * W + dx, k, Floor.Pave, Mat.Pavement);
   for (const k of of1('lane', 'square', 'water', 'grass')) if (S[k].kind === 'water' || S[k].kind === 'grass') { if (!under(k)) soft(k); } else lay(k, Floor.Walk, SURFACE[S[k].surface ?? (S[k].kind === 'lane' ? 'cobble' : 'brick')]);
-  for (const k of of1('road')) for (const i of way.get(k)!) set(i, k, Floor.Road, Mat.Road);
+  for (const k of of1('road').filter(k => way.has(k))) for (const i of way.get(k)!) set(i, k, Floor.Road, Mat.Road);
   return { W, H, use, mat, of };
 }
 
@@ -235,8 +241,10 @@ export function buildPlan(plan: Plan): GameMap {
   for (const s of S) if (s.kind === 'road' && s.pts) c.net.path(s.oneway ? (s.loop ? 'ring' : 'oneway') : 'street', corners(s).map(([x, y]) => ({ x, y })), wideOf(s), { closed: !!s.loop });
   c.afterRoads();
   runs((x0, x1, y, i) => { if (F.use[i] !== Floor.Water && F.use[i] !== Floor.Road && F.use[i] !== Floor.Sea) c.walk({ x0, y0: y, x1, y1: y }, F.mat[i]); });
+  // (a street that only carries lanes keeps what it is paved with)
+  for (const s of S) if (s.kind === 'road' && s.bare) for (const i of roadCells(s, W, H)) if (F.use[i] !== Floor.Road) w.mat[w.idx(i % W, Math.floor(i / W), G - 1)] = F.mat[i];
   layGround(plan, G0, w, G);
-  for (const { part: { step: _, ...p } } of allParts(S)) w.addSolid({ ...p, z0: G + p.z0, z1: G + p.z1 });
+  for (const { of, part: { step: _, ...p } } of allParts(S)) w.addSolid({ ...p, z0: G + p.z0, z1: G + p.z1, ...(S[of].skinned && p.mat === Mat.Plain ? { skinned: true } : {}) });
   const all = { x0: 0, y0: 0, x1: W - 1, y1: H - 1, l0: 0, l1: LV - 1 };
   w.zones.push({ type: 'district', name: 'Old Bazaar', ...all }, { type: 'deco', name: 'manual', ...all, params: { kind: 'manual' } });
   if (plan.inland) w.zones.push({ type: 'deco', name: 'inland', ...all, params: { kind: 'inland' } });

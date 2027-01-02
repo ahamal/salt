@@ -9,7 +9,7 @@ import { faults, RIM, rooftops, SHEET, PITCH, type Kind } from '../src/map/rooft
 import { add, along, dir, far, floor, heights, len, lerp, middle, on, parcels, r64, rnd, short, sub, unit } from '../src/map/quarter';
 import { BAHAL, BAND, BIKES, CLUB, CLUBYARD, FIRES, GARDEN, HOTEL, KNOWN, MALL, MANSION, OTHERS, place, STAIRS, TABLES, TAXIS, TRADES, VENUES, WAITING, WINGS, type Thing, type Trade, type Venue, type Yard } from '../src/map/thamel';
 import { addTile } from '../src/map/tiles';
-import { Mat } from '../src/sim/world';
+import { lying, stand, type Place } from '../src/map/place';
 import { PT, Wp } from '../src/sim/data/weapons';
 import data from './thamel.land.json';
 
@@ -44,13 +44,12 @@ const trades = ((): (Trade | undefined)[] => { const out: (Trade | undefined)[] 
 /** Poles, one every few houses, close to the wall, now on one side and now on the other. */
 const poles = land.lines.filter(l => l.n !== 'Mandala').map((l, k) => { const all = l.p.slice(1).reduce((a, q, i) => a + len(sub(q, l.p[i])), 0), n = Math.max(1, Math.floor(all / 5.5)); return Array.from({ length: n }, (_, i): P | undefined => { const t = (i + 0.5) / n, a = along(l.p, t), b = along(l.p, Math.min(1, t + 0.01)), u = unit(sub(b, a)), s = k % 2 ? 1 : -1, v: P = [-u[1] * s, u[0] * s]; for (let o = l.w / 2 + 0.3; o > 0.5; o -= 0.05) { const q = add(a, v, o), ok = [[0, 0], [0.42, 0], [-0.42, 0], [0, 0.42], [0, -0.42]].every(([x, y]) => on(streets, [q[0] + x, q[1] + y])); if (ok && on(streets, add(q, v, 0.72))) return undefined; if (ok) return Math.abs(q[0] - 1) < 62 && Math.abs(q[1] + 10) < 37 && !land.lines.some(m => m !== l && far(q, m.p) < m.w / 2 - 0.3) ? q : undefined; } return undefined; }).filter((p): p is P => !!p); });
 
-const hw = 61, hh = 36, W = 136, H = 92, X = 67, Y = 56, S: PlanShape[] = []; let n = 0;
+const hw = 61, hh = 36, X = 0, Y = 0, S: PlanShape[] = []; let n = 0;
 const outline = (kind: PlanShape['kind'], where: string, pts: P[], more: Partial<PlanShape> = {}) => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y; S.push({ id: `t${++n}`, kind, in: where, x: x + X, y: y + Y, w, h, pts: pts.map(p => [(p[0] - x) / w, (p[1] - y) / h]), ...more }); };
 const block = (where: string, c: P, turn: number, a: number, b: number, high: number, colour: PlanShape['colour'] = 'wood', from?: number) => { const u = dir(turn), v: P = [-u[1], u[0]], q = (s: number, t: number) => add(add(c, u, s * a), v, t * b); outline('building', where, [q(-1, -1), q(1, -1), q(1, 1), q(-1, 1)], { high, colour, ...(from ? { from } : {}) }); };
-S.push({ id: 'green', kind: 'grass', x: 1, y: 1, w: W - 2, h: H - 2, layer: -1 });
-for (const p of merge(streets, join(land.houses.map(h => h.q)), join(land.sheds), join(land.yards), gullies, court, GREAT)) outline('square', 'Thamel', p.out, { surface: 'stone', layer: 1 });
-outline('grass', 'The garden', corners(GARDEN, -0.5), { layer: 3 });
-outline('road', 'Round the outside', Array.from({ length: 20 }, (_, i): P => { const d = dir(i * 18 + 9), e = (v: number) => Math.sign(v) * Math.abs(v) ** 0.55; return [1 + e(d[0]) * (hw + 2.9), -10 + e(d[1]) * (hh + 4)]; }), { lanes: 2, loop: true, name: 'Round the outside' });
+const GROUND = merge(streets, join(houses.map(h => h.q)), join(sheds.map(s => s.q)), join(land.houses.map(h => h.q)), join(land.sheds), join(land.yards), gullies, court, GREAT);
+for (const p of GROUND) outline('square', 'Thamel', p.out, { surface: 'stone', layer: 10, plain: true });
+outline('grass', 'The garden', corners(GARDEN, -0.5), { layer: 12 });
 /** Does a straight line from one place to another stay over the street all the way, clear of the houses? */
 const clear = (a: P, b: P, by = 0.16) => { const L = len(sub(b, a)), u = unit(sub(b, a)), v: P = [-u[1], u[0]]; for (let d = 0.1; d < L - 0.05; d += 0.15) for (const s of [-by, by]) if (!on(streets, add(add(a, u, d), v, s))) return false; return true; }, links = poles.map(l => l.map((p, i) => (l[i + 1] && len(sub(l[i + 1], p)) < 14 && clear(p, l[i + 1]) ? 1 : 0)));
 /** Where something can hang across a street, from wall to wall: each place's two ends, every so often along it, and none where the street is too wide for it. */
@@ -76,18 +75,19 @@ inner.forEach((l, i) => { start(`s${i}`, along(l.p, 0.3)); start(`e${i}`, along(
 // (the best of it lies in the courts and on the roofs, for whoever finds them)
 const roofAt = (i: number): P => middle(houses[i].q), spots = [lie(place(GARDEN, 3.6, 0.6), PT.Armor), lie(place(BAND, 0.9, -0.7), Wp.Rocket), lie(place(FIRES, 0, 0.5), Wp.Grenade), lie(place(BAHAL, 2.6, 0.4), PT.Health), lie(place(MALL, -1, 1), Wp.Rocket), lie(place(CLUBYARD, 0, 0.3), Wp.SMG), ...inner.filter(l => inside(along(l.p, 0.5))).map((l, i) => lie(along(l.p, 0.5), [Wp.Shotgun, PT.Health, Wp.SMG][i % 3])), ...land.lanes.filter(l => l.p.length > 2 && !/Center Mart/.test(l.n) && inside(along(l.p, 0.5))).slice(0, 8).map((l, i) => lie(along(l.p, 0.5), i % 2 ? PT.Health : Wp.SMG))]; void roofAt;
 
-export const thamel: Recipe = {
-  id: 'thamel', title: 'Thamel', status: 'workshop', players: [2, 8], about: 'Thamel from real pictures: narrow streets between tall houses, boards to the fourth floor, courts behind, and restaurants on the roofs.',
-  build: () => {
-    const wrong = faults(tops); if (wrong.length) throw new Error(`Thamel: ${wrong.join('; ')}`);
-    const map = buildPlan({ name: 'Thamel', size: [W, H], inland: true, shapes: S, spots }), w = map.world, G = w.ground;
-    for (const s of w.solids) if (s.mat === Mat.Plain) s.skinned = true;
+{ const wrong = faults(tops); if (wrong.length) throw new Error(`Thamel: ${wrong.join('; ')}`); }
+for (const s of S) if (s.kind === 'building') s.skinned = true;
+export const THAMEL: Place = {
+  id: 'thamel', ground: GROUND, shapes: S, spots,
+  draw: (map, X, Y) => {
+    const w = map.world, G = w.ground;
     // ---- the floor: asphalt in the streets, slabs of stone on Mandala Street, in the gullies and wherever else there is ground between the houses, small bricks in the courts
     const solid = merge(join(land.sheds), join(pits), GREAT), mandala = land.lines.filter(l => l.n === 'Mandala'), slab = common(streets, merge(...mandala.map(l => band(l.p, 1.5)), join(land.squares.filter(s => s.n === 'Mandala Chowk').map(s => s.q)))), road = cut(streets, slab);
     const garden = one(corners(GARDEN, -0.5)), built = join(land.houses.map(h => h.q)), back = cut(grow(grow(merge(built, join(land.yards), gullies, court), 0.3), -0.3), merge(streets, gullies, court)), paths = merge(slab, gullies, back);
     const lines = [...mandala, ...land.lanes].map(l => ({ p: l.p, w: l.w })), brick = [...[BAND, FIRES, BAHAL].map(y => ({ area: one(corners(y)), lie: y.turn })), { area: merge(cut(one(corners(GARDEN)), garden), one(corners(CLUBYARD))), lie: 2 }];
     const beds = floor({ houses: houses.map((h, i) => (street[i] === 'Mandala' ? h : { ...h, walls: [] })), streets: paths, solid, lines, brick, stone: [0.28, 0.46] }), mall = common(one(corners(MALL)), one(corners(MALL))), stones = paved([...beds, { area: cut(mall, join(WINGS.map(t => corners({ x: place(MALL, t.a, t.b)[0], y: place(MALL, t.a, t.b)[1], turn: MALL.turn, w: t.hw * 2, h: t.hh * 2 })))), lie: MALL.turn, deep: 0.5, long: 0.5, of: 0 }]), { by, at } = parcels(stones, beds, [hw + 10, hh + 22]);
-    const roads = new Map<string, object[]>(); for (let i = -6; i < 6; i++) for (let j = -5; j < 4; j++) for (const p of common(road, [{ out: [[i * 12, j * 12], [i * 12 + 12, j * 12], [i * 12 + 12, j * 12 + 12], [i * 12, j * 12 + 12]], holes: [] }])) { const k = `${i},${j}`; at([[i * 12 + 6, j * 12 + 6]]); roads.set(k, [...(roads.get(k) ?? []), short({ out: p.out, holes: p.holes }) as object]); }
+    const tips = land.lines.flatMap((l, i) => [l.p[0], l.p[l.p.length - 1]].filter(e => !land.lines.some((o, j) => j !== i && far(e, o.p) < 1.5)));
+    const roads = new Map<string, object[]>(); for (let i = -6; i < 6; i++) for (let j = -5; j < 4; j++) for (const p of common(road, [{ out: [[i * 12, j * 12], [i * 12 + 12, j * 12], [i * 12 + 12, j * 12 + 12], [i * 12, j * 12 + 12]], holes: [] }])) { const k = `${i},${j}`; at([[i * 12 + 6, j * 12 + 6]]); roads.set(k, [...(roads.get(k) ?? []), short({ out: p.out, holes: p.holes, ends: tips.filter(e => Math.abs(e[0] - i * 12 - 6) < 8 && Math.abs(e[1] - j * 12 - 6) < 8) }) as object]); }
     tops.forEach((t, i) => { const k = at(t.q), like = { seed: i, colour: eaves[i].colour }; k.walls.push(short({ walls: houses[i].walls, near: houses[i].walls.map(w => (w.on === 'street' ? nearWall(w) : [])), high: t.eave + (t.kind === 'flat' ? RIM : 0), floors: floorsOf(i), style: style(i), trade: trades[i], ...(street[i] ? { thick: TRADES[street[i]].thick } : {}), ...like }) as object); k.tops.push(short({ ...t, ...(venues.has(i) ? { venue: venues.get(i), ...(open.has(i) ? { mouth: stairs.find(s => s.i === i)!.mouth } : {}) } : {}), ...like }) as object); });
     sheds.forEach((s, i) => at(s.q).walls.push(short({ shed: s.q, walls: s.walls, high: shedHigh[i], floors: 0, style: 0, seed: i, colour: 8 }) as object));
     const tile = (x: number, y: number, r: number, p: object) => addTile(map, { kind: 'thamel', x: X, y: Y, z: G, p }, X + x, Y + y, r);
@@ -98,6 +98,15 @@ export const thamel: Recipe = {
     for (const [k, v] of by) { const [a, b] = k.split(',').map(Number); tile(a * 12 + 6, b * 12 + 6, 5, { ...v, ...(roads.has(k) ? { roads: roads.get(k) } : {}) }); }
     const roofs = [...by.values()].flatMap(v => v.tops as { venue?: Venue }[]).filter(r => r.venue);
     w.zones.push({ type: 'deco', name: 'thamel', x0: X - 8, y0: Y - 8, x1: X + 8, y1: Y + 8, l0: G, l1: G + 7, params: { kind: 'thamel', x: X, y: Y, lines: short(land.lines), roofs } } as never);
-    return map;
+  },
+};
+
+/** By itself: on grass, with a road round it. */
+export const thamel: Recipe = {
+  id: 'thamel', title: 'Thamel', status: 'workshop', players: [2, 8], about: 'Thamel from real pictures: narrow streets between tall houses, boards to the fourth floor, courts behind, and restaurants on the roofs.',
+  build: () => {
+    const W = 136, H = 92, X = 67, Y = 56, green: PlanShape = { id: 'green', kind: 'grass', x: 1, y: 1, w: W - 2, h: H - 2, layer: -1 }, e = (v: number) => Math.sign(v) * Math.abs(v) ** 0.55, way = Array.from({ length: 20 }, (_, i): P => { const d = dir(i * 18 + 9); return [1 + e(d[0]) * (hw + 2.9), -10 + e(d[1]) * (hh + 4)]; }), xs = way.map(p => p[0]), ys = way.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+    const round: PlanShape = { id: 'round', kind: 'road', in: 'Round the outside', x: x0 + X, y: y0 + Y, w, h, lanes: 2, loop: true, name: 'Round the outside', pts: way.map((p): P => [(p[0] - x0) / w, (p[1] - y0) / h]) };
+    const map = buildPlan({ name: 'Thamel', size: [W, H], inland: true, shapes: [green, round, ...stand(THAMEL, X, Y)], spots: lying(THAMEL, X, Y) }); THAMEL.draw(map, X, Y); return map;
   },
 };

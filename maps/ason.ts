@@ -10,7 +10,7 @@ import { ready, walls, within, type Side } from '../src/map/packed';
 import { faults, PITCH, RIM, rooftops, SHEET, type Kind } from '../src/map/rooftops';
 import { add, dir, FIRE, FISH, FRUIT, LAMPS, lerp, SQUARE, stalls, STONE, TEMPLES, TRADES, WAITING, type Stall, type Trade, type XY } from '../src/map/ason';
 import { addTile } from '../src/map/tiles';
-import { Mat } from '../src/sim/world';
+import { lying, stand, type Place } from '../src/map/place';
 import { PT, Wp } from '../src/sim/data/weapons';
 import data from './ason.land.json';
 import seen from './ason.roofs.json';
@@ -50,12 +50,11 @@ const beds: Bed[] = [
   { area: free, lie: 8, deep: 0.52, long: 0.95, of: 0 },
 ].filter(b => b.area.length), stones = paved(beds);
 
-const W = 96, H = 96, X = 48, Y = 48, S: PlanShape[] = []; let n = 0;
+const X = 0, Y = 0, S: PlanShape[] = []; let n = 0;
 const outline = (kind: PlanShape['kind'], where: string, pts: P[], more: Partial<PlanShape> = {}) => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y; S.push({ id: `a${++n}`, kind, in: where, x: x + X, y: y + Y, w, h, pts: pts.map(p => [(p[0] - x) / w, (p[1] - y) / h]), ...more }); };
 const box = (where: string, x: number, y: number, r: number, turn: number, more: Partial<PlanShape>) => S.push({ id: `a${++n}`, kind: 'building', in: where, x: x + X - r, y: y + Y - r, w: r * 2, h: r * 2, turn, ...more });
-S.push({ id: 'green', kind: 'grass', x: 1, y: 1, w: W - 2, h: H - 2, layer: -1 });
-for (const p of merge(join(land.streets.map(s => s.out)), join(land.houses.map(h => h.q)))) outline('square', 'Old town', p.out, { surface: 'stone', layer: 1 }); for (const s of land.squares) outline('square', 'Square', s, { surface: 'brick', layer: 2 });
-outline('road', 'Round the outside', Array.from({ length: 16 }, (_, i): P => { const d = dir(i * 22.5); return [d[0] * 43.4, d[1] * 43.4]; }), { lanes: 2, loop: true, name: 'Round the outside' });
+const GROUND = merge(join(houses.map(h => h.q)), join(land.streets.map(s => s.out)), join(land.houses.map(h => h.q)));
+for (const p of GROUND) outline('square', 'Old town', p.out, { surface: 'stone', layer: 10, plain: true }); for (const s of land.squares) outline('square', 'Square', s, { surface: 'brick', layer: 11 });
 for (const t of tops) { outline('building', 'Houses', t.q, { high: r64(t.eave + (t.kind === 'flat' ? RIM : 0)), colour: 'white', ...(t.kind === 'flat' ? {} : { roof: t.kind === 'tile' ? PITCH : SHEET, rises: t.kind === 'tile' ? [t.m, [-t.m[0], -t.m[1]]] : [t.m] }) }); if (t.room) { const { at, l, d } = t.room, u: XY = [t.m[1], -t.m[0]]; outline('building', 'Houses', [[-l, -d], [l, -d], [l, d], [-l, d]].map(([x, y]) => add(add(at, u, x), t.m, y)), { from: t.eave, high: t.eave + 0.9, colour: 'brick' }); } }
 for (const [k, t] of Object.entries(TEMPLES)) { box(k, t.x, t.y, t.foot, t.turn, { high: t.step, colour: 'stone' }); box(k, t.x, t.y, t.body, t.turn, { high: t.high, colour: 'brick' }); }
 box('The fish of Ason', FISH[0], FISH[1], STONE.half, 8, { high: STONE.high, colour: 'stone' });
@@ -72,16 +71,15 @@ const start = (id: string, p: XY) => S.push({ id, kind: 'start', x: X + p[0], y:
 land.lines.forEach((l, i) => start(`s${i}`, along(l, 0.62))); land.lanes.forEach((l, i) => start(`t${i}`, along(l, 0.5)));
 const lie = (p: XY, type: number) => ({ x: X + p[0], y: Y + p[1], type }), sq = land.squares[0], spots = [lie([0.4, 1.5], Wp.Rocket), lie(lerp(sq[0] as XY, sq[2] as XY, 0.5), PT.Armor), ...land.lanes.map((l, i) => lie(along(l, 0.32), [PT.Health, Wp.SMG, PT.Health, Wp.Shotgun, PT.Health, Wp.Shotgun, PT.Health, Wp.Grenade][i])), ...land.lines.map((l, i) => lie(along(l, 0.4), i % 2 ? Wp.SMG : Wp.Shotgun))];
 
-export const ason: Recipe = {
-  id: 'ason', title: 'Ason', status: 'workshop', players: [2, 8], about: 'Ason, designed: its real streets, the land between them packed with houses, gullies, three temples and a crowded market.',
-  build: () => {
-    const wrong = faults(tops); if (wrong.length) throw new Error(`Ason: ${wrong.join('; ')}`);
-    const map = buildPlan({ name: 'Ason', size: [W, H], inland: true, shapes: S, spots }), w = map.world, G = w.ground;
-    // (all of the plan's is drawn by render/ason.ts, in pieces of the map: each piece is told its own walls and roofs)
-    for (const s of w.solids) if (s.mat === Mat.Plain) s.skinned = true;
-    const tile = (x: number, y: number, r: number, p: object) => addTile(map, { kind: 'ason', x: X, y: Y, z: G, p }, X + x, Y + y, r), r3 = (v: number) => Math.round(v * 1000) / 1000, deep = (v: unknown): unknown => (Array.isArray(v) ? v.map(deep) : typeof v === 'number' ? r3(v) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : v);
+{ const wrong = faults(tops); if (wrong.length) throw new Error(`Ason: ${wrong.join('; ')}`); }
+// (all of the plan's is drawn by render/ason.ts, in pieces of the map: each piece is told its own walls and roofs)
+for (const s of S) if (s.kind === 'building') s.skinned = true;
+export const ASON: Place = {
+  id: 'ason', ground: GROUND, shapes: S, spots,
+  draw: (map, X, Y) => {
+    const tile = (x: number, y: number, r: number, p: object) => addTile(map, { kind: 'ason', x: X, y: Y, z: map.world.ground, p }, X + x, Y + y, r), r3 = (v: number) => Math.round(v * 1000) / 1000, deep = (v: unknown): unknown => (Array.isArray(v) ? v.map(deep) : typeof v === 'number' ? r3(v) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : v);
     tile(0, 0, 8, { square: true, stalls: deep(market) });
-    w.zones.push({ type: 'deco', name: 'ason', x0: X - 8, y0: Y - 8, x1: X + 8, y1: Y + 8, l0: G, l1: G + 5, params: { kind: 'ason', x: X, y: Y, stalls: deep(market), lines: deep(land.lines), sills: deep(sills) } } as never);
+    const w = map.world, G = w.ground; w.zones.push({ type: 'deco', name: 'ason', x0: X - 8, y0: Y - 8, x1: X + 8, y1: Y + 8, l0: G, l1: G + 5, params: { kind: 'ason', x: X, y: Y, stalls: deep(market), lines: deep(land.lines), sills: deep(sills) } } as never);
     const at = (q: P[]) => { const c = q.reduce((a, p): P => [a[0] + p[0] / q.length, a[1] + p[1] / q.length], [0, 0]); return `${Math.floor(c[0] / 12)},${Math.floor(c[1] / 12)}`; }, by = new Map<string, { walls: object[]; tops: object[]; stones: number[][]; bricks: object[] }>(), into = (k: string) => by.get(k) ?? (by.set(k, { walls: [], tops: [], stones: [], bricks: [] }), by.get(k)!);
     tops.forEach((t, i) => { const k = into(at(t.q)); k.walls.push(deep({ walls: houses[i].walls, high: t.eave + (t.kind === 'flat' ? RIM : 0), floors: floorsOf(i), seed: i, colour: eaves[i].colour, trade: trades[i], wood: WOODEN.has(i) }) as object); k.tops.push(deep({ ...t, seed: i, colour: eaves[i].colour }) as object); });
     // (a stone: what it is of and its own number in one, then its corners in hundredths of a block)
@@ -89,6 +87,14 @@ export const ason: Recipe = {
     // (brick: its ground, cut to the squares the map is drawn in, and the way it lies)
     for (const b of beds) if (b.of === 2) for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) for (const p of common(b.area, [{ out: [[i * 12, j * 12], [i * 12 + 12, j * 12], [i * 12 + 12, j * 12 + 12], [i * 12, j * 12 + 12]], holes: [] }])) into(`${i},${j}`).bricks.push(deep({ out: p.out, holes: p.holes, lie: b.lie, deep: b.deep, long: b.long }) as object);
     for (const [k, v] of by) { const [a, b] = k.split(',').map(Number); tile(a * 12 + 6, b * 12 + 6, 6, v); }
-    return map;
+  },
+};
+
+/** By itself: on grass, with a road round it. */
+export const ason: Recipe = {
+  id: 'ason', title: 'Ason', status: 'workshop', players: [2, 8], about: 'Ason, designed: its real streets, the land between them packed with houses, gullies, three temples and a crowded market.',
+  build: () => {
+    const W = 96, H = 96, X = 48, Y = 48, green: PlanShape = { id: 'green', kind: 'grass', x: 1, y: 1, w: W - 2, h: H - 2, layer: -1 }, round: PlanShape = { id: 'round', kind: 'road', in: 'Round the outside', x: X - 43.4, y: Y - 43.4, w: 86.8, h: 86.8, lanes: 2, loop: true, name: 'Round the outside', pts: Array.from({ length: 16 }, (_, i): P => { const d = dir(i * 22.5); return [(d[0] + 1) / 2, (d[1] + 1) / 2]; }) };
+    const map = buildPlan({ name: 'Ason', size: [W, H], inland: true, shapes: [green, round, ...stand(ASON, X, Y)], spots: lying(ASON, X, Y) }); ASON.draw(map, X, Y); return map;
   },
 };

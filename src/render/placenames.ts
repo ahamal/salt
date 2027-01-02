@@ -3,6 +3,7 @@
 import { KATHMANDU } from '../../maps/kathmandu.city';
 import { VALLEY } from '../../maps/valley.city';
 import { K4 } from '../../maps/k4.city';
+import AMARAVATI from '../../maps/amaravati.names.json';
 import type { CityPlan } from '../map/town';
 
 export interface PlaceNames { /** What to call this spot. */ at(x: number, y: number): string; /** What is written on the whole map, and where its middle is. */ written: { name: string; x: number; y: number }[] }
@@ -29,5 +30,10 @@ const namesOf = (city: CityPlan, places = WRITTEN): PlaceNames => {
     },
   };
 };
+/** Amaravati's own: each name with how far it carries. Of those that reach a spot, the one it is deepest in is said; past them all, the nearest. */
+const named = (d: typeof AMARAVATI, X: number, Y: number): PlaceNames => ({
+  written: d.labels.filter(l => 'big' in l && l.big).map(l => ({ name: l.n, x: l.x + X, y: l.y + Y })),
+  at: (x, y) => { let best = d.city, least = 1.6; for (const l of d.labels) { const k = Math.hypot(l.x + X - x, l.y + Y - y) / l.r; if (k < least) { least = k; best = l.n; } } return best; },
+});
 /** The names on this map. */
-export const placeNames = (map: string): PlaceNames => map === 'k3' || map === 'k4' ? namesOf(K4, WRITTEN3) : namesOf(map === 'valley' ? VALLEY : KATHMANDU);
+export const placeNames = (map: string): PlaceNames => map === 'amaravati' ? named(AMARAVATI, 385, 275) : map === 'k3' || map === 'k4' ? namesOf(K4, WRITTEN3) : namesOf(map === 'valley' ? VALLEY : KATHMANDU);

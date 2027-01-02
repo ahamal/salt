@@ -53,15 +53,21 @@ function shop(k: Ink, f: Fr, x: number, s: number, trade: Trade, z: number, i: n
   else if (trade === 'music') { for (let j = 0; j < 5; j++) { const c = [0x9a5a30, 0x7a4022, 0xb8763e][j % 3]; f.box(L(5, j), 1.02, 0.12, 0.13, 0.3, 0.1, c); f.box(L(5, j), 1.3, 0.12, 0.05, 0.34, 0.05, c); f.box(L(5, j), 1.46, 0.12, 0.13, 0.05, 0.05, 0x3a2418); } }
   else { f.box(x - w * 0.24, 0.92, 0.18, 0.34, 0.3, 0.26, 0xc0c6ca); f.box(x - w * 0.24, 1.1, 0.18, 0.38, 0.05, 0.3, 0x8a2f2a); for (let j = 0; j < 4; j++) f.b.prism(7, 0.1, 0.1, f.wx(x + w * 0.02 + j * 0.13, 0.28), 0.84, f.wz(x + w * 0.02 + j * 0.13, 0.28), 0xf4f0e4); f.p(x + w * 0.22, 1.2, w * 0.36, 0.42, 0x2a2e2a, 0.05); for (let j = 0; j < 3; j++) f.p(x + w * 0.22, 1.32 - j * 0.1, w * (0.28 - j * 0.05), 0.03, 0xe8e4d4, 0.056); }
 }
-/** What hangs out over the street from one house, floor above floor: tall boards with their letters one under another, and wide ones full of small print. `thick`: how many. */
-function hung(k: Ink, f: Fr, w: number, floors: number, z: number, trade: Trade, thick: number) {
-  for (let q = 0; q < Math.min(floors, 4); q++) { const y0 = 2.5 + q * 1.4, n = Math.max(1, Math.round(w / 1.15)), may = thick * [0.74, 0.66, 0.42, 0.24][q]; for (let i = 0; i < n; i++) {
-    if (rnd(z, q * 9 + i, 51) > may) continue; const a = Math.min(w - 0.14, Math.max(0.14, (w * (i + 0.5 + 0.5 * (rnd(z, q * 9 + i, 52) - 0.5))) / n)), s = z * 7 + q * 31 + i, r = rnd(z, q * 9 + i, 53), o = rnd(s, 2) < 0.55 ? trade : ALL[Math.floor(rnd(s, 3) * ALL.length)], l = TALL[o];
-    if (r < 0.36) upright(k, f, a, y0 + 0.35 + 0.3 * rnd(s, 4), l[s % l.length], s, 0.24 + 0.1 * rnd(s, 5)); else blade(k, f, a, y0 + 0.5 * rnd(s, 6), 0.62 + 0.7 * rnd(s, 7), r < 0.6 ? 0.95 : 0.4 + 0.3 * rnd(s, 8), s);
+/** What hangs out over the street from one house, floor above floor: tall boards with their letters one under another, and wide ones full of small print. `thick`: how many. None goes where another is, above the wall, through a balcony, or where a wire or a pole comes by (`near`). */
+function hung(k: Ink, f: Fr, w: number, H: number, h: Shown, trade: Trade, thick: number, near: number[][]) {
+  const { floors, seed: z } = h, put: number[][] = [];
+  /** Is there room for one from a0 to a1 along, y0 to y1 up, reaching `out`? */
+  const room = (a0: number, a1: number, y0: number, y1: number, out: number) => { if (a0 < 0.05 || a1 > w - 0.05 || y0 < 1.98 || y1 > H - 0.3) return false; for (let q = 0; q < floors; q++) if (balconyOn(h, w, H, q) && y1 > 2 + q * 1.4 && y0 < 2.72 + q * 1.4) return false; return !put.some(p => a0 < p[1] + 0.12 && a1 > p[0] - 0.12 && y0 < p[3] + 0.08 && y1 > p[2] - 0.08) && !near.some(([a, o, lo, hi]) => a > a0 - 0.5 && a < a1 + 0.5 && o < out + 0.35 && y1 > lo && y0 < hi); };
+  // (the flat ones between the windows first, then those that stick out)
+  for (let q = 0; q < Math.min(floors, 3); q++) if (rnd(z, q, 61) < thick * 0.6) { const W = Math.min(w * 0.7, 1.2 + 1.5 * rnd(z, q, 62)), a = W / 2 + 0.1 + (w - W - 0.2) * rnd(z, q, 63), y = 2.44 + q * 1.4, hh = 0.34 + 0.26 * rnd(z, q, 64); if (room(a - W / 2, a + W / 2, y - hh / 2, y + hh / 2, 0.6)) { panel(f, a, y, W, hh, z * 5 + q, 0.3); put.push([a - W / 2, a + W / 2, y - hh / 2, y + hh / 2]); } }
+  for (let q = 0; q < Math.min(floors, 4); q++) { const y0 = 2.5 + q * 1.4, n = Math.max(1, Math.round(w / 0.9)), may = Math.min(1, thick * [1, 0.9, 0.6, 0.34][q]); for (let i = 0; i < n; i++) {
+    if (rnd(z, q * 9 + i, 51) > may) continue; const a = Math.min(w - 0.16, Math.max(0.16, (w * (i + 0.5 + 0.4 * (rnd(z, q * 9 + i, 52) - 0.5))) / n)), s = z * 7 + q * 31 + i, kind = rnd(z, q * 9 + i, 53), o = rnd(s, 2) < 0.55 ? trade : ALL[Math.floor(rnd(s, 3) * ALL.length)], l = TALL[o];
+    if (kind < 0.36) { const S = 0.24 + 0.1 * rnd(s, 5), word = l[s % l.length], hh = word.length * S + 0.24, y = y0 + 0.35 + 0.3 * rnd(s, 4); if (!room(a - 0.08, a + 0.08, y - hh / 2, y + hh / 2, S + 0.5)) continue; upright(k, f, a, y, word, s, S); put.push([a - 0.08, a + 0.08, y - hh / 2, y + hh / 2]); }
+    else { const L = 0.62 + 0.7 * rnd(s, 7), hh = kind < 0.6 ? 0.95 : 0.4 + 0.3 * rnd(s, 8), y = y0 + 0.5 * rnd(s, 6); if (!room(a - 0.08, a + 0.08, y - hh / 2, y + hh / 2 + 0.36, L + 0.2)) continue; blade(k, f, a, y, L, hh, s); put.push([a - 0.08, a + 0.08, y - hh / 2, y + hh / 2 + 0.36]); }
   } }
-  // (and flat ones between the windows)
-  for (let q = 0; q < Math.min(floors, 3); q++) if (rnd(z, q, 61) < thick * 0.6) { const W = Math.min(w * 0.7, 1.2 + 1.5 * rnd(z, q, 62)); panel(f, W / 2 + 0.1 + (w - W - 0.2) * rnd(z, q, 63), 2.28 + q * 1.4 + 0.16, W, 0.34 + 0.26 * rnd(z, q, 64), z * 5 + q, 0.56); }
 }
+/** Has this floor a balcony on the street? */
+const balconyOn = (h: Shown, w: number, H: number, q: number) => Math.min(1.16, H - 0.1 - (2.16 + q * 1.4)) > 1 && w > 1.9 && (h.style === 1 ? true : h.style === 0 || h.style === 2 ? rnd(h.seed, q, 91) < 0.42 : false);
 /** One of the two houses everybody meets at, at Thamel Chowk: `6` the rounded one, yellow pillars between dark windows and a balcony right round each floor; `7` the orange mart, glass in red frames two floors high. */
 function corner(k: Ink, f: Fr, w: number, H: number, h: Shown) {
   const z = h.seed, G = 1.66, n = Math.max(1, Math.round(w / 1.7)), s = w / n;
@@ -74,9 +80,9 @@ function corner(k: Ink, f: Fr, w: number, H: number, h: Shown) {
   for (let q = 1; q < h.floors; q++) { const y = 3.55 + (q - 1) * 1.4; for (let i = 0; i < n; i++) { f.p(s * (i + 0.5), y + 0.6, s * 0.6, 0.8, 0xe8e2d4, 0.02); f.p(s * (i + 0.5), y + 0.6, s * 0.52, 0.7, GLASS[i % 3], 0.034); } } f.ledge(0, w, H - 0.2, H - 0.04, 0.2, 0x8e8a82);
 }
 /** A front on the street, w wide and H high: one shop, or on a long one several side by side, each with its own goods and board. */
-function front(k: Ink, f: Fr, w: number, H: number, h: Shown) {
+function front(k: Ink, f: Fr, w: number, H: number, h: Shown, near: number[][] = []) {
   const { floors, style, seed: z } = h, main = h.trade ?? 'shut', c = PAINT[h.colour], t = TRIM[h.colour], G = 1.66, thick = h.thick ?? 0.3; if (style > 5) { corner(k, f, w, H, h); return; }
-  if (style === 4) { oldFront(k, f, w, H, floors, c, z, ({ jackets: 'wool', shawls: 'cloth', bowls: 'brass', packs: 'cloth', thangka: 'ritual', felt: 'topi', shirts: 'cloth', books: 'books', cafe: 'sweets', momo: 'sweets', bakery: 'sweets', music: 'brass', money: 'books', hotel: 'cloth', shut: 'beads' } as const)[main], z % 3 === 0); hung(k, f, w, floors, z, main, thick * 0.7); return; }
+  if (style === 4) { oldFront(k, f, w, H, floors, c, z, ({ jackets: 'wool', shawls: 'cloth', bowls: 'brass', packs: 'cloth', thangka: 'ritual', felt: 'topi', shirts: 'cloth', books: 'books', cafe: 'sweets', momo: 'sweets', bakery: 'sweets', music: 'brass', money: 'books', hotel: 'cloth', shut: 'beads' } as const)[main], z % 3 === 0); hung(k, f, w, H, h, main, thick * 0.7, near); return; }
   const isBrick = style === 2 || style === 5; if (isBrick) bricks(f, 0, w, G, H, c, 5 + z); else f.q(0, G, w, H, 0, c); f.q(0, 0, w, G, 0, 0x4a4038);
   const shops = Math.max(1, Math.round(w / 3.2)), W = w / shops, post = style === 5 ? 0x4a2c20 : isBrick ? t : c; for (let q = 0; q < shops; q++) {
     const x0 = W * q, trade = q ? ALL[Math.floor(rnd(z, q, 31) * ALL.length)] : main, n = Math.max(1, Math.round(W / 2)), s = W / n, A = AWNING[trade], names = NAMES[trade]; for (let i = 0; i < n; i++) shop(k, f, x0 + s * (i + 0.5), s, trade, z + q * 5, i); for (let i = 0; i <= n; i++) f.box(Math.min(w - 0.09, Math.max(0.09, x0 + s * i)), G / 2, 0.06 + 0.004 * q, 0.18, G, 0.16, post, 0.9);
@@ -85,7 +91,7 @@ function front(k: Ink, f: Fr, w: number, H: number, h: Shown) {
     if (rnd(z, q, 72) < 0.5) for (let j = 0; j < 2; j++) f.box(x0 + W / 2, 0.05 + j * 0.08, 0.2 - j * 0.07, W * 0.96, 0.1 + j * 0.02, 0.38 - j * 0.14, 0x9c978c);
     if (A && W > 1.6) for (let i = 0, m = Math.max(3, Math.round(W / 0.42)); i < m; i++) { const a = x0 + 0.1 + ((W - 0.2) * i) / m, b = x0 + 0.1 + ((W - 0.2) * (i + 1)) / m, C = A[i % 2], y = G - 0.06; f.g([a, y - 0.24, 0.72], [b, y - 0.24, 0.72], [b, y, 0.1], [a, y, 0.1], C); f.g([b, y - 0.25, 0.72], [a, y - 0.25, 0.72], [a, y - 0.01, 0.1], [b, y - 0.01, 0.1], C, 0.62); f.q(a, y - 0.35, b, y - 0.24, 0.72, C, 0.86); }
   }
-  storeys(k, f, w, H, h, true); hung(k, f, w, floors, z, main, thick);
+  storeys(k, f, w, H, h, true); hung(k, f, w, H, h, main, thick, near);
   // (pipes and cables down the wall)
   for (let i = 0; i < 2; i++) { const a = i ? w - 0.16 : 0.2; if (rnd(z, i, 81) < 0.5) f.box(a, (G + H) / 2 + 0.1, 0.05, 0.05, H - G - 0.4, 0.05, [0x2a2a2c, 0x8f8d86][i]); }
 }
@@ -94,7 +100,7 @@ const ALL: Trade[] = ['jackets', 'shawls', 'bowls', 'packs', 'thangka', 'felt', 
 function storeys(k: Ink, f: Fr, w: number, H: number, h: Shown, shown: boolean) {
   const { floors, style, seed: z } = h, t = TRIM[h.colour], G = 1.66, n = Math.max(1, Math.round(w / (style === 5 ? 1.35 : 1.75))), s = w / n, g = GLASS[z % 3];
   for (let q = 0; q < floors; q++) {
-    const y0 = G + 0.5 + q * 1.4, top = Math.min(1.16, H - 0.1 - y0), balcony = shown && top > 1 && w > 1.9 && (style === 1 ? true : style === 0 || style === 2 ? rnd(z, q, 91) < 0.42 : false);
+    const y0 = G + 0.5 + q * 1.4, top = Math.min(1.16, H - 0.1 - y0), balcony = shown && balconyOn(h, w, H, q);
     if (style === 3) { f.box(w / 2, y0 + 0.6, 0.05, w * 0.94, 1.02, 0.06, 0x4f7f96); f.p(w / 2, y0 + 0.84, w * 0.94, 0.34, 0x7fb0c4, 0.084); const m = Math.max(2, Math.round(w / 0.7)); for (let i = 0; i <= m; i++) f.box(w * 0.03 + (w * 0.94 * i) / m, y0 + 0.6, 0.07, 0.05, 1.04, 0.06, 0xd4d8d8); f.box(w / 2, y0 + 0.04, 0.08, w, 0.14, 0.14, 0xa9adb0); continue; }
     if (style === 5) { // new brick made in the old way: windows of dark wood with lattice, a carved course of brick under each
       f.ledge(0, w, y0 - 0.1, y0, 0.14, 0xc07a5c); for (let i = 0; i < Math.round(w / 0.24); i++) f.p(0.12 + i * 0.24, y0 - 0.16, 0.12, 0.1, 0x7f3f30, 0.05);
@@ -114,7 +120,7 @@ function storeys(k: Ink, f: Fr, w: number, H: number, h: Shown, shown: boolean) 
   // (along the top, a line of its second colour)
   if (style !== 5) f.ledge(0, w, H - 0.16, H - 0.05, 0.12, t);
 }
-interface Shown { walls: Wall[]; high: number; floors: number; seed: number; colour: number; style: number; trade?: Trade; thick?: number; shed?: XY[] }
+interface Shown { walls: Wall[]; high: number; floors: number; seed: number; colour: number; style: number; trade?: Trade; thick?: number; near?: number[][][]; shed?: XY[] }
 const rank = (w: Wall) => ({ street: 300, square: 200, gully: 100, back: 0 })[w.on] + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 /** The walls of one house that can be seen: a shop on a street, a door and windows elsewhere. */
 function walls(k: Ink, h: Shown) {
@@ -123,7 +129,7 @@ function walls(k: Ink, h: Shown) {
   for (const w of h.walls) for (const [x, y] of [w.a, w.b]) k.b.box(0.045, H - 0.12, 0.045, x * U, (H - 0.12) / 2, y * U, c, { ry: 0.4, tone: 0.92 });
   h.walls.forEach((w, i) => {
     const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * U, ux = ((w.a[0] - w.b[0]) * U) / L, uz = ((w.a[1] - w.b[1]) * U) / L, f = new Fr(k.b, k.lit, w.b[0] * U, 0, w.b[1] * U, ux, uz, -uz, ux);
-    if (w.on === 'street' && (L > 1.25 || h.style === 6) && !h.shed) { front(k, f, L, H, h); return; }
+    if (w.on === 'street' && (L > 1.25 || h.style === 6) && !h.shed) { front(k, f, L, H, h, h.near?.[i]); return; }
     // (behind, most of them are bare brick, or cement streaked by the rain)
     const plain = w.on === 'back' && bare; if (h.shed) bricks(f, 0, L, 0, H, PAINT[9], h.seed + i); else if (h.style === 2 || h.style > 3 || (plain && h.seed % 2)) bricks(f, 0, L, 0, H, plain ? PAINT[9 + (h.seed % 2)] : c, h.seed + i); else f.q(0, 0, L, H, 0, plain ? 0xa39e94 : c);
     if (h.shed) { f.ledge(0, L, H - 0.1, H, 0.06, 0xbdb4a4); return; } if (L < 0.9) return; if (plain && h.seed % 2 === 0) for (let j = 0; j < L / 0.9; j++) f.q(j * 0.9 + 0.5 * rnd(h.seed, j), H - 0.4 - 1.8 * rnd(h.seed, j, 2), j * 0.9 + 0.5 * rnd(h.seed, j) + 0.16, H - 0.1, 0.008, 0x7f7b73);
@@ -137,18 +143,15 @@ const DECK = [0x9b978e, 0xa7a298, 0x8f8c85, 0xb0a99c, 0x9c7a6a, 0xa09c92, 0x9591
 export type Roof = Top & { seed: number; colour: number; venue?: Venue; mouth?: XY };
 /** Is this place on the roof, with room about it, and clear of the stair room? */
 export const onRoof = (r: Roof, m: number) => { const f = r.floor!, within = (x: number, y: number) => { let h = false; for (let i = 0, j = f.length - 1; i < f.length; j = i++) if (f[i][1] > y !== f[j][1] > y && x < ((f[j][0] - f[i][0]) * (y - f[i][1])) / (f[j][1] - f[i][1]) + f[i][0]) h = !h; return h; }; return (x: number, y: number) => within(x, y) && [[m, 0], [-m, 0], [0, m], [0, -m], [m * 0.7, m * 0.7], [-m * 0.7, m * 0.7], [m * 0.7, -m * 0.7], [-m * 0.7, -m * 0.7]].every(([a, b]) => within(x + a, y + b)) && !(r.room && Math.hypot(x - r.room.at[0], y - r.room.at[1]) < 0.7 + m * 0.7) && !(r.tank && Math.hypot(x - r.tank.at[0], y - r.tank.at[1]) < 0.3 + m * 0.7) && !(r.mouth && Math.hypot(x - r.mouth[0], y - r.mouth[1]) < 0.9 + m); };
-/** What is on an ordinary roof: on most nothing but stains; on some a black tank up on a frame, a sheet of tin over one end, washing, a water heater, a few pots, a string of faded flags, or the pillars of a floor that was never built. */
+/** What is on an ordinary roof: on most nothing; on some a black tank up on a frame, washing, a water heater, a few pots, or the pillars of a floor that was never built. */
 function kept(k: Ink, r: Roof) {
   const f = r.floor!, y = r.eave * U, z = r.seed, t = Math.atan2(-r.m[0], r.m[1]), u: XY = [Math.cos(t), Math.sin(t)], xs = f.map(p => p[0]), ys = f.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), used: XY[] = [], pick = rnd(z, 1, 9);
   const find = (m: number, n: number): XY | undefined => { const ok = onRoof(r, m); for (let i = 0; i < 24; i++) { const p: XY = [x0 + (x1 - x0) * rnd(z, i, n), y0 + (y1 - y0) * rnd(z, i, n + 50)]; if (ok(p[0], p[1]) && used.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > m + 0.6)) { used.push(p); return p; } } return undefined; };
-  for (let i = 0; i < 4; i++) { const p = find(0.5, 20 + i); used.pop(); if (p) { const s = 0.3 + 0.4 * rnd(z, i, 7), h = y - 0.022 + i * 0.006; k.b.quad((p[0] - s / 2) * U, h, (p[1] - s / 2) * U, (p[0] - s * 0.4) * U, h, (p[1] + s / 2) * U, (p[0] + s / 2) * U, h, (p[1] + s * 0.4) * U, (p[0] + s * 0.3) * U, h, (p[1] - s / 2) * U, i % 2 ? 0x8f8b82 : 0xa9a499); } }
   if (!r.tank && rnd(z, 2, 9) < 0.45) { const p = find(0.4, 1); if (p) { const X = p[0] * U, Z = p[1] * U; for (const a of [-1, 1]) for (const b of [-1, 1]) k.b.box(0.06, 1.1, 0.06, X + a * 0.34, y + 0.55, Z + b * 0.34, 0x8f9498); k.b.box(0.86, 0.06, 0.86, X, y + 1.1, Z, 0x8f9498).prism(10, 0.74, 0.8, X, y + 1.52, Z, z % 5 ? 0x25282b : 0xd8dce0).prism(10, 0.34, 0.12, X, y + 1.97, Z, 0x33373b); } }
   if (pick < 0.1) { const p = find(0.95, 1); if (p) { const [X, Z] = [p[0] * U, p[1] * U], L = 1.35; for (const e of [-1, 1]) k.b.box(0.06, 1.3, 0.06, X + u[0] * e * L, y + 0.65, Z + u[1] * e * L, 0x6a5a48); k.b.box(L * 2, 0.02, 0.02, X, y + 1.26, Z, 0xd8d4c8, { ry: -t }); for (let i = 0; i < 6; i++) { const a = -L + 0.28 + i * 0.43, h = 0.42 + 0.34 * rnd(z, i, 3); k.b.box(0.36, h, 0.025, X + u[0] * a, y + 1.25 - h / 2, Z + u[1] * a, [0xc8403a, 0xe9e2d0, 0x3f6fa8, 0xe0a83c, 0x7a3f7a, 0x4f8f6a, 0xe8a0a8][(z + i * 3) % 7], { ry: -t }); } } }
   else if (pick < 0.16) { const p = find(0.6, 2); if (p) { const X = p[0] * U, Z = p[1] * U; k.b.box(1.2, 0.05, 0.9, X, y + 0.42, Z, 0x24406a, { rx: 0.5 }).box(1.26, 0.03, 0.96, X, y + 0.39, Z, 0xc8ccd0, { rx: 0.5 }).box(1.3, 0.28, 0.3, X, y + 0.78, Z - 0.5, 0xdfe3e6); for (const e of [-1, 1]) k.b.box(0.05, 0.66, 0.05, X + e * 0.55, y + 0.33, Z - 0.46, 0x8a9096).box(0.05, 0.2, 0.05, X + e * 0.55, y + 0.1, Z + 0.4, 0x8a9096); } }
   else if (pick < 0.25) { const a = f[z % f.length], b = f[(z + 1) % f.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.min(6, Math.floor(L / 0.34)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; for (let i = 1; i < n; i++) { const s = i / n, X = a[0] + (b[0] - a[0]) * s, Y = a[1] + (b[1] - a[1]) * s, d = Math.hypot(cx - X, cy - Y) || 1, P = (X + ((cx - X) / d) * 0.17) * U, Q = (Y + ((cy - Y) / d) * 0.17) * U; k.b.prism(7, 0.24, 0.24, P, y + 0.12, Q, 0xa8553c, { tx: 1.25, tz: 1.25 }).lump(0.34, 0.36, P, y + 0.38, Q, PLANT[(i + z) % 3]); } }
-  else if (pick < 0.37) { const p = find(0.85, 6); if (p) { const X = p[0] * U, Z = p[1] * U, c = TIN[z % TIN.length]; for (const a of [-1, 1]) for (const b of [-1, 1]) k.b.box(0.07, 1.3, 0.07, X + u[0] * a * 1.1 - u[1] * b * 0.85, y + 0.65, Z + u[1] * a * 1.1 + u[0] * b * 0.85, 0x6f6a62); for (let i = 0; i < 6; i++) k.b.box(0.46, 0.05, 2.1, X + u[0] * (i - 2.5) * 0.45, y + 1.34, Z + u[1] * (i - 2.5) * 0.45, c, { ry: -t, rx: 0.14, tone: i % 2 ? 0.94 : 1.03 }); } }
-  else if (pick < 0.42) { const a = f[0], b = f[f.length >> 1]; for (let i = 1; i < 9; i++) k.b.box(0.24, 0.2, 0.02, (a[0] + ((b[0] - a[0]) * i) / 9) * U, y + 1.2 - 0.3 * 4 * (i / 9) * (1 - i / 9), (a[1] + ((b[1] - a[1]) * i) / 9) * U, [0x8fa6c4, 0xe4dfd2, 0xc98a80, 0x93b09a, 0xdcc98a][i % 5], { ry: -Math.atan2(b[1] - a[1], b[0] - a[0]) }); }
-  else if (pick < 0.52) f.forEach((p, i) => { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, d = Math.hypot(cx - p[0], cy - p[1]) || 1, X = (p[0] + ((cx - p[0]) / d) * 0.2) * U, Z = (p[1] + ((cy - p[1]) / d) * 0.2) * U; k.b.box(0.32, 1, 0.32, X, y + 0.5, Z, 0xb3aea2, { ry: -t }); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.b.box(0.035, 0.6 + 0.1 * (i % 3), 0.035, X + a * 0.1, y + 1.25, Z + b * 0.1, 0x7a4a34); });
+  else if (pick < 0.35) f.forEach((p, i) => { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, d = Math.hypot(cx - p[0], cy - p[1]) || 1, X = (p[0] + ((cx - p[0]) / d) * 0.2) * U, Z = (p[1] + ((cy - p[1]) / d) * 0.2) * U; k.b.box(0.32, 1, 0.32, X, y + 0.5, Z, 0xb3aea2, { ry: -t }); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.b.box(0.035, 0.6 + 0.1 * (i % 3), 0.035, X + a * 0.1, y + 1.25, Z + b * 0.1, 0x7a4a34); });
 }
 /** A piece of road: asphalt, mended many times over, with the lids of its drains. */
 function roadway(k: Ink, g: { out: XY[]; holes: XY[][] }) {

@@ -41,7 +41,7 @@ export enum Mat {
   Plain,
 }
 /** The colours of a plain shape: each one's tint, and the colour itself. */
-export const PLAIN = { house: [0, 0xb9a88f], brick: [1, 0xa8654c], white: [2, 0xe6e0d2], wood: [3, 0x7b5a3e], stone: [4, 0x9b9a94], roof: [5, 0x84452f], gold: [6, 0xe0b23c], grey: [7, 0x8d949c], green: [8, 0x5c8a4a], purple: [9, 0x8f3f86], glass: [10, 0x6fb3c4] } as const;
+export const PLAIN = { house: [0, 0xb9a88f], brick: [1, 0xa8654c], white: [2, 0xe6e0d2], wood: [3, 0x7b5a3e], stone: [4, 0x9b9a94], roof: [5, 0x84452f], gold: [6, 0xe0b23c], grey: [7, 0x8d949c], green: [8, 0x5c8a4a], purple: [9, 0x8f3f86], glass: [10, 0x6fb3c4], lawn: [11, 0x6f8f52] } as const;
 
 /** Tyre grip multiplier by surface. */
 const GRIP: number[] = [];

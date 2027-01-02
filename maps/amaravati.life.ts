@@ -4,14 +4,14 @@ import { within } from '../src/map/packed';
 import { len, rnd, sub, unit } from '../src/map/quarter';
 import { outline } from '../src/map/infill';
 import type { P } from '../src/map/outline';
+import type { Plant, Tree } from '../src/render/green';
 import { PT, Wp } from '../src/sim/data/weapons';
 
 /** What is in the way already: boxes of landmarks, and whether a spot is water or road. */
 export interface Lie { boxes: [number, number, number, number][]; barred(p: P): boolean; hill(p: P): number }
 type Box = [number, number, number, number];
-const tree = (id: string, p: P, from = 0): PlanShape => ({ id, kind: 'tree', x: Math.round(p[0] * 64) / 64, y: Math.round(p[1] * 64) / 64, w: 0, h: 0, ...(from ? { from } : {}) });
 /** Woods and gardens: how far apart the trees stand, and what share of them is there. The smaller boxes after are kept clear. */
-const WOODS: [string, Box, number, number, Box[]?][] = [
+const WOODS: [string, Box, number, number, Box[]?, Plant[]?][] = [
   ['Ratna Park', [47, 18, 78, 52], 4.6, 0.75], ['Khula Manch', [34, 46, 82, 73], 5, 0.55, [[46, 52, 76, 68]]], ['Kaiser Mahal', [20, -190, 57, -146], 4.6, 0.6, [[26, -156, 50, -146]]], ['Bahadur Bhawan', [2, -112, 47, -70], 5, 0.5, [[20, -98, 40, -80]]],
   ['Narayanhiti', [74, -196, 162, -127], 5.4, 0.62, [[70, -158, 128, -126]]], ['Singha Durbar', [162, 73, 222, 151], 5.6, 0.5, [[160, 98, 190, 126]]], ['Yak & Yeti', [111, -101, 137, -83], 4.6, 0.6], ['Nag Pokhari', [172, -120, 192, -104], 4, 0.6], ['Kamal Pokhari', [172, -62, 198, -44], 4, 0.6],
   ['Pashupati east', [305, -83, 336, -15], 3.7, 0.9], ['Pashupati west', [262, -30, 292, -15], 4.4, 0.5], ['Zoo', [-16, 370, 28, 406], 4.6, 0.75], ['University', [-305, 316, -247, 360], 6, 0.5], ['Balaju', [-178, -291, -147, -267], 4, 0.75], ['Soaltee', [-310, 138, -282, 158], 4.6, 0.6], ['Museum', [-308, -31, -284, -13], 4.6, 0.6],
@@ -19,17 +19,20 @@ const WOODS: [string, Box, number, number, Box[]?][] = [
   ['Tripureshwor bank', [90, 226, 220, 240], 6, 0.5], ['Garden of Dreams', [35, -143, 58, -128], 5, 0.5],
 ];
 /** Rows of trees, by their two ends. */
-const ROWS: [P, P, number][] = [
+const ROWS: [P, P, number, Plant[]?][] = [
   [[36, 76], [30, 117], 4], [[79, 76], [79, 117], 4], [[38, 75.5], [78, 75.5], 4.4], [[49, -27], [88, -33], 4.2], [[49.4, -22], [49.4, -12], 4.2], [[49.2, -2], [47.4, 10], 4.2], [[84, -28], [83.4, 24], 4.2], [[50, 11.5], [74, 26], 4.4],
+  // (Durbar Marg's jacarandas, on both its pavements)
+  [[91.3, -42], [95.1, -118], 5.5, ['bloom']], [[97.1, -42], [100.9, -118], 5.5, ['bloom']],
   [[164, 106.5], [187, 106.5], 3.4], [[164, 117.5], [187, 117.5], 3.4], [[88, -130], [88, -148], 3.6], [[108, -130], [108, -148], 3.6], [[149, 183], [167, 184], 4], [[149, 204], [167, 204], 4],
 ];
 const clear = (l: Lie, p: P, by: number) => !l.barred(p) && !l.boxes.some(b => p[0] > b[0] - by && p[0] < b[2] + by && p[1] > b[1] - by && p[1] < b[3] + by);
-export function trees(l: Lie, foot: P[], hillBoxes: Box[]): PlanShape[] {
-  const S: PlanShape[] = []; let n = 0;
-  for (const [, [x0, y0, x1, y1], d, share, keep] of WOODS) for (let y = y0; y <= y1; y += d) for (let x = x0; x <= x1; x += d) { n++; const p: P = [x + (rnd(n, 1) - 0.3) * d * 0.7, y + (rnd(n, 2) - 0.3) * d * 0.7]; if (rnd(n, 3) > share || p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || keep?.some(k => p[0] > k[0] && p[0] < k[2] && p[1] > k[1] && p[1] < k[3]) || !clear(l, p, 1)) continue; S.push(tree(`w${n}`, p)); }
-  for (const [a, b, d] of ROWS) { const L = len(sub(b, a)), k = Math.max(1, Math.round(L / d)); for (let i = 0; i <= k; i++) { n++; const p: P = [a[0] + ((b[0] - a[0]) * i) / k, a[1] + ((b[1] - a[1]) * i) / k]; if (clear(l, p, 0.8)) S.push(tree(`w${n}`, p)); } }
+const COMMON: Plant[] = ['round', 'round', 'round', 'pine', 'bush', 'round', 'bush'], HILL: Plant[] = ['pine', 'round', 'pine', 'round', 'bush'];
+export function trees(l: Lie, foot: P[], hillBoxes: Box[]): Tree[] {
+  const S: Tree[] = [], put = (p: P, of: Plant[], size: number, up = 0) => S.push({ x: p[0], y: p[1], kind: of[Math.floor(rnd(n, 11) * of.length)], size: size * (0.85 + 0.5 * rnd(n, 12)), ...(up ? { up } : {}) }); let n = 0;
+  for (const [, [x0, y0, x1, y1], d, share, keep, of] of WOODS) for (let y = y0; y <= y1; y += d) for (let x = x0; x <= x1; x += d) { n++; const p: P = [x + (rnd(n, 1) - 0.3) * d * 0.7, y + (rnd(n, 2) - 0.3) * d * 0.7]; if (rnd(n, 3) > share || p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || keep?.some(k => p[0] > k[0] && p[0] < k[2] && p[1] > k[1] && p[1] < k[3]) || !clear(l, p, 1)) continue; put(p, of ?? COMMON, 1.25); }
+  for (const [a, b, d, of] of ROWS) { const L = len(sub(b, a)), k = Math.max(1, Math.round(L / d)); for (let i = 0; i <= k; i++) { n++; const p: P = [a[0] + ((b[0] - a[0]) * i) / k, a[1] + ((b[1] - a[1]) * i) / k]; if (of?.[0] === 'bloom' || clear(l, p, 0.8)) put(p, of ?? ['round'], 1.25); } }
   // (the hill: thick on its slopes, open along the stair and round the stupa)
-  const xs = foot.map(p => p[0]), ys = foot.map(p => p[1]); for (let y = Math.min(...ys); y < Math.max(...ys); y += 3.5) for (let x = Math.min(...xs); x < Math.max(...xs); x += 3.5) { n++; const p: P = [x + rnd(n, 1) * 2, y + rnd(n, 2) * 2]; if (!within(foot, p) || rnd(n, 3) > 0.86 || hillBoxes.some(b => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]) || l.barred(p)) continue; const h = l.hill(p); if (h < 0.6) continue; S.push(tree(`w${n}`, p, Math.round((h - 0.1) * 64) / 64)); }
+  const xs = foot.map(p => p[0]), ys = foot.map(p => p[1]); for (let y = Math.min(...ys); y < Math.max(...ys); y += 3.5) for (let x = Math.min(...xs); x < Math.max(...xs); x += 3.5) { n++; const p: P = [x + rnd(n, 1) * 2, y + rnd(n, 2) * 2]; if (!within(foot, p) || rnd(n, 3) > 0.86 || hillBoxes.some(b => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]) || l.barred(p)) continue; const h = l.hill(p); if (h < 0.6) continue; put(p, HILL, 1.35, Math.round((h - 0.1) * 64) / 64); }
   return S;
 }
 /** What is parked: how many, from where, which way the row goes and how far apart, which way each faces, and what it is. */

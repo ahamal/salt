@@ -35,7 +35,7 @@ put('Garden of Dreams', 'kaisermahal', [1.5, 5], [46.6, -135.2], ['The lily pond
 put('Kaiser Mahal', 'kaisermahal', [-11.7, -12.3], [38, -168], ['Kaiser Mahal'], { tris: 16000 });
 
 // ---------------------------------------------------------------- 3. Rani Pokhari and the parks
-put('Rani Pokhari', 'ranipokhari', [-11.1, -37], [66.7, -7], ['The island', 'Balgopaleshwar', 'The causeway'], { grow: 0.94, tris: 14000 });
+put('Rani Pokhari', 'ranipokhari', [-11.1, -37], [67.5, -7], ['The island', 'Balgopaleshwar'], { grow: 1.1, tris: 12000 }); put('The causeway', 'ranipokhari', [-13.8, -37], [64.6, -7], ['The causeway'], { grow: 0.72, tris: 2000 });
 put('Ghantaghar', 'ranipokhari', [29.8, -29], [102, -8], ['Ghantaghar'], { grow: 1.3, tris: 4000 }); put('Trichandra College', 'ranipokhari', [35.6, -24.1], [114, -6], ['Trichandra College'], { tris: 9000 }); put('Durbar High School', 'ranipokhari', [-47.6, -35.4], [39, -8], ['Durbar High School'], { tris: 9000, grow: 0.9 });
 put('Jame Masjid', 'ranipokhari', [31.5, -7.6], [104, 29], ['Nepali Jame Masjid'], { tris: 9000, grow: 0.9 }); put('Kashmiri Takiya', 'ranipokhari', [44, -72.6], [102, -28], ['Kashmiri Takiya', 'Slender minarets'], { tris: 9000 });
 put('Khula Manch', 'tundikhel', [-26.6, -150.6], [62, 50], ['The open stage'], { grow: 1.3, tris: 1000 }); put('The soldiers’ stand', 'tundikhel', [-33.5, -48.6], [74, 112], ['The soldiers’ stand 1'], { tris: 4500 });

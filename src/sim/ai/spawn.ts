@@ -206,7 +206,7 @@ export function spawnStaff(sim: Sim, initial: boolean) {
 export function caps(sim: Sim): [number, number] {
   const n = Math.max(1, Math.min(7, sim.players.length));
   // never more than one car per 45 blocks of lane, so a small map is not gridlocked by a full lobby
-  return [Math.min([16, 16, 28, 38, 46, 52, 58, 62][n], Math.floor(sim.map.lanes.totalLen / 45)), 14 + n * 11];
+  return [Math.min([16, 16, 28, 38, 46, 52, 58, 62][n], Math.floor(sim.map.lanes.totalLen / 45)), vast(sim.map) ? 24 + n * 16 : 14 + n * 11]; // (a large map has more streets round a player to spread them over)
 }
 
 export function aiInit(sim: Sim) {

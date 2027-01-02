@@ -548,7 +548,7 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
     for (const s of solidsOf.get(pt) ?? []) {
       yield;
       // (a tree's trunk: the tree is drawn where it stands, not the post that stops you)
-      if (s.mat === Mat.Tree) { trees.push({ x: s.px.reduce((a, b) => a + b, 0) / s.px.length, y: s.py.reduce((a, b) => a + b, 0) / s.py.length, z: s.z0 }); continue; }
+      if (s.mat === Mat.Tree && !s.skinned) { trees.push({ x: s.px.reduce((a, b) => a + b, 0) / s.px.length, y: s.py.reduce((a, b) => a + b, 0) / s.py.length, z: s.z0 }); continue; }
       if (s.skinned) continue; // (render/houses.ts)
       const n = s.px.length, sideC = matColor(s.mat, s.tint, false);
       const up = s.z1 - G;

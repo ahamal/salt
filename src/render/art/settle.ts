@@ -89,7 +89,8 @@ function* settling(pos: Nums, col: Nums, pieces: ArrayLike<number>, gap = GAP): 
           for (let x = u0; x <= u1; x++) for (let y = w0; y <= w1; y++) { const k = x * 8192 + y, c = cells.get(k); if (c) c.push(t); else cells.set(k, [t]); }
         }
         done += g.length; if (done > 400) { done = 0; yield; }
-        if (wide.length) { for (const c of cells.values()) for (const t of wide) c.push(t); cells.set(1e15, wide); }
+        // (each of those once beside everything in the plane, and not again in every square)
+        if (wide.length) { const is = new Set(wide); wide.forEach((t, i) => { const rest = g.filter(s => !is.has(s) || wide.indexOf(s) > i); for (let q = 0; q < rest.length; q++) cells.set(1e12 + i * 65536 + q, [t, rest[q]]); }); }
       }
       for (const c of cells.values()) for (let i = 0; i < c.length; i++) { done += (c.length - i) >> 3; if (done > 400) { done = 0; yield; } for (let j = i + 1; j < c.length; j++) {
         const s = c[i], t = c[j];

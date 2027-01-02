@@ -4,7 +4,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 6, making it fun.
+- **Next:** step 7, the last walk.
 - **Last finished:** step 5, all thirteen quarters (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=405,333` (Ason), `&at=345,358` (Indra Chowk), `&at=290,413` (Basantapur), `&at=575,710` (Patan), `&at=759,166` (Boudha), `&at=135,226` (Swayambhu).
 - **In the way:** nothing.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
@@ -20,7 +20,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 | 3 | The rest of the city, flat | DONE 2 January 2027. 91 places, 631 streets and gullies, 15 plots with 130 joins. No two plots overlap, nothing has changed sides, and between any two great places there are a road and a way no car can follow. A stranger shown it without names said Kathmandu, and found the old town, palace, parks, both stupas and Patan |
 | 4 | The whole city, standing | DONE 2 January 2027. 11,600 houses, 132 landmarks, 2,200 trees, traffic, people, 107 starting places. Walking after 1.6 to 1.9 seconds anywhere. Ring road driven at speed: no stop over a twentieth of a second. Boudha to Swayambhu walked, 957 blocks. Bots ran 450 to 800 blocks each in two minutes and none got stuck. The check for the whole map takes 15 seconds; what it still says is under Left over |
 | 5 | Quarter by quarter | DONE 2 January 2027. Shown sixteen pictures of the first eight quarters without names, a stranger knew fourteen; the two it did not (the New Road gate, Sahid Gate) were turned or made larger since |
-| 6 | Making it fun | to do |
+| 6 | Making it fun | DONE 2 January 2027. A match of three minutes by bots on each of the eight grounds: 38 to 60 kills, everybody on the move. 60 frames a second in a real match at twelve busy spots, slowest in a hundred 30 ms |
 | 7 | The last walk | to do |
 
 ## The frame
@@ -304,6 +304,9 @@ One line each: what, and why.
 - **Narayanhiti stands close behind its gate**, so that it is seen from Durbar Marg; its garden lies behind it.
 - **Buildings taken smaller than life keep their height** (`tall` in `amaravati.marks.ts`): hospital, hotels, embassies.
 - **The embassies are what their outlines and pictures from above show**, inside their walls. Nothing happens there.
+
+- **Matches are fought on eight grounds** (`GROUNDS` in `maps/amaravati.life.ts`): one starts only there, 136 places in all, the rest of the city is for going through. Pashupati has no start and nothing to pick up.
+- **A low row of houses at six of them is one level roof with a stair up its front** (`runs` in `src/map/infill.ts`). Thamel has its restaurant roofs, Boudha its terraces; the parks have none.
 
 ## Left over
 

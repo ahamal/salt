@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { citizen } from '../art/citizens';
 import { CycleRickshawArt } from '../art/vehicles';
-import { makeCow } from '../art/cow';
 import { rnd, type Perch } from './kit';
 import { crowd as gather, SIZE, IDLE, E, SOUTH, W, N, S, type Crowd, type XY } from './crowd';
 
@@ -32,9 +31,8 @@ export function people(group: THREE.Group, perch: Perch[]): Crowd {
   // the living goddess's own doorway, and a few in the palace courts
   add('kurta_woman', 22.0, 43.7, N + Math.PI, 0, '', 'pray'); add('trekker', 23.0, 43.6, SOUTH, 0, '', 'phone'); add('newar_woman', 20.4, 43.8, SOUTH); add('trekker', 46.6, 27.2, -1.9); add('trekker', 47.3, 27.6, 2.6); add('man', 47.2, 26.8, -2.4); add('soldier', 46.3, 23.1, SOUTH, 0, 'guard'); add('kurta_woman', 48.7, 33.4, 2.2, 0, '', 'phone'); add('trendy_man', 48.1, 33.9, 0.8); add('student', 56.2, 35.6, 1.2); add('student', 55.4, 35.3, -0.4); add('trekker', 45.1, 32.5, 0.2, 0, '', 'phone');
 
-  // ---- rickshaws waiting in a row, two cows among the pigeons
+  // ---- rickshaws waiting in a row
   [[13.8, 45.6, 0.2], [15.6, 46.0, 0.1], [17.3, 46.3, -0.05], [25.0, 46.6, 1.5], [24.8, 48.6, 1.6]].forEach(([x, y, h], i) => { const v = new CycleRickshawArt([0xc92a2a, 0x2a6fc0, 0x3f8f4a, 0xd0862a, 0x7a3f9a][i], citizen('rickshaw_puller').look(i + 1)); v.group.scale.setScalar(SIZE); v.group.position.set(x, 0, y); v.group.rotation.y = h; group.add(v.group); ticks.push(dt => v.update(dt, { speed: 0, ...IDLE })); });
-  for (const [x, y, h, s] of [[29.6, 17.6, 0.6, 1], [34.9, 8.2, 2.4, 2], [12.6, 39.6, -0.4, 0]] as number[][]) { const c = makeCow(s); c.group.position.set(x, 0.01, y); c.group.rotation.y = h; group.add(c.group); ticks.push((_, t) => c.update(t)); }
 
   // ---- the pigeons: a carpet of them round the king's column, more along the roofs over it, and a second flock in Maru
   flock(230, 34, 17.5, near(34, 15.5, 9), [[32.2, 20.8, 1.9, 0.9], [31.0, 17.8, 1.0, 1.7], [33.2, 18.1, 1.2, 1.5]], 0.62); flock(90, 15, 36, near(15, 34, 9), [[15.4, 36.6, 1.4, 1.2], [21.4, 33.4, 1.0, 1.6]], 0.4); flock(40, 22, 46, near(22, 47, 8), [[23, 42.4, 1.5, 0.7]], 0.3);

@@ -4,6 +4,7 @@ import { settle } from './art/settle';
 import { asonTile } from './ason';
 import { thamelTile } from './thamel';
 import { greenLight, greenTile } from './green';
+import { realLight, realTile } from './real';
 import { plainTile, lightOf, type Light } from './plain';
 import type { TileData } from '../map/tiles';
 
@@ -14,7 +15,7 @@ interface Ready { b: Build; lit: Build; shade: Build; /** How far its surfaces a
 function shapes(d: TileData): Ready {
   if (d.kind === 'mark') return { b: new Build(), lit: new Build(), shade: new Build(), gap: 0 }; // (kept whole: map/marks.ts)
   const b = new Build(), lit = new Build(), shade = new Build();
-  const gap = d.kind === 'ason' ? asonTile(d, b, lit) : d.kind === 'thamel' ? thamelTile(d, b, lit, shade) : d.kind === 'green' ? greenTile(d, b, shade) : plainTile(d, b, lit, shade);
+  const gap = d.kind === 'ason' ? asonTile(d, b, lit) : d.kind === 'thamel' ? thamelTile(d, b, lit, shade) : d.kind === 'green' ? greenTile(d, b, shade) : d.kind === 'real' ? realTile(d, b, lit) : plainTile(d, b, lit, shade);
   return { b, lit, shade, gap };
 }
 export function drawTile(d: TileData): Drawn {
@@ -31,7 +32,7 @@ export function bakeTile(d: TileData): { box: [number, number, number, number]; 
   const r = (v: number) => Math.round(v * 100) / 100; return { box: [r(x0), r(y0), r(x1), r(y1)], high: r(high), tris: b.tris + lit.tris };
 }
 /** A tile as it is seen from far off, or for the moment before it is drawn in full: walls and a lid to each house. */
-export const lightTile = (d: TileData): Light => d.kind === 'green' ? greenLight(d) : lightOf(d);
+export const lightTile = (d: TileData): Light => d.kind === 'green' ? greenLight(d) : d.kind === 'real' ? realLight(d) : lightOf(d);
 
 // ---- the corners that were moved: how many were passed over, and by how much each was moved along the three ways, in 65536ths of a block
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', FINE = 65536;

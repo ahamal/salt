@@ -1,0 +1,82 @@
+// A place put into the city WHOLE, as it is drawn on /places.html: a patch is cut out of an accurate area (render/areas) and stood in the city at its own size, with its own houses, lanes, paving, trees and small things. Nothing of it is made
+// larger, left out to be lighter, or moved about: only what is near is ever loaded, so there is no need. The city lays and builds nothing on its ground, and its streets run on into the patch's own. Used when a map is built, never in the game.
+import { rnd, U } from '../render/basantapur/kit';
+import { inPoly, offLine, Site, type Area, type Folk } from '../render/areas/engine';
+import type { Scene } from '../render/scenes';
+import { storeOf, type Piece as Drawn } from '../render/areas/pick';
+import type { RealHouse, RealTile } from '../render/real';
+import { highOf } from '../render/real';
+import { band, common, grow, join, lighter, merge, pieceArea, type P, type Piece } from './outline';
+import type { Mark } from './marks';
+import type { PlanShape } from './plan';
+import type { Tree } from '../render/green';
+import { addTile } from './tiles';
+import type { GameMap } from '../sim/gamemap';
+
+const B = 0.277;
+export interface Ask {
+  id: string; area: string;
+  /** What spot of the area, in its own blocks, stands where in the city (blocks from Ason's middle). */
+  from: P; at: P;
+  /** The patch, in the area's own blocks. */
+  q: P[];
+  /** Drawn things that are not wanted, by name. */ but?: string[]; /** Houses not wanted: in any of these, in the area's own blocks. */ bare?: P[][];
+  /** Its streets for cars are roads of the city's own, laid along the same lines: their names, which are not laid again here. */ roads?: string[];
+  /** How high it stands (on a hill), in blocks, and how high the area's own ground is there, in drawing units. */ up?: number; level?: number; /** The top it stands on is level, whatever the real ground does. */ flat?: boolean; /** The ground of its patch. */ floor?: 'stone' | 'brick' | 'paving' | 'grass' | 'tar' | 'dirt';
+  /** Houses it has besides those of the map data: of an area drawn in files of its own. Outlines in metres. */ more?: { p: number[][]; H: number; c: string; f: number; k: RealHouse['k'] }[]; /** Its heart, in the area's own blocks: open ground that belongs to it altogether. With `near`, only the houses within so many blocks of it come along, and the city closes in behind them. */ heart?: P[][]; near?: number; /** How wide a gap between its houses is still its ground. */ close?: number; /** How wide somebody is taken to be (marks.ts), for the drawn things whose doorways lead only into a house. */ bodies?: Record<string, number>; through?: Mark['through'];
+}
+export interface Whole { ask: Ask; ground: Piece[]; shapes: PlanShape[]; marks: Mark[]; trees: Tree[]; /** Where its streets end at its edge, which way they lead out, how wide. */ ends: { p: P; u: P; w: number; k: string }[]; draw(map: GameMap, X: number, Y: number): void; /** Its lanes, for people to walk in. */ lanes: Piece[]; /** Its own people, as its drawing has them. */ scene: Scene; houses: P[][] }
+
+const FLAT = /street|paved|way round|inside the wall|in brick|court, |ground|greens|under it|kerb/i, HUNG = /flag|wire|banner.*over|garland/i;
+/** What of a line lies inside. */
+function clip(p: number[][], q: number[][]): number[][][] {
+  const out: number[][][] = []; let run: number[][] = []; const end = () => { if (run.length > 1) out.push(run); run = []; };
+  for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], T = [0, 1]; q.forEach((c, j) => { const d = q[(j + 1) % q.length], D = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]); if (Math.abs(D) < 1e-9) return; const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / D, s = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / D; if (t > 0 && t < 1 && s >= 0 && s <= 1) T.push(t); }); T.sort((x, y) => x - y);
+    for (let k = 0; k + 1 < T.length; k++) { const at = (t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], m = at((T[k] + T[k + 1]) / 2); if (inPoly(q, m[0], m[1])) { if (!run.length) run.push(at(T[k])); run.push(at(T[k + 1])); } else end(); } }
+  end(); return out;
+}
+const boxOf = (d: Drawn) => { const o = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], p = d.b.raw.pos; for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) { o[k] = Math.min(o[k], p[i + k]); o[k + 3] = Math.max(o[k + 3], p[i + k]); } return o.map(v => v / U); };
+
+/** The people an area asks for, as a scene of the city's: those who are in the patch. No cows: they turned up everywhere. */
+function folkOf(area: Area, Q: number[][], move: (p: number[]) => P, at: P, flat: boolean): Scene {
+  const S: Required<Pick<Scene, 'folk' | 'stalls' | 'walks' | 'flocks' | 'monkeys'>> = { folk: [], stalls: [], walks: [], flocks: [], monkeys: [] }, site = new Site(area), r = (v: number) => Math.round(v * 100) / 100, on = (x: number, y: number): P => { const p = move([x, y]); return [r(p[0] - at[0]), r(p[1] - at[1])]; }, deg = (h: number) => Math.round((-h * 180) / Math.PI), here = (x: number, y: number) => inPoly(Q, x, y), z = (x: number, y: number) => (flat ? 0 : r(site.z(x, y) / U)); let seed = 1;
+  const WHO = ['man', 'kurta_woman', 'student', 'sari_woman', 'old_man', 'trendy_man', 'newar_woman', 'trekker', 'old_woman', 'porter'], f: Folk = {
+    add: (k, x, y, h, up = 0, act = '', hands = '') => { if (here(x, y)) S.folk.push([k, ...on(x, y), deg(h), act, hands, r(z(x, y) + up / U)]); }, stall: (k, x, y, h) => { if (here(x, y)) S.stalls.push([k, ...on(x, y), deg(h)]); },
+    walk: (path, who, round, wide = 6) => { const l = clip(round ? [...path, path[0]] : path, Q); if (round && l.length === 1 && l[0].length > path.length) S.walks.push({ way: path.map(q => on(q[0], q[1])), who, round: true, wide: r(wide * B) }); else for (const q of l) if (q.length > 1 && Math.hypot(q[0][0] - q[q.length - 1][0], q[0][1] - q[q.length - 1][1]) > 12) S.walks.push({ way: q.map(v => on(v[0], v[1])), who: who.slice(0, Math.max(2, Math.ceil((who.length * q.length) / path.length))), wide: r(wide * B) }); },
+    gather: (x, y, r0, r1, n, face = false, who = WHO) => { for (let i = 0; i < n; i++) { const a = rnd(seed, 1) * 6.283, d = r0 + (r1 - r0) * Math.sqrt(rnd(seed, 2)), px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; f.add(who[seed % who.length], px, py, face ? Math.PI - a : rnd(seed, 3) * 6.283, 0, '', rnd(seed, 4) < 0.16 ? 'phone' : ''); seed++; } },
+    sit: (k, x, y, h, up = 0) => f.add(k, x, y, h, up, 'cross', rnd(seed++, 2) < 0.25 ? 'phone' : ''), flock: (n, x, y, d) => { if (here(x, y)) S.flocks.push([Math.min(n, 90), ...on(x, y), r(Math.min(2.4, d * B * 0.4)), r(Math.min(2.4, d * B * 0.4)), z(x, y)]); },
+    monkey: (x, y, h, up = 0) => { if (here(x, y)) S.monkeys.push([...on(x, y), deg(h), r(z(x, y) + up / U)]); }, cow: () => {}, vehicle: () => {}, drive: () => {},
+  };
+  area.folk?.(f, site); return S;
+}
+/** `roads`: what the city's own ways take up: no house of the patch stands in one. */
+export async function whole(ask: Ask, roads: Piece[] = []): Promise<Whole> {
+  const { default: area } = await import(`../render/areas/${ask.area}/index.ts`) as { default: Area }, D = area.data, [dx, dy] = [ask.at[0] - ask.from[0], ask.at[1] - ask.from[1]], Q = ask.q.map(p => [p[0] / B, p[1] / B]), move = (p: number[]): P => [p[0] * B + dx, p[1] * B + dy], bare = (ask.bare ?? []).map(l => l.map(p => [p[0] / B, p[1] / B])), up = ask.up ?? 0, lv = ask.level ?? 0, heights = !!area.height && !ask.flat;
+  const heart = (ask.heart ?? []).map(l => l.map(p => [p[0] / B, p[1] / B])), toHeart = (q: number[][]) => Math.min(...heart.map(l => (q.some(p => inPoly(l, p[0], p[1])) || l.some(p => inPoly(q, p[0], p[1])) ? 0 : Math.min(...q.map(p => offLine([...l, l[0]], p[0], p[1])), ...l.map(p => offLine([...q, q[0]], p[0], p[1])))))) * B;
+  const stands = (q: number[][]) => (!heart.length || ask.near === undefined || toHeart(q) <= ask.near) && !bare.some(l => inPoly(l, q.reduce((n, p) => n + p[0], 0) / q.length, q.reduce((n, p) => n + p[1], 0) / q.length)) && !common(join([q.map(move)]), roads).some(k => pieceArea(k) > 0.25);
+  // ---- its houses: those that stand in the patch altogether, each by the number it has in its area, so that it looks as it does there
+  const H: RealHouse[] = []; D.houses.forEach((h, i) => {
+    if (!h.p.every(p => inPoly(Q, p[0], p[1]))) return; const xs = h.p.map(p => p[0]), ys = h.p.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2; if (!stands(h.p)) return;
+    const f = Math.max(1, h.h || Math.round((area.storeys ? area.storeys(cx, cy) : 3) + rnd(i, 3) * 2.2 - 0.9)), how = area.modern ?? 0, nw = typeof how === 'function' ? how(cx, cy) : how, r2 = (v: number) => Math.round(v * 100) / 100;
+    H.push({ p: h.p.map(p => p.map(r2)), f, i, n: !!h.n, k: h.w ? 'W' : rnd(i, 21) < nw ? 'm' : h.n ? 't' : 'p', ...(heights ? { z: r2(Math.min(...h.p.map(p => area.height!(p[0], p[1]))) - lv) } : {}) });
+  });
+  (ask.more ?? []).forEach((h, i) => { if (h.p.every(p => inPoly(Q, p[0], p[1])) && stands(h.p)) H.push({ p: h.p.map(p => p.map(v => Math.round(v * 100) / 100)), f: h.f, i, n: true, k: h.k, H: Math.round(h.H * 100) / 100, c: h.c }); });
+  // ---- what is drawn there by hand, whole: large things in files of their own, small ones a few together
+  const all = storeOf(ask.area, area), big: [string, number[]][] = [], small = new Map<string, number[]>(), feet: P[][] = [], hill = (b: number[]) => (area.height ? (area.height((b[0] + b[3]) / 2 / B, (b[2] + b[5]) / 2 / B) - lv) / U : 0);
+  all.forEach((d, i) => { if (ask.but?.includes(d.name)) return; const b = boxOf(d), c = [(b[0] + b[3]) / 2, (b[2] + b[5]) / 2]; if (!inPoly(Q, c[0] / B, c[1] / B)) return; const wide = ask.bodies?.[d.name], hung = HUNG.test(d.name) ? 'h' : FLAT.test(d.name) || b[4] - b[1] < 0.12 ? 'f' : 's'; if (wide || d.b.tris > 2600 || b[3] - b[0] > 14 || b[5] - b[2] > 14) big.push([`${hung}:${d.name} ${i}`, [i]]); else { const k = `${hung}:${Math.floor(c[0] / 13)},${Math.floor(c[1] / 13)}`; small.set(k, [...(small.get(k) ?? []), i]); } if (hung === 's' && b[3] - b[0] < 14 && (ask.flat || b[1] - hill(b) < 1.5)) feet.push([[b[0], b[2]], [b[3], b[2]], [b[3], b[5]], [b[0], b[5]]].map(p => [p[0] + dx, p[1] + dy] as P)); });
+  const marks: Mark[] = [...big, ...small].map(([k, pick]) => ({ id: `${ask.id} ${k}`, area: ask.area, from: ask.from, at: ask.at, take: [], pick, tris: 1e9, whole: true, ...(ask.flat ? { flat: true, down: 0 } : { down: lv / U }), ...(up ? { up } : {}), ...(k[0] === 's' ? { open: true, ...(pick.length === 1 && ask.bodies?.[all[pick[0]].name] ? { body: ask.bodies[all[pick[0]].name] } : {}), ...(ask.through ? { through: ask.through } : {}) } : { loose: true }) }));
+  // ---- its lanes
+  const ends: Whole['ends'] = [], bands: Piece[][] = [], L = (D.streets as [number, string, number[][], string][]).flatMap(([w, k, p, n]) => { if ((ask.roads ?? []).includes(n) || /way$|lane$/.test(k)) return []; return clip(p, Q).map(c => { for (const [a, b, o] of [[c[0], c[1], p[0]], [c[c.length - 1], c[c.length - 2], p[p.length - 1]]]) if (Math.hypot(a[0] - o[0], a[1] - o[1]) > 0.5) { const l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; ends.push({ p: move(a), u: [(a[0] - b[0]) / l, (a[1] - b[1]) / l], w: w * B, k }); } bands.push(band(c.map(move), (w * B) / 2)); return [w, k, c, n] as [number, string, number[][], string]; }); }), walls = D.walls.flatMap(w => clip(w, Q));
+  if (L.length || walls.length) { for (const key of new Set(L.map(s => `${Math.floor(s[2][0][0] * B / 20)},${Math.floor(s[2][0][1] * B / 20)}`))) marks.push({ id: `${ask.id} lanes ${key}`, area: ask.area, from: ask.from, at: ask.at, take: [], lanes: L.filter(s => `${Math.floor(s[2][0][0] * B / 20)},${Math.floor(s[2][0][1] * B / 20)}` === key), tris: 1e9, whole: true, loose: true, ...(ask.flat ? { flat: true, down: 0 } : { down: lv / U }), ...(up ? { up } : {}) }); if (walls.length) marks.push({ id: `${ask.id} walls`, area: ask.area, from: ask.from, at: ask.at, take: [], walls, tris: 1e9, whole: true, open: true, ...(ask.flat ? { flat: true, down: 0 } : { down: lv / U }), ...(up ? { up } : {}) }); }
+  // ---- the ground it takes: what it is made of, and the ground between
+  const gap = ask.close ?? 1.3, made = merge(join([...H.map(h => h.p.map(move)), ...feet, ...heart.map(l => l.map(move))]), ...bands), ground = lighter(common(grow(grow(made, gap), 0.12 - gap), join([ask.q.map(p => [p[0] + dx, p[1] + dy] as P)])), 0.04).filter(k => k.out.length > 2).map(k => ({ out: k.out, holes: k.holes.filter(h => Math.abs(h.reduce((n, p, i) => n + p[0] * h[(i + 1) % h.length][1] - h[(i + 1) % h.length][0] * p[1], 0)) / 2 > 6) }));
+  for (const m of marks) if (m.loose && !m.id.includes(' h:')) m.inside = ground.map(k => k.out.map(p => [p[0] - ask.at[0], p[1] - ask.at[1]] as P));
+  const shapes: PlanShape[] = []; let n = 0; const put = (kind: PlanShape['kind'], q: P[], more: Partial<PlanShape>) => { const xs = q.map(p => p[0]), ys = q.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y; if (w > 0.02 && h > 0.02) shapes.push({ id: `${ask.id}.${n++}`, kind, in: ask.id, x, y, w, h, pts: q.map(p => [(p[0] - x) / w, (p[1] - y) / h]), ...more }); };
+  for (const h of H) put('building', h.p.map(move), { high: Math.round(Math.min(14.5, (highOf(h) + Math.max(0, h.z ?? 0)) / U + up) * 64) / 64, ...(up ? { from: up - 1 } : {}), colour: 'brick', skinned: true, top: 'off' });
+  // ---- its trees, as the city draws them
+  const trees: Tree[] = D.trees.filter(t => inPoly(Q, t[0], t[1]) && !H.some(h => inPoly(h.p, t[0], t[1]))).map((t, i) => ({ x: move(t)[0], y: move(t)[1], kind: t[2] === 2 && i % 4 === 0 ? 'pine' : 'round', size: t[2] === 2 ? 1.3 : 0.85, up: up + (heights ? Math.max(0, (area.height!(t[0], t[1]) - lv) / U) : 0) }) as Tree);
+  return { ask, ground, lanes: merge(...bands), houses: H.map(h => h.p.map(move)), scene: folkOf(area, Q, move, ask.at, !!ask.flat || !area.height), shapes, marks, trees, ends, draw: (map, X, Y) => {
+    const at = new Map<string, RealHouse[]>(); for (const h of H) { const [x, y] = move(h.p[0]), k = `${Math.floor(x / 12)},${Math.floor(y / 12)}`; at.set(k, [...(at.get(k) ?? []), h]); }
+    for (const [k, l] of at) { const [i, j] = k.split(',').map(Number), by = H.filter(o => !l.includes(o) && l.some(h => h.p.some(p => o.p.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 9)))).map(o => o.p), p: RealTile = { h: l, by }; addTile(map, { kind: 'real', x: X + dx, y: Y + dy, z: map.world.ground + up, p }, X + i * 12 + 6, Y + j * 12 + 6, 10); }
+  } };
+}

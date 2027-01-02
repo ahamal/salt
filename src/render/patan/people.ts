@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { citizen } from '../art/citizens';
 import { CycleRickshawArt } from '../art/vehicles';
-import { makeCow } from '../art/cow';
 import { rnd, U, type Perch } from '../basantapur/kit';
 import { crowd, SIZE, IDLE, E, SOUTH, W, N, type Crowd, type XY } from '../basantapur/crowd';
 import { B } from './palace';
@@ -30,9 +29,8 @@ export function people(group: THREE.Group, perch: Perch[]): Crowd {
   TABLES.forEach(([x, y, r], i) => { add(['shopkeeper', 'newar_woman', 'tibetan_elder', 'man', 'old_man', 'sari_woman'][i % 6], x - (r ? 1.7 : 0), y - (r ? 0 : 1.8), r ? E : SOUTH, 0.01, i % 3 ? 'cross' : '', i % 4 === 1 ? 'phone' : ''); if (i % 2) add(['trekker', 'returnee', 'kurta_woman', 'trendy_woman'][(i >> 1) % 4], x + (r ? 2.3 : 0.8), y + (r ? 0.7 : 2.3), r ? W : N); });
   stall('veg_seller', -26, 41.4, 0.4); stall('veg_seller', -31.6, 38.6, 0.4); stall('veg_seller', 6, 61.5, 0.9); stall('veg_seller', 12, 66.6, 0.9); stall('flower_seller', -13.6, 38.4, W); stall('flower_seller', -17.4, -86.6, E); stall('tea_stall', -36, 24.6, N); stall('snack_seller', -15.6, 34, W); stall('snack_seller', -29.6, -88, SOUTH); stall('grain_seller', -20.4, -53.4, W); stall('cobbler', -20.6, 48.2, 0.6);
   add('sari_woman', -55, 24.6, 1.1); add('trekker', 27.2, -30, 0.4); add('businesswoman', 28.6, -34, W); add('trekker', 40, 2, 1.8); add('trendy_woman', 41.6, 2.4, 3.6); add('student', 57, 24, 1.3); add('old_man', 34, 30, 0.6);
-  // ---- rickshaws by the crossing, cows where they please, the pigeons round Garuda's pillar
+  // ---- rickshaws by the crossing, the pigeons round Garuda's pillar
   [[-22, 47, 0.5], [-26.4, 44.6, 0.45], [-6.4, 64.6, 1.0], [-19, -95.6, 0.1]].forEach(([x, y, h], i) => { const v = new CycleRickshawArt([0xc92a2a, 0x2a6fc0, 0x3f8f4a, 0xd0862a][i], citizen('rickshaw_puller').look(i + 5)); v.group.scale.setScalar(SIZE); v.group.position.set(x * B, 0.01, y * B); v.group.rotation.y = h; group.add(v.group); c.ticks.push(dt => v.update(dt, { speed: 0, ...IDLE })); });
-  for (const [x, y, h, s] of [[-20.6, -26, 0.8, 1], [-50, 16, 2.2, 0], [-3.6, -82, 0.2, 2]] as number[][]) { const cow = makeCow(s); cow.group.position.set(x * B, 0.01, y * B); cow.group.rotation.y = h; group.add(cow.group); c.ticks.push((_, t) => cow.update(t)); }
   const near = (x: number, y: number, r: number) => c.near(x * B, y * B, r * B); c.flock(190, -26 * B, -50 * B, near(-30, -48, 32), [[-22.4 * B, -50.4 * B, 0.95, 2.2], [-22 * B, -42 * B, 0.9, 1.0]], 0.55); c.flock(80, -28 * B, 8 * B, near(-28, 8, 28), [[-19.4 * B, 4 * B, 0.8, 1.4]], 0.4); c.flock(40, 4 * B, -66 * B, near(-3, -66, 22), [[-3 * B, -78 * B, 1.6, 0.7]], 0.4);
   return c.done();
 }

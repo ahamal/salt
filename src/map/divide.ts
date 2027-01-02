@@ -86,6 +86,11 @@ function settle(all: P[][], rule: Rule): Plot[] {
     for (const j of by[i]) { if (gone.has(j)) continue; const u = grow(grow(join([q[i], q[j]]), 0.02), -0.02); if (u.length !== 1 || u[0].holes.length || A(u[0].out) < A(q[i]) + A(q[j]) - 0.05) continue; const m = tidy(sun(plainer(u[0].out, 0.03))), b = box(m); if (b.S > rule.most * 1.1 || b.L > rule.most * 1.35) continue; const s = odd(m) - odd(q[j]); if (s < 1.3 && (!best || s < best.s)) best = { j, q: m, s }; }
     if (best) { q[best.j] = best.q; gone.add(i); }
   }
+  // (what is left over and still too small is taken in by the neighbour it shares most of its side with, whatever that does to its back wall: a thin strip is never a house by itself)
+  for (const i of q.map((_, i) => i).filter(i => !gone.has(i) && q[i].length > 2 && (A(q[i]) < rule.least * 0.62 || box(q[i]).S < 1.15 || A(q[i]) / box(q[i]).L < 1)).sort((a, b) => A(q[a]) - A(q[b]))) {
+    let best: { j: number; q: P[]; s: number } | undefined; for (const j of by[i]) { if (gone.has(j) || j === i) continue; const u = grow(grow(join([q[i], q[j]]), 0.03), -0.03); if (u.length !== 1 || u[0].holes.length) continue; const m = tidy(sun(plainer(u[0].out, 0.03))), b = box(m); if (b.L > rule.most * 1.9) continue; const s = odd(m) + b.L * 0.2; if (!best || s < best.s) best = { j, q: m, s }; }
+    if (best) { q[best.j] = best.q; gone.add(i); }
+  }
   // (no spikes and no slits, which would come out as a house that is drawn and not solid)
   q.forEach((p, i) => { if (gone.has(i) || p.length < 3) return; const c = grow(grow([{ out: p, holes: [] }], -0.07), 0.07).sort((a, b) => A(b.out) - A(a.out))[0]; q[i] = c ? tidy(sun(plainer(c.out, 0.05))) : []; });
   return q.flatMap((p, i): Plot[] => (gone.has(i) || p.length < 3 || A(p) < 0.03 ? [] : [A(p) < rule.least * 0.62 || box(p).S < 0.95 || odd(p) > 4 ? { q: p, low: true } : { q: p }]));

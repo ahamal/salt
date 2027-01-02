@@ -26,13 +26,13 @@ const ROWS: [P, P, number, Plant[]?][] = [
   [[164, 106.5], [187, 106.5], 3.4], [[164, 117.5], [187, 117.5], 3.4], [[88, -130], [88, -148], 3.6], [[108, -130], [108, -148], 3.6], [[149, 183], [167, 184], 4], [[149, 204], [167, 204], 4],
 ];
 const clear = (l: Lie, p: P, by: number) => !l.barred(p) && !l.boxes.some(b => p[0] > b[0] - by && p[0] < b[2] + by && p[1] > b[1] - by && p[1] < b[3] + by);
-const COMMON: Plant[] = ['round', 'round', 'round', 'pine', 'bush', 'round', 'bush'], HILL: Plant[] = ['pine', 'round', 'pine', 'round', 'bush'];
+const COMMON: Plant[] = ['round', 'round', 'round', 'pine', 'bush', 'round', 'bush'], HILL: Plant[] = ['round', 'round', 'pine', 'round', 'round', 'pine'];
 export function trees(l: Lie, feet: P[][], hillBoxes: Box[]): Tree[] {
   const S: Tree[] = [], put = (p: P, of: Plant[], size: number, up = 0) => S.push({ x: p[0], y: p[1], kind: of[Math.floor(rnd(n, 11) * of.length)], size: size * (0.85 + 0.5 * rnd(n, 12)), ...(up ? { up } : {}) }); let n = 0;
   for (const [, [x0, y0, x1, y1], d, share, keep, of] of WOODS) for (let y = y0; y <= y1; y += d) for (let x = x0; x <= x1; x += d) { n++; const p: P = [x + (rnd(n, 1) - 0.3) * d * 0.7, y + (rnd(n, 2) - 0.3) * d * 0.7]; if (rnd(n, 3) > share || p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || keep?.some(k => p[0] > k[0] && p[0] < k[2] && p[1] > k[1] && p[1] < k[3]) || !clear(l, p, 1)) continue; put(p, of ?? COMMON, 1.25); }
   for (const [a, b, d, of] of ROWS) { const L = len(sub(b, a)), k = Math.max(1, Math.round(L / d)); for (let i = 0; i <= k; i++) { n++; const p: P = [a[0] + ((b[0] - a[0]) * i) / k, a[1] + ((b[1] - a[1]) * i) / k]; if (of?.[0] === 'bloom' || clear(l, p, 0.8)) put(p, of ?? ['round'], 1.25); } }
   // (the hill: thick on its slopes, open along the stair and round the stupa)
-  for (const foot of feet) { const xs = foot.map(p => p[0]), ys = foot.map(p => p[1]); for (let y = Math.min(...ys); y < Math.max(...ys); y += 3.5) for (let x = Math.min(...xs); x < Math.max(...xs); x += 3.5) { n++; const p: P = [x + rnd(n, 1) * 2, y + rnd(n, 2) * 2]; if (!within(foot, p) || rnd(n, 3) > 0.86 || hillBoxes.some(b => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]) || l.barred(p)) continue; const h = l.hill(p); if (h < 0.6) continue; put(p, HILL, 1.35, Math.round((h - 0.1) * 64) / 64); } }
+  for (const foot of feet) { const xs = foot.map(p => p[0]), ys = foot.map(p => p[1]); for (let y = Math.min(...ys); y < Math.max(...ys); y += 2.05) for (let x = Math.min(...xs); x < Math.max(...xs); x += 2.05) { n++; const p: P = [x + rnd(n, 1) * 1.5, y + rnd(n, 2) * 1.5]; if (!within(foot, p) || rnd(n, 3) > 0.94 || hillBoxes.some(b => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]) || l.barred(p)) continue; const h = l.hill(p); if (h < 0.6) continue; put(p, HILL, 1.5, Math.round((h - 0.1) * 64) / 64); } }
   return S;
 }
 /** What is parked: how many, from where, which way the row goes and how far apart, which way each faces, and what it is. */

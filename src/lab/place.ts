@@ -1,4 +1,5 @@
 // The page a place drawn in full is looked at on (basantapur.html, patan.html): drag to turn, wheel to come nearer, right-drag or arrow keys to move; the buttons go to places in it. Development only.
+import { LOOK } from '../render/basantapur/crowd';
 import * as THREE from 'three';
 import type { Perch } from '../render/basantapur/kit';
 
@@ -31,7 +32,7 @@ if (q.has('sheet')) {
 let last = performance.now(), n = 0, since = last, fps = 0; const built = Math.round(last - t0);
 function frame(now: number) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; const w = canvas.clientWidth, h = canvas.clientHeight; if (canvas.width !== Math.round(w * three.getPixelRatio()) || camera.aspect !== w / h) { three.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-  place.update(now / 1000); folk?.update(dt, now / 1000); look(); three.render(scene, camera);
+  LOOK.x = cam.x; LOOK.y = cam.y; LOOK.frame++; place.update(now / 1000); folk?.update(dt, now / 1000); look(); three.render(scene, camera);
   n++; if (now - since > 700) { fps = Math.round((n * 1000) / (now - since)); n = 0; since = now; stats.textContent = `${fps} frames a second · ${Math.round(tris / 1000)}k triangles · ${folk?.count ?? 0} people · drawn in ${built} ms`; }
 }
 requestAnimationFrame(frame);

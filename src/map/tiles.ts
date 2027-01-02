@@ -3,7 +3,7 @@
 import type { GameMap } from '../sim/gamemap';
 
 /** (`mark`: a landmark, drawn when the map was built and kept whole in a file of its own) */
-export type TileKind = 'ason' | 'thamel' | 'plain' | 'green' | 'mark';
+export type TileKind = 'ason' | 'thamel' | 'plain' | 'green' | 'real' | 'mark';
 export interface TileData {
   kind: TileKind;
   /** Where the nought of its measures is, and the height of the street there. */

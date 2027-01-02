@@ -9,6 +9,7 @@ import { makeFruitBicycle } from './art/stalls';
 import { CycleRickshawArt } from './art/vehicles';
 import { crowd, IDLE, LOOK, SIZE, type XY } from './basantapur/crowd';
 import { people as basantapur } from './basantapur/people';
+import { people as patan } from './patan/people';
 
 /** Places are in blocks from the scene's own middle; ways somebody faces in degrees, 0 east and 90 south. */
 export interface Scene {
@@ -18,7 +19,7 @@ export interface Scene {
   /** Ways people walk, to and fro or round and round. */ walks?: { way: XY[]; who: string[]; round?: boolean; wide?: number; up?: number }[];
   /** Pigeons: how many, and the round they keep to. */ flocks?: [n: number, x: number, y: number, rx: number, ry: number, up?: number][];
   /** What stands waiting. */ waiting?: ['rickshaw' | 'fruit', number, number, number][]; cows?: [number, number, number][]; /** Monkeys: where, facing which way, and how high up. */ monkeys?: [number, number, number, number?][];
-  /** A scene that is written elsewhere. */ also?: 'basantapur';
+  /** A scene that is written elsewhere. */ also?: 'basantapur' | 'patan';
 }
 function monkey(seed: number) { const b = new Build(), F = [0x9a8468, 0x8a745a, 0xa8907a][seed % 3], S = 0xd8a488; b.box(0.13, 0.17, 0.12, 0, 0.1, 0, F).box(0.11, 0.1, 0.1, 0.05, 0.225, 0, F).box(0.03, 0.06, 0.07, 0.115, 0.215, 0, S).box(0.05, 0.05, 0.04, 0.09, 0.03, 0.05, F).box(0.05, 0.05, 0.04, 0.09, 0.03, -0.05, F).box(0.1, 0.03, 0.03, 0.09, 0.12, 0.03, F).box(0.2, 0.022, 0.022, -0.14, 0.03, 0.02, F).box(0.03, 0.1, 0.022, -0.23, 0.07, 0.02, F); return b.mesh(); }
 const FAR = 62, rad = (d: number) => (-d * Math.PI) / 180;
@@ -34,7 +35,7 @@ export function drawScene(w: World, z: Zone, into: THREE.Group): (time: number) 
     (S.cows ?? []).forEach(([x, y, a], i) => { const o = makeCow(i); o.group.position.set(x, 0.01, y); o.group.rotation.y = rad(a); g!.add(o.group); more.push((_, t) => o.update(t)); });
     // (each sits, looks about, and now and then hops)
     (S.monkeys ?? []).forEach(([x, y, a, up = 0], i) => { const m = monkey(i), h = rad(a); m.scale.setScalar(1.35); m.position.set(x, up, y); g!.add(m); more.push((_, t) => { const u = (t * 0.35 + i * 1.7) % 6; m.position.y = up + (u < 0.3 ? Math.sin((u / 0.3) * Math.PI) * 0.16 : 0); m.rotation.y = h + Math.sin(t * 0.4 + i) * 0.5; }); });
-    if (S.also === 'basantapur') { const b = basantapur(g, []); more.push((dt, t) => b.update(dt, t)); }
+    if (S.also) { const b = (S.also === 'patan' ? patan : basantapur)(g, []); more.push((dt, t) => b.update(dt, t)); }
     g.traverse(o => { if (o.userData.up) o.position.y += o.userData.up as number; }); const k = c.done(); move = (dt, t) => { k.update(dt, t); for (const f of more) f(dt, t); };
   };
   return t => {

@@ -4,13 +4,21 @@ import * as THREE from 'three';
 type V = [number, number];
 export const BARE = typeof document === 'undefined';
 const mesh = (P: number[], C: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); };
-/** A whitewashed dome with saffron run down it in petals. `prof` from the bottom up; `n` petals. */
+/** A whitewashed dome with saffron run down it in petals: the curves of the painted one (parts.ts, `dome`), laid on as bands. `prof` from the bottom up; `n` petals. */
 export function plainDome(prof: number[][], n: number, strong: number): THREE.Mesh {
-  const P: number[] = [], C: number[] = [], white = new THREE.Color(0xf5f1e7), saff = new THREE.Color(0xe2b04a), c = new THREE.Color(), N = Math.max(36, n * 4), rows: number[][] = []; for (let j = 0; j + 1 < prof.length; j++) for (let e = 0; e < 2; e++) rows.push([prof[j][0] + ((prof[j + 1][0] - prof[j][0]) * e) / 2, prof[j][1] + ((prof[j + 1][1] - prof[j][1]) * e) / 2]); rows.push(prof[prof.length - 1]); const lo = prof[0][1], hi = prof[prof.length - 1][1];
-  for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < N; i++) {
-    const at = (a: number, r: number[]) => [Math.cos((a / N) * Math.PI * 2) * r[0], r[1], Math.sin((a / N) * Math.PI * 2) * r[0]], a = at(i + 1, rows[j]), b = at(i, rows[j]), d = at(i, rows[j + 1]), e = at(i + 1, rows[j + 1]), down = (hi - (rows[j][1] + rows[j + 1][1]) / 2) / (hi - lo), ph = (((i + 0.5) / N) * n) % 1, dip = 0.1 + 0.34 * Math.sin(ph * Math.PI), on = down < 0.06 || Math.abs(down - dip) < 0.06;
-    c.copy(white).lerp(saff, on ? Math.min(1, strong * 1.25) : 0); P.push(...a, ...b, ...d, ...a, ...d, ...e); for (let k = 0; k < 6; k++) C.push(c.r, c.g, c.b);
-  }
+  const P: number[] = [], C: number[] = [], white = new THREE.Color(0xf5f1e7), c = new THREE.Color(), N = 72, lo = prof[0][1], hi = prof[prof.length - 1][1], r0 = prof[0][0];
+  // (a smooth line through the profile, and how far down the painted picture each height is)
+  const rows: number[][] = []; for (let j = 0; j + 1 < prof.length; j++) { const a = prof[Math.max(0, j - 1)], b = prof[j], d = prof[j + 1], e = prof[Math.min(prof.length - 1, j + 2)], m = prof.length > 5 ? 3 : 1; for (let k = 0; k < m; k++) { const t = k / m, h = (q: number) => 0.5 * (2 * b[q] + (d[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * d[q] - e[q]) * t * t + (3 * b[q] - a[q] - 3 * d[q] + e[q]) * t * t * t); rows.push([h(0), h(1)]); } } rows.push(prof[prof.length - 1]);
+  const down = (r: number[]) => (1 - ((r[1] - lo) / (hi - lo)) * 0.62 - 0.38 * (1 - r[0] / r0)) * 512, D = rows.map(down);
+  const at = (a: number, v: number, o = 0): number[] => { let j = 0; while (j < rows.length - 2 && D[j + 1] > v) j++; const t = Math.max(0, Math.min(1, (D[j] - v) / (D[j] - D[j + 1] || 1))), A = rows[j], B = rows[j + 1], r = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t, nx = B[1] - A[1], ny = A[0] - B[0], l = Math.hypot(nx, ny) || 1, R = r + (nx / l) * o; return [Math.cos(a) * R, y + (ny / l) * o, Math.sin(a) * R]; };
+  const quad = (a: number[], b: number[], d: number[], e: number[], hex: THREE.Color, k = 1) => { P.push(...a, ...b, ...d, ...a, ...d, ...e); for (let i = 0; i < 6; i++) C.push(hex.r * k, hex.g * k, hex.b * k); };
+  const ring = (i: number, r: number[]) => { const a = (i / N) * Math.PI * 2; return [Math.cos(a) * r[0], r[1], Math.sin(a) * r[0]]; };
+  for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < N; i++) quad(ring(i + 1, rows[j]), ring(i, rows[j]), ring(i, rows[j + 1]), ring(i + 1, rows[j + 1]), white, 0.965 + 0.035 * ((i * 7919 + 13) % 5) / 4);
+  const w = 2048 / n, M = 10, turn = (x: number) => (x / 2048) * Math.PI * 2, thick = r0 * 0.004, paint = (k: number) => c.setHex(0xf5f1e7).lerp(new THREE.Color(0xe8b23a), Math.min(1, k)).clone();
+  for (const [y0, dip, wd, al, o] of [[36, 150, 17, 1, 2], [30, 104, 11, 0.75, 1]]) for (let i = 0; i < n; i++) { const x = (i + 0.5) * w, L = Array.from({ length: M + 1 }, (_, k) => { const t = k / M, u = 1 - t; return [x + w * (3 * u * u * t * 0.06 + 3 * u * t * t * 0.94 + t * t * t), y0 + dip * 1.25 * 3 * (u * u * t + u * t * t)]; }), col = paint(strong * al * 1.35);
+    const S = L.map((q, k) => { const a = L[Math.max(0, k - 1)], b = L[Math.min(M, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l].map(v => v * wd * 0.5); });
+    for (let k = 0; k < M; k++) { const a = L[k], b = L[k + 1], s = S[k], e = S[k + 1], f = (x1: number, y1: number) => at(turn(x1), y1, thick * o); quad(f(b[0] + e[0], b[1] + e[1]), f(a[0] + s[0], a[1] + s[1]), f(a[0] - s[0], a[1] - s[1]), f(b[0] - e[0], b[1] - e[1]), col); } }
+  { const col = paint(strong * 0.95); for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2, b = ((i + 1) / N) * Math.PI * 2; quad(at(b, 26, thick), at(a, 26, thick), at(a, 2, thick), at(b, 2, thick), col); } }
   return mesh(P, C);
 }
 const curve = (p: V, a: V, b: V, q: V, n: number): V[] => Array.from({ length: n }, (_, i): V => { const t = (i + 1) / n, u = 1 - t; return [u * u * u * p[0] + 3 * u * u * t * a[0] + 3 * u * t * t * b[0] + t * t * t * q[0], u * u * u * p[1] + 3 * u * u * t * a[1] + 3 * u * t * t * b[1] + t * t * t * q[1]]; });

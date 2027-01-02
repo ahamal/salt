@@ -14,7 +14,9 @@ export interface Field { /** Four corners; the rows run from the first to the se
 export type ThingKind = 'rail' | 'lamp' | 'bench' | 'bed' | 'fountain' | 'arch' | 'board' | 'platform' | 'hedge' | 'swing';
 /** Where, which way it lies (degrees), and how long or how large it is. */
 export type Standing = [kind: ThingKind, x: number, y: number, lies?: number, size?: number];
-export interface GreenTile { things?: [k: number, x: number, y: number, a: number, s: number][];  trees: [x: number, y: number, up: number, size: number, kind: number, seed: number][]; fields: { q: P[]; c: number }[] }
+/** A stair of stone: its middle, which way it climbs, how long and wide it is, from what height to what, and whether a rail runs up the middle of it. */
+export type Steps = [x: number, y: number, climbs: number, long: number, wide: number, from: number, to: number, rail?: number];
+export interface GreenTile { steps?: Steps[]; things?: [k: number, x: number, y: number, a: number, s: number][];  trees: [x: number, y: number, up: number, size: number, kind: number, seed: number][]; fields: { q: P[]; c: number }[] }
 const KINDS: Plant[] = ['round', 'pine', 'bloom', 'pipal', 'bush'], CROPS: Crop[] = ['mustard', 'paddy', 'greens', 'bare'];
 const LEAF = [[0x55803c, 0x648f45, 0x4a7436], [0x3f6a3c, 0x38603a, 0x487443], [0xa085c8, 0xb397d6, 0x8d73b8], [0x4c7a3a, 0x5b8a42, 0x416a33], [0x5f8a44, 0x6d9650, 0x537c3c]], BARK = 0x6b5340;
 const some = (s: number, k: number) => { const v = Math.sin(s * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -43,6 +45,11 @@ function thing(b: Build, [k, x, y, a, s]: NonNullable<GreenTile['things']>[numbe
   else { for (const e of [-1, 1]) g.box(0.06, 1.5, 0.06, e * 0.7, 0.72, 0.3, 0xd8502a, { rx: 0.35 }).box(0.06, 1.5, 0.06, e * 0.7, 0.72, -0.3, 0xd8502a, { rx: -0.35 }); g.box(1.5, 0.06, 0.06, 0, 1.4, 0, 0x2a6fc0); for (const e of [-1, 1]) g.box(0.02, 0.9, 0.02, e * 0.3 - 0.1, 0.95, 0, IRON).box(0.02, 0.9, 0.02, e * 0.3 + 0.1, 0.95, 0, IRON).box(0.26, 0.04, 0.14, e * 0.3, 0.48, 0, 0xe8b020); }
   const t = (-a * Math.PI) / 180, c = Math.cos(t), n = Math.sin(t), P = g.raw.pos; for (let i = 0; i < P.length; i += 3) { const u = P[i], v = P[i + 2]; P[i] = u * c + v * n; P[i + 2] = -u * n + v * c; } b.absorb(g, 1, x, 0, y);
 }
+function steps(b: Build, [x, y, a, L, W, lo, hi, rail]: Steps, far: boolean) {
+  const g = new Build(), n = far ? 4 : Math.max(3, Math.round((hi - lo) / 0.13)); for (let i = 0; i < n; i++) { const h = ((hi - lo) * (i + 1)) / n; g.box(L / n + 0.01, h + (far ? 0 : 0.02), W, -L / 2 + (L * (i + 0.5)) / n, lo + h / 2, 0, i % 2 ? 0xb9b2a2 : 0xaaa393); }
+  if (!far) { const up = Math.atan2(hi - lo, L), l = Math.hypot(L, hi - lo); for (const e of [-1, 1]) g.box(l, 0.22, 0.2, 0, (lo + hi) / 2 + 0.06, e * (W / 2 + 0.06), 0xd8d2c4, { rz: up }); if (rail) { g.box(l, 0.04, 0.04, 0, (lo + hi) / 2 + 0.52, 0, 0x8f989c, { rz: up }); const m = Math.round(L / 1.2); for (let i = 0; i <= m; i++) g.box(0.04, 0.5, 0.04, -L / 2 + (L * i) / m, lo + ((hi - lo) * i) / m + 0.27, 0, 0x8f989c); } }
+  const t = (a * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t), P = g.raw.pos; for (let i = 0; i < P.length; i += 3) { const u = P[i], v = P[i + 2]; P[i] = u * c - v * s; P[i + 2] = u * s + v * c; } b.absorb(g, 1, x, 0, y);
+}
 const SOIL = [0x7d8a45, 0x7f9a4c, 0x7a6a4a, 0x8a7350], ROW = [0xe2c33a, 0x8fb455, 0x4f7f3c, 0x7a6244], ROW2 = [0xd4b02e, 0x9dbf5f, 0x5f8f48, 0x826a4a], HIGH = [0.3, 0.16, 0.2, 0.08], WIDE = [0.5, 0.3, 0.46, 0.5];
 function field(b: Build, f: GreenTile['fields'][number], far: boolean) {
   const [A, B, C, D] = f.q, c = f.c, at = (u: number, v: number): P => { const p = [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u], q = [D[0] + (C[0] - D[0]) * u, D[1] + (C[1] - D[1]) * u]; return [p[0] + (q[0] - p[0]) * v, p[1] + (q[1] - p[1]) * v]; }, long = Math.hypot(B[0] - A[0], B[1] - A[1]), deep = Math.hypot(D[0] - A[0], D[1] - A[1]), lie = -Math.atan2(B[1] - A[1], B[0] - A[0]);
@@ -53,16 +60,17 @@ function field(b: Build, f: GreenTile['fields'][number], far: boolean) {
   for (let i = 0; i < n; i++) { const v = (0.15 + (i + 0.5) * ((deep - 0.3) / n)) / deep, m = at(0.5, v); b.box(long - 0.34, HIGH[c], WIDE[c] * 0.56, m[0], HIGH[c] / 2 + 0.03, m[1], i % 2 ? ROW[c] : ROW2[c], { ry: lie, tx: 1, tz: 0.55 }); }
   for (const [u, v, L, r] of [[0.5, 0, long, 0], [0.5, 1, long, 0], [0, 0.5, deep, 1], [1, 0.5, deep, 1]] as const) { const m = at(u, v); b.box(L + 0.12, 0.12, 0.16, m[0], 0.06, m[1], 0x7a6a4c, { ry: lie + (r ? Math.PI / 2 : 0), tx: 1, tz: 0.6 }); }
 }
-function draw(d: TileData, b: Build, far: boolean) { const p = d.p as GreenTile, k = new Build(); for (const t of p.trees) tree(k, t, far); for (const f of p.fields) field(k, f, far); for (const t of p.things ?? []) thing(k, t, far); b.absorb(k, 1, d.x, d.z, d.y); }
+function draw(d: TileData, b: Build, far: boolean) { const p = d.p as GreenTile, k = new Build(); for (const t of p.trees) tree(k, t, far); for (const f of p.fields) field(k, f, far); for (const t of p.things ?? []) thing(k, t, far); for (const t of p.steps ?? []) steps(k, t, far); b.absorb(k, 1, d.x, d.z, d.y); }
 export const greenTile = (d: TileData, b: Build, shade: Build) => { draw(d, b, false); draw(d, shade, true); return 0; };
 export const greenLight = (d: TileData) => { const b = new Build(); draw(d, b, true); return b; };
 
 /** Put them on a map that is being built: as tiles, drawn when somebody comes near. X, Y: where their nought is. */
-export function plant(map: GameMap, trees: Tree[], fields: Field[], X: number, Y: number, things: Standing[] = []) {
+export function plant(map: GameMap, trees: Tree[], fields: Field[], X: number, Y: number, things: Standing[] = [], stairs: Steps[] = []) {
   const by = new Map<string, { a: number; b: number; p: GreenTile }>(), T = 24, r = (v: number) => Math.round(v * 100) / 100, of = (x: number, y: number) => { const a = Math.floor((x + X) / T) * T, b = Math.floor((y + Y) / T) * T, k = `${a},${b}`; let t = by.get(k); if (!t) by.set(k, t = { a, b, p: { trees: [], fields: [] } }); return t; };
   trees.forEach((t, i) => { const o = of(t.x, t.y); o.p.trees.push([r(t.x + X - o.a), r(t.y + Y - o.b), r(t.up ?? 0), r(t.size ?? 1), KINDS.indexOf(t.kind), i % 997]); });
   for (const f of fields) { const o = of(f.q[0][0], f.q[0][1]); o.p.fields.push({ q: f.q.map(p => [r(p[0] + X - o.a), r(p[1] + Y - o.b)]), c: CROPS.indexOf(f.crop) }); }
   for (const [k, x, y, a = 0, size = 1] of things) { const o = of(x, y); (o.p.things ??= []).push([THINGS.indexOf(k), r(x + X - o.a), r(y + Y - o.b), a, size]); }
+  for (const [x, y, ...q] of stairs) { const o = of(x, y); (o.p.steps ??= []).push([r(x + X - o.a), r(y + Y - o.b), ...q.map(v => r(v!))] as unknown as Steps); }
   for (const t of by.values()) addTile(map, { kind: 'green', x: t.a, y: t.b, z: map.world.ground, p: t.p }, t.a + T / 2, t.b + T / 2, T * 0.7);
 }
 /** What stops somebody: their trunks. */

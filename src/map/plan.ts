@@ -248,7 +248,7 @@ export function buildPlan(plan: Plan): GameMap {
   // (a street that only carries lanes keeps what it is paved with)
   for (const s of S) if (s.kind === 'road' && s.bare) for (const i of roadCells(s, W, H)) if (F.use[i] !== Floor.Road) w.mat[w.idx(i % W, Math.floor(i / W), G - 1)] = F.mat[i];
   layGround(plan, G0, w, G);
-  for (const { of, part: { step: _, ...p } } of allParts(S)) w.addSolid({ ...p, z0: G + p.z0, z1: G + p.z1, ...(S[of].skinned && p.mat === Mat.Plain ? { skinned: true } : {}) });
+  for (const { of, part: { step: _, ...p } } of allParts(S)) w.addSolid({ ...p, z0: G + p.z0, z1: G + p.z1, ...(S[of].skinned && (p.mat === Mat.Plain || p.mat === Mat.Stairs || p.mat === Mat.Tree) ? { skinned: true } : {}) });
   const all = { x0: 0, y0: 0, x1: W - 1, y1: H - 1, l0: 0, l1: LV - 1 };
   w.zones.push({ type: 'district', name: 'Old Bazaar', ...all }, { type: 'deco', name: 'manual', ...all, params: { kind: 'manual' } });
   if (plan.inland) w.zones.push({ type: 'deco', name: 'inland', ...all, params: { kind: 'inland' } });

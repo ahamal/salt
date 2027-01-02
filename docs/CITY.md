@@ -4,7 +4,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 5, quarter 3, Rani Pokhari and the parks.
+- **Next:** step 5, quarter 9, the palace side.
 - **Last finished:** step 4, the whole city standing (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=759,166` (Boudha), `&at=135,226` (the foot of Swayambhu), `&at=578,705` (Patan).
 - **In the way:** nothing.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
@@ -19,7 +19,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 | 2 | The first stitch: Thamel, Ason and Basantapur in one walk | DONE 2 January 2027. `?map=amaravati`: 5,350 houses, opens in 1.5 s, built in 17 s. Bots crossed it for three minutes and none got stuck; traffic runs through Thamel, Thahiti, Chhetrapati and New Road |
 | 3 | The rest of the city, flat | DONE 2 January 2027. 91 places, 631 streets and gullies, 15 plots with 130 joins. No two plots overlap, nothing has changed sides, and between any two great places there are a road and a way no car can follow. A stranger shown it without names said Kathmandu, and found the old town, palace, parks, both stupas and Patan |
 | 4 | The whole city, standing | DONE 2 January 2027. 11,600 houses, 132 landmarks, 2,200 trees, traffic, people, 107 starting places. Walking after 1.6 to 1.9 seconds anywhere. Ring road driven at speed: no stop over a twentieth of a second. Boudha to Swayambhu walked, 957 blocks. Bots ran 450 to 800 blocks each in two minutes and none got stuck. The check for the whole map takes 15 seconds; what it still says is under Left over |
-| 5 | Quarter by quarter | 2 of 13: the old town, Thamel |
+| 5 | Quarter by quarter | 8 of 13: the old town, Thamel, the parks, New Road, Patan, Boudha, Swayambhu, Pashupati |
 | 6 | Making it fun | to do |
 | 7 | The last walk | to do |
 
@@ -118,85 +118,85 @@ Also here: Makhan, Bangemudha (drawn: bazaar, 10 photos), Chhetrapati (drawn: th
 
 Also here: Bhagwan Bahal (BUILT), Chhaya Center (BUILT), Mandala Street (BUILT).
 
-**3. Rani Pokhari and the parks**
+**3. Rani Pokhari and the parks** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Rani Pokhari | full | ranipokhari | drawn | 31 | 84 E, 13 N |
-| ★ Ghantaghar | full | ranipokhari | drawn | 21 | 125 E, 24 N |
-| Jame Masjid | light | ranipokhari | drawn | 3 | 127 E, 21 S |
-| Ratna Park | ground | ranipokhari | drawn | 12 | 81 E, 42 S |
-| Bus Park | ground | ranipokhari | drawn | 12 | 132 E, 54 S |
-| Khula Manch | ground | tundikhel | guess | 7 | 71 E, 78 S |
-| Tundikhel | ground | tundikhel | drawn | 7 | 75 E, 194 S |
-| Bhrikuti Mandap | ground | tundikhel | guess | 10 | 166 E, 184 S |
-| City Hall | light | tundikhel | drawn | 6 | 138 E, 144 S |
-| Bhadrakali | light | tundikhel | drawn | 7 | 124 E, 247 S |
-| ★ Sahid Gate | light | tundikhel | drawn | 6 | 74 E, 247 S |
-| Stadium | light | tundikhel | drawn | 13 | 72 E, 380 S |
-| Bir Hospital | light | newroad | drawn | 7 | 32 E, 62 S |
-| Mahankal | light | newroad | drawn | 6 | 43 E, 104 S |
+| ★ Rani Pokhari DONE 2 January 2027 | full | ranipokhari | drawn | 31 | 84 E, 13 N |
+| ★ Ghantaghar DONE 2 January 2027 | full | ranipokhari | drawn | 21 | 125 E, 24 N |
+| Jame Masjid DONE 2 January 2027 | light | ranipokhari | drawn | 3 | 127 E, 21 S |
+| Ratna Park DONE 2 January 2027 | ground | ranipokhari | drawn | 12 | 81 E, 42 S |
+| Bus Park DONE 2 January 2027 | ground | ranipokhari | drawn | 12 | 132 E, 54 S |
+| Khula Manch DONE 2 January 2027 | ground | tundikhel | guess | 7 | 71 E, 78 S |
+| Tundikhel DONE 2 January 2027 | ground | tundikhel | drawn | 7 | 75 E, 194 S |
+| Bhrikuti Mandap DONE 2 January 2027 | ground | tundikhel | guess | 10 | 166 E, 184 S |
+| City Hall DONE 2 January 2027 | light | tundikhel | drawn | 6 | 138 E, 144 S |
+| Bhadrakali DONE 2 January 2027 | light | tundikhel | drawn | 7 | 124 E, 247 S |
+| ★ Sahid Gate DONE 2 January 2027 | light | tundikhel | drawn | 6 | 74 E, 247 S |
+| Stadium DONE 2 January 2027 | light | tundikhel | drawn | 13 | 72 E, 380 S |
+| Bir Hospital DONE 2 January 2027 | light | newroad | drawn | 7 | 32 E, 62 S |
+| Mahankal DONE 2 January 2027 | light | newroad | drawn | 6 | 43 E, 104 S |
 
 Also here: Kashmiri Masjid, Durbar High School, Trichandra College (drawn: ranipokhari).
 
-**4. New Road and Dharahara**
+**4. New Road and Dharahara** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| New Road north side | full | newroad | drawn | 7 | 20 W, 111 S |
-| New Road south side | full | newroad | drawn | 7 | 20 W, 127 S |
-| ★ New Road gate | full | newroad | drawn | 2 | 23 E, 126 S |
-| Juddha statue | full | newroad | drawn | 10 | 85 W, 118 S |
-| Bishal Bazaar | light | newroad | guess | 2 | 76 W, 93 S |
-| ★ Dharahara | full | newroad | drawn | 25 | 5 E, 205 S |
-| Central Jail | light | newroad | guess | – | 21 W, 291 S |
-| Sankata | light | newroad | drawn | 8 | 9 W, 164 S |
-| Te Bahal | light | newroad | guess | – | 132 W, 252 S |
+| New Road north side DONE 2 January 2027 | full | newroad | drawn | 7 | 20 W, 111 S |
+| New Road south side DONE 2 January 2027 | full | newroad | drawn | 7 | 20 W, 127 S |
+| ★ New Road gate DONE 2 January 2027 | full | newroad | drawn | 2 | 23 E, 126 S |
+| Juddha statue DONE 2 January 2027 | full | newroad | drawn | 10 | 85 W, 118 S |
+| Bishal Bazaar DONE 2 January 2027 | light | newroad | guess | 2 | 76 W, 93 S |
+| ★ Dharahara DONE 2 January 2027 | full | newroad | drawn | 25 | 5 E, 205 S |
+| Central Jail DONE 2 January 2027 | light | newroad | guess | – | 21 W, 291 S |
+| Sankata DONE 2 January 2027 | light | newroad | drawn | 8 | 9 W, 164 S |
+| Te Bahal DONE 2 January 2027 | light | newroad | guess | – | 132 W, 252 S |
 
 Also here: Sundhara, General Post Office, Seto Ganesh at the gate (drawn: newroad).
 
-**5. Patan**
+**5. Patan** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Patan Durbar | full | patan/ | drawn | 216 | 347 E, 1042 S |
-| ★ Golden Temple | full | patannorth | drawn, court a guess | 11 | 337 E, 979 S |
-| Kumbheshwar | full | patannorth | drawn | 16 | 376 E, 947 S |
-| Nag Bahal | ground | patannorth | guess | 4 | 301 E, 978 S |
-| Pim Bahal Pokhari | ground | patannorth | guess | 2 | 237 E, 966 S |
-| Patan Dhoka | light | patannorth | drawn | 7 | 243 E, 895 S |
-| Mahabouddha | full | patansouth | drawn | 7 | 406 E, 1179 S |
-| Uku Bahal | light | patansouth | drawn | 4 | 411 E, 1199 S |
-| Rato Machhindranath | full | patansouth | drawn | 17 | 287 E, 1136 S |
-| Lagankhel stupa | light | patansouth | drawn | 7 | 302 E, 1304 S |
-| Patan Hospital | light | patanhospital | guess | 19 | 223 E, 1196 S |
+| ★ Patan Durbar DONE 2 January 2027 | full | patan/ | drawn | 216 | 347 E, 1042 S |
+| ★ Golden Temple DONE 2 January 2027 | full | patannorth | drawn, court a guess | 11 | 337 E, 979 S |
+| Kumbheshwar DONE 2 January 2027 | full | patannorth | drawn | 16 | 376 E, 947 S |
+| Nag Bahal DONE 2 January 2027 | ground | patannorth | guess | 4 | 301 E, 978 S |
+| Pim Bahal Pokhari DONE 2 January 2027 | ground | patannorth | guess | 2 | 237 E, 966 S |
+| Patan Dhoka DONE 2 January 2027 | light | patannorth | drawn | 7 | 243 E, 895 S |
+| Mahabouddha DONE 2 January 2027 | full | patansouth | drawn | 7 | 406 E, 1179 S |
+| Uku Bahal DONE 2 January 2027 | light | patansouth | drawn | 4 | 411 E, 1199 S |
+| Rato Machhindranath DONE 2 January 2027 | full | patansouth | drawn | 17 | 287 E, 1136 S |
+| Lagankhel stupa DONE 2 January 2027 | light | patansouth | drawn | 7 | 302 E, 1304 S |
+| Patan Hospital DONE 2 January 2027 | light | patanhospital | guess | 19 | 223 E, 1196 S |
 
 Also here: Minnath, Swotha (drawn: patansouth, patan/).
 
-**6. Boudha**
+**6. Boudha** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Boudha | full | boudha | drawn | 38 | 1358 E, 434 N |
-| Boudha Park | ground | boudha | drawn | – | 1055 E, 335 N |
-| Chabahil stupa | light | chabahil | drawn | 17 | 918 E, 262 N |
+| ★ Boudha DONE 2 January 2027 | full | boudha | drawn | 38 | 1358 E, 434 N |
+| Boudha Park DONE 2 January 2027 | ground | boudha | drawn | – | 1055 E, 335 N |
+| Chabahil stupa DONE 2 January 2027 | light | chabahil | drawn | 17 | 918 E, 262 N |
 
 Also here: the monasteries round the ring, Chandra Binayak (drawn: boudha, chabahil).
 
-**7. Swayambhu**
+**7. Swayambhu** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Swayambhu | full | swayambhu | drawn | 68 | 647 W, 253 N |
-| National Museum | light | museum | drawn | 17 | 631 W, 60 S |
+| ★ Swayambhu DONE 2 January 2027 | full | swayambhu | drawn | 68 | 647 W, 253 N |
+| National Museum DONE 2 January 2027 | light | museum | drawn | 17 | 631 W, 60 S |
 
-**8. Pashupati**
+**8. Pashupati** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Pashupati | full | pashupati | drawn | 79 | 983 E, 97 N |
-| Pashupati east bank | full | pashupati | drawn | 75 | 1017 E, 93 N |
-| Guhyeshwari | light | pashupati | drawn | 16 | 1120 E, 130 N |
+| ★ Pashupati DONE 2 January 2027 | full | pashupati | drawn | 79 | 983 E, 97 N |
+| Pashupati east bank DONE 2 January 2027 | full | pashupati | drawn | 75 | 1017 E, 93 N |
+| Guhyeshwari DONE 2 January 2027 | light | pashupati | drawn | 16 | 1120 E, 130 N |
 
 **9. The palace side**
 
@@ -293,6 +293,12 @@ One line each: what, and why.
 - **The life of a place is a list** (`maps/amaravati.scenes.ts`, drawn by `src/render/scenes.ts`): who sits, stands, sells and walks there, its pigeons, goods on mats, and what the shops of each street sell. Nothing of it exists until somebody comes near.
 - **Three courtyard restaurants** stand behind the houses south of Thamel Chowk, off Narsingh Camp and Jyatha, not where the real ones are: that is where there was room. Drawn in `src/render/areas/courts/`.
 - **Thamel's houses on the south side of its streets have two or three floors** (part 8); known corners keep theirs.
+
+- **Open places are a list as well** (`maps/amaravati.parks.ts`): paths, rails, lamps, beds, fountains, single great trees.
+- **The newspaper readers' pipal** stands by Bishal Bazaar on New Road; Patan's old men sit along the palace wall; monkeys live on both hills.
+- **Pashupati's court stands three steps over its river**, the fifteen shrines two steps over the other bank, Mrigasthali behind them as a wooded hill with Gorakhnath on top. The places by the water are plain stone: nothing burns there.
+- **Boudha can be climbed** by a stair on its south side; it is white stone and was not there in life (people go in by the north).
+- **Buddha Park's three Buddhas** stand south of Swayambhu's hill, not west of it, where the ring road left no room.
 
 ## Left over
 

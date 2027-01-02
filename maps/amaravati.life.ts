@@ -10,10 +10,13 @@ import { PT, Wp } from '../src/sim/data/weapons';
 /** What is in the way already: boxes of landmarks, and whether a spot is water or road. */
 export interface Lie { boxes: [number, number, number, number][]; barred(p: P): boolean; hill(p: P): number }
 type Box = [number, number, number, number];
+const COMMON: Plant[] = ['round', 'round', 'round', 'pine', 'bush', 'round', 'bush'], HILL: Plant[] = ['round', 'round', 'pine', 'round', 'round', 'pine'];
 /** Woods and gardens: how far apart the trees stand, and what share of them is there. The smaller boxes after are kept clear. */
 const WOODS: [string, Box, number, number, Box[]?, Plant[]?][] = [
+  // (Slesmantak, the wood of Pashupati, where it runs on south and east of the temple's ground)
+  ['Slesmantak', [302, -9, 372, 12], 2.3, 0.9, undefined, HILL], ['Slesmantak, east', [363, -72, 384, 8], 2.3, 0.9, undefined, HILL], ['Under the temple', [276, -9, 302, 4], 3, 0.6],
   ['Ratna Park', [47, 18, 78, 52], 4.6, 0.75], ['Khula Manch', [34, 46, 82, 73], 5, 0.55, [[46, 52, 76, 68]]], ['Kaiser Mahal', [20, -190, 57, -146], 4.6, 0.6, [[26, -156, 50, -146]]], ['Bahadur Bhawan', [2, -112, 47, -70], 5, 0.5, [[20, -98, 40, -80]]],
-  ['Narayanhiti', [74, -196, 162, -127], 5.4, 0.62, [[70, -158, 128, -126]]], ['Singha Durbar', [162, 73, 222, 151], 5.6, 0.5, [[160, 98, 190, 126]]], ['Yak & Yeti', [111, -101, 137, -83], 4.6, 0.6], ['Nag Pokhari', [172, -120, 192, -104], 4, 0.6], ['Kamal Pokhari', [172, -62, 198, -44], 4, 0.6],
+  ['Narayanhiti', [74, -196, 162, -127], 5.4, 0.62, [[70, -158, 128, -126]]], ['Singha Durbar', [162, 73, 222, 151], 5.6, 0.5, [[160, 98, 190, 126]]], ['Yak & Yeti', [111, -101, 137, -83], 4.6, 0.6], ['Nag Pokhari', [172, -120, 192, -104], 4, 0.6], ['Kamal Pokhari', [180, -62, 206, -44], 4, 0.6],
   ['Pashupati east', [305, -30, 322, -15], 3.7, 0.9], ['Pashupati west', [262, -38, 289, -15], 4.4, 0.6], ['Zoo', [-16, 370, 28, 406], 4.6, 0.75], ['University', [-305, 316, -247, 360], 6, 0.5], ['Balaju', [-277, -297, -246, -273], 4, 0.75], ['Soaltee', [-310, 138, -282, 158], 4.6, 0.6], ['Museum', [-308, -31, -284, -13], 4.6, 0.6],
   ['Pulchowk', [110, 277, 155, 307], 5, 0.65], ['French Embassy', [99, -256, 117, -244], 4, 0.6], ['British Embassy', [69, -238, 87, -226], 4, 0.6], ['American Embassy', [226, -285, 246, -273], 4, 0.6], ['Shangri-La', [132, -282, 148, -272], 4, 0.5], ['Lagankhel', [131, 478, 147, 494], 4, 0.6], ['Boudha Park', [274, -191, 288, -177], 4, 0.7], ['Teku', [-146, 217, -124, 233], 5, 0.4],
   ['Tripureshwor bank', [90, 226, 220, 240], 6, 0.5], ['Garden of Dreams', [35, -143, 58, -128], 5, 0.5],
@@ -24,7 +27,6 @@ const ROWS: [P, P, number, Plant[]?][] = [
   [[164, 106.5], [187, 106.5], 3.4], [[164, 117.5], [187, 117.5], 3.4], [[149, 183], [167, 184], 4], [[149, 204], [167, 204], 4],
 ];
 const clear = (l: Lie, p: P, by: number) => !l.barred(p) && !l.boxes.some(b => p[0] > b[0] - by && p[0] < b[2] + by && p[1] > b[1] - by && p[1] < b[3] + by);
-const COMMON: Plant[] = ['round', 'round', 'round', 'pine', 'bush', 'round', 'bush'], HILL: Plant[] = ['round', 'round', 'pine', 'round', 'round', 'pine'];
 export function trees(l: Lie, feet: P[][], hillBoxes: Box[]): Tree[] {
   const S: Tree[] = [], put = (p: P, of: Plant[], size: number, up = 0) => S.push({ x: p[0], y: p[1], kind: of[Math.floor(rnd(n, 11) * of.length)], size: size * (0.85 + 0.5 * rnd(n, 12)), ...(up ? { up } : {}) }); let n = 0;
   for (const [, [x0, y0, x1, y1], d, share, keep, of] of WOODS) for (let y = y0; y <= y1; y += d) for (let x = x0; x <= x1; x += d) { n++; const p: P = [x + (rnd(n, 1) - 0.3) * d * 0.7, y + (rnd(n, 2) - 0.3) * d * 0.7]; if (rnd(n, 3) > share || p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || keep?.some(k => p[0] > k[0] && p[0] < k[2] && p[1] > k[1] && p[1] < k[3]) || !clear(l, p, 1)) continue; put(p, of ?? COMMON, 1.25); }

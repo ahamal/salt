@@ -44,9 +44,9 @@ const WHITE: Manner = { set: 'white', rule: { wide: [2.6, 3.6], deep: 3.8, most:
 const PATAN: Manner = { ...OLD, set: 'patan', floors: [2, 2, 3, 2, 3, 2], tile: 62, sheet: 3, street: 'brick', gully: 'brick', colours: 4, like: [0, 0, 1, 2, 0, 1, 3] };
 /** The newer parts: houses that stand by themselves, with green behind them. */
 const GARDEN: Manner = { set: 'garden', floors: [2, 1, 2, 3, 2, 1], south: 1, tile: 8, sheet: 8, street: 'paving', gully: 'stone', colours: 6, like: [0, 1, 2, 3, 0, 4, 1, 5], rows: { wide: [2.7, 3.7], deep: [2.8, 3.8], gap: 1.3, joined: [4, 1], spare: 16, trees: 64, fields: 0 } };
-const STUPA: Manner = { ...GARDEN, set: 'stupa', floors: [2, 2, 3, 2], tile: 0, sheet: 0, colours: 5, like: [0, 1, 2, 0, 3, 1, 4], gully: 'brick', street: 'brick' };
+const STUPA: Manner = { ...GARDEN, set: 'stupa', floors: [2, 2, 3, 2], tile: 0, sheet: 0, colours: 5, like: [0, 1, 2, 0, 3, 1, 4], gully: 'brick', street: 'brick', rows: { ...GARDEN.rows!, ground: 'dirt' } };
 /** Along the great roads of the middle of the city: taller, and wall to wall. */
-const MIDDLE: Manner = { ...GARDEN, set: 'painted', floors: [3, 2, 3, 4, 3], south: 1, colours: 8, like: [1, 4, 0, 5, 2, 3, 4, 1], rows: { wide: [2.6, 3.6], deep: [3, 4], gap: 1.3, joined: [5, 3], spare: 8, trees: 48, fields: 0 } };
+const MIDDLE: Manner = { ...GARDEN, set: 'painted', floors: [3, 2, 3, 4, 3], south: 1, colours: 8, like: [1, 4, 0, 5, 2, 3, 4, 1], rows: { wide: [2.6, 3.6], deep: [3, 4], gap: 1.3, joined: [5, 3], spare: 8, trees: 48, fields: 0, ground: 'dirt' } };
 const WOODED: Manner = { ...GARDEN, rows: { ...GARDEN.rows!, spare: 40, trees: 88, fields: 14 } };
 const plot = (n: string): P[] => net.plots.find(p => p.n.split(' ')[0] === n)!.q;
 const QUARTERS: Ground['quarters'] = [
@@ -56,7 +56,7 @@ const QUARTERS: Ground['quarters'] = [
   { n: 'Patan', area: common([{ out: plot('5'), holes: [] }], [{ out: [[84, 266], [270, 266], [270, 476], [122, 476], [104, 410]], holes: [] }])[0].out, manner: PATAN }, { n: 'South of Patan', area: plot('5'), manner: { ...GARDEN, set: 'patan', colours: 4, tile: 30 } },
   { n: 'Boudha', area: plot('6'), manner: STUPA }, { n: 'Swayambhu', area: plot('7'), manner: GARDEN }, { n: 'Pashupati', area: plot('8'), manner: WOODED }, { n: 'Lazimpat', area: plot('9'), manner: GARDEN },
   { n: 'Jaisideval', area: [[-186, 117], [-82, 117], [-82, 212], [-170, 205]], manner: OLD }, { n: 'The south', area: plot('10'), manner: GARDEN }, { n: 'The east side', area: plot('11'), manner: MIDDLE }, { n: 'Across the river', area: plot('12'), manner: GARDEN },
-  { n: 'Balaju', area: plot('13a'), manner: GARDEN }, { n: 'The airport', area: plot('13b'), manner: WOODED }, { n: 'Kirtipur', area: plot('13c'), manner: WOODED },
+  { n: 'Balaju', area: plot('13a'), manner: GARDEN }, { n: 'The airport', area: plot('13b'), manner: WOODED }, { n: 'Kirtipur', area: plot('13c'), manner: WOODED }, ...diced(cut([{ out: [[-402, -327], [432, -327], [432, 527], [-402, 527]], holes: [] }], join(net.plots.map(p => p.q))), 70).filter(k => !k.holes.length).map(k => ({ n: 'The country round about', area: k.out, manner: { ...WOODED, rows: { ...WOODED.rows!, spare: 80, trees: 70, fields: 40 } } })),
 ];
 
 // ---- the ground of each place: what it is laid with, and whether a wall runs round it, with its gates (on which side, where along it, how wide)
@@ -73,7 +73,7 @@ const GROUND: Record<string, { on: Surface | 'grass'; box?: [number, number, num
   Mahabouddha: { on: 'brick', box: [207.4, 431.4, 216.6, 441.4] }, 'Uku Bahal': { on: 'brick' }, 'Rato Machhindranath': { on: 'brick' }, 'Lagankhel stupa': { on: 'grass' }, 'Patan Hospital': { on: 'paving' }, 'Tribhuvan University': { on: 'grass' }, 'Balaju Park': { on: 'grass' }, 'New Bus Park': { on: 'paving' },
 };
 /** Ponds, by the middle and the size of each. */
-const PONDS: [string, number, number, number, number][] = [['Nag Pokhari', 182, -112, 11, 9], ['Kamal Pokhari', 183, -53, 18, 11], ['Zoo lake', 3, 388, 22, 17], ['Pim Bahal Pokhari', 119, 352, 9, 8], ['Balaju', -267, -294, 9, 5]];
+const PONDS: [string, number, number, number, number][] = [['Nag Pokhari', 182, -112, 11, 9], ['Kamal Pokhari', 191, -53, 18, 11], ['Zoo lake', 3, 388, 22, 17], ['Pim Bahal Pokhari', 119, 352, 9, 8], ['Balaju', -267, -294, 9, 5]];
 const rect = (x: number, y: number, w: number, h: number): P[] => [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]], box = ([a, b, c, d]: number[]): P[] => [[a, b], [c, b], [c, d], [a, d]], one = (q: P[]) => [{ out: q, holes: [] }];
 const circle = (c: P, r: number, n: number, from = 0): P[] => Array.from({ length: n }, (_, i): P => [c[0] + Math.cos(from + (i / n) * Math.PI * 2) * r, c[1] + Math.sin(from + (i / n) * Math.PI * 2) * r]);
 
@@ -152,14 +152,16 @@ const STROLL: [number, number, number][] = [[176, 378, 30], [104, 0, 14], [6, 13
 const shift = (s: PlanShape): PlanShape => ({ ...s, x: s.x + AT[0], y: s.y + AT[1] });
 let land: ReturnType<typeof placed>, full: Whole[] = [];
 /** The real houses between the places, patch after patch: each keeps off the roads, the places, the parks, the rivers, the hills, the landmarks and the patches before it. */
+/** Within so many blocks of the ring road, on its far side, and not on the hills or the airfield. */
+const OUT = (() => { const r = WAYS.find(w => w.n === 'Ring Road')!.p, inner = join(net.plots.map(p => p.q)); return cut(common(grow([{ out: r, holes: [] }], 30), one(box([-402, -327, 432, 527]))), merge(inner, [{ out: r, holes: [] }], one(box([298, 40, 432, 290])), one(box([-285, -325, -240, -262])), ...HILLS.map(h => grow(one(h.foot), 2)))); })();
 async function weave({ whole, Board, large }: typeof import('../src/map/whole')) {
   const ways = WAYS.filter(w => w.k === 'road' || w.traffic || ['Durbar Marg'].includes(w.n)), rivers = merge(...net.rivers.map(r => band(r.p, r.w / 2 + 1.8))), plots = Object.entries(GROUND).map(([n, g]) => (g.box ? box(g.box) : rect(...net.places[n])));
-  let held = merge(...ways.map(w => band(w.p, w.w / 2 + 0.15, w.loop)), rivers, join(plots), join(net.green.map(g => g.q)), join(net.big.map(b => b.q)), ...PLACES.map(({ place, at }) => moved(place.ground, at[0], at[1])), ...full.filter(w => !w.ask.up).map(w => w.ground), ...HILLS.map(h => one(h.foot)), grow(land.feet, 0.4), ...PATHS.map(p => band(p.p, p.w / 2)));
+  let held = merge(...ways.map(w => band(w.p, w.w / 2 + 0.45, w.loop)), rivers, join(plots), join(net.green.map(g => g.q)), join(net.big.map(b => b.q)), ...PLACES.map(({ place, at }) => moved(place.ground, at[0], at[1])), ...full.filter(w => !w.ask.up).map(w => w.ground), ...HILLS.map(h => one(h.foot)), grow(land.feet, 0.4), ...PATHS.map(p => band(p.p, p.w / 2)));
   full.push(large(net.big.filter(b => b.n !== 'Keshar Mahal' && b.n !== 'Bir Hospital').map(b => ({ n: b.n, q: b.q, f: 3 }))));
   const board = new Board(-400, -325, 430, 525).paint(held);
   for (const f of FABRIC) {
     const t0 = Date.now(); let built = 0;
-    const { default: area } = await import(`../src/render/areas/${f.area}/index.ts`), [w, h] = (area.data.size as number[]).map(v => v * 0.277 - 1), d: P = [f.at[0] - f.from[0], f.at[1] - f.from[1]], mine = common(common(merge(...f.plots.map(n => one(net.plots.find(p => p.n.split(' ')[0] === n)!.q))), one(box(f.box))), one(box([d[0] - w, d[1] - h, d[0] + w, d[1] + h])));
+    const { default: area } = await import(`../src/render/areas/${f.area}/index.ts`), [w, h] = (area.data.size as number[]).map(v => v * 0.277 - 1), d: P = [f.at[0] - f.from[0], f.at[1] - f.from[1]], mine = common(common(merge(...f.plots.map(n => n === 'out' ? OUT : one(net.plots.find(p => p.n.split(' ')[0] === n)!.q))), one(box(f.box))), one(box([d[0] - w, d[1] - h, d[0] + w, d[1] + h])));
     const free = grow(grow(cut(mine, held), -1.5), 1.5); let n = 0;
     for (const k of free) { if (k.out.length < 3) continue; const one1 = await whole({ id: `${f.area}${n++ || ''}`, area: f.area, from: f.from, at: f.at, q: k.out.map((p): P => [p[0] - d[0], p[1] - d[1]]), fabric: true, close: 2.2, floor: 'dirt' }, board, ends => merge(...joinsOf({ ends } as Whole, ways).map(w => band(w.p, w.w / 2)), [])); if (one1.houses.length < 3) continue; full.push(one1); held = merge(held, one1.ground); board.paint(one1.ground); built += one1.houses.length; }
     console.log(`  ${f.area}: ${built} of its houses, ${Date.now() - t0} ms`);

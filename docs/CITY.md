@@ -4,11 +4,16 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** nothing that was asked for is left. What could come next is under For the owner.
-- **Last finished:** step 7, the last walk (2 January 2027). The city: `http://localhost:5183/` opens with it. To look round: `http://localhost:5183/?map=amaravati&view=1&at=405,333` (Ason), `&at=345,358` (Indra Chowk), `&at=290,413` (Basantapur), `&at=381,189` (Thamel Chowk), `&at=575,710` (Patan), `&at=759,166` (Boudha), `&at=135,226` (Swayambhu), `&at=684,280` (Pashupati).
-- **In the way:** nothing.
+**The owner rejected the first finished city on 2 January 2027** ("thoughtlessly stitched together"), then said: compare yours with the old drawings and get those in, use the best version, find everything that looks wrong and mend it. That was done the same day. **The owner's verdict on the result is awaited. Only the owner calls a place done.**
+
+- **The old drawings stand whole** (`maps/amaravati.whole.ts`), at their own size with their own houses, lanes, paving and people: Swayambhu, Boudha, Basantapur, Patan, Pashupati (with its ghats and river), Narayanhiti, Durbar Marg, the zoo, the National Museum, Chabahil, Kirtipur, the university, and fifteen lesser temples. Rani Pokhari has its old banks, smaller.
+- **Between them stand the real houses and lanes** of the accurate areas (`maps/amaravati.fabric.ts`), not rows of made-up ones. The old town, Thamel and Ason are made as before.
+- **Gone:** thin strips of houses, cows, clothes lines, pots, tulsi stands, hay, pumps, resting places, level roofs to run along, the invented ring road and stair at Boudha, lanes ruled in parallel.
+- **Put right:** old-town streets narrower (2.5 to 3.2); New Road and Makhan open into the square (`tools/check.ts` fails if they are ever shut); Balaju Park west of the Bishnumati; the airport south of Dharahara; the Bagmati on its real bend at Pashupati; green water; people on `/basantapur.html` and `/patan.html` again.
+- **The test for any change:** `tools/oldnew.mjs` shows the old and the new side by side. If the new one is not at least as good, the old one goes in.
+- **Still weaker than the old drawing:** Dharahara has no sunken pond (Sundhara), Kalimati's sheds are half size, Singha Durbar's lawn is emptier, Rani Pokhari is about two thirds of its size because the road on its east stands too near.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`, merged.
-- **Kept up to:** 2 January 2027.
+- What is marked DONE below, and what stands under Decided and Left over, is from before this.
 
 ## The steps
 

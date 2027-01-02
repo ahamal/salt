@@ -4,10 +4,10 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 7, the last walk.
-- **Last finished:** step 5, all thirteen quarters (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=405,333` (Ason), `&at=345,358` (Indra Chowk), `&at=290,413` (Basantapur), `&at=575,710` (Patan), `&at=759,166` (Boudha), `&at=135,226` (Swayambhu).
+- **Next:** nothing that was asked for is left. What could come next is under For the owner.
+- **Last finished:** step 7, the last walk (2 January 2027). The city: `http://localhost:5183/` opens with it. To look round: `http://localhost:5183/?map=amaravati&view=1&at=405,333` (Ason), `&at=345,358` (Indra Chowk), `&at=290,413` (Basantapur), `&at=381,189` (Thamel Chowk), `&at=575,710` (Patan), `&at=759,166` (Boudha), `&at=135,226` (Swayambhu), `&at=684,280` (Pashupati).
 - **In the way:** nothing.
-- **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
+- **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`, merged.
 - **Kept up to:** 2 January 2027.
 
 ## The steps
@@ -21,7 +21,22 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 | 4 | The whole city, standing | DONE 2 January 2027. 11,600 houses, 132 landmarks, 2,200 trees, traffic, people, 107 starting places. Walking after 1.6 to 1.9 seconds anywhere. Ring road driven at speed: no stop over a twentieth of a second. Boudha to Swayambhu walked, 957 blocks. Bots ran 450 to 800 blocks each in two minutes and none got stuck. The check for the whole map takes 15 seconds; what it still says is under Left over |
 | 5 | Quarter by quarter | DONE 2 January 2027. Shown sixteen pictures of the first eight quarters without names, a stranger knew fourteen; the two it did not (the New Road gate, Sahid Gate) were turned or made larger since |
 | 6 | Making it fun | DONE 2 January 2027. A match of three minutes by bots on each of the eight grounds: 38 to 60 kills, everybody on the move. 60 frames a second in a real match at twelve busy spots, slowest in a hundred 30 ms |
-| 7 | The last walk | to do |
+| 7 | The last walk | DONE 2 January 2027. All of part 11 measured on the final map: below |
+
+## Finished, by part 11
+
+Measured on this Mac on 2 January 2027, on the map that is in `main`.
+
+| | |
+|---|---|
+| From opening the page to walking | 1.6 to 1.9 seconds at five places |
+| Any of the 20 great places to any other, on foot and by car | yes, all (`npx tsx tools/ways.ts`) |
+| Shown one picture of each without its name | 17 of 20 known, and an eighteenth named with a question mark. Not known: Jana Bahal, the New Road gate |
+| The check, whole city | all well, 15 seconds (`npx tsx tools/check.ts amaravati`) |
+| Frames a second in a real match at twelve busy spots, full quality | 60; the slowest in a hundred 19 to 27 ms (`tools/fps.mjs`) |
+| The ring road driven at speed | one stop of 0.07 seconds |
+| Three minutes of a match on each of the eight grounds | 35 to 65 kills, nobody stuck |
+| What the game opens with | `amaravati` |
 
 ## The frame
 
@@ -310,15 +325,18 @@ One line each: what, and why.
 
 ## Left over
 
-- Guesses that no picture settled: Jai Nepal's front, the Radisson, Shangri-La, Dusit Princess (an empty forecourt so far), the three embassies, Lazimpat as a street, Dilli Bazaar, Maitidevi's temple, Minnath, Patan Hospital, Pachali Bhairav, Kalimati's sheds, the Soaltee, Jhamsikhel's cafés, Kupondole, UN Park, the Aircraft Museum, Kalanki, Koteshwor.
-
-- The check still names: five or six single houses that are a hair open at a corner, a few pockets shut in behind landmarks (Boudha's terraces, Chabahil, Basantapur's inner yards, Minnath), houses overlapping by a third of a block in Thamel. Each belongs to its quarter in step 5.
-
-- **Purple Haze** has no house of its own yet: no picture of it was found.
-- People and pigeons walk through each other. To be solved once, for the whole game.
-- Two spots in Thamel's back lanes can't be reached by the computer's players (122 of 124 can).
-- In narrow streets the roof of a house in front fills a good part of the picture. Part 8's heights are the answer.
+- **Guesses no picture settled:** Jai Nepal's front, the Radisson, Shangri-La, Dusit Princess (an empty forecourt so far), the three embassies, Lazimpat as a street, Dilli Bazaar, Maitidevi's temple, Minnath, Patan Hospital, Pachali Bhairav, Kalimati's sheds, the Soaltee, Jhamsikhel's cafés, Kupondole, UN Park, the Aircraft Museum, Kalanki, Koteshwor. Purple Haze has no house of its own.
+- **The New Road gate is seen edge on**, since its road runs east and west and the camera looks from the south. Jana Bahal is hidden on its south side by the houses of its court.
+- **Up to 70 small houses on one screen** in the densest lanes, where part 8 says 40. The triangles stay under the limit (375,000 of 450,000), so they were left.
+- **Ten houses** have a door that looks on to a slit too narrow to walk in.
+- **The parks have no roof to run along**, and Boudha has its terraces instead.
+- **People of the scenes and pigeons are for show**: one walks through them. To be solved once, for the whole game.
+- **The whole city takes 100 to 120 seconds to rebuild.** Ason or Thamel alone: 3 to 5 seconds. So the ten seconds of step 1 hold for a place by itself, not for the city.
+- **The city's files are 64 MB**, nearly all landmarks; a player only fetches what is near. Worth packing smaller before it is put online.
+- The long test suites were run once, after step 1, and not since. Starts, people and traffic have changed.
 
 ## For the owner
 
-Nothing yet. Ideas that were not asked for, and guesses that somebody from Kathmandu could settle.
+What somebody from Kathmandu could settle by looking: whether the houses south of New Road feel right, what stands at the Dusit, what Maitidevi's temple looks like, which way Jana Bahal faces.
+
+Ideas, none of them begun: night and lamps (the lit windows are drawn already), sound by quarter, the landmarks' files packed smaller, a phone.

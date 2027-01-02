@@ -27,7 +27,7 @@ Deploying needs `npx wrangler login` on the new computer, then `npm run build` a
 
 ## Where the work stands
 
-**The city is being finished as one map, `amaravati`, growing out of Ason** (since 2 January 2027). The brief is [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md); what is done, what is next and every place in it are in [CITY.md](CITY.md). The owner has left every decision in it to whoever builds it: no place waits for a yes. What they have said over time is in [WHAT_THE_OWNER_SAID.md](WHAT_THE_OWNER_SAID.md).
+**The city is being finished as one map, `amaravati`, growing out of Ason** (since 2 January 2027). The brief is [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md); what is done, what is next and every place in it are in [CITY.md](CITY.md). The owner has left every decision in it to whoever builds it: no place waits for a yes. **It is finished as far as the brief goes (2 January 2027)** and is what Amaravati opens with; what is left over is in CITY.md. What they have said over time is in [WHAT_THE_OWNER_SAID.md](WHAT_THE_OWNER_SAID.md).
 
 **The older maps stay as they are**: K1 (`kathmandu`), K2 (`valley`), K3 and K4. None is built on any more. K4 is still the best list of what lies beside what. How they were made is in [archive/KATHMANDU.md](archive/KATHMANDU.md) and [archive/K4.md](archive/K4.md). Say which map a link opens. While looking round, a click on the whole map (Tab) drops the player there.
 

@@ -6,6 +6,7 @@ import { lion } from '../basantapur/palace';
 import type { Fr } from '../wall';
 import { M } from './engine';
 
+import { BARE, plainDome, plainEyes } from './bare';
 export { lion };
 export const GILT = 0xd9a441, GILT2 = 0xa87626, GILT3 = 0xf0c768, SOOT = 0x5a564e, SOOT2 = 0x45423c, WHITE = 0xf4f0e6, WHITE2 = 0xdcd6c8;
 const canvas = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, wrap = false) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wrap) t.wrapS = THREE.RepeatWrapping; return t; };
@@ -16,6 +17,7 @@ export { canvas };
 export function lathe(k: Ink, x: number, y: number, prof: number[][], n: number, c: number | ((i: number, j: number) => number), tone = 0) { const P = (i: number, j: number): P3 => { const a = (i / n) * Math.PI * 2; return [x + Math.cos(a) * prof[j][0], prof[j][1], y + Math.sin(a) * prof[j][0]]; }; for (let j = 0; j + 1 < prof.length; j++) for (let i = 0; i < n; i++) k.b.quad(...P(i + 1, j), ...P(i, j), ...P(i, j + 1), ...P(i + 1, j + 1), typeof c === 'number' ? c : c(i, j), 1 + tone * (rnd(i, j) - 0.5)); const t = prof.length - 1; if (prof[t][0] > 0.01) for (let i = 0; i < n; i++) k.b.tri([x, prof[t][1], y], P(i + 1, t), P(i, t), typeof c === 'number' ? c : c(i, t)); }
 /** A whitewashed dome with saffron water thrown over it so that it runs down in petals. `prof` as for a lathe; `n` petals. */
 export function dome(prof: number[][], n: number, strong = 0.6): THREE.Mesh {
+  if (BARE) return plainDome(prof, n, strong);
   const tex = canvas(2048, 512, g => { g.fillStyle = '#f5f1e7'; g.fillRect(0, 0, 2048, 512); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${i % 3 ? '150,146,136' : '214,190,130'},${0.03 + 0.06 * rnd(i, 1)})`; g.fillRect(2048 * rnd(i, 2), 40 + 300 * rnd(i, 3), 2 + 5 * rnd(i, 4), 80 + 380 * rnd(i, 5)); } const w = 2048 / n; g.lineCap = 'round'; for (const [y0, dip, wd, al] of [[36, 150, 15, 1], [30, 104, 9, 0.75]]) for (let i = -1; i <= n; i++) { const x = (i + 0.5) * w; g.strokeStyle = `rgba(232,178,58,${strong * al})`; g.lineWidth = wd; g.beginPath(); g.moveTo(x, y0); g.bezierCurveTo(x + w * 0.06, y0 + dip * 1.25, x + w * 0.94, y0 + dip * 1.25, x + w, y0); g.stroke(); g.strokeStyle = `rgba(236,196,96,${strong * al * 0.35})`; g.lineWidth = wd * 2.4; g.stroke(); } g.fillStyle = `rgba(232,182,70,${strong * 0.7})`; g.fillRect(0, 0, 2048, 26); }, true);
   const m = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 72), new THREE.MeshLambertMaterial({ map: tex })); { const uv = m.geometry.attributes.uv, pos = m.geometry.attributes.position, lo = prof[0][1], hi = prof[prof.length - 1][1]; for (let i = 0; i < uv.count; i++) uv.setY(i, (pos.getY(i) - lo) / (hi - lo) * 0.62 + 0.38 * (1 - Math.hypot(pos.getX(i), pos.getZ(i)) / prof[0][0])); } return m;
 }
@@ -30,7 +32,7 @@ export function eyes(blue = false): THREE.Texture {
   });
 }
 /** Four faces of the box: half its breadth at the foot and at the top, from y0 to y1. */
-export function eyeBox(r0: number, r1: number, y0: number, y1: number, blue = false): THREE.Mesh { const g = new THREE.BufferGeometry(), P: number[] = [], T: number[] = []; for (let q = 0; q < 4; q++) { const a = (q * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a), v = (u: number, r: number, y: number) => [u * r * c - r * s, y, u * r * s + r * c]; const A = v(-1, r0, y0), D = v(1, r0, y0), E = v(1, r1, y1), F = v(-1, r1, y1); P.push(...A, ...D, ...E, ...A, ...E, ...F); T.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.computeVertexNormals(); return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: eyes(blue) })); }
+export function eyeBox(r0: number, r1: number, y0: number, y1: number, blue = false): THREE.Mesh { if (BARE) return plainEyes(r0, r1, y0, y1, blue); const g = new THREE.BufferGeometry(), P: number[] = [], T: number[] = []; for (let q = 0; q < 4; q++) { const a = (q * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a), v = (u: number, r: number, y: number) => [u * r * c - r * s, y, u * r * s + r * c]; const A = v(-1, r0, y0), D = v(1, r0, y0), E = v(1, r1, y1), F = v(-1, r1, y1); P.push(...A, ...D, ...E, ...A, ...E, ...F); T.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.computeVertexNormals(); return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: eyes(blue) })); }
 
 /** A small gilded shrine with a god's door in it, against the foot of a stupa or by itself: `w` wide, `h` high; `out` how deep. Its back is at 0. */
 export function goldShrine(k: Ink, f: Fr, a: number, w: number, h: number, out: number, dark = HOLLOW) {

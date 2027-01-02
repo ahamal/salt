@@ -36,4 +36,4 @@ const named = (d: typeof AMARAVATI, X: number, Y: number): PlaceNames => ({
   at: (x, y) => { let best = d.city, least = 1.6; for (const l of d.labels) { const k = Math.hypot(l.x + X - x, l.y + Y - y) / l.r; if (k < least) { least = k; best = l.n; } } return best; },
 });
 /** The names on this map. */
-export const placeNames = (map: string): PlaceNames => map === 'amaravati' ? named(AMARAVATI, 385, 275) : map === 'k3' || map === 'k4' ? namesOf(K4, WRITTEN3) : namesOf(map === 'valley' ? VALLEY : KATHMANDU);
+export const placeNames = (map: string): PlaceNames => map === 'amaravati' ? named(AMARAVATI, AMARAVATI.at[0], AMARAVATI.at[1]) : map === 'k3' || map === 'k4' ? namesOf(K4, WRITTEN3) : namesOf(map === 'valley' ? VALLEY : KATHMANDU);

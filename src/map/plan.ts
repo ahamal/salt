@@ -31,11 +31,14 @@ export interface PlanShape {
   rises?: [number, number][];
   /** A temple: steps round its foot; the height of each storey up to its roof; how much narrower each storey is than the last; an open ground floor; the height it stands on (from), as a tree on a hill has too. */
   steps?: number; /** What its steps are of: stone, if nothing is said. */ base?: Colour; tops?: number[]; taper?: number; open?: boolean;
+  /** A piece of a hillside: it rises from nothing along its first side, by so much for each block. */ bank?: number;
   surface?: Surface;
   /** A road: how many lanes it has in all, a block to each: 4 if nothing is said. */
   lanes?: 2 | 4;
   /** A road: only its lanes, on a street that is laid and paved by something else. */
   bare?: boolean;
+  /** A building: how it is stood on, if that is known. `walk`: a step or a floor, however narrow. `off`: a top nobody is sent over. */
+  top?: 'walk' | 'off';
   /** Drawn by something that knows more about it (render/tiles.ts), and here only solid. */
   skinned?: boolean;
   /** A road that bends: every lane goes one way, in the order of its points. With `loop`, a roundabout. */
@@ -131,8 +134,9 @@ function risen(out: [number, number][], z: number, slope: number, from: [number,
 /** What a shape is made of. */
 export function parts(s: PlanShape): Part[] {
   if (s.kind === 'building') {
+    if (s.bank) return convex(corners(s)).map(p => { const q = corners(s), l = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), a = area(q) < 0 ? -1 : 1, m = [(-(q[1][1] - q[0][1]) / l) * a, ((q[1][0] - q[0][0]) / l) * a]; return { px: p.map(c => c[0]), py: p.map(c => c[1]), z0: 0, z1: 0, top: TOP_PLANE, a: m[0] * s.bank!, b: m[1] * s.bank!, cx: q[0][0], cy: q[0][1], mat: Mat.Plain, tint: PLAIN[s.colour ?? 'green'][0], step: true }; });
     const small = Math.min(s.w, s.h) < 1.2;
-    const walls: Part[] = convex(corners(s)).map(p => ({ px: p.map(c => c[0]), py: p.map(c => c[1]), z0: s.from ?? 0, z1: Math.max((s.from ?? 0) + 0.1, s.high ?? 3), mat: Mat.Plain, tint: PLAIN[s.colour ?? 'house'][0], ...(small ? { roof: true } : {}) }));
+    const walls: Part[] = convex(corners(s)).map(p => ({ px: p.map(c => c[0]), py: p.map(c => c[1]), z0: s.from ?? 0, z1: Math.max((s.from ?? 0) + 0.1, s.high ?? 3), mat: Mat.Plain, tint: PLAIN[s.colour ?? 'house'][0], ...(s.top === 'off' || (small && s.top !== 'walk') ? { roof: true } : {}) }));
     if (s.roof && s.rises) return [...walls, ...risen(corners(s), (s.high ?? 3) - 0.05, s.roof, s.rises)];
     return s.roof && walls.length === 1 ? [...walls, ...hipped(corners(s), (s.high ?? 3) - 0.05, s.roof, s.eave ?? 0.3)] : walls;
   }

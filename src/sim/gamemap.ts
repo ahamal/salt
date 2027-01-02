@@ -33,5 +33,5 @@ export interface GameMap {
   /** Street furniture and loose objects. */
   props: PropPlace[];
   /** Quarters that are drawn in tiles, near ones first (map/tiles.ts), and where their files are, once the map has been loaded. */
-  tiles?: Tile[]; tilesAt?: string; /** Which making of them: a number that changes whenever what is in them does. */ tilesV?: string;
+  tiles?: Tile[]; tilesAt?: string; /** Which making of them: a number that changes whenever what is in them does. */ tilesV?: string; /** While it is being built: files that go beside its tiles, by name (the landmarks, map/marks.ts). */ blobs?: Map<string, Uint8Array>;
 }

@@ -8,6 +8,7 @@ import { TRAFFIC, pickMix } from '../data/districts';
 import { PEOPLE, PEOPLE_MIX, STAFF, ROLE } from '../data/people';
 import { newDrive } from './drive';
 import { newWalk } from './walk';
+import { footNear, laneNear, spotsOf, vast } from './near';
 
 // ---------------------------------------------------------------- spawning
 export let weightSum = 0;
@@ -18,7 +19,8 @@ export function spawnTraffic(sim: Sim, initial: boolean): boolean {
   if (!g.segs.length) return false;
   const vr = sim.cfg.viewRange;
   for (let tries = 0; tries < 10; tries++) {
-    const p = g.randomPoint(sim.rng);
+    const q = vast(sim.map) ? laneNear(sim, 40) : undefined; if (q === null) return false;
+    const p = q ? g.spot(q.seg, q.a) : g.randomPoint(sim.rng);
     const { x, y } = p;
     const d = sim.nearestAnchorDist(x, y);
     if (initial ? d < 6 : d < 19 || d > 34 + (vr - 19)) continue;
@@ -64,6 +66,7 @@ export function pedWalkable(sim: Sim, x: number, y: number): boolean {
   const g = w.ground;
   if (w.shape[w.idx(x, y, g)] !== Shape.Empty) return false;
   if (w.shape[w.idx(x, y, g - 1)] !== Shape.Cube) return false;
+  if (vast(sim.map)) return spotsOf(sim.map).walk[Math.floor(y) * w.w + Math.floor(x)] > 0;
   const m = w.mat[w.idx(x, y, g - 1)];
   return m === Mat.Pavement || m === Mat.Plaza || m === Mat.Alley || m === Mat.Wood || m === Mat.Sand;
 }
@@ -73,7 +76,7 @@ export function spawnPed(sim: Sim, initial: boolean): boolean {
   const pc = sim.map.paveCells;
   if (!pc.length) return false;
   for (let tries = 0; tries < 8; tries++) {
-    const i = pc[sim.rng.int(0, pc.length - 1)];
+    const i = vast(sim.map) ? footNear(sim, 32) : pc[sim.rng.int(0, pc.length - 1)]; if (i === null) return false;
     const x = (i % w.w) + 0.5, y = Math.floor(i / w.w) + 0.5;
     const d = sim.nearestAnchorDist(x, y);
     if (initial ? d < 4 || d > 30 : d < 16 || d > 28 + (sim.cfg.viewRange - 19)) continue;

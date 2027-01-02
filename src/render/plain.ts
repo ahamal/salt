@@ -18,7 +18,13 @@ const OLD: Set_ = { walls: [0xb9694e, 0xe9e0cd, 0xd9b98a, 0x9c5640, 0x9fb3a6], f
 const PAINTED: Set_ = { ...OLD, walls: [0xdf9f86, 0xe6d8b6, 0xb5b1a7, 0xdc8450, 0xe4e0d6, 0xecd08a, 0xb0604a, 0xcf918c], frame: 0xefe6d4, pane: [0x2c3e48, 0x34505c], line: 0xd6cdbb, door: [0x6a4a34, 0x3f5a68], board: [0x1f5fa8, 0xc92a2a, 0x2b7f48, 0xf0c030, 0x5a2f8a], awning: [0xb83a2c, 0x2f6a4a, 0x3f6fa8], deck: [0xb5aea2, 0xa9a399, 0xbfb6a6], sheet: [0x6c8fb4, 0x8f979c, 0xa5503f], wide: 0.72, high: 0.78, gap: 1.45 };
 /** New Road's fronts: white and cream, of one height near enough, with plain bands. */
 const WHITE: Set_ = { ...PAINTED, walls: [0xe9e4d6, 0xe3d8bf, 0xd9d6cf, 0xe8dcc8], frame: 0xf6f2e8, line: 0xf6f2e8, pane: [0x33444e, 0x3c4f58], board: [0x8a1f24, 0x1f3f7a, 0x26262a, 0xc8922a], awning: [0x8a1f24, 0xc8922a, 0x2f5a4a], gap: 1.35 };
-export const SETS: Record<string, Set_> = { old: OLD, painted: PAINTED, white: WHITE };
+/** Patan: redder brick than the old town's, little plaster, tiles on most roofs. */
+const PATAN: Set_ = { ...OLD, walls: [0xa8553c, 0xb9694e, 0xc07a58, 0xe2d3b8], line: 0x4e2f20, tile: [0x9a5a42, 0xa9684c, 0x8a503c], door: [0x4a2c1e, 0x5a3424], board: [0x6a3a22, 0x8a5a2a, 0x2f5f58] };
+/** Round the two great stupas: houses in the colours monasteries are painted in. */
+const STUPA: Set_ = { ...PAINTED, walls: [0xf0e2c0, 0xe8b45a, 0xe9e4d6, 0xc9624a, 0xdba06a], frame: 0x8a2f28, line: 0xc8862a, board: [0x8a1f24, 0x1f4f8a, 0xc8922a], awning: [0xc8922a, 0x8a1f24, 0x2f6a8a] };
+/** The newer parts on every side: houses in gardens, paler than round Thamel. */
+const GARDEN: Set_ = { ...PAINTED, walls: [0xe8dcc4, 0xdcb49a, 0xd3d0c6, 0xe6cf9a, 0xc98a68, 0xb9c4b4] };
+export const SETS: Record<string, Set_> = { old: OLD, painted: PAINTED, white: WHITE, patan: PATAN, stupa: STUPA, garden: GARDEN };
 
 const near = (q: number, l: number[]) => l[((q % l.length) + l.length) % l.length];
 function front(f: Fr, L: number, H: number, h: PlainHouse, S: Set_, on: string, z: number, main: boolean) {

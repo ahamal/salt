@@ -9,5 +9,5 @@ const FILES: Record<string, () => Promise<Record<string, unknown>>> = {
 export const IDS = Object.keys(FILES);
 export async function recipe(id: string): Promise<Recipe> {
   const f = FILES[id]; if (!f) throw new Error(`there is no map "${id}" (there are: ${IDS.join(', ')})`);
-  return (await f())[id] as Recipe;
+  const r = (await f())[id] as Recipe; await r.first?.(); return r;
 }

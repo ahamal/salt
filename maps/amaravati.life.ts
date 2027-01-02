@@ -1,0 +1,59 @@
+// What grows and stands about in the city between its houses and its landmarks: the trees of its parks and hills, what is parked where, where one starts and what there is to find. Coordinates are blocks from Ason's middle, as in amaravati.ts.
+import type { PlanShape } from '../src/map/plan';
+import { within } from '../src/map/packed';
+import { len, rnd, sub, unit } from '../src/map/quarter';
+import { outline } from '../src/map/infill';
+import type { P } from '../src/map/outline';
+import { PT, Wp } from '../src/sim/data/weapons';
+
+/** What is in the way already: boxes of landmarks, and whether a spot is water or road. */
+export interface Lie { boxes: [number, number, number, number][]; barred(p: P): boolean; hill(p: P): number }
+type Box = [number, number, number, number];
+const tree = (id: string, p: P, from = 0): PlanShape => ({ id, kind: 'tree', x: Math.round(p[0] * 64) / 64, y: Math.round(p[1] * 64) / 64, w: 0, h: 0, ...(from ? { from } : {}) });
+/** Woods and gardens: how far apart the trees stand, and what share of them is there. The smaller boxes after are kept clear. */
+const WOODS: [string, Box, number, number, Box[]?][] = [
+  ['Ratna Park', [47, 18, 78, 52], 4.6, 0.75], ['Khula Manch', [34, 46, 82, 73], 5, 0.55, [[46, 52, 76, 68]]], ['Kaiser Mahal', [20, -190, 57, -146], 4.6, 0.6, [[26, -156, 50, -146]]], ['Bahadur Bhawan', [2, -112, 47, -70], 5, 0.5, [[20, -98, 40, -80]]],
+  ['Narayanhiti', [74, -196, 162, -127], 5.4, 0.62, [[70, -158, 128, -126]]], ['Singha Durbar', [162, 73, 222, 151], 5.6, 0.5, [[160, 98, 190, 126]]], ['Yak & Yeti', [111, -101, 137, -83], 4.6, 0.6], ['Nag Pokhari', [172, -120, 192, -104], 4, 0.6], ['Kamal Pokhari', [172, -62, 198, -44], 4, 0.6],
+  ['Pashupati east', [305, -83, 336, -15], 3.7, 0.9], ['Pashupati west', [262, -30, 292, -15], 4.4, 0.5], ['Zoo', [-16, 370, 28, 406], 4.6, 0.75], ['University', [-305, 316, -247, 360], 6, 0.5], ['Balaju', [-178, -291, -147, -267], 4, 0.75], ['Soaltee', [-310, 138, -282, 158], 4.6, 0.6], ['Museum', [-308, -31, -284, -13], 4.6, 0.6],
+  ['Pulchowk', [110, 277, 155, 307], 5, 0.65], ['French Embassy', [99, -256, 117, -244], 4, 0.6], ['British Embassy', [69, -238, 87, -226], 4, 0.6], ['American Embassy', [226, -285, 246, -273], 4, 0.6], ['Shangri-La', [132, -282, 148, -272], 4, 0.5], ['Lagankhel', [131, 478, 147, 494], 4, 0.6], ['Boudha Park', [274, -191, 288, -177], 4, 0.7], ['Teku', [-146, 217, -124, 233], 5, 0.4],
+  ['Tripureshwor bank', [90, 226, 220, 240], 6, 0.5], ['Garden of Dreams', [35, -143, 58, -128], 5, 0.5],
+];
+/** Rows of trees, by their two ends. */
+const ROWS: [P, P, number][] = [
+  [[36, 76], [30, 117], 4], [[79, 76], [79, 117], 4], [[38, 75.5], [78, 75.5], 4.4], [[49, -27], [88, -33], 4.2], [[49.4, -22], [49.4, -12], 4.2], [[49.2, -2], [47.4, 10], 4.2], [[84, -28], [83.4, 24], 4.2], [[50, 11.5], [74, 26], 4.4],
+  [[164, 106.5], [187, 106.5], 3.4], [[164, 117.5], [187, 117.5], 3.4], [[88, -130], [88, -148], 3.6], [[108, -130], [108, -148], 3.6], [[149, 183], [167, 184], 4], [[149, 204], [167, 204], 4],
+];
+const clear = (l: Lie, p: P, by: number) => !l.barred(p) && !l.boxes.some(b => p[0] > b[0] - by && p[0] < b[2] + by && p[1] > b[1] - by && p[1] < b[3] + by);
+export function trees(l: Lie, foot: P[], hillBoxes: Box[]): PlanShape[] {
+  const S: PlanShape[] = []; let n = 0;
+  for (const [, [x0, y0, x1, y1], d, share, keep] of WOODS) for (let y = y0; y <= y1; y += d) for (let x = x0; x <= x1; x += d) { n++; const p: P = [x + (rnd(n, 1) - 0.3) * d * 0.7, y + (rnd(n, 2) - 0.3) * d * 0.7]; if (rnd(n, 3) > share || p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || keep?.some(k => p[0] > k[0] && p[0] < k[2] && p[1] > k[1] && p[1] < k[3]) || !clear(l, p, 1)) continue; S.push(tree(`w${n}`, p)); }
+  for (const [a, b, d] of ROWS) { const L = len(sub(b, a)), k = Math.max(1, Math.round(L / d)); for (let i = 0; i <= k; i++) { n++; const p: P = [a[0] + ((b[0] - a[0]) * i) / k, a[1] + ((b[1] - a[1]) * i) / k]; if (clear(l, p, 0.8)) S.push(tree(`w${n}`, p)); } }
+  // (the hill: thick on its slopes, open along the stair and round the stupa)
+  const xs = foot.map(p => p[0]), ys = foot.map(p => p[1]); for (let y = Math.min(...ys); y < Math.max(...ys); y += 3.5) for (let x = Math.min(...xs); x < Math.max(...xs); x += 3.5) { n++; const p: P = [x + rnd(n, 1) * 2, y + rnd(n, 2) * 2]; if (!within(foot, p) || rnd(n, 3) > 0.86 || hillBoxes.some(b => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]) || l.barred(p)) continue; const h = l.hill(p); if (h < 0.6) continue; S.push(tree(`w${n}`, p, Math.round((h - 0.1) * 64) / 64)); }
+  return S;
+}
+/** What is parked: how many, from where, which way the row goes and how far apart, which way each faces, and what it is. */
+const PARKED: [number, P, P, number, string[]][] = [
+  [6, [98, 52], [3, 0], 90, ['Painted bus', 'Bus']], [6, [98, 64], [3, 0], 90, ['Microbus', 'Painted bus']], [8, [-76, -290], [3.4, 0], 90, ['Painted bus', 'Bus', 'Painted truck']], [7, [-74, -280], [3.6, 0], 90, ['Bus', 'Painted bus']],
+  [6, [326, 66], [0, 2.6], 0, ['Town taxi', 'Hatchback', 'SUV']], [6, [326, 104], [0, 2.6], 0, ['Town taxi', 'Town taxi', 'Microbus']], [4, [44, 205], [3.6, 0], 90, ['Microbus', 'Motorbike']], [5, [-230, 176], [3, 0], 90, ['Painted truck', 'Pickup', 'Overloaded truck']], [3, [108, 8], [2.4, 0], 90, ['Town taxi', 'Scooter']],
+  [3, [170, 92], [2.4, 0], 90, ['SUV', 'Hatchback']], [4, [235, 205], [3, 0], 90, ['SUV', 'Hatchback', 'Microbus']], [3, [80, 443], [0, 2.4], 0, ['Ambulance', 'Scooter']], [3, [31, 51], [0, 2.4], 0, ['Ambulance', 'Scooter']], [4, [186, -284], [2.8, 0], 90, ['Ambulance', 'Hatchback']], [3, [-268, -95], [0, 2.4], 0, ['Town taxi', 'Scooter']],
+  [4, [353, -150.5], [2.2, 0], 90, ['Town taxi', 'Scooter', 'Cycle rickshaw']], [3, [266, -88], [2.4, 0], 90, ['Town taxi', 'Scooter']], [3, [30, 398], [0, 2.2], 180, ['Scooter', 'Auto rickshaw']], [2, [96, -122], [4, 0], 90, ['SUV']],
+];
+export const parked = (): PlanShape[] => PARKED.flatMap(([n, a, d, turn, what], k) => Array.from({ length: n }, (_, i): PlanShape => ({ id: `c${k}.${i}`, kind: 'car', x: a[0] + d[0] * i, y: a[1] + d[1] * i, w: 0, h: 0, turn, drive: what[(i * 3 + k) % what.length] })));
+/** Where one starts: never at a holy place itself. */
+const STARTS: P[] = [
+  [80, 22], [96, 10], [60, 70], [55, 112], [118, 70], [100, 122], [54, 168], [36, 204], [22, 76], [20, 128], [-64, 90], [-14, 88], [10, 150], [-30, 160], [-140, 128], [-160, 112], [-176, 200], [44, 210], [-120, 216], [-226, 158], [-300, 136], [-270, -90], [-286, -10], [-240, 60], [98, -116], [124, -84], [146, -98], [186, -100], [188, -44], [84, -224],
+  [134, -222], [200, -278], [230, -262], [158, 102], [160, 186], [246, 210], [206, 32], [254, -170], [354, -146], [300, -200], [392, -200], [258, -60], [350, -68], [330, 110], [318, 142], [300, 60], [136, 272], [60, 330], [30, 372], [-30, 320], [108, 334], [152, 346], [194, 346], [150, 398], [204, 424], [140, 440], [120, 470], [98, 436], [-262, 320], [-240, 360], [-166, -262], [-60, -272], [-20, -240], [-300, 60],
+];
+/** What there is to find: in courts, on terraces, at the ends of things. */
+const FINDS: [P, number][] = [
+  [[66.7, -2], Wp.Rocket], [[118, 92], PT.Armor], [[56, 187], Wp.Grenade], [[5, 128], PT.Armor], [[-22, 163], Wp.Shotgun], [[200, 110], PT.Armor], [[192, 130], Wp.Rocket], [[158, 190], PT.Health], [[118, -184], Wp.Rocket], [[140, -150], PT.Health], [[46, -128], PT.Armor], [[12, 396], Wp.Grenade], [[132, 302], Wp.SMG], [[176, 400], PT.Armor], [[150, 362], Wp.SMG], [[198, 340], PT.Health], [[140, 342], Wp.Shotgun], [[134, 418], PT.Health], [[139, 494], Wp.Rocket],
+  [[300, -222], PT.Health], [[384, -214], Wp.SMG], [[350, -236], PT.Armor], [[268, -196], Wp.Shotgun], [[340, 76], PT.Armor], [[318, 158], Wp.Rocket], [[390, 200], Wp.Grenade], [[-296, -14], PT.Armor], [[-360, -130], Wp.SMG], [[-282, -60], PT.Health], [[-164, -270], PT.Armor], [[-50, -292], Wp.SMG], [[-276, 346], Wp.Rocket], [[-300, 156], PT.Health], [[-216, 160], Wp.Shotgun], [[-136, 220], Wp.Grenade], [[44, 232], PT.Armor], [[244, 184], PT.Health], [[206, 14], Wp.SMG], [[104, 100], Wp.Shotgun], [[140, -282], PT.Health], [[108, -256], Wp.SMG], [[76, -228], Wp.Shotgun], [[-148, 146], PT.Health], [[-102, 172], Wp.SMG],
+];
+export const starts = (): PlanShape[] => STARTS.map((p, i): PlanShape => ({ id: `s${i}`, kind: 'start', x: p[0], y: p[1], w: 0, h: 0, turn: (Math.atan2(40 - p[1], 40 - p[0]) * 180) / Math.PI }));
+export const finds = () => FINDS.map(([p, type]) => ({ x: p[0], y: p[1], type }));
+/** The long stair up a hillside, from its foot to the top, and the paving there. */
+export function stair(a: P, b: P, wide: number, high: number): PlanShape[] {
+  const u = unit(sub(b, a)), L = len(sub(b, a)), m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], turn = (Math.atan2(u[1], u[0]) * 180) / Math.PI, side = (o: number): P[] => [[0, o - 0.13], [L, o - 0.13], [L, o + 0.13], [0, o + 0.13]].map(([s, t]): P => [a[0] + u[0] * s - u[1] * t, a[1] + u[1] * s + u[0] * t]); void side; void outline;
+  return [{ id: 'stair', kind: 'stairs', in: 'Swayambhu', x: m[0] - L / 2, y: m[1] - wide / 2, w: L, h: wide, turn, slant: true, from: 0.06, high: high + 0.06 }];
+}

@@ -22,5 +22,7 @@ export interface Recipe {
   about: string;
   /** Its streets and pavements are the standard sizes (src/map/standard.ts), and the compiler holds it to that. */
   standard?: boolean;
+  /** What has to be got ready before it is built, such as landmarks out of their drawings (src/map/marks.ts). */
+  first?(): Promise<unknown>;
   build(): GameMap;
 }

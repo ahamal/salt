@@ -19,8 +19,10 @@ export interface Manner {
   floors: number[]; south?: number; /** How many of its houses in a hundred have tiles, and sheets of metal. */ tile: number; sheet: number;
   /** What its streets and its gullies are paved with. */ street: Surface; gully: Surface;
   /** How many wall colours its set has, and which come oftenest. */ colours: number; like: number[];
+  /** The newer parts: houses stand in rows along the streets, each by itself or a few wall to wall, with somewhere to pass between them and green behind. How wide and deep they are, how wide it is between them, how many in a row stand wall to wall along a road and along a street, how many in a hundred spots are left green, and how many trees there are to a hundred squares of five blocks. */
+  rows?: { wide: [number, number]; deep: [number, number]; gap: number; joined: [number, number]; spare: number; trees: number; /** What lies between them. */ ground?: Surface | 'grass' };
 }
-export interface Ground { ways: Way[]; /** Squares and courts, and what each is paved with. */ open: { q: P[]; paved: Surface }[]; /** Ground that is somebody else's: places, parks, water, great houses in their grounds. */ taken: Piece[]; /** The land that is to be built on, and the manner of each part of it: the first that holds a spot has it. */ quarters: { n: string; area: P[]; manner: Manner }[]; /** A number for the whole, so that nothing in it stands at the same number elsewhere. */ seed: number }
+export interface Ground { ways: Way[]; /** Squares and courts, and what each is paved with. */ open: { q: P[]; paved: Surface }[]; /** Houses somebody has already set out, such as a ring of them that faces a stupa. */ set?: { q: P[]; manner: Manner; n: string; floors?: number }[]; /** Ground that is somebody else's: places, parks, water, great houses in their grounds. */ taken: Piece[]; /** The land that is to be built on, and the manner of each part of it: the first that holds a spot has it. */ quarters: { n: string; area: P[]; manner: Manner }[]; /** A number for the whole, so that nothing in it stands at the same number elsewhere. */ seed: number }
 
 const inPiece = (k: Piece, p: P) => within(k.out, p) && !k.holes.some(h => within(h, p));
 const sun = (q: P[]) => (areaOf(q) < 0 ? q.slice().reverse() : q), one = (q: P[]): Piece[] => [{ out: q, holes: [] }], size = (q: P[]) => Math.abs(areaOf(q)), mid = (q: P[]): P => q.reduce<P>((a, p) => [a[0] + p[0] / q.length, a[1] + p[1] / q.length], [0, 0]);
@@ -67,9 +69,32 @@ export function infill(g0: Ground): Infill {
   const lie = new Lie(x0, y0, x1, y1); lie.paint(drawn, GULLY); lie.paint(merge(streets, roads), STREET); lie.paint(squares, SQUARE);
   const free = (p: P) => lie.at(p) !== BACK;
   // ---- the land, quarter by quarter, and the houses on it
-  interface Lot { q: P[]; low: boolean; m: Manner; n: string }
+  interface Lot { q: P[]; low: boolean; m: Manner; n: string; f?: number }
   const letIn: P[][] = [], lots: Lot[] = []; let before: Piece[] = [], k = g.seed;
-  for (const q of g.quarters) { const land = cut(common(one(sun(q.area)), one(sun(q.area))), merge(open0, taken, before)); before = merge(before, one(sun(q.area))); for (const b of land) { k++; if (pieceArea(b) < 0.3) continue; for (const p of divide(b, q.manner.rule ?? PACKED, k, free, letIn)) lots.push({ q: blunt(p.q, free), low: !!p.low, m: q.manner, n: q.n }); } }
+  // (who has each spot, for those whose houses stand by themselves)
+  const loose = g.quarters.some(q => q.manner.rows), who = new Lie(x0, y0, loose ? x1 : x0 + 1, loose ? y1 : y0 + 1), full = new Lie(x0, y0, loose ? x1 : x0 + 1, loose ? y1 : y0 + 1); if (loose) { for (let i = g.quarters.length - 1; i >= 0; i--) who.paint(one(sun(g.quarters[i].area)), i + 1); who.paint(taken, 255); }
+  const fixed = g.set ?? [], trees: P[] = []; for (const f of fixed) { lots.push({ q: sun(f.q), low: false, m: f.manner, n: f.n, f: f.floors }); if (loose) full.paint(grow(one(sun(f.q)), 1.1), 1); }
+  const clear = (q: P[], i: number, by: number) => { const [a, b, c, d] = q, w = len(sub(b, a)), h = len(sub(d, a)), U = unit(sub(b, a)), V = unit(sub(d, a)), nx = Math.ceil((w + 2 * by) / 0.45), ny = Math.ceil((h + by) / 0.45); void c; for (let y = 0; y <= ny; y++) for (let x = 0; x <= nx; x++) { const u = -by + ((w + 2 * by) * x) / nx, v = 0.1 + ((h + by - 0.1) * y) / ny, p: P = [a[0] + U[0] * u + V[0] * v, a[1] + U[1] * u + V[1] * v]; if (who.at(p) !== i + 1) return false; const on = u > 0.05 && u < w - 0.05 && v < h; if (on ? lie.at(p) !== BACK || full.at(p) : lie.at(p) !== BACK && v > h) return false; } return true; };
+  if (loose) {
+    const run = g.ways.slice().sort((a, b) => +(b.k === 'road') - +(a.k === 'road') || b.w - a.w); let no = 0;
+    for (const w of run) for (const side of [1, -1]) {
+      const l = w.loop ? [...w.p, w.p[0]] : w.p, L = [0]; for (let i = 1; i < l.length; i++) L.push(L[i - 1] + len(sub(l[i], l[i - 1]))); const all = L[L.length - 1], at = (d: number): { p: P; u: P } => { let i = 1; while (i < l.length - 1 && L[i] < d) i++; return { p: lerp(l[i - 1], l[i], (d - L[i - 1]) / (L[i] - L[i - 1] || 1)), u: unit(sub(l[i], l[i - 1])) }; };
+      let d = 0.6, left = 0, last: { q: P[]; u: P } | undefined, mine: P[][] = [];
+      while (d < all - 1.6) {
+        const e = at(d), i = who.at([e.p[0] + e.u[1] * -side * (w.w / 2 + 0.8), e.p[1] + e.u[0] * side * (w.w / 2 + 0.8)]) - 1, R = g.quarters[i]?.manner.rows; if (!R) { d += 1.5; last = undefined; continue; }
+        no++; const r = (k: number) => rnd(no, k + g.seed), W = R.wide[0] + (R.wide[1] - R.wide[0]) * r(1), D = R.deep[0] + (R.deep[1] - R.deep[0]) * r(2), e1 = at(Math.min(all, d + W)), chord = unit(sub(e1.p, e.p)), N: P = [-chord[1] * side, chord[0] * side], o = w.w / 2, wall = left > 0 && last && last.u[0] * chord[0] + last.u[1] * chord[1] > 0.99995;
+        if (!wall && last) { last = undefined; for (const m of mine) full.paint(grow(one(sun(m)), R.gap), 1); mine = []; }
+        if (!wall && r(3) * 100 < R.spare) { d += W; continue; }
+        const bulge = Math.abs((at(d + W / 2).p[0] - e.p[0]) * chord[1] - (at(d + W / 2).p[1] - e.p[1]) * chord[0]); if (bulge > 0.12) { d += 0.7; continue; }
+        const A: P = wall ? last!.q[1] : [e.p[0] + N[0] * o, e.p[1] + N[1] * o], B: P = [A[0] + chord[0] * W, A[1] + chord[1] * W], q: P[] = [A, B, [B[0] + N[0] * D, B[1] + N[1] * D], [A[0] + N[0] * D, A[1] + N[1] * D]];
+        if (!clear(q, i, 0.5)) { d += 0.6; left = 0; continue; }
+        lots.push({ q: sun(q), low: false, m: g.quarters[i].manner, n: g.quarters[i].n }); mine.push(q); last = { q, u: chord }; d += W; const most = R.joined[w.k === 'road' ? 0 : 1]; if (!wall) left = 1 + Math.floor(r(4) * most); if (--left <= 0) { left = 0; d += R.gap; }
+      }
+      for (const m of mine) { const i = who.at(mid(m)) - 1; full.paint(grow(one(sun(m)), g.quarters[i]?.manner.rows?.gap ?? 1.2), 1); }
+    }
+    for (let y = y0 + 2; y < y1; y += 5) for (let x = x0 + 2; x < x1; x += 5) { const a = Math.round(x), b = Math.round(y), p: P = [x + 3 * rnd(a + b * 977, 3), y + 3 * rnd(a + b * 977, 4)], i = who.at(p) - 1, R = g.quarters[i]?.manner.rows; if (!R || rnd(a + b * 977, 5) * 100 > R.trees) continue; if (![[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].every(([u, v]) => { const q: P = [p[0] + u, p[1] + v]; return who.at(q) === i + 1 && lie.at(q) === BACK && !full.at(q); })) continue; trees.push(p); }
+  }
+  for (const q of g.quarters) { if (q.manner.rows) { before = merge(before, one(sun(q.area))); continue; } const land = cut(common(one(sun(q.area)), one(sun(q.area))), merge(open0, taken, before)); before = merge(before, one(sun(q.area))); for (const b of land) { k++; if (pieceArea(b) < 0.3) continue; for (const p of divide(b, q.manner.rule ?? PACKED, k, free, letIn)) lots.push({ q: blunt(p.q, free), low: !!p.low, m: q.manner, n: q.n }); } }
   lie.paint(join(letIn), GULLY); const gullies = merge(drawn, join(letIn)), open = merge(open0, gullies);
   const built = walls(lots.map((l, i) => ({ q: l.q, block: i })), p => SIDES[lie.at(p)]);
   // (each side cut where what can be seen of it begins or ends)
@@ -78,7 +103,7 @@ export function infill(g0: Ground): Infill {
   function worth(w: { a: P; b: P; on: Side }) { return { street: 300, square: 250, gully: 100, back: 0 }[w.on] + len(sub(w.b, w.a)); }
   /** Does it stand on the south side of a street or a square? Then it is kept low, so that whoever is there can be seen. */
   const southern = built.map(h => h.walls.some(w => { const d = sub(w.b, w.a), l = len(d); return (w.on === 'street' || w.on === 'square') && l > 1 && d[0] / l > 0.45; }));
-  const floors = lots.map((l, i) => { const f = l.m.floors[Math.floor(rnd(i, 21 + g.seed) * l.m.floors.length)]; return southern[i] ? Math.min(f, l.m.south ?? 1) : f; });
+  const floors = lots.map((l, i) => { if (l.f !== undefined) return l.f; const f = l.m.floors[Math.floor(rnd(i, 21 + g.seed) * l.m.floors.length)]; return southern[i] ? Math.min(f, l.m.south ?? 1) : f; });
   const eaves = heights(lots.map(l => ({ q: l.q })), i => floors[i], Math.max(...lots.map(l => l.m.colours), 1), i => lots[i].m.like[Math.floor(rnd(i, 12) * lots[i].m.like.length)]);
   const houses: PlainHouse[] = lots.map((l, i) => {
     const w = facing[i], q = l.q, u = w ? unit(sub(w.b, w.a)) : unit(sub(q[1], q[0])), m: P = [-u[1], u[0]], t = q.map(p => p[0] * m[0] + p[1] * m[1]), deep = Math.max(...t) - Math.min(...t), bent = q.some((p, j) => { const a = sub(p, q[(j + q.length - 1) % q.length]), b = sub(q[(j + 1) % q.length], p); return (a[0] * b[1] - a[1] * b[0]) / (len(a) * len(b) || 1) < -0.06; });
@@ -91,7 +116,10 @@ export function infill(g0: Ground): Infill {
     if (h.up) { const c = mid(h.q), o: P = [c[0] + h.m[0] * 0.35, c[1] + h.m[1] * 0.35], u: P = [h.m[1], -h.m[0]]; S.push(outline('building', 'Houses', ([[-0.47, -0.34], [0.47, -0.34], [0.47, 0.34], [-0.47, 0.34]] as P[]).map(([a, b]): P => [o[0] + u[0] * a + h.m[0] * b, o[1] + u[1] * a + h.m[1] * b]), { from: r64(h.h), high: r64(h.h + 0.82), colour: 'brick', skinned: true })); }
   });
   // ---- the floor: under everything what the streets of a quarter are paved with, gullies and squares over it
-  for (const q of g.quarters) { const mine = one(sun(q.area)); // (under the places as well: they lay their own over it, and nothing shows between)
+  for (const t of trees) S.push({ id: `i${++n}`, kind: 'tree', x: r64(t[0]), y: r64(t[1]), w: 0, h: 0 });
+  const allGullies = merge(gullies, squares);
+  for (const q of g.quarters) { const mine = one(sun(q.area)); const R = q.manner.rows; // (under the places as well: they lay their own over it, and nothing shows between)
+    if (R) { if ((R.ground ?? 'grass') === 'grass') for (const p of solid(lighter(mine, 0.02))) S.push(outline('grass', q.n, p, { layer: 1 })); else S.push(...laid(q.n, lighter(mine, 0.02), { surface: R.ground as Surface, layer: 2, plain: true })); S.push(...laid(q.n, lighter(common(cut(streets, roads), mine), 0.02), { surface: q.manner.street, layer: 3, plain: true }), ...laid(q.n, lighter(common(cut(allGullies, merge(streets, roads)), mine), 0.02), { surface: q.manner.gully, layer: 3, plain: true })); continue; }
     S.push(...laid(q.n, lighter(mine, 0.02), { surface: q.manner.street, layer: 2, plain: true })); if (q.manner.gully !== q.manner.street) S.push(...laid(q.n, lighter(common(cut(gullies, merge(streets, roads, squares)), one(sun(q.area))), 0.02), { surface: q.manner.gully, layer: 3, plain: true })); }
   for (const o of g.open) S.push(...laid('Square', cut(common(one(sun(o.q)), squares), roads), { surface: o.paved, layer: 4 }));
   // (a road is as wide as its houses stand apart: what its pavements leave is paved like them)

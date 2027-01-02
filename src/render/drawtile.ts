@@ -11,6 +11,7 @@ export interface Drawn { body: Sheet | null; lit: Sheet | null; /** Plain bodies
 
 interface Ready { b: Build; lit: Build; shade: Build; /** How far its surfaces are to stand apart (settle.ts); 0: it is drawn in clear layers. */ gap?: number }
 function shapes(d: TileData): Ready {
+  if (d.kind === 'mark') return { b: new Build(), lit: new Build(), shade: new Build(), gap: 0 }; // (kept whole: map/marks.ts)
   const b = new Build(), lit = new Build(), shade = new Build();
   const gap = d.kind === 'ason' ? asonTile(d, b, lit) : d.kind === 'thamel' ? thamelTile(d, b, lit, shade) : plainTile(d, b, lit, shade);
   return { b, lit, shade, gap };

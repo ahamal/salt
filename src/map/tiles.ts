@@ -2,7 +2,8 @@
 // own thread (render/tileworker.ts). A map names its tiles; what is in them is in files of its own beside the map (tools/compile-maps.ts), one for each patch of 48 blocks, so that a city is never read whole.
 import type { GameMap } from '../sim/gamemap';
 
-export type TileKind = 'ason' | 'thamel' | 'plain';
+/** (`mark`: a landmark, drawn when the map was built and kept whole in a file of its own) */
+export type TileKind = 'ason' | 'thamel' | 'plain' | 'mark';
 export interface TileData {
   kind: TileKind;
   /** Where the nought of its measures is, and the height of the street there. */

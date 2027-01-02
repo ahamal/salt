@@ -567,7 +567,10 @@ export class LaneGraph {
     let s = this.segs[lo];
     // service roads (yards, the island causeway) get no ambient traffic of their own
     for (let tries = 0; s.prio === 0 && tries < 8; tries++) s = this.segs[Math.floor(rng.next() * this.segs.length)];
-    const a = Math.floor(rng.next() * s.len) + 0.5;
+    return this.spot(s, Math.floor(rng.next() * s.len) + 0.5);
+  }
+  /** The spot so far along a lane, and the way one faces there. */
+  spot(s: LaneSeg, a: number): { seg: LaneSeg; x: number; y: number; z: number; h: number } {
     if (s.pts) { const q = this.pointAt(s, Math.min(a, s.len - 0.1), this.hp); return { seg: s, x: q.x, y: q.y, z: q.z, h: Math.atan2(q.hy, q.hx) }; }
     return { seg: s, x: s.ax + DIRX[s.dir] * a, y: s.ay + DIRY[s.dir] * a, z: this.zAt(s, a), h: DIRH[s.dir] };
   }

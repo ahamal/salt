@@ -7,6 +7,7 @@ import { heights, len, lerp, r64, rnd, short, sub, unit } from './quarter';
 import { PITCH, RIM, SHEET } from './rooftops';
 import { addTile } from './tiles';
 import type { PlanShape, Surface } from './plan';
+import type { Trade } from './ason';
 import type { Field, Tree } from '../render/green';
 import type { PlainHouse } from '../render/plain';
 import type { GameMap } from '../sim/gamemap';
@@ -23,7 +24,7 @@ export interface Manner {
   /** The newer parts: houses stand in rows along the streets, each by itself or a few wall to wall, with somewhere to pass between them and green behind. How wide and deep they are, how wide it is between them, how many in a row stand wall to wall along a road and along a street, how many in a hundred spots are left green, and how many trees there are to a hundred squares of five blocks. */
   rows?: { wide: [number, number]; deep: [number, number]; gap: number; joined: [number, number]; spare: number; trees: number; /** How many of its open spots in a hundred are fields. */ fields?: number; /** What lies between them. */ ground?: Surface | 'grass' };
 }
-export interface Ground { ways: Way[]; /** Squares and courts, and what each is paved with. */ open: { q: P[]; paved: Surface }[]; /** Houses somebody has already set out, such as a ring of them that faces a stupa. */ set?: { q: P[]; manner: Manner; n: string; floors?: number }[]; /** Ground that is somebody else's: places, parks, water, great houses in their grounds. */ taken: Piece[]; /** The land that is to be built on, and the manner of each part of it: the first that holds a spot has it. */ quarters: { n: string; area: P[]; manner: Manner }[]; /** A number for the whole, so that nothing in it stands at the same number elsewhere. */ seed: number }
+export interface Ground { ways: Way[]; /** Squares and courts, and what each is paved with. */ open: { q: P[]; paved: Surface }[]; /** Houses somebody has already set out, such as a ring of them that faces a stupa. */ set?: { q: P[]; manner: Manner; n: string; floors?: number }[]; /** Ground that is somebody else's: places, parks, water, great houses in their grounds. */ taken: Piece[]; /** The land that is to be built on, and the manner of each part of it: the first that holds a spot has it. */ quarters: { n: string; area: P[]; manner: Manner }[]; /** Of that ground, what lies open: houses show it a face, and those south of it are kept low. */ yards?: Piece[]; /** Rounds in which no house stands more than so many floors over its ground floor: before something worth seeing that they would hide. */ low?: [P, number, number][]; /** What the shops at a spot sell, where a street has trades of its own. */ trades?: (p: P) => Trade[] | undefined; /** A number for the whole, so that nothing in it stands at the same number elsewhere. */ seed: number }
 
 const inPiece = (k: Piece, p: P) => within(k.out, p) && !k.holes.some(h => within(h, p));
 const sun = (q: P[]) => (areaOf(q) < 0 ? q.slice().reverse() : q), one = (q: P[]): Piece[] => [{ out: q, holes: [] }], size = (q: P[]) => Math.abs(areaOf(q)), mid = (q: P[]): P => q.reduce<P>((a, p) => [a[0] + p[0] / q.length, a[1] + p[1] / q.length], [0, 0]);
@@ -67,7 +68,7 @@ export function infill(g0: Ground): Infill {
   // (a gully or a court that no street leads to any more, since a place took the ground between, is let go and built over)
   const led = merge(roads, streets), joined = merge(grow(merge(drawn, squares), 0.05), grow(led, 0.05)), lost = merge(drawn, squares).filter(p => { const c = p.out[0], k = joined.filter(j => inPiece(j, c)); return !k.some(j => common([j], led).length); }); drawn = cut(drawn, lost); squares = cut(squares, lost);
   const open0 = merge(roads, streets, drawn, squares), all = g.quarters.flatMap(q => q.area), x0 = Math.min(...all.map(p => p[0])) - 12, y0 = Math.min(...all.map(p => p[1])) - 12, x1 = Math.max(...all.map(p => p[0])) + 12, y1 = Math.max(...all.map(p => p[1])) + 12;
-  const lie = new Lie(x0, y0, x1, y1); lie.paint(drawn, GULLY); lie.paint(merge(streets, roads), STREET); lie.paint(squares, SQUARE);
+  const lie = new Lie(x0, y0, x1, y1); lie.paint(drawn, GULLY); lie.paint(merge(streets, roads), STREET); lie.paint(squares, SQUARE); if (g.yards) lie.paint(cut(g.yards, merge(streets, roads, drawn)), SQUARE);
   const free = (p: P) => lie.at(p) !== BACK;
   // ---- the land, quarter by quarter, and the houses on it
   interface Lot { q: P[]; low: boolean; m: Manner; n: string; f?: number }
@@ -111,11 +112,13 @@ export function infill(g0: Ground): Infill {
   function worth(w: { a: P; b: P; on: Side }) { return { street: 300, square: 250, gully: 100, back: 0 }[w.on] + len(sub(w.b, w.a)); }
   /** Does it stand on the south side of a street or a square? Then it is kept low, so that whoever is there can be seen. */
   const southern = built.map(h => h.walls.some(w => { const d = sub(w.b, w.a), l = len(d); return (w.on === 'street' || w.on === 'square') && l > 1 && d[0] / l > 0.45; }));
-  const floors = lots.map((l, i) => { if (l.f !== undefined) return l.f; const f = l.m.floors[Math.floor(rnd(i, 21 + g.seed) * l.m.floors.length)]; return southern[i] ? Math.min(f, l.m.south ?? 1) : f; });
+  const floors = lots.map((l, i) => { if (l.f !== undefined) return l.f; const low = g.low?.find(([c, r]) => len(sub(mid(l.q), c)) < r); if (low) return Math.min(low[2], l.m.floors[i % l.m.floors.length]); const f = l.m.floors[Math.floor(rnd(i, 21 + g.seed) * l.m.floors.length)]; return southern[i] ? Math.min(f, l.m.south ?? 1) : f; });
   const eaves = heights(lots.map(l => ({ q: l.q })), i => floors[i], Math.max(...lots.map(l => l.m.colours), 1), i => lots[i].m.like[Math.floor(rnd(i, 12) * lots[i].m.like.length)]);
+  // (not what the shop beside it sells)
+  const sells: (Trade | undefined)[] = []; { const at: P[] = []; facing.forEach((w, i) => { const c: P = w ? lerp(w.a, w.b, 0.5) : [1e6, 1e6], l = w?.on === 'street' ? g.trades?.(c) : undefined; if (!l) { sells.push(undefined); at.push(c); return; } const k = Math.floor(rnd(i, 3) * l.length), turned = l.map((_, j) => l[(k + j) % l.length]), gap = (t: Trade) => { let d = 9; for (let j = Math.max(0, i - 400); j < i; j++) if (sells[j] === t) d = Math.min(d, len(sub(at[j], c))); return d; }; sells.push(turned.map(t => [gap(t), t] as const).sort((a, b) => b[0] - a[0])[0][1]); at.push(c); }); }
   const houses: PlainHouse[] = lots.map((l, i) => {
     const w = facing[i], q = l.q, u = w ? unit(sub(w.b, w.a)) : unit(sub(q[1], q[0])), m: P = [-u[1], u[0]], t = q.map(p => p[0] * m[0] + p[1] * m[1]), deep = Math.max(...t) - Math.min(...t), bent = q.some((p, j) => { const a = sub(p, q[(j + q.length - 1) % q.length]), b = sub(q[(j + 1) % q.length], p); return (a[0] * b[1] - a[1] * b[0]) / (len(a) * len(b) || 1) < -0.06; });
-    const plain = { q: shown[i].q, on: shown[i].on, c: eaves[i].colour, s: Math.floor(rnd(i, 7 + g.seed) * 997), m };
+    const plain = { q: shown[i].q, on: shown[i].on, c: eaves[i].colour, s: Math.floor(rnd(i, 7 + g.seed) * 997), m, ...(sells[i] ? { t: sells[i] } : {}) };
     if (l.low) return { ...plain, h: LOW, f: 0, ...(bent ? {} : { r: 'm' as const }) };
     const dice = rnd(i, 8 + g.seed) * 100, tile = !bent && deep < 5.2 && deep > 1.5 && q.length < 6 && dice < l.m.tile, sheet = !tile && !bent && dice > 100 - l.m.sheet; return { ...plain, h: eaves[i].high, f: floors[i], ...(tile ? { r: 't' as const } : sheet ? { r: 'm' as const } : size(q) > 5.5 && rnd(i, 9) < 0.34 ? { up: (rnd(i, 10) < 0.5 ? 2 : 1) as 1 | 2 } : {}) };
   });

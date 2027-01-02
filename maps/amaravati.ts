@@ -9,6 +9,8 @@ import { infill, outline, type Ground, type Manner, type Way } from '../src/map/
 import { plant, trunks } from '../src/render/green';
 import { lying, moved, stand, type Place } from '../src/map/place';
 import type { placed } from '../src/map/marks';
+import { SCENES, trades } from './amaravati.scenes';
+import { addTile } from '../src/map/tiles';
 import { MARKS, TOP } from './amaravati.marks';
 import { ASON } from './ason';
 import { THAMEL } from './thamel';
@@ -53,6 +55,7 @@ const QUARTERS: Ground['quarters'] = [
 // ---- the ground of each place: what it is laid with, and whether a wall runs round it, with its gates (on which side, where along it, how wide)
 type Gate = ['n' | 's' | 'e' | 'w', number, number];
 const GROUND: Record<string, { on: Surface | 'grass'; box?: [number, number, number, number]; wall?: Gate[]; of?: 'brick' | 'white' | 'stone' }> = {
+  'Thamel House': { on: 'stone', box: [-23.8, -104.9, -15.5, -97.1] }, 'The Courtyard': { on: 'stone', box: [-22, -94.9, -15.3, -87.5] }, 'Central Courtyard': { on: 'stone', box: [-13.8, -103.6, -6.2, -95.6] },
   Ghantaghar: { on: 'paving', box: [95, -17, 121, 13] }, 'Jame Masjid': { on: 'paving' }, 'Bus Park': { on: 'paving' }, 'Bhrikuti Mandap': { on: 'paving' }, 'City Hall': { on: 'paving' }, Bhadrakali: { on: 'brick' }, 'Sahid Gate': { on: 'grass' }, Stadium: { on: 'paving' }, 'Bir Hospital': { on: 'paving' }, Mahankal: { on: 'brick' },
   'Juddha statue': { on: 'paving' }, 'Bishal Bazaar': { on: 'paving' }, Dharahara: { on: 'paving' }, 'Central Jail': { on: 'paving' }, Sankata: { on: 'brick' }, 'Te Bahal': { on: 'brick' }, Jaisideval: { on: 'brick' }, Bhimsensthan: { on: 'stone' }, 'Atko Narayan': { on: 'brick' }, 'Tripureshwor Mahadev': { on: 'brick' }, Kalmochan: { on: 'brick' }, 'Teku Dobhan': { on: 'stone' },
   'Kalimati Market': { on: 'paving' }, 'Soaltee Hotel': { on: 'grass', wall: [['e', 150, 5], ['n', -296, 3]], of: 'white' }, 'Narayanhiti Palace': { on: 'grass', box: [73, -197, 163, -128.6], wall: [['s', 98, 14], ['e', -160, 4], ['n', 110, 4]], of: 'brick' }, 'Yak & Yeti': { on: 'grass' }, 'Jai Nepal Cinema': { on: 'paving' }, 'Nag Pokhari': { on: 'grass' }, 'Kamal Pokhari': { on: 'grass' },
@@ -87,14 +90,18 @@ const WAYS: Way[] = (() => {
   return all;
 })();
 
+/** Where houses are kept low, since they stand between the camera and something worth seeing: a round, and how many floors over the ground floor at most. */
+const LOW: [P, number, number][] = [[[-9.5, -91.5], 4.6, 0]];
+/** Gullies that lead to what was put in later. */
+const OWN: Way[] = ([['To The Courtyard', [[-15.6, -88.6], [-5, -88.4]]], ['To Central Courtyard', [[-12.5, -94.7], [-4.5, -94.7]]]] as [string, P[]][]).map(([n, p]) => ({ n, k: 'gully', w: 1.8, p }));
 const lay = (marked: Piece[]) => {
   const S: PlanShape[] = [], grounds = PLACES.map(({ place, at }) => moved(place.ground, at[0], at[1])), places = merge(...grounds), greens = net.green.filter(g => g.n !== 'Bir Hospital yard'), parks = join(greens.map(g => g.q)), big = net.big.filter(b => b.n !== 'Keshar Mahal' && b.n !== 'Bir Hospital');
   const rivers = net.rivers.map(r => ({ n: r.n, a: band(r.p, r.w / 2) })), river = merge(...rivers.map(r => r.a)), banks = grow(river, 1.6), green = [{ n: 'Keshar Mahal', q: [[20, -190], [57, -188], [51, -146], [18, -150]] as P[] }, { n: 'Bahadur Bhawan', q: [[3, -113], [48, -107], [43, -69], [0, -71]] as P[] }];
   const plots = Object.entries(GROUND).map(([n, g]) => { const b = net.places[n]; if (!b && !g.box) throw new Error(`no place called ${n}`); return { n, g, q: g.box ? box(g.box) : rect(...b) }; }), stupa = circle(BOUDHA, ROUND, 48);
-  const ways = [...WAYS, ...ringLanes, back], roads = merge(...WAYS.filter(w => w.k === 'road').map(w => band(w.p, w.w / 2, w.loop))), held = cut(merge(places, parks, join(big.map(b => b.q)), join(green.map(g => g.q)), cut(join(plots.map(p => p.q)), places), one(stupa), one(FOOT), cut(marked, places)), cut(roads, places));
+  const ways = [...WAYS, ...OWN, ...ringLanes, back], roads = merge(...WAYS.filter(w => w.k === 'road').map(w => band(w.p, w.w / 2, w.loop))), held = cut(merge(places, parks, join(big.map(b => b.q)), join(green.map(g => g.q)), cut(join(plots.map(p => p.q)), places), one(stupa), one(FOOT), cut(marked, places)), cut(roads, places));
   // (a place no street touches gets a gully of its own, from its nearest side)
   { const net1 = merge(...ways.map(w => band(w.p, w.w / 2 + 0.2, w.loop))); for (const p of plots) { if (common(one(p.q), net1).length) continue; const c: P = [(p.q[0][0] + p.q[2][0]) / 2, (p.q[0][1] + p.q[2][1]) / 2]; let least = 1e9, to: P = c; for (const w of ways) for (let i = 1; i < w.p.length; i++) { const [a, b] = [w.p[i - 1], w.p[i]], L = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * (b[0] - a[0]) + (c[1] - a[1]) * (b[1] - a[1])) / L)), q: P = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = Math.hypot(q[0] - c[0], q[1] - c[1]); if (d < least) { least = d; to = q; } } ways.push({ n: `To ${p.n}`, k: 'gully', w: 2, p: [c, to] }); } }
-  const built = infill({ ways, set: ring, open: [...net.squares.map(s => ({ q: s.q, paved: 'brick' as const })), ...net.courts.map(c => ({ q: c.q, paved: 'brick' as const }))], taken: merge(held, banks), quarters: QUARTERS, seed: 1000 });
+  const built = infill({ ways, set: ring, open: [...net.squares.map(s => ({ q: s.q, paved: s.n === 'Yetkha Bahal' ? 'brick' as const : 'stone' as const })), ...net.courts.map(c => ({ q: c.q, paved: 'brick' as const }))], taken: merge(held, banks), quarters: QUARTERS, yards: merge(cut(join(plots.map(p => p.q)), cut(roads, places)), moved(basantapur.ground, -144.1, 36.6), cut(marked, places), parks, one(stupa)), trades, seed: 1000 });
   for (const g of green) S.push(outline('grass', g.n, g.q, { layer: 6 }));
   for (const g of greens) S.push(outline(g.water ? 'water' : 'grass', g.n, g.q, { layer: g.water ? 8 : 7 }));
   for (const r of rivers) { for (const p of grow(r.a, 1.6)) S.push(outline('square', r.n, p.out, { surface: 'stone', layer: 9, plain: true })); for (const p of r.a) S.push(outline('water', r.n, p.out, { layer: 10 })); }
@@ -128,12 +135,15 @@ export const amaravati: Recipe = {
   first: async () => { const { marks, placed } = await import('../src/map/marks'); land = placed(await marks(MARKS)); },
   build: () => {
     const city = lay(land.feet), [W, H] = SIZE, green: PlanShape = { id: 'green', kind: 'grass', x: 1, y: 1, w: W - 2, h: H - 2, layer: -9 }, boxes = land.boxes, lie: Lie = { boxes: boxes.filter(b => b[2] - b[0] < 60), barred: p => city.barred(p) || (Math.abs(p[0] - 390) < 6 && p[1] > 5 && p[1] < 215), hill: rise };
-    // (of Basantapur's plain layout only what no landmark has taken the place of)
-    const sq = boxes.filter((_, i) => MARKS[i].area === 'basantapur' && !/Trees|stalls/.test(MARKS[i].id)), drawnOver = (s: PlanShape) => { if (!s.id.startsWith('basantapur.') || !['building', 'temple', 'stairs', 'tree'].includes(s.kind) || s.in === 'Kasthamandap') return false; const x = s.x - AT[0], y = s.y - AT[1]; return sq.some(b => { const w = Math.min(b[2], x + s.w) - Math.max(b[0], x), h = Math.min(b[3], y + s.h) - Math.max(b[1], y); return w > -0.01 && h > -0.01 && (s.w * s.h < 0.01 || w * h > s.w * s.h * 0.35); }); };
+    // (of Basantapur's plain layout only its ground, and the posts of Kasthamandap: the rest stands there as it is drawn)
+    const drawnOver = (s: PlanShape) => s.id.startsWith('basantapur.') && ['building', 'temple', 'stairs', 'tree'].includes(s.kind) && s.in !== 'Kasthamandap';
     const along = (p: P) => { const [a, b] = city.stairLine, l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], t = (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1], o = Math.abs((p[0] - a[0]) * u[1] - (p[1] - a[1]) * u[0]); return t > -4 && t < l + 3 && o < 2.6; };
     const growing = trees({ ...lie, barred: p => lie.barred(p) || along(p) }, FOOT, [[HILL[0] - 20, HILL[1] - 14, HILL[0] + 20, HILL[1] + 16]]);
-    const grown = [...city.built.trees.filter(t => !lie.boxes.some(b => t.x > b[0] - 0.6 && t.x < b[2] + 0.6 && t.y > b[1] - 0.6 && t.y < b[3] + 0.6)), ...growing];
-    const shapes = [green, ...city.S.map(shift), ...city.built.shapes.map(shift), ...PLACES.flatMap(({ place, at }) => stand(place, AT[0] + at[0], AT[1] + at[1]).filter(s => !drawnOver(s))), ...land.shapes.map(shift), ...trunks(grown).map(shift), ...parked().map(shift), ...starts().map(shift)];
+    const houses = new Map<string, P[][]>(), key = (x: number, y: number) => `${Math.floor(x / 8)},${Math.floor(y / 8)}`; for (const s of [...city.S, ...city.built.shapes, ...PLACES.flatMap(({ place, at }) => stand(place, at[0], at[1]))]) if (s.kind === 'building' && !s.bank && s.high !== TOP) { const q = corners(s) as P[]; for (let x = Math.floor((s.x - 1) / 8); x <= (s.x + s.w + 1) / 8; x++) for (let y = Math.floor((s.y - 1) / 8); y <= (s.y + s.h + 1) / 8; y++) { const k = `${x},${y}`; houses.get(k)?.push(q) ?? houses.set(k, [q]); } }
+    const housed = (x: number, y: number) => !!houses.get(key(x, y))?.some(q => [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].some(([a, b]) => within(q, [x + a, y + b])));
+    const grown = [...city.built.trees.filter(t => !lie.boxes.some(b => t.x > b[0] - 0.6 && t.x < b[2] + 0.6 && t.y > b[1] - 0.6 && t.y < b[3] + 0.6)), ...growing].filter(t => t.up || !housed(t.x, t.y));
+    const mats = SCENES.flatMap((p, i) => (p.mats ?? []).map(([x, y, back], j) => { const a = (back * Math.PI) / 180, u = [Math.cos(a), Math.sin(a)], c = (s: number, t: number): P => [x + u[0] * s - u[1] * t, y + u[1] * s + u[0] * t]; return { ...outline('building', 'Market', [c(-0.38, -0.66), c(0.38, -0.66), c(0.38, 0.66), c(-0.38, 0.66)], { high: 0.3, colour: 'wood', skinned: true }), id: `mat${i}.${j}` }; }));
+    const shapes = [green, ...mats.map(shift), ...city.S.map(shift), ...city.built.shapes.map(shift), ...PLACES.flatMap(({ place, at }) => stand(place, AT[0] + at[0], AT[1] + at[1]).filter(s => !drawnOver(s)).map(s => (s.in === 'Kasthamandap' ? { ...s, skinned: true } : s))), ...land.shapes.map(shift), ...trunks(grown).map(shift), ...parked().map(shift), ...starts().map(shift)];
     const map = buildPlan({ name: 'Amaravati', size: [W, H], inland: true, shapes, spots: [...PLACES.flatMap(({ place, at }) => lying(place, AT[0] + at[0], AT[1] + at[1])), ...finds().map(s => ({ ...s, x: s.x + AT[0], y: s.y + AT[1] }))] });
     // (where people walk, cell by cell)
     const w = map.world, G = w.ground, foot = new Set<number>(), could = (x: number, y: number) => { if (!w.inb(x, y) || w.shape[w.idx(x, y, G)] !== Shape.Empty || w.shape[w.idx(x, y, G - 1)] !== Shape.Cube) return; const m = w.mat[w.idx(x, y, G - 1)]; if (m === Mat.Road || m === Mat.Grass || m === Mat.Water) return; if (Math.hypot(x - AT[0], y - AT[1]) < 34 || w.surface(x + 0.5, y + 0.5, G + 6) > G + 0.3) return; foot.add(y * w.w + x); };
@@ -146,6 +156,8 @@ export const amaravati: Recipe = {
     map.spawns.slice(theirs).forEach(p => mend(p, 'a start')); map.spots.slice(own).forEach(p => mend(p, 'something to find'));
     map.paveCells = [...foot].sort((a, b) => a - b);
     city.built.draw(map, AT[0], AT[1]); for (const { place, at } of PLACES) place.draw(map, AT[0] + at[0], AT[1] + at[1]); land.draw(map, AT[0], AT[1]); plant(map, grown, city.built.fields, AT[0], AT[1]);
+    for (const p of SCENES) { const [x, y] = [p.at[0] + AT[0], p.at[1] + AT[1]]; w.zones.push({ type: 'deco', name: p.n, x0: Math.floor(x - 2), y0: Math.floor(y - 2), x1: Math.floor(x + 2), y1: Math.floor(y + 2), l0: G, l1: G + 4, params: { kind: 'scene', x, y, up: p.up ?? 0, reach: p.reach, scene: p.scene } } as never); if (p.mats) addTile(map, { kind: 'ason', x: AT[0], y: AT[1], z: G, p: { mats: p.mats.map(([a, b, back, what, brolly]) => ({ x: a, y: b, a: back, seed: what, brolly: !!brolly })) } }, x, y, p.reach); }
+    w.zones.push({ type: 'deco', name: 'Kasthamandap', x0: Math.floor(AT[0] - 143), y0: Math.floor(AT[1] + 79), x1: Math.floor(AT[0] - 138), y1: Math.floor(AT[1] + 85), l0: G, l1: G + 6, params: { kind: 'mandap', x: AT[0] - 140.6, y: AT[1] + 81.9, k: 1 / 1.6 } } as never);
     console.log(`  ${city.built.houses} plain houses, ${MARKS.length} landmarks`); return map;
   },
 };

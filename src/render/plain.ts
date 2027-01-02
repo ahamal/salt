@@ -7,15 +7,18 @@ import { U, type Ink } from './basantapur/kit';
 import type { TileData } from '../map/tiles';
 import type { XY } from '../map/ason';
 import { PITCH, RIM, SHEET } from '../map/rooftops';
+import type { Trade } from '../map/ason';
+import { front as trading } from './ason';
+import { bay, over } from './asontrades';
 
 /** `on`: a letter to each side of its outline, for the wall from that corner to the next: s a street, q a square, g a gully, b seen only from behind, . not seen at all. `m`: the way in from its front. `r`: its roof, flat unless it says t for tiles or m for metal sheets. */
-export interface PlainHouse { q: XY[]; on: string; h: number; f: number; c: number; s: number; m: XY; r?: 't' | 'm'; /** Something on its roof: a stair room, or a stair room and a tank. */ up?: 1 | 2 }
+export interface PlainHouse { q: XY[]; on: string; h: number; f: number; c: number; s: number; m: XY; r?: 't' | 'm'; /** Something on its roof: a stair room, or a stair room and a tank. */ up?: 1 | 2; /** What its shop sells, where a street has its own trades: then its front is drawn as Ason's are (ason.ts). */ t?: Trade }
 export interface PlainTile { set: string; houses: PlainHouse[] }
 /** What the houses of a quarter are made of: wall colours, the frames of windows, what is behind them, the line under each floor, doors, shop boards and awnings, tiles, terraces, sheets. `tall`: how high a floor is. */
-export interface Set_ { walls: number[]; frame: number; pane: number[]; line: number; door: number[]; board: number[]; awning: number[]; tile: number[]; deck: number[]; sheet: number[]; tall: number; wide: number; high: number; gap: number; arcade?: boolean }
-const OLD: Set_ = { walls: [0xb9694e, 0xe9e0cd, 0xd9b98a, 0x9c5640, 0x9fb3a6], frame: 0x4a3022, pane: [0x241a14, 0x2f5f58], line: 0x5c3b27, door: [0x5a3424, 0x2f5f58], board: [0x2f5f58, 0xb5452f, 0xf0e2c4, 0x3f4f7a], awning: [0xe0952f, 0xb5452f, 0xf0e2c4], tile: [0x9a6248, 0xa9704f, 0x8f5a44], deck: [0xb9ae9c, 0xc2b6a2, 0xaea596, 0xb89c82], sheet: [0x8795a0, 0x7d8b95, 0x9a7460], tall: 1.4, wide: 0.5, high: 0.74, gap: 1.25 };
+export interface Set_ { walls: number[]; frame: number; pane: number[]; line: number; door: number[]; board: number[]; awning: number[]; tile: number[]; deck: number[]; sheet: number[]; tall: number; wide: number; high: number; gap: number; arcade?: boolean; /** Brick laid in courses and carved windows, where its shops have trades of their own. */ carved?: boolean }
+const OLD: Set_ = { walls: [0xb9694e, 0xe9e0cd, 0xd9b98a, 0x9c5640, 0x9fb3a6], frame: 0x4a3022, pane: [0x241a14, 0x2f5f58], line: 0x5c3b27, door: [0x5a3424, 0x2f5f58], board: [0x2f5f58, 0xb5452f, 0xf0e2c4, 0x3f4f7a], awning: [0xe0952f, 0xb5452f, 0xf0e2c4], tile: [0x9a6248, 0xa9704f, 0x8f5a44], deck: [0xb9ae9c, 0xc2b6a2, 0xaea596, 0xb89c82], sheet: [0x8795a0, 0x7d8b95, 0x9a7460], tall: 1.4, wide: 0.5, high: 0.74, gap: 1.25, carved: true };
 /** Painted concrete and new brick, as round Thamel and along the newer streets: wider windows, flat roofs. */
-const PAINTED: Set_ = { ...OLD, walls: [0xdf9f86, 0xe6d8b6, 0xb5b1a7, 0xdc8450, 0xe4e0d6, 0xecd08a, 0xb0604a, 0xcf918c], frame: 0xefe6d4, pane: [0x2c3e48, 0x34505c], line: 0xd6cdbb, door: [0x6a4a34, 0x3f5a68], board: [0x1f5fa8, 0xc92a2a, 0x2b7f48, 0xf0c030, 0x5a2f8a], awning: [0xb83a2c, 0x2f6a4a, 0x3f6fa8], deck: [0xb5aea2, 0xa9a399, 0xbfb6a6], sheet: [0x6c8fb4, 0x8f979c, 0xa5503f], wide: 0.72, high: 0.78, gap: 1.45 };
+const PAINTED: Set_ = { ...OLD, carved: false, walls: [0xdf9f86, 0xe6d8b6, 0xb5b1a7, 0xdc8450, 0xe4e0d6, 0xecd08a, 0xb0604a, 0xcf918c], frame: 0xefe6d4, pane: [0x2c3e48, 0x34505c], line: 0xd6cdbb, door: [0x6a4a34, 0x3f5a68], board: [0x1f5fa8, 0xc92a2a, 0x2b7f48, 0xf0c030, 0x5a2f8a], awning: [0xb83a2c, 0x2f6a4a, 0x3f6fa8], deck: [0xb5aea2, 0xa9a399, 0xbfb6a6], sheet: [0x6c8fb4, 0x8f979c, 0xa5503f], wide: 0.72, high: 0.78, gap: 1.45 };
 /** New Road's fronts: white and cream, of one height near enough, with plain bands. */
 const WHITE: Set_ = { ...PAINTED, walls: [0xe9e4d6, 0xe3d8bf, 0xd9d6cf, 0xe8dcc8], frame: 0xf6f2e8, line: 0xf6f2e8, pane: [0x33444e, 0x3c4f58], board: [0x8a1f24, 0x1f3f7a, 0x26262a, 0xc8922a], awning: [0x8a1f24, 0xc8922a, 0x2f5a4a], gap: 1.35 };
 /** Patan: redder brick than the old town's, little plaster, tiles on most roofs. */
@@ -29,13 +32,15 @@ export const SETS: Record<string, Set_> = { old: OLD, painted: PAINTED, white: W
 const near = (q: number, l: number[]) => l[((q % l.length) + l.length) % l.length];
 function front(f: Fr, L: number, H: number, h: PlainHouse, S: Set_, on: string, z: number, main: boolean) {
   const c = near(h.c, S.walls), G = 1.62; f.q(0, 0, L, H, 0, c);
+  if (h.t && on === 's' && L > 1.5 && h.f > 0 && S.carved) { trading({ b: f.b, lit: f.b }, f, L, H, h.f, c, h.s, h.t); return; }
   const n = Math.max(1, Math.floor(L / S.gap)), s = L / n, shop = on === 's' && L > 1.3 && h.f > 0, pane = near(h.s, S.pane);
   if (shop) {
     // a shop: dark inside, a counter of goods, a board over it, and on some an awning
-    const k = Math.max(1, Math.round(L / 2)), w = L / k; f.q(0.1, 0, L - 0.1, G - 0.34, 0.02, 0x2c231f);
+    const k = Math.max(1, Math.round(L / 2)), w = L / k; if (h.t) { f.q(0, 0, L, G, 0.01, 0x5f3c2a); for (let i = 0; i < k; i++) bay({ b: f.b, lit: f.b }, f, w * (i + 0.5), w, h.t, h.s, i); for (let i = 0; i <= k; i++) f.box(Math.min(L - 0.07, Math.max(0.07, w * i)), G / 2, 0.05, 0.14, G, 0.14, S.frame); over(f, L, G, h.t, h.s); } else {
+    f.q(0.1, 0, L - 0.1, G - 0.34, 0.02, 0x2c231f);
     for (let i = 0; i < k; i++) { const x = w * (i + 0.5), hot = near(h.s + i * 3, S.board); f.box(x, 0.34, 0.14, w * 0.8, 0.5, 0.24, near(h.s + i, [0xc89a5a, 0xb5765a, 0x8a9a6a, 0xd8c08a])); f.p(x, 1, w * 0.72, 0.42, near(h.s * 3 + i, [0xe8c078, 0xd9a860, 0xf2d9a0]), 0.032); void hot; }
     for (let i = 0; i <= k; i++) f.box(Math.min(L - 0.07, Math.max(0.07, w * i)), (G - 0.3) / 2, 0.05, 0.14, G - 0.3, 0.14, S.frame);
-    f.box(L / 2, G - 0.16, 0.07, L - 0.1, 0.3, 0.1, near(h.s, S.board)); if (h.s % 3 === 0) { const a = near(h.s >> 2, S.awning); f.g([0.1, G - 0.5, 0.95], [L - 0.1, G - 0.5, 0.95], [L - 0.1, G - 0.3, 0.1], [0.1, G - 0.3, 0.1], a); f.q(0.1, G - 0.6, L - 0.1, G - 0.5, 0.95, a, 0.85); }
+    f.box(L / 2, G - 0.16, 0.07, L - 0.1, 0.3, 0.1, near(h.s, S.board)); if (h.s % 3 === 0) { const a = near(h.s >> 2, S.awning); f.g([0.1, G - 0.5, 0.95], [L - 0.1, G - 0.5, 0.95], [L - 0.1, G - 0.3, 0.1], [0.1, G - 0.3, 0.1], a); f.q(0.1, G - 0.6, L - 0.1, G - 0.5, 0.95, a, 0.85); } }
   } else if (on !== 'b' || main) {
     const x = n > 1 ? s * 0.5 : L / 2; if (main && L > 0.8) { f.p(x, 0.74, 0.82, 1.48, S.frame, 0.02); f.p(x, 0.72, 0.62, 1.4, near(h.s, S.door), 0.034); f.box(x, 0.05, 0.1, 0.96, 0.1, 0.22, 0x99907f); }
     for (let j = main ? 1 : 0; j < n && L > 1.1; j++) { const y = 0.95; f.p(s * (j + 0.5), y, S.wide + 0.14, S.high * 0.9, S.frame, 0.02); f.p(s * (j + 0.5), y, S.wide - 0.04, S.high * 0.9 - 0.18, pane, 0.034); }

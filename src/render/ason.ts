@@ -121,7 +121,8 @@ function people(X: number, Y: number, up: number, into: THREE.Group, stalls: Sta
 }
 /** Draws one tile of it (drawtile.ts). */
 export function asonTile(d: TileData, b: Build, lit: Build): undefined {
-  const p = d.p as { square?: boolean; stalls?: Stall[]; walls?: Shown[]; stones?: number[][]; bricks?: Bricks[]; tops?: (Top & { seed: number; colour: number })[] }, k: Ink = { b: new Ground(), lit: new Ground() };
+  const p = d.p as { mats?: Stall[]; square?: boolean; stalls?: Stall[]; walls?: Shown[]; stones?: number[][]; bricks?: Bricks[]; tops?: (Top & { seed: number; colour: number })[] }, k: Ink = { b: new Ground(), lit: new Ground() };
+  for (const s of p.mats ?? []) { const g = { b: new Ground(), lit: new Ground() }; mat(g, s.seed, s.brolly); putInto(k.b, g.b, s.x * U, 0, s.y * U, ((s.a + 90) * Math.PI) / 180); }
   if (p.square) square(k, p.stalls!); for (const s of p.stones ?? []) stone(k, s); for (const g of p.bricks ?? []) bricked(k, g); for (const h of p.walls ?? []) walls(k, h); for (const r of p.tops ?? []) roofed(k, r);
   b.absorb(k.b, 1 / U, d.x, d.z, d.y); lit.absorb(k.lit, 1 / U, d.x, d.z, d.y);
 }

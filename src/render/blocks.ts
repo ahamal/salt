@@ -25,6 +25,7 @@ import { drawChowk } from './chowk';
 import { drawDhara } from './dhara';
 import { drawMandap } from './mandap';
 import { asonPeople } from './ason';
+import { drawScene } from './scenes';
 import { thamelPeople } from './thamel';
 import { newari, concrete, tiledRoof, TILES, PAINT } from './kathmandu';
 import { Fr, GLASS, GLASS_PALE, DARK, GRAVEL, TAR, METAL, WHITE, STONE, STEP, IRON, LIT, DOOR_K, tone, type P3 } from './wall';
@@ -604,7 +605,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
       recs.push(rec);
     }
   }
-  const angled = w.zones.filter(isHouse), modern = w.zones.filter(z => z.type === 'deco' && (z.params?.kind === 'chowk' || z.params?.kind === 'dhara' || z.params?.kind === 'mandap' || z.params?.kind === 'ason' || z.params?.kind === 'thamel'));
+  const angled = w.zones.filter(isHouse), modern = w.zones.filter(z => z.type === 'deco' && (z.params?.kind === 'chowk' || z.params?.kind === 'dhara' || z.params?.kind === 'mandap' || z.params?.kind === 'ason' || z.params?.kind === 'scene' || z.params?.kind === 'thamel'));
   if (!recs.length && !angled.length && !modern.length) return null;
 
   const recOf = (x: number, y: number) => (w.inb(x, y) ? own[w.i2(x, y)] - 1 : -1);
@@ -1074,7 +1075,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
 
   // ---- houses at any angle
   for (const z of angled) { const P = patchOf(z as unknown as Rec); into = P.g; drawHouse(w, z, P.b, P.lit, text); }
-  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'ason') moving.push(asonPeople(w, z, P.g)); else if (z.params!.kind === 'thamel') moving.push(thamelPeople(w, z, P.g)); else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
+  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'ason') moving.push(asonPeople(w, z, P.g)); else if (z.params!.kind === 'scene') moving.push(drawScene(w, z, P.g)); else if (z.params!.kind === 'thamel') moving.push(thamelPeople(w, z, P.g)); else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
 
   // ---- the meshes
   const solid = cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })), glow = cutMat(new THREE.MeshBasicMaterial({ color: LIT }));

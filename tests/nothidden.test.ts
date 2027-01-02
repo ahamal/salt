@@ -34,7 +34,7 @@ for (const f of own.filter(q => !q.startsWith('tools/'))) {
 check('nothing is exported, or written as a method, that nothing uses', unused);
 
 // ---- maps
-check('every map file is on the list, and so on the dev page', readdirSync('maps').filter(n => /^[a-z0-9]+\.ts$/.test(n) && !['index.ts', 'offered.ts'].includes(n) && !RECIPES.some(r => r.id === n.slice(0, -3))));
+check('every map file is on the list, and so on the dev page', readdirSync('maps').filter(n => /^[a-z0-9]+\.ts$/.test(n) && !['index.ts', 'list.ts', 'offered.ts'].includes(n) && !RECIPES.some(r => r.id === n.slice(0, -3))));
 check('every map players are offered exists', OFFERED.filter(id => !RECIPES.some(r => r.id === id)));
 if (existsSync('public/maps')) check('no compiled map is left over from one that is gone', readdirSync('public/maps').filter(n => n.endsWith('.map') && !RECIPES.some(r => r.id === n.slice(0, -4))));
 

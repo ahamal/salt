@@ -10,6 +10,7 @@ import { GILT, GILT3, lion } from './areas/parts';
 import { putInto } from './areas/engine';
 import { bar } from './bazaar';
 import type { Wall } from '../map/packed';
+import type { TileData } from '../map/tiles';
 import { RIM, type Top } from '../map/rooftops';
 import { crowd } from './basantapur/crowd';
 import { add, dir, FIRE, FISH, FRUIT, ISLES, LAMPS, PECK, STONE as PLINTH, TEMPLES, WAITING, type Stall, type Trade, type XY } from '../map/ason';
@@ -118,10 +119,13 @@ function people(X: number, Y: number, up: number, into: THREE.Group, stalls: Sta
   c.ticks.push(pigeonsOf(g, X, Y, sills), ...waiting(g)); c.ticks.push(palanquin(g, c, lines));
   c.add('old_man', -4.5, 1, 0, 0, 'cross'); c.add('old_man', -4.5, 0.2, 0, 0, 'cross'); return c.done();
 }
-/** Draws one part of it. What comes back, for the square, moves the people. */
-export function drawAson(w: World, z: Zone, b: Build, lit: Build, into: THREE.Group): ((time: number) => void) | undefined {
-  const p = z.params as unknown as { x: number; y: number; square?: boolean; stalls?: Stall[]; lines?: XY[][]; walls?: Shown[]; stones?: number[][]; bricks?: Bricks[]; sills?: number[][]; tops?: (Top & { seed: number; colour: number })[] }, k: Ink = { b: new Ground(), lit: new Ground() };
+/** Draws one tile of it (drawtile.ts). */
+export function asonTile(d: TileData, b: Build, lit: Build): undefined {
+  const p = d.p as { square?: boolean; stalls?: Stall[]; walls?: Shown[]; stones?: number[][]; bricks?: Bricks[]; tops?: (Top & { seed: number; colour: number })[] }, k: Ink = { b: new Ground(), lit: new Ground() };
   if (p.square) square(k, p.stalls!); for (const s of p.stones ?? []) stone(k, s); for (const g of p.bricks ?? []) bricked(k, g); for (const h of p.walls ?? []) walls(k, h); for (const r of p.tops ?? []) roofed(k, r);
-  b.absorb(k.b, 1 / U, p.x, w.ground, p.y); lit.absorb(k.lit, 1 / U, p.x, w.ground, p.y); if (!p.square) return;
-  const c = people(p.x, p.y, w.ground, into, p.stalls!, p.lines!, p.sills!); let last = -1; return t => { const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t; c.update(dt, t); };
+  b.absorb(k.b, 1 / U, d.x, d.z, d.y); lit.absorb(k.lit, 1 / U, d.x, d.z, d.y);
+}
+/** Its people. What comes back moves them. */
+export function asonPeople(w: World, z: Zone, into: THREE.Group): (time: number) => void {
+  const p = z.params as unknown as { x: number; y: number; stalls: Stall[]; lines: XY[][]; sills: number[][] }, c = people(p.x, p.y, w.ground, into, p.stalls, p.lines, p.sills); let last = -1; return t => { const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t; c.update(dt, t); };
 }

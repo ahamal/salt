@@ -11,6 +11,12 @@ const sub = (p: P, q: P): P => [p[0] - q[0], p[1] - q[1]], len = (p: P) => Math.
 const one = (out: P[]): Piece[] => [{ out, holes: [] }], A = (q: P[]) => Math.abs(areaOf(q)), sun = (q: P[]) => (areaOf(q) < 0 ? q.slice().reverse() : q);
 export const within = (p: P[], [x, y]: P) => { let h = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) h = !h; return h; };
 
+/** For each outline, the others whose boxes come within `by` of its own, in their order: whoever asks what stands beside a house need not ask the whole town. */
+export function neighbours(all: P[][], by = 0.4): number[][] {
+  const B = all.map(boxOf), CELL = 8, grid = new Map<string, number[]>(), keys = (b: number[], f: (k: string) => void) => { for (let x = Math.floor((b[0] - by) / CELL); x <= Math.floor((b[2] + by) / CELL); x++) for (let y = Math.floor((b[1] - by) / CELL); y <= Math.floor((b[3] + by) / CELL); y++) f(`${x},${y}`); };
+  B.forEach((b, i) => { if (all[i].length) keys(b, k => { const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); }); });
+  return B.map((b, i) => { const s = new Set<number>(); if (all[i].length) keys(b, k => { for (const j of grid.get(k) ?? []) if (j !== i && meet(B[j], b, by)) s.add(j); }); return [...s].sort((a, c) => a - c); });
+}
 const boxOf = (q: P[]) => { const x = q.map(p => p[0]), y = q.map(p => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; }, meet = (a: number[], b: number[], by: number) => a[0] < b[2] + by && a[2] > b[0] - by && a[1] < b[3] + by && a[3] > b[1] - by;
 /** A bite out of a wall too small to build round, such as the end of a gully leaves, is filled in again. */
 const unbitten = (q0: P[]): P[] => { let q = q0; for (;;) { const n = q.length; if (n < 5) return q; const k = q.findIndex((p, i) => { const a = q[(i + n - 1) % n], c = q[(i + 1) % n], off = X(unit(sub(c, a)), sub(p, a)); return off > 0 && Math.min(len(sub(p, a)), len(sub(c, p))) < 0.7 && off < 0.5; }); if (k < 0) return q; q = q.filter((_, i) => i !== k); } };
@@ -28,9 +34,9 @@ export function ready(houses: { q: P[]; block: number }[], clear: Piece[]): { q:
 }
 /** What each house shows: every stretch of its walls with open ground before it. */
 export function walls(houses: { q: P[]; block: number }[], what: (p: P) => Side): Packed[] {
-  const all = houses.map(h => sun(h.q)); return houses.map((h, k) => { const q = all[k], out: Wall[] = [];
+  const all = houses.map(h => sun(h.q)), by = neighbours(all); return houses.map((h, k) => { const q = all[k], out: Wall[] = [];
     q.forEach((a, i) => { const b = q[(i + 1) % q.length], L = len(sub(b, a)), u = unit(sub(b, a)), n: P = [u[1], -u[0]], m = Math.max(2, Math.round(L / 0.12)); let from = -1, on: Side = 'back'; const close = (t0: number) => { const t = (1 - t0) * L < 0.28 ? 1 : t0; if (from > 0 && from * L < 0.28) from = 0; if (from >= 0 && (t - from) * L > 0.3) out.push({ a: lerp(a, b, from), b: lerp(a, b, t), on }); from = -1; };
-      for (let s = 0; s < m; s++) { const p = add(lerp(a, b, (s + 0.5) / m), n, 0.16), shut = all.some((o, j) => j !== k && within(o, p)), w = shut ? 'back' : what(add(lerp(a, b, (s + 0.5) / m), n, 0.3)); if (from >= 0 && (shut || w !== on)) close(s / m); if (!shut && from < 0) { from = s / m; on = w; } } close(1); });
+      for (let s = 0; s < m; s++) { const p = add(lerp(a, b, (s + 0.5) / m), n, 0.16), shut = by[k].some(j => within(all[j], p)), w = shut ? 'back' : what(add(lerp(a, b, (s + 0.5) / m), n, 0.3)); if (from >= 0 && (shut || w !== on)) close(s / m); if (!shut && from < 0) { from = s / m; on = w; } } close(1); });
     // (a stretch too short to be a wall of its own belongs to the one before it)
     out.forEach((w, i) => { const v = out[i + 1]; if (v && len(sub(v.a, w.b)) < 0.31 && Math.abs(X(unit(sub(w.b, w.a)), unit(sub(v.b, v.a)))) < 0.02) w.b = v.a; });
     return { q, block: h.block, walls: out }; });

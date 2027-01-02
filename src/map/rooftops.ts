@@ -2,7 +2,7 @@
 // Three kinds, after photographs of the old city from above. `tile`: an old house, two plain slopes to a level ridge that runs along the street, a gable at either end. `flat`: a terrace with a low wall round it, and on
 // some a stair room and a water tank. `sheet`: one slope of metal sheets. The outlines come from packed.ts. Used when a map is built, never in the game.
 import { areaOf, type P } from './outline';
-import { within, type Packed } from './packed';
+import { neighbours, within, type Packed } from './packed';
 
 export type Kind = 'tile' | 'flat' | 'sheet';
 /** How steep tiles and sheets lie, and how high the wall round a terrace is. */
@@ -31,10 +31,11 @@ export function rooftops(houses: Packed[], want: (i: number) => { kind: Kind; ea
     const w = want(i), q = h.q, sides = h.walls.filter(v => len(sub(v.b, v.a)) > 0.8).sort((a, b) => len(sub(b.b, b.a)) * WORTH[b.on] - len(sub(a.b, a.a)) * WORTH[a.on]), f = sides[0] ?? { a: q[0], b: q[1] }, u = unit(sub(f.b, f.a)), m: P = [-u[1], u[0]], t = q.map(p => dot(p, m)), lo = Math.min(...t), deep = Math.max(...t) - lo;
     const bent = q.some((p, k) => X(sub(p, q[(k + q.length - 1) % q.length]), sub(q[(k + 1) % q.length], p)) < -0.06), kind = w.kind === 'tile' && (bent || deep > 5.4 || deep < 1.4) ? 'flat' : w.kind === 'sheet' && bent ? 'flat' : w.kind; return { kind, q, eave: w.eave, m, lo, deep };
   });
+  const by = neighbours(S.map(s => s.q));
   return S.map((s, i): Top => {
     const { q, m } = s, n = q.length, h = houses[i], z = (p: P) => over(s, p), at = (p: P) => [p[0], p[1], z(p)], mid = (p: P) => dot(p, m) - s.lo - s.deep / 2, out: Top = { kind: s.kind, q, eave: s.eave, m, slopes: [], outer: [], rims: [], strips: [] };
     /** The neighbour just beyond a place on the wall, and how high it is there. */
-    const beside = (p: P, o: P) => { const e = add(p, o, 0.07), j = S.findIndex((v, k) => k !== i && within(v.q, e)); return j < 0 ? 0 : over(S[j], p); };
+    const beside = (p: P, o: P) => { const e = add(p, o, 0.07), j = by[i].find(k => within(S[k].q, e)) ?? -1; return j < 0 ? 0 : over(S[j], p); };
     // the walls that are not open: from the neighbour's roof up, where this house is the taller
     const reach: number[] = [];
     q.forEach((a, k) => {

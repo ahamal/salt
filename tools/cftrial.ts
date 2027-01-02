@@ -3,7 +3,7 @@
 //   npx tsx tools/cftrial.ts <http base> [clients] [seconds] [map]
 //   npx tsx tools/cftrial.ts http://localhost:8788 2 60
 // Works against the Cloudflare Worker (wrangler dev or deployed) and against server/node.ts.
-import { RECIPES } from '../maps/index';
+import { recipe } from '../maps/list';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { NetClient } from '../src/net/client';
 import { wsConn } from '../src/net/transport';
@@ -16,7 +16,7 @@ const hands = (t: number, k: number): Input => { const i = emptyInput(); const a
 const q = await (await fetch(`${base}/api/quick?map=${mapWant}`)).json() as { code: string; map: string; error?: string };
 if (!q.code) { console.error('no match:', q.error); process.exit(1); }
 console.log(`match ${q.code} on ${q.map} at ${base}`);
-const r = RECIPES.find(x => x.id === q.map)!;
+const r = (await recipe(q.map));
 const bytes = encodeMap(r.title, r.build());
 const clients: NetClient[] = [];
 for (let i = 0; i < N; i++) {

@@ -9,6 +9,7 @@ import { paved, type Bed } from '../src/map/paving';
 import { ready, walls, within, type Side } from '../src/map/packed';
 import { faults, PITCH, RIM, rooftops, SHEET, type Kind } from '../src/map/rooftops';
 import { add, dir, FIRE, FISH, FRUIT, LAMPS, lerp, SQUARE, stalls, STONE, TEMPLES, TRADES, WAITING, type Stall, type Trade, type XY } from '../src/map/ason';
+import { addTile } from '../src/map/tiles';
 import { Mat } from '../src/sim/world';
 import { PT, Wp } from '../src/sim/data/weapons';
 import data from './ason.land.json';
@@ -78,15 +79,16 @@ export const ason: Recipe = {
     const map = buildPlan({ name: 'Ason', size: [W, H], inland: true, shapes: S, spots }), w = map.world, G = w.ground;
     // (all of the plan's is drawn by render/ason.ts, in pieces of the map: each piece is told its own walls and roofs)
     for (const s of w.solids) if (s.mat === Mat.Plain) s.skinned = true;
-    const zone = (x: number, y: number, r: number, params: object) => w.zones.push({ type: 'deco', name: 'ason', x0: Math.floor(X + x - r), y0: Math.floor(Y + y - r), x1: Math.floor(X + x + r), y1: Math.floor(Y + y + r), l0: G, l1: G + 5, params: { kind: 'ason', x: X, y: Y, ...params } } as never), r3 = (v: number) => Math.round(v * 1000) / 1000, deep = (v: unknown): unknown => (Array.isArray(v) ? v.map(deep) : typeof v === 'number' ? r3(v) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : v);
-    zone(0, 0, 8, { square: true, stalls: deep(market), lines: deep(land.lines), sills: deep(sills) });
+    const tile = (x: number, y: number, r: number, p: object) => addTile(map, { kind: 'ason', x: X, y: Y, z: G, p }, X + x, Y + y, r), r3 = (v: number) => Math.round(v * 1000) / 1000, deep = (v: unknown): unknown => (Array.isArray(v) ? v.map(deep) : typeof v === 'number' ? r3(v) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : v);
+    tile(0, 0, 8, { square: true, stalls: deep(market) });
+    w.zones.push({ type: 'deco', name: 'ason', x0: X - 8, y0: Y - 8, x1: X + 8, y1: Y + 8, l0: G, l1: G + 5, params: { kind: 'ason', x: X, y: Y, stalls: deep(market), lines: deep(land.lines), sills: deep(sills) } } as never);
     const at = (q: P[]) => { const c = q.reduce((a, p): P => [a[0] + p[0] / q.length, a[1] + p[1] / q.length], [0, 0]); return `${Math.floor(c[0] / 12)},${Math.floor(c[1] / 12)}`; }, by = new Map<string, { walls: object[]; tops: object[]; stones: number[][]; bricks: object[] }>(), into = (k: string) => by.get(k) ?? (by.set(k, { walls: [], tops: [], stones: [], bricks: [] }), by.get(k)!);
     tops.forEach((t, i) => { const k = into(at(t.q)); k.walls.push(deep({ walls: houses[i].walls, high: t.eave + (t.kind === 'flat' ? RIM : 0), floors: floorsOf(i), seed: i, colour: eaves[i].colour, trade: trades[i], wood: WOODEN.has(i) }) as object); k.tops.push(deep({ ...t, seed: i, colour: eaves[i].colour }) as object); });
     // (a stone: what it is of and its own number in one, then its corners in hundredths of a block)
     for (const s of stones) into(at(s.q)).stones.push([s.of * 100 + Math.floor(s.n * 99), ...s.q.flat().map(v => Math.round(v * 100))]);
     // (brick: its ground, cut to the squares the map is drawn in, and the way it lies)
     for (const b of beds) if (b.of === 2) for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) for (const p of common(b.area, [{ out: [[i * 12, j * 12], [i * 12 + 12, j * 12], [i * 12 + 12, j * 12 + 12], [i * 12, j * 12 + 12]], holes: [] }])) into(`${i},${j}`).bricks.push(deep({ out: p.out, holes: p.holes, lie: b.lie, deep: b.deep, long: b.long }) as object);
-    for (const [k, v] of by) { const [a, b] = k.split(',').map(Number); zone(a * 12 + 6, b * 12 + 6, 5, v); }
+    for (const [k, v] of by) { const [a, b] = k.split(',').map(Number); tile(a * 12 + 6, b * 12 + 6, 6, v); }
     return map;
   },
 };

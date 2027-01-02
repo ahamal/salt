@@ -1,9 +1,9 @@
 // Text picture of a map: npx tsx tools/mapdump.ts <id> [step]
-import { RECIPES } from '../maps/index';
+import { recipe } from '../maps/list';
 import { Mat, Shape } from '../src/sim/world';
 const id = process.argv[2] ?? 'saltmarsh';
 const step = Number(process.argv[3] ?? 1);
-const m = RECIPES.find(r => r.id === id)!.build();
+const m = (await recipe(id)).build();
 const w = m.world, g = m.lanes;
 const W = w.w, H = w.h;
 const ch: Record<number, string> = { [Mat.Water]: '~', [Mat.Road]: ' ', [Mat.Pavement]: '.', [Mat.Grass]: ',', [Mat.Parking]: 'p', [Mat.Alley]: ':', [Mat.Plaza]: '_', [Mat.Wood]: '=', [Mat.Dirt]: ';', [Mat.Sand]: '`', [Mat.Tree]: 'T', [Mat.Cobble]: '"' };

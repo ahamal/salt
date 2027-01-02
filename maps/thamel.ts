@@ -8,6 +8,7 @@ import { ready, walls, within, type Side } from '../src/map/packed';
 import { faults, RIM, rooftops, SHEET, PITCH, type Kind } from '../src/map/rooftops';
 import { add, along, dir, far, floor, heights, len, lerp, middle, on, parcels, r64, rnd, short, sub, unit } from '../src/map/quarter';
 import { BAHAL, BAND, BIKES, CLUB, CLUBYARD, FIRES, GARDEN, HOTEL, KNOWN, MALL, MANSION, OTHERS, place, STAIRS, TABLES, TAXIS, TRADES, VENUES, WAITING, WINGS, type Thing, type Trade, type Venue, type Yard } from '../src/map/thamel';
+import { addTile } from '../src/map/tiles';
 import { Mat } from '../src/sim/world';
 import { PT, Wp } from '../src/sim/data/weapons';
 import data from './thamel.land.json';
@@ -89,12 +90,14 @@ export const thamel: Recipe = {
     const roads = new Map<string, object[]>(); for (let i = -6; i < 6; i++) for (let j = -5; j < 4; j++) for (const p of common(road, [{ out: [[i * 12, j * 12], [i * 12 + 12, j * 12], [i * 12 + 12, j * 12 + 12], [i * 12, j * 12 + 12]], holes: [] }])) { const k = `${i},${j}`; at([[i * 12 + 6, j * 12 + 6]]); roads.set(k, [...(roads.get(k) ?? []), short({ out: p.out, holes: p.holes }) as object]); }
     tops.forEach((t, i) => { const k = at(t.q), like = { seed: i, colour: eaves[i].colour }; k.walls.push(short({ walls: houses[i].walls, near: houses[i].walls.map(w => (w.on === 'street' ? nearWall(w) : [])), high: t.eave + (t.kind === 'flat' ? RIM : 0), floors: floorsOf(i), style: style(i), trade: trades[i], ...(street[i] ? { thick: TRADES[street[i]].thick } : {}), ...like }) as object); k.tops.push(short({ ...t, ...(venues.has(i) ? { venue: venues.get(i), ...(open.has(i) ? { mouth: stairs.find(s => s.i === i)!.mouth } : {}) } : {}), ...like }) as object); });
     sheds.forEach((s, i) => at(s.q).walls.push(short({ shed: s.q, walls: s.walls, high: shedHigh[i], floors: 0, style: 0, seed: i, colour: 8 }) as object));
-    const zone = (x: number, y: number, r: number, params: object) => w.zones.push({ type: 'deco', name: 'thamel', x0: Math.max(0, Math.floor(X + x - r)), y0: Math.max(0, Math.floor(Y + y - r)), x1: Math.floor(X + x + r), y1: Math.floor(Y + y + r), l0: G, l1: G + 7, params: { kind: 'thamel', x: X, y: Y, ...params } } as never);
-    zone(0, 0, 8, { people: true, lines: short(land.lines) }); for (const [name, c] of Object.entries({ garden: GARDEN, mansion: MANSION, hotel: HOTEL, band: BAND, fires: FIRES, bahal: BAHAL, mall: MALL, club: CLUBYARD })) zone(c.x, c.y, 4, { yard: name });
-    poles.forEach((l, i) => { if (l.length) { const c = l[l.length >> 1]; zone(c[0], c[1], 4, { poles: short(l), links: links[i], seed: i }); } });
-    land.lines.forEach((l, i) => { const p = along(l.p, 0.5); if (l.n) zone(p[0], p[1], 4, { over: l.n, spans: short(spans[i]), seed: i }); });
-    stairs.forEach(s => zone(s.at[0], s.at[1], 3, { stair: short(s) }));
-    for (const [k, v] of by) { const [a, b] = k.split(',').map(Number); zone(a * 12 + 6, b * 12 + 6, 5, { ...v, ...(roads.has(k) ? { roads: roads.get(k) } : {}) }); }
+    const tile = (x: number, y: number, r: number, p: object) => addTile(map, { kind: 'thamel', x: X, y: Y, z: G, p }, X + x, Y + y, r);
+    for (const [name, c] of Object.entries({ garden: GARDEN, mansion: MANSION, hotel: HOTEL, band: BAND, fires: FIRES, bahal: BAHAL, mall: MALL, club: CLUBYARD })) tile(c.x, c.y, 4, { yard: name });
+    poles.forEach((l, i) => { if (l.length) { const c = l[l.length >> 1]; tile(c[0], c[1], 4, { poles: short(l), links: links[i], seed: i }); } });
+    land.lines.forEach((l, i) => { const p = along(l.p, 0.5); if (l.n) tile(p[0], p[1], 4, { over: l.n, spans: short(spans[i]), seed: i }); });
+    stairs.forEach(s => tile(s.at[0], s.at[1], 3, { stair: short(s) }));
+    for (const [k, v] of by) { const [a, b] = k.split(',').map(Number); tile(a * 12 + 6, b * 12 + 6, 5, { ...v, ...(roads.has(k) ? { roads: roads.get(k) } : {}) }); }
+    const roofs = [...by.values()].flatMap(v => v.tops as { venue?: Venue }[]).filter(r => r.venue);
+    w.zones.push({ type: 'deco', name: 'thamel', x0: X - 8, y0: Y - 8, x1: X + 8, y1: Y + 8, l0: G, l1: G + 7, params: { kind: 'thamel', x: X, y: Y, lines: short(land.lines), roofs } } as never);
     return map;
   },
 };

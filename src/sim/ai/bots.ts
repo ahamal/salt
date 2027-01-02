@@ -44,8 +44,9 @@ function highGround(sim: Sim): P3[] {
   if (!w.solids.length || !s0) return out;
   const start = nav.nodeAt(s0.x, s0.y, s0.z);
   if (start < 0) return out;
-  const keep = nav.reach.slice();
-  nav.jumps = true; nav.flood(start);
+  // (known from the map file, as a rule)
+  const keep = nav.known ? null : nav.reach.slice();
+  if (keep) { nav.jumps = true; nav.flood(start); }
   for (const s of w.solids) {
     if (s.top !== TOP_FLAT || s.roof || s.z1 < w.ground + 1.8) continue;
     // (a roof with room on it, not the top of a wall between two)
@@ -59,7 +60,7 @@ function highGround(sim: Sim): P3[] {
     const q = nav.nodePos(node);
     if (Math.abs(q.z - s.z1) < 0.05) out.push(q);
   }
-  nav.reach.set(keep);
+  if (keep) nav.reach.set(keep);
   return out;
 }
 

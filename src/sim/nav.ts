@@ -25,14 +25,15 @@ const LINKS_MAX = 30000;
 export interface P3 { x: number; y: number; z: number; /** Set when this point is got to by a running jump from the one before: 1 + the direction jumped in. */ j?: number }
 
 export class Nav {
+  /** Whether each block can be stood on, and whether it was reached by the last flood. */
   ok: Uint8Array;
   reach: Uint8Array;
-  private g: Float32Array;
-  private f: Float32Array;
-  private from: Int32Array;
-  private stamp: Uint32Array;
-  private closed: Uint32Array;
-  private gen = 0;
+  /** True while `reach` holds what can be got to from the map's first start, as the map file gives it: nobody need flood the map again to know. */
+  known = false;
+  // What one search is using, and nothing for the cells it never touches (a city has millions, and a search goes through a few thousand): each cell it
+  // comes to gets the next slot, and `slots` finds it again. A table of 2 to some power, probed one after another; `mark` says which search wrote a place in it.
+  private slots = new Int32Array(1 << 15); private mark = new Uint32Array(1 << 15); private gen = 0; private used = 0;
+  private id = new Int32Array(1 << 14); private g = new Float32Array(1 << 14); private f = new Float32Array(1 << 14); private from = new Int32Array(1 << 14); private closed = new Uint8Array(1 << 14);
   private heap: number[] = [];
   // scratch output of neighbours()
   private nb = new Int32Array(8);
@@ -40,18 +41,36 @@ export class Nav {
   /** For each link in the scratch list: 0 walked, or a running jump in direction d, as 1 + d. */
   private nbJ = new Uint8Array(8);
   /** How the best way found so far arrives at each node (as nbJ). */
-  private via: Uint8Array;
+  private via = new Uint8Array(1 << 14);
   private W: number; private H: number; private LV: number;
   /** Allow running jumps across one-block gaps (off for anything that cannot jump). */
   jumps = true;
 
-  constructor(public world: World) {
+  /** `kept`: what was worked out when the map was built (map/format.ts). Without it, all of it is worked out now. */
+  constructor(public world: World, kept?: { ok: Uint8Array; reach: Uint8Array }) {
     this.W = world.w; this.H = world.h; this.LV = world.lv;
     const N = this.W * this.H * this.LV;
+    if (kept) { this.ok = kept.ok; this.reach = kept.reach; this.known = true; return; }
     this.ok = new Uint8Array(N); this.reach = new Uint8Array(N);
-    this.g = new Float32Array(N); this.f = new Float32Array(N); this.from = new Int32Array(N);
-    this.stamp = new Uint32Array(N); this.closed = new Uint32Array(N); this.via = new Uint8Array(N);
     this.build();
+  }
+  /** The slot of a cell in this search, or -1 - (a new one for it), which has nothing in it yet. */
+  private slot(id: number): number {
+    const m = this.slots.length - 1; let h = (Math.imul(id, 0x9e3779b1) >>> 7) & m;
+    while (this.mark[h] === this.gen) { const s = this.slots[h]; if (this.id[s] === id) return s; h = (h + 1) & m; }
+    const s = this.used++;
+    if (s >= this.id.length) this.more();
+    if (this.used * 2 > this.slots.length) { this.wider(); h = (Math.imul(id, 0x9e3779b1) >>> 7) & (this.slots.length - 1); while (this.mark[h] === this.gen) h = (h + 1) & (this.slots.length - 1); }
+    this.mark[h] = this.gen; this.slots[h] = s; this.id[s] = id; this.closed[s] = 0;
+    return -1 - s;
+  }
+  private more() {
+    const n = this.id.length * 2, grow = <T extends { length: number; set(a: T): void }>(a: T, make: (n: number) => T): T => { const b = make(n); b.set(a); return b; };
+    this.id = grow(this.id, k => new Int32Array(k)); this.g = grow(this.g, k => new Float32Array(k)); this.f = grow(this.f, k => new Float32Array(k)); this.from = grow(this.from, k => new Int32Array(k)); this.closed = grow(this.closed, k => new Uint8Array(k)); this.via = grow(this.via, k => new Uint8Array(k));
+  }
+  private wider() {
+    const n = this.slots.length * 2; this.slots = new Int32Array(n); this.mark = new Uint32Array(n); this.gen = 1;
+    for (let s = 0; s < this.used - 1; s++) { let h = (Math.imul(this.id[s], 0x9e3779b1) >>> 7) & (n - 1); while (this.mark[h] === 1) h = (h + 1) & (n - 1); this.mark[h] = 1; this.slots[h] = s; }
   }
 
   /**
@@ -372,6 +391,7 @@ export class Nav {
 
   /** Mark every node reachable on foot from the given node. */
   flood(start: number) {
+    this.known = false;
     this.reach.fill(0);
     const q = [start];
     this.reach[start] = 1;
@@ -432,48 +452,48 @@ export class Nav {
     // (standing where there is no node, the route starts at the node next door: walk to that first)
     const off = start % (this.W * this.H) !== Math.floor(sy) * this.W + Math.floor(sx);
     const gx = Math.floor(tx), gy = Math.floor(ty);
-    this.gen++;
-    const gen = this.gen;
+    this.gen++; this.used = 0;
     this.heap.length = 0;
-    this.g[start] = 0;
-    this.stamp[start] = gen;
-    this.from[start] = -1;
     const { W, H } = this;
     const hf = (id: number) => {
       const x = id % W, y = Math.floor(id / W) % H, l = Math.floor(id / (W * H));
       return Math.abs(x - gx) + Math.abs(y - gy) + Math.abs(l + 1 - tz) * 1.5;
     };
-    this.f[start] = hf(start);
-    this.push(start);
-    let best = start, bestH = hf(start);
+    // (from here on a node is its slot in this search, not its cell)
+    const first = -1 - this.slot(start);
+    this.g[first] = 0; this.from[first] = -1; this.via[first] = 0;
+    this.f[first] = hf(start);
+    this.push(first);
+    let best = first, bestH = hf(start);
     let found = -1;
     while (this.heap.length && budget-- > 0) {
-      const id = this.pop();
-      if (this.closed[id] === gen) continue;
-      this.closed[id] = gen;
-      if (id === goal) { found = id; break; }
+      const at = this.pop();
+      if (this.closed[at]) continue;
+      this.closed[at] = 1;
+      const id = this.id[at];
+      if (id === goal) { found = at; break; }
       const hh = hf(id);
-      if (hh < bestH) { bestH = hh; best = id; }
+      if (hh < bestH) { bestH = hh; best = at; }
       const ways = this.waysOn(id);
       for (let k = 0; k < ways.length; k += 3) {
         const nid = ways[k];
-        if (this.closed[nid] === gen) continue;
-        const ng = this.g[id] + ways[k + 1];
-        if (this.stamp[nid] !== gen || ng < this.g[nid]) {
-          this.stamp[nid] = gen;
-          this.g[nid] = ng;
-          this.from[nid] = id;
-          this.via[nid] = ways[k + 2];
-          this.f[nid] = ng + hf(nid);
-          this.push(nid);
+        let n = this.slot(nid); const fresh = n < 0; if (fresh) n = -1 - n;
+        if (this.closed[n]) continue;
+        const ng = this.g[at] + ways[k + 1];
+        if (fresh || ng < this.g[n]) {
+          this.g[n] = ng;
+          this.from[n] = at;
+          this.via[n] = ways[k + 2];
+          this.f[n] = ng + hf(nid);
+          this.push(n);
         }
       }
     }
     if (found < 0) found = best;
     const out: P3[] = [];
     let cur = found;
-    while (cur >= 0 && cur !== start) {
-      const q = this.nodePos(cur);
+    while (cur >= 0 && cur !== first) {
+      const q = this.nodePos(this.id[cur]);
       if (this.via[cur]) q.j = this.via[cur];
       out.push(q);
       cur = this.from[cur];

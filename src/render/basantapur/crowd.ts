@@ -11,10 +11,30 @@ export type XY = [number, number];
 /** Facing, by the way they look on the map. */
 export const E = 0, SOUTH = -S, W = Math.PI, N = S;
 
+type Pose = Figure['s'];
+/** How near the middle of the picture somebody has to be to be there at all, and how far off they are forgotten; and how many are dressed in one frame. */
+const COME = 34, GO = 46, A_FRAME = 2; let dressed = 0, frame = -1;
+/** Where the picture is looking, on the map: said by the renderer each frame. */
+export const LOOK = { x: 0, y: 0, frame: 0 };
+/** One of the crowd: always somewhere and up to something, and only drawn when that is near the picture. */
+export class Someone {
+  root = new THREE.Group(); s = {} as Pose; private f: Figure | null = null; private at = new THREE.Vector3();
+  constructor(private make: () => Figure) {}
+  update(dt: number) {
+    if (frame !== LOOK.frame) { frame = LOOK.frame; dressed = 0; }
+    const p = this.at.setFromMatrixPosition(this.root.matrixWorld), d = this.root.matrixWorld.elements[15] && (p.x || p.z) ? Math.hypot(p.x - LOOK.x, p.z - LOOK.y) : Infinity;
+    if (!this.f) { if (d > COME || dressed >= A_FRAME) return; dressed++; this.f = this.make(); this.root.add(this.f.root); }
+    else if (d > GO) { this.root.remove(this.f.root); this.f.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); this.f = null; return; }
+    Object.assign(this.f.s, this.s); this.f.update(dt);
+  }
+}
 export interface Crowd { update(dt: number, t: number): void; count: number }
 export function crowd(group: THREE.Group, perch: Perch[]) {
   const ticks: ((dt: number, t: number) => void)[] = []; let count = 0, seed = 1;
-  const add = (key: string, x: number, y: number, h: number, up = 0, act?: string, hands?: string) => { const c = citizen(key), n = seed++, f = new Figure(c.look(n)); f.root.scale.setScalar(SIZE); f.root.position.set(x, up, y); f.root.rotation.y = h; f.s.act = (act ?? c.act ?? '') as typeof f.s.act; f.s.hands = (hands ?? c.hands ?? '') as typeof f.s.hands; if (key === 'old_man' || key === 'old_woman') f.s.stoop = 0.6; group.add(f.root); count++; ticks.push(dt => f.update(dt)); return f; };
+  const add = (key: string, x: number, y: number, h: number, up = 0, act?: string, hands?: string): Someone => {
+    const c = citizen(key), n = seed++, one = new Someone(() => new Figure(c.look(n))); one.root.scale.setScalar(SIZE); one.root.position.set(x, up, y); one.root.rotation.y = h; one.s.act = (act ?? c.act ?? '') as Pose['act']; one.s.hands = (hands ?? c.hands ?? '') as Pose['hands']; if (key === 'old_man' || key === 'old_woman') one.s.stoop = 0.6;
+    group.add(one.root); count++; ticks.push(dt => one.update(dt)); return one;
+  };
   const stall = (key: string, x: number, y: number, h: number) => { const f = add(key, x, y, h), g = makeStall(citizen(key).stall!); g.scale.setScalar(SIZE); g.position.set(x, 0, y); g.rotation.y = h; group.add(g); return f; };
 
   const walk = (path: XY[], keys: string[], loop = false, wide = 1.7) => {

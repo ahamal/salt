@@ -58,6 +58,8 @@ export class Build {
 
   /** `soft`: edges cut off, round things rounder. For the masked dancer only (art/people.ts); everybody and everything else is plain boxes. */
   constructor(private soft = false) {}
+  /** What has been gathered, as it is kept: for whoever draws it some other way than `mesh` (render/drawtile.ts). */
+  get raw() { return { pos: this.pos, col: this.col, pieces: this.pieces }; }
 
   /** One soft box. Its taper and its slopes run evenly from its foot to its top. */
   private round(sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, o: PieceOpt | undefined, r: number) {

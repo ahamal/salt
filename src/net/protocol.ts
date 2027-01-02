@@ -12,7 +12,7 @@ import { CARS } from '../sim/data/vehicles';
 import { WP_COUNT } from '../sim/data/weapons';
 
 /** Raised whenever a table or message below changes. A server refuses a client with another number. */
-export const PROTO = 10;
+export const PROTO = 11;
 
 // message types, client to server
 export const C_HELLO = 1, C_INPUT = 2, C_PING = 3, C_ADMIN = 4, C_BYE = 5, /** one of the fixed call-outs, by number */ C_CALL = 6;
@@ -25,8 +25,8 @@ export const SEC_OWN = 1, SEC_PLAYERS = 2, SEC_CHARS = 3, SEC_CARS = 4, SEC_PROJ
 
 // ---------------------------------------------------------------- rounding
 const TAU = Math.PI * 2;
-/** Places along the ground are sent in hundredths of a block, so that sixteen bits reach 655 blocks; heights in 256ths. */
-export const POS = 100;
+/** Places along the ground are sent in 64ths of a block, so that sixteen bits reach 1,023 blocks (map/format.ts checks that no map is wider); heights in 256ths. */
+export const POS = 64;
 export const qPos = (v: number) => Math.max(0, Math.min(65535, Math.round(v * POS)));
 export const qZ = (v: number) => Math.max(-32768, Math.min(32767, Math.round(v * 256)));
 export const qVel = (v: number) => Math.max(-32768, Math.min(32767, Math.round(v * 128)));

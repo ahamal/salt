@@ -1,11 +1,11 @@
 // Bot Deathmatch pace over several seeds: deaths per 5 minutes and cause mix.
-import { RECIPES } from '../maps/index';
+import { recipe } from '../maps/list';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK } from '../src/sim/defs';
 const id = process.argv[2] ?? 'kyard';
 const bots = Number(process.argv[3] ?? 6);
-const r = RECIPES.find(x => x.id === id)!;
+const r = (await recipe(id));
 const bytes = encodeMap(r.title, r.build());
 let total = 0; const causes: Record<string, number> = {}; let stuck = 0, high = 0, kills = 0; let ms = 0;
 const seeds = [11, 22, 33, 44];

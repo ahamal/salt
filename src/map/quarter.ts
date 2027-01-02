@@ -1,7 +1,7 @@
 // What any quarter of houses packed wall to wall needs when its map is built: how high each house is and of what colour, how its floor is laid, and the parcels its drawing is handed out in. First made for Thamel (maps/thamel.ts); Ason
 // (maps/ason.ts) has the same of its own, from before. Used when a map is built, never in the game.
 import { band, common, cut, join, merge, type P, type Piece } from './outline';
-import { within, type Packed } from './packed';
+import { neighbours, within, type Packed } from './packed';
 import type { Bed, Stone } from './paving';
 
 export const sub = (p: P, q: P): P => [p[0] - q[0], p[1] - q[1]], len = (p: P) => Math.hypot(p[0], p[1]), unit = (p: P): P => { const l = len(p) || 1; return [p[0] / l, p[1] / l]; }, add = (p: P, d: P, t: number): P => [p[0] + d[0] * t, p[1] + d[1] * t], lerp = (p: P, q: P, t: number): P => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], dir = (a: number): P => [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
@@ -14,7 +14,7 @@ export const far = (p: P, l: P[]) => Math.min(...l.slice(1).map((b, i) => { cons
 /** How high the walls of each house are, in blocks, and which of `colours` it has: no two that touch agree in either. `floors`: how many stand over its shop. */
 export function heights(list: { q: P[] }[], floors: (i: number) => number, colours: number, like: (i: number) => number): { high: number; colour: number }[] {
   const near = (a: P[], b: P[]) => a.some((p, i) => { const c = lerp(p, a[(i + 1) % a.length], 0.5); return [lerp(p, c, 0.5), c, lerp(c, a[(i + 1) % a.length], 0.5)].some(m => far(m, [...b, b[0]]) < 0.2); });
-  const out: { high: number; colour: number }[] = []; list.forEach((h, i) => { const by = out.filter((_, j) => near(h.q, list[j].q) || near(list[j].q, h.q)), gap = (v: number) => Math.min(1, ...by.map(b => Math.abs(b.high - v))), base = (1.62 + 0.4 + floors(i) * 1.4 + 0.12) / 1.6, may = [0.12, 0.36, 0, 0.24, 0.48].map(o => r64(base + o)), first = like(i); let colour = first; for (let k = 0; k < colours && by.some(b => b.colour === colour); k++) colour = (first + k * 3 + 1) % colours; out.push({ high: may.sort((a, b) => Math.min(0.24, gap(b)) - Math.min(0.24, gap(a)))[0], colour }); }); return out;
+  const about = neighbours(list.map(h => h.q), 0.5), out: { high: number; colour: number }[] = []; list.forEach((h, i) => { const by = about[i].filter(j => j < i && (near(h.q, list[j].q) || near(list[j].q, h.q))).map(j => out[j]), gap = (v: number) => Math.min(1, ...by.map(b => Math.abs(b.high - v))), base = (1.62 + 0.4 + floors(i) * 1.4 + 0.12) / 1.6, may = [0.12, 0.36, 0, 0.24, 0.48].map(o => r64(base + o)), first = like(i); let colour = first; for (let k = 0; k < colours && by.some(b => b.colour === colour); k++) colour = (first + k * 3 + 1) % colours; out.push({ high: may.sort((a, b) => Math.min(0.24, gap(b)) - Math.min(0.24, gap(a)))[0], colour }); }); return out;
 }
 const way = (p: P, q: P) => (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI;
 /** The floor: long dark stones along the walls of a street, flagstones in courses that turn as it turns, and small bricks wherever `brick` says. */

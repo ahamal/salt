@@ -9,6 +9,7 @@ import { lightGreen, sigDir, LanePt } from '../sim/lanes';
 import { buildDeco } from './deco';
 import { settleAll, settlingAll, Steps } from './art/settle';
 import { buildBlocks, BlockSkins } from './blocks';
+import { Tiles } from './tiles';
 import { makeTree } from './art/props';
 import { makeTrafficLight, makeEdge, EdgeKind } from './art/street';
 import { makeGround, RAMP_TOP, RAMP_SIDE } from './ground';
@@ -219,6 +220,8 @@ export interface WorldMeshes {
    * well clear of it. A patch is made ready, its surfaces settled among its neighbours', the first time it is shown.
    */
   view(x0: number, y0: number, x1: number, y1: number): void;
+  /** How much of what is in the picture is not yet drawn as it should be. */
+  waiting(): number;
   /** Do something to everything in the patches that are made but not in the picture just now (those that are in it are found from the group). */
   unseen(f: (o: THREE.Object3D) => void): void;
 }
@@ -928,6 +931,7 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
   // and what belongs to no patch (so those must have been made). What belongs to no patch is settled now.
   group.add(rest);
   settleAll(rest);
+  const tiles = new Tiles(map, cutaway(new THREE.MeshLambertMaterial({ vertexColors: true }), cut), cutaway(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), cut), whole); group.add(tiles.group);
   const idx = (pt: Patch) => pt.g.userData.patch as number;
   const round = (pt: Patch) => { const px = idx(pt) % NX, py = Math.floor(idx(pt) / NX), l: Patch[] = []; for (let y = Math.max(0, py - 1); y <= Math.min(NY - 1, py + 1); y++) for (let x = Math.max(0, px - 1); x <= Math.min(NX - 1, px + 1); x++) if (x !== px || y !== py) l.push(patches[y * NX + x]); return l; };
   const walk = function* (pt: Patch): Steps { yield* walkCells(pt); yield* walkSolids(pt); walkEdges(pt); pt.state = 1; };
@@ -980,6 +984,7 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
   const view = (x0: number, y0: number, x1: number, y1: number) => {
     // What is looked at is made ready at once, however long that takes. What lies round it, which the camera may come to, is made ready
     // nearest first, a little of the work in each frame, so that by the time it is looked at there is nothing left to do.
+    tiles.view(x0, y0, x1, y1);
     const NEAR = PATCH, FAR = PATCH * 1.75, until = performance.now() + AHEAD_MS, soon: Patch[] = [];
     for (const pt of patches) {
       const d = away(pt, x0, y0, x1, y1);
@@ -990,7 +995,7 @@ export function buildWorld(map: GameMap, whole = true): WorldMeshes {
     soon.sort((a, b) => away(a, x0, y0, x1, y1) - away(b, x0, y0, x1, y1));
     for (const pt of soon) { if (!work(pt, until)) break; if (pt.g.children.length) group.add(pt.g); }
   };
-  return { cut, group, water, lights, lightInfo, update, onBreak, mend, view, unseen: f => { for (const pt of patches) if (!pt.g.parent) pt.g.traverse(f); }, blocks: skins };
+  return { cut, group, water, lights, lightInfo, update, onBreak, mend, view, waiting: () => tiles.waiting(), unseen: f => { for (const pt of patches) if (!pt.g.parent) pt.g.traverse(f); }, blocks: skins };
 }
 
 /**

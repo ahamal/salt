@@ -30,6 +30,9 @@ minimap, the match display and the menus are shared by every map, old ones too.
 | Players' names and the arrows to them | `src/render/plates.ts` | Game and lab |
 | Which kinds of building the lab and dev page show | `SAMPLES` in `src/render/sample.ts` | Lab and dev page |
 | How far surfaces stand clear of each other, so that nothing flickers | `src/render/art/settle.ts` | Everything drawn; `npm test -- flicker` checks it |
+| Quarters drawn in tiles: what is near is drawn in full by workers in the background, what is further off as plain walls and lids | `src/render/tiles.ts` (which, and when), `tileworker.ts`, `drawtile.ts` (how one is drawn), `src/map/tiles.ts` (what a map says of them) | Every map that calls `addTile`: Ason, Thamel, the city |
+| How ordinary houses look, a set of parts to a quarter | `SETS` in `src/render/plain.ts` | Every map with plain houses |
+| What is begun before the game has been read: the map's download and the workers | `src/early.ts` | The page |
 | How much of a map is drawn at once | `PATCH` and `view` in `src/render/worldmesh.ts` | The game draws a map in patches 48 blocks square, and makes and shows only those the camera looks at. The lab and the tests build the whole map |
 | Weapons and pickups | `src/sim/data/weapons.ts` | Everywhere |
 | Traffic in each kind of district | `src/sim/data/districts.ts` | Every map with that kind of district |
@@ -70,8 +73,9 @@ tests rely on that.
 
 ## A map, from file to game
 
-A file in `maps/` is a recipe. `npm run maps` runs every one, checks it (everything can be reached, no lane has a dead end, standard
-streets are standard) and writes `public/maps/`. The game loads only the compiled result. After changing a recipe, run it again.
+A file in `maps/` is a recipe, listed in `maps/list.ts`. `npm run maps` runs those that have changed, or whose parts have, checks each (everything can be reached, no lane has a dead end, standard
+streets are standard) and writes `public/maps/`: the map, which the game reads whole, and for one drawn in tiles a folder of small files, which the workers read as they need them. Where one can walk, and which surfaces have to be
+moved apart so that nothing flickers, are worked out here once and never in the game. After changing a recipe, run it again.
 
 ## Everyday commands
 
@@ -79,6 +83,11 @@ streets are standard) and writes `public/maps/`. The game loads only the compile
 |---|---|
 | Start the game | `npm run dev` |
 | Rebuild the maps | `npm run maps` |
+| Build one map | `npx tsx tools/compile-maps.ts ason` |
+| Is every house solid, can everything be reached, is there anywhere to be shut in | `npx tsx tools/check.ts ason` |
+| How long until one can walk, and where the time goes | `PORT=5190 PROF=1 node tools/prof.mjs ason 48,46` |
+| Pictures, without a window | `PORT=5190 OUT=shots node tools/shoot.mjs ason street=play above=48,46,26,0.74,3 walk=@60,40` |
+| Stutter and memory, driving across | `PORT=5190 node tools/drive.mjs k4 300,300 300,100` |
 | Check the types | `npm run typecheck` |
 | Run the tests | `npm test`, or `npm test -- cars people` for some |
 

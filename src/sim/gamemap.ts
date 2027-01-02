@@ -5,6 +5,7 @@ import type { World } from './world';
 import type { Nav, P3 } from './nav';
 import type { LaneGraph } from './lanes';
 import type { PropPlace } from './defs';
+import type { Tile } from '../map/tiles';
 
 export interface Spot extends P3 {
   cat: 'street' | 'roof' | 'high' | 'car';
@@ -31,4 +32,6 @@ export interface GameMap {
   paveCells: number[];
   /** Street furniture and loose objects. */
   props: PropPlace[];
+  /** Quarters that are drawn in tiles, near ones first (map/tiles.ts), and where their files are, once the map has been loaded. */
+  tiles?: Tile[]; tilesAt?: string; /** Which making of them: a number that changes whenever what is in them does. */ tilesV?: string;
 }

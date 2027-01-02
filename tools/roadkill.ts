@@ -1,11 +1,11 @@
 // How often does ordinary traffic run people over? Counts, per minute of play, the
 // pedestrians and players knocked down by cars that nobody is driving on purpose.
-import { RECIPES } from '../maps/index';
+import { recipe } from '../maps/list';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK, KIND_PED, KIND_PLAYER, KIND_COP } from '../src/sim/defs';
 const id = process.argv[2] ?? 'saltmarsh';
-const r = RECIPES.find(x => x.id === id)!; const bytes = encodeMap(r.title, r.build());
+const r = (await recipe(id)); const bytes = encodeMap(r.title, r.build());
 let mins = 0; const n = { 'pedestrians hit by traffic': 0, 'pedestrians hit by police': 0, 'pedestrians hit by players': 0, 'players hit by traffic': 0, 'officers hit by traffic': 0 };
 const how: Record<string, number> = {};
 for (const seed of [11, 22, 33]) {

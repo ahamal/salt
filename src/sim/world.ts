@@ -197,7 +197,7 @@ export class World {
   diag = false;
   /** Free-form solids (see Solid), and for each ground cell which of them touch it: sAt[cell] is where its list starts in sList, sN[cell] how many. Null on a map with none. */
   solids: Solid[] = [];
-  sAt: Int32Array | null = null; sN: Uint8Array | null = null; sList: Uint16Array | null = null;
+  sAt: Int32Array | null = null; sN: Uint8Array | null = null; sList: Uint32Array | null = null;
   /** The solid the last surface() answer came from, or null if it came from the grid. */
   hitSolid: Solid | null = null;
 
@@ -229,8 +229,8 @@ export class World {
     }
     this.sAt = new Int32Array(this.w * this.h); this.sN = new Uint8Array(this.w * this.h);
     const list: number[] = [];
-    for (let c = 0; c < this.w * this.h; c++) { const a = cells[c]; if (!a) continue; this.sAt[c] = list.length; this.sN[c] = Math.min(255, a.length); for (let q = 0; q < a.length && q < 255; q++) list.push(a[q]); }
-    this.sList = Uint16Array.from(list);
+    for (let c = 0; c < this.w * this.h; c++) { const a = cells[c]; if (!a) continue; if (a.length > 255) throw new Error(`${a.length} solids in the one block at ${c % this.w}, ${Math.floor(c / this.w)}: it holds 255`); this.sAt[c] = list.length; this.sN[c] = Math.min(255, a.length); for (let q = 0; q < a.length && q < 255; q++) list.push(a[q]); }
+    this.sList = Uint32Array.from(list);
     // a side is shared where, just outside its middle, another solid stands from the same footing to above a vehicle's height
     for (const s of S) {
       const n = s.px.length; s.shared = [];

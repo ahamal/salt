@@ -1,11 +1,11 @@
 // Ambient traffic alone (bots standing still): average speed, the share stopped, and the cars
 // stopped longest at the end, with what their drivers were doing. npx tsx tools/traffic.ts <map> [bots]
-import { RECIPES } from '../maps/index';
+import { recipe } from '../maps/list';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK } from '../src/sim/defs';
 import { CARS } from '../src/sim/data/vehicles';
 const mapId = process.argv[2] ?? 'kyard';
-const map = RECIPES.find(r => r.id === mapId)!.build();
+const map = (await recipe(mapId)).build();
 const sim = new Sim(map, { ...defaultCfg(), mode: 'dm', human: false, bots: Number(process.argv[3] ?? 6), timeLimit: 1e9, fragLimit: 999, copCap: 0 });
 sim.over = true; // bots stand still; this measures traffic alone
 const still = new Map<number, number>();

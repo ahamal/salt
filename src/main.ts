@@ -11,6 +11,7 @@ import { minimapCanvas } from './render/worldmesh';
 import { paperMap } from './render/papermap';
 import { Hud } from './render/hud';
 import { Sound } from './render/audio';
+import type { Early } from './early';
 import { NetClient } from './net/client';
 import { wsConn } from './net/transport';
 import type { Conn } from './net/transport';
@@ -23,11 +24,13 @@ import { Scheme, save, settings } from './settings';
 import { makeScreens, Page, Private } from './ui/screens';
 
 type State = 'menu' | 'play' | 'paused' | 'end';
+const early = (globalThis as unknown as { __early?: Early }).__early;
 /** Fetch and decode a compiled map (built by `npm run maps`). */
 async function loadMap(id: string): Promise<LoadedMap> {
-  const res = await fetch(`${import.meta.env.BASE_URL}maps/${id}.map`);
-  if (!res.ok) throw new Error(`map "${id}" not found (${res.status}); run "npm run maps"`);
-  return decodeMap(new Uint8Array(await res.arrayBuffer()));
+  const ahead = early?.id === id ? await early.map : null, base = `${import.meta.env.BASE_URL}maps/${id}`; // (begun already, as a rule: early.ts)
+  let bytes = ahead;
+  if (!bytes) { const res = await fetch(`${base}.map`); if (!res.ok) throw new Error(`map "${id}" not found (${res.status}); run "npm run maps"`); bytes = new Uint8Array(await res.arrayBuffer()); }
+  const map = decodeMap(bytes); map.tilesAt = `${base}/`; return map;
 }
 /** The game this page is showing: its name, its words and its maps (see flavor.ts). */
 const flavor = flavorOf(location.search);
@@ -55,7 +58,7 @@ interface MapEntry { id: string; title: string; players: [number, number] }
 /** Whether this game offers its players that map. */
 const offered = (m: MapEntry) => flavor.maps.includes(m.id);
 let mapList: MapEntry[] = [];
-try { mapList = await (await fetch(`${import.meta.env.BASE_URL}maps/index.json`)).json(); } catch { /* the picker is simply empty */ }
+try { mapList = (await early?.index as MapEntry[] | undefined) ?? await (await fetch(`${import.meta.env.BASE_URL}maps/index.json`)).json(); } catch { /* the picker is simply empty */ }
 let map: LoadedMap;
 /** The id of the map that is loaded (the one the menu and a match server know it by). */
 let mapId = '';
@@ -524,7 +527,7 @@ function drop(ax: number, ay: number, drive = false): boolean {
   const me = sim.players.find(p => !p.bot), c = me && sim.playerChar(me), w = map.world, G = w.ground, room = drive ? 1.2 : 0.3;
   if (!c) return false;
   const fits = (x: number, y: number) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].every(([a, b]) => w.inb(Math.floor(x + a * room), Math.floor(y + b * room)) && Math.abs(w.surface(x + a * room, y + b * room, w.lv - 0.1) - G) < 0.05) && w.hitMat !== Mat.Water && !!map.nav.reach[map.nav.nodeAt(x, y, G)];
-  map.nav.flood(map.nav.nodeAt(map.spawns[0].x, map.spawns[0].y, map.spawns[0].z)); // (nowhere shut in)
+  if (!map.nav.known) map.nav.flood(map.nav.nodeAt(map.spawns[0].x, map.spawns[0].y, map.spawns[0].z)); // (nowhere shut in)
   for (let r = 0; r < 30; r += 0.5) for (let k = 0, n = Math.max(1, Math.round(r * 6)); k < n; k++) {
     const x = ax + Math.cos((k / n) * Math.PI * 2) * r, y = ay + Math.sin((k / n) * Math.PI * 2) * r; if (!fits(x, y)) continue;
     const car = sim.charCar(c); if (car) { if (car.driver === c.id) car.driver = -1; if (car.rider === c.id) car.rider = -1; c.car = -1; }
@@ -536,7 +539,8 @@ function drop(ax: number, ay: number, drive = false): boolean {
 
 /** A new match against bots, made ready but not yet begun. */
 function setUp() {
-  sound.init();
+  // (looking round, nobody has pressed anything yet, and a browser lets nothing be heard before that: the sound is set up once there is something to see)
+  if (viewing) setTimeout(() => sound.init(), 1500); else sound.init();
   sound.setMuted(settings.muted);
   leaveNet();
   sim.restoreWorld(); // the map is shared: mend what the last match broke
@@ -817,7 +821,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.service
 }
 // Debug hook used for automated playtesting: step the match by hand and snap the camera.
 (window as any).__game = {
-  get sim() { return sim; }, get net() { return net; }, quickPlay, joinOnline, renderer, settings, startMatch, ui, get state() { return state; }, map, aim,
+  drop, get sim() { return sim; }, get net() { return net; }, quickPlay, joinOnline, renderer, settings, startMatch, ui, get state() { return state; }, map, aim,
   /** Dev check: model faces that share a plane and would flicker (empty when there are none). */
   zcheck() { return renderer.zcheckModels(); },
   advance(secs: number) {

@@ -1,5 +1,5 @@
 // Which pedestrians and police are pushing against something and getting nowhere, and against what?
-import { RECIPES } from '../maps/index';
+import { recipe } from '../maps/list';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { Sim } from '../src/sim/sim';
 import { defaultCfg, TICK, KIND_PED, KIND_PLAYER } from '../src/sim/defs';
@@ -7,7 +7,7 @@ import { PROPS } from '../src/sim/data/props';
 import { CARS } from '../src/sim/data/vehicles';
 import { Edge } from '../src/sim/world';
 const id = process.argv[2] ?? 'saltmarsh';
-const r = RECIPES.find(x => x.id === id)!;
+const r = (await recipe(id));
 const sim = new Sim(decodeMap(encodeMap(r.title, r.build())), { ...defaultCfg(), mode: 'dm', human: false, bots: 6, timeLimit: 1e9, fragLimit: 999, copCap: 2, seed: 5 });
 const last = new Map<number, { x: number; y: number; n: number }>();
 const why: Record<string, number> = {}; const ex: Record<string, string> = {};

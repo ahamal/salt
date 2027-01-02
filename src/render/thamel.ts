@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { World, Zone } from '../sim/world';
 import type { Wall } from '../map/packed';
+import type { TileData } from '../map/tiles';
 import type { Top } from '../map/rooftops';
 import type { Trade, Venue, XY } from '../map/thamel';
 import { Fr } from './wall';
@@ -166,14 +167,17 @@ export function bulbs(k: Ink, a: number[], b: number[], sag = 0.3, gap = 0.42, c
 
 /** The plain body of a house, for its shadow alone: a little within its walls and under its roof, so that it never shades itself. */
 function body(b: Build, q0: XY[], high: number, room?: Roof['room'], tank?: Roof['tank']) { const H = high * U, c = q0.reduce((a, p) => [a[0] + p[0] / q0.length, a[1] + p[1] / q0.length], [0, 0]), q = q0.map((p): XY => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1, s = Math.max(0.5, 1 - 0.1 / d); return [c[0] + (p[0] - c[0]) * s, c[1] + (p[1] - c[1]) * s]; }); q.forEach((p, i) => { const n = q[(i + 1) % q.length]; b.quad(p[0] * U, 0, p[1] * U, n[0] * U, 0, n[1] * U, n[0] * U, H, n[1] * U, p[0] * U, H, p[1] * U, 0); }); for (const t of THREE.ShapeUtils.triangulateShape(q.map(p => new THREE.Vector2(p[0], p[1])), [])) { const [x, y, z] = t.map(i => [q[i][0] * U, H, q[i][1] * U]); b.tri(x, y, z, 0); } if (room) b.box(1.7, 1.4, 1.3, room.at[0] * U, H + 0.6, room.at[1] * U, 0); if (tank && !room) b.box(0.6, 0.7, 0.6, tank.at[0] * U, H + 0.3, tank.at[1] * U, 0); }
-/** Draws one part of it. What comes back, for the people, moves them. */
-export function drawThamel(w: World, z: Zone, b: Build, lit: Build, into: THREE.Group, shade?: Build): ((time: number) => void) | undefined {
-  const p = z.params as unknown as { x: number; y: number; people?: boolean; lines?: Line[]; yard?: string; walls?: Shown[]; stones?: number[][]; bricks?: Bricks[]; tops?: Roof[]; roads?: { out: XY[]; holes: XY[][] }[]; poles?: XY[]; links?: number[]; over?: string; spans?: number[][]; stair?: Climb; seed?: number }, k: Ink = { b: new Build(), lit: new Build() };
+/** Draws one tile of it (drawtile.ts), and the plain bodies of its houses for the sun. Houses are drawn in clear layers, and are not looked over for surfaces in one plane. */
+export function thamelTile(d: TileData, b: Build, lit: Build, shade: Build): number {
+  const p = d.p as { yard?: string; walls?: Shown[]; stones?: number[][]; bricks?: Bricks[]; tops?: Roof[]; roads?: { out: XY[]; holes: XY[][] }[]; poles?: XY[]; links?: number[]; over?: string; spans?: number[][]; stair?: Climb; seed?: number }, k: Ink = { b: new Build(), lit: new Build() };
   for (const g of p.roads ?? []) roadway(k, g); for (const s of p.stones ?? []) stone(k, s, SLAB); for (const g of p.bricks ?? []) bricked(k, g); for (const h of p.walls ?? []) walls(k, h); for (const r of p.tops ?? []) { roofed(k, r, PAINT, PALE, DECK, TIN); if (r.floor) (r.venue ? venue : kept)(k, r); }
-  if (shade && p.tops) { const s = new Build(); for (const r of p.tops) body(s, r.q, r.eave - 0.05, r.room, r.tank); for (const h of p.walls ?? []) if (h.shed) body(s, h.shed, h.high - 0.05); shade.absorb(s, 1 / U, p.x, w.ground, p.y); }
+  if (p.tops) { const s = new Build(); for (const r of p.tops) body(s, r.q, r.eave - 0.05, r.room, r.tank); for (const h of p.walls ?? []) if (h.shed) body(s, h.shed, h.high - 0.05); shade.absorb(s, 1 / U, d.x, d.z, d.y); }
   if (p.yard) yard(k, p.yard); if (p.poles) poles(k, p.poles, p.links!, p.seed!); if (p.over) over(k, p.over, p.spans!, p.seed!); if (p.stair) stair(k, p.stair);
-  b.absorb(k.b, 1 / U, p.x, w.ground, p.y); lit.absorb(k.lit, 1 / U, p.x, w.ground, p.y); if (!p.people) return;
-  const c = folk(p.x, p.y, w.ground, into, p.lines!, w.zones.flatMap(q => (q.params?.kind === 'thamel' ? ((q.params as unknown as { tops?: Roof[] }).tops ?? []) : [])).filter(r => r.venue)); let last = -1; return t => { const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t; c.update(dt, t); };
+  b.absorb(k.b, 1 / U, d.x, d.z, d.y); lit.absorb(k.lit, 1 / U, d.x, d.z, d.y); return p.tops ? 0 : 0.0004;
+}
+/** Its people. What comes back moves them. */
+export function thamelPeople(w: World, z: Zone, into: THREE.Group): (time: number) => void {
+  const p = z.params as unknown as { x: number; y: number; lines: Line[]; roofs: Roof[] }, c = folk(p.x, p.y, w.ground, into, p.lines, p.roofs); let last = -1; return t => { const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t; c.update(dt, t); };
 }
 export interface Line { n: string; w: number; p: XY[] }
 export interface Climb { x: number; y: number; turn: number; a: number; b: number; l: number; w: number; top: number; half: number; ahead?: boolean }

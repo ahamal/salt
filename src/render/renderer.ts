@@ -3,6 +3,7 @@
 // direction (src/render/art): vehicles (cars.ts), people (chars.ts), street props (props.ts),
 // pickups and shots (items.ts), effects (effects.ts).
 import { NEAR } from './near';
+import { LOOK } from './basantapur/crowd';
 import { World, Shape } from '../sim/world';
 import { SIZE } from '../sim/tuning';
 import * as THREE from 'three';
@@ -370,6 +371,7 @@ export class Renderer {
       this.sun.target.position.copy(t);
       this.sun.position.copy(t).addScaledVector(f, -SUN_D);
     }
+    LOOK.x = this.cam.x; LOOK.y = this.cam.y; LOOK.frame++; if (this.debugCam) { LOOK.x = this.debugCam.x; LOOK.y = this.debugCam.y; }
     NEAR.length = 0; for (const c of sim.chars) if (!c.dead) NEAR.push({ x: c.x, y: c.y, z: c.z });
     this.world.update(time);
     // soft-lock bracket: four corners that spin slowly round the locked target

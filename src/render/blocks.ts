@@ -24,8 +24,8 @@ import { isHouse, drawHouse } from './houses';
 import { drawChowk } from './chowk';
 import { drawDhara } from './dhara';
 import { drawMandap } from './mandap';
-import { drawAson } from './ason';
-import { drawThamel } from './thamel';
+import { asonPeople } from './ason';
+import { thamelPeople } from './thamel';
 import { newari, concrete, tiledRoof, TILES, PAINT } from './kathmandu';
 import { Fr, GLASS, GLASS_PALE, DARK, GRAVEL, TAR, METAL, WHITE, STONE, STEP, IRON, LIT, DOOR_K, tone, type P3 } from './wall';
 
@@ -1074,9 +1074,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
 
   // ---- houses at any angle
   for (const z of angled) { const P = patchOf(z as unknown as Rec); into = P.g; drawHouse(w, z, P.b, P.lit, text); }
-  // (a quarter this full is drawn a small piece at a time, so that what is out of sight costs nothing)
-  const pieces: { b: Build; lit: Build; shade?: Build; g: THREE.Group }[] = [];
-  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'ason') { const f = drawAson(w, z, P.b, P.lit, P.g); if (f) moving.push(f); } else if (z.params!.kind === 'thamel') { const own = { b: new Build(), lit: new Build(), shade: new Build(), g: P.g }, f = drawThamel(w, z, own.b, own.lit, P.g, own.shade); pieces.push(own); if (f) moving.push(f); } else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
+  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'ason') moving.push(asonPeople(w, z, P.g)); else if (z.params!.kind === 'thamel') moving.push(thamelPeople(w, z, P.g)); else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
 
   // ---- the meshes
   const solid = cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })), glow = cutMat(new THREE.MeshBasicMaterial({ color: LIT }));
@@ -1084,12 +1082,8 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
   const depth = cutMat(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   const lits: THREE.Mesh[] = [];
   let tris = 0, meshes = texts.length;
-  const plain = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
-  for (const p of [...patches.values(), ...pieces] as { b: Build; lit: Build; shade?: Build; g: THREE.Group }[]) {
-    // (houses drawn so are drawn in clear layers, and not looked over for surfaces that lie in one plane: there are so many that it took most of the loading)
-    // (where houses are given as plain bodies for the sun, those cast the shadow, and not every brick and letter on them)
-    if (p.shade?.tris) { const m = p.shade.mesh(plain); m.castShadow = true; m.receiveShadow = false; p.g.add(m); }
-    if (p.b.tris) { const m = p.b.mesh(solid, true, p.shade?.tris ? 0 : p.shade ? 0.0004 : undefined); m.receiveShadow = true; m.castShadow = !p.shade?.tris; m.customDepthMaterial = depth; p.g.add(m); tris += p.b.tris; meshes++; }
+  for (const p of patches.values()) {
+    if (p.b.tris) { const m = p.b.mesh(solid); m.receiveShadow = true; m.customDepthMaterial = depth; p.g.add(m); tris += p.b.tris; meshes++; }
     if (p.lit.tris) { const m = new THREE.Mesh(p.lit.geometry(), glow); m.name = 'lit'; m.visible = false; p.g.add(m); lits.push(m); }
   }
   if (shade.tris) { const m = shade.mesh(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; group.add(m); }

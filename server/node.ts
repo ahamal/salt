@@ -6,7 +6,7 @@
 // feel what a poor connection does.
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
-import { RECIPES } from '../maps/index';
+import { IDS, recipe } from '../maps/list';
 import { OFFERED } from '../maps/offered';
 import { encodeMap, decodeMap } from '../src/map/format';
 import { MatchServer, MatchSettings } from '../src/net/server';
@@ -15,13 +15,13 @@ import type { Conn } from '../src/net/transport';
 
 const arg = (name: string, dflt: string) => { const i = process.argv.indexOf('--' + name); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt; };
 const PORT = Number(arg('port', '8787')), DELAY = Number(arg('delay', '0')), LOSS = Number(arg('loss', '0')) / 100;
-const MAPS = arg('maps', OFFERED.join(',')).split(',').filter(id => RECIPES.some(r => r.id === id));
+const MAPS = arg('maps', OFFERED.join(',')).split(',').filter(id => IDS.includes(id));
 if (!MAPS.length) { console.error('no known maps asked for'); process.exit(2); }
 
 // Each match plays on its own copy of the map (matches break glass and rails), decoded from bytes built once.
 // (Named as tools/compile-maps.ts names them, so the checksum is the one the game has.)
 const bytes = new Map<string, Uint8Array>();
-for (const id of MAPS) { const r = RECIPES.find(x => x.id === id)!; const t0 = Date.now(); bytes.set(id, encodeMap(r.title, r.build())); console.log(`map ${id} built in ${Date.now() - t0} ms`); }
+for (const id of MAPS) { const r = await recipe(id); const t0 = Date.now(); bytes.set(id, encodeMap(r.title, r.build())); console.log(`map ${id} built in ${Date.now() - t0} ms`); }
 
 interface Match { server: MatchServer; settings: MatchSettings; open: boolean }
 const matches = new Map<string, Match>();

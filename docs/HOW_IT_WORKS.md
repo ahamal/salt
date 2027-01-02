@@ -77,6 +77,11 @@ A file in `maps/` is a recipe, listed in `maps/list.ts`. `npm run maps` runs tho
 streets are standard) and writes `public/maps/`: the map, which the game reads whole, and for one drawn in tiles a folder of small files, which the workers read as they need them. Where one can walk, and which surfaces have to be
 moved apart so that nothing flickers, are worked out here once and never in the game. After changing a recipe, run it again.
 
+**The city** (`maps/amaravati.ts`) is put together from lists, each a file of its own: the streets, rivers, squares and plots (`amaravati.net.json`), the landmarks (`amaravati.marks.ts`), the open places with their paths and lamps (`amaravati.parks.ts`), who is where and what is sold (`amaravati.scenes.ts`), trees, starts, things to find and what is parked (`amaravati.life.ts`), the names (`amaravati.names.json`). Ason and Thamel are files of their own and only stood in it (`src/map/place.ts`).
+- What lies between places is worked out (`src/map/infill.ts`): ordinary streets, houses, yards, fields, roofs to run along.
+- A landmark is taken out of its accurate drawing in `src/render/areas/` piece by piece, its smallest parts left out, and made solid from the drawing itself (`src/map/marks.ts`). What has been worked out is kept until the drawing changes.
+- To look it over: `tools/check.ts` (nothing hollow, nowhere to be shut in), `tools/ways.ts` (every great place from every other), `tools/play.ts` (bots), `tools/about.ts` (people and cars about), `tools/fps.mjs` (a real match), `tools/shoot.mjs` (pictures), `tools/marks.ts <area>` (what there is to take).
+
 ## Everyday commands
 
 | To | Run |

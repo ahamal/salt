@@ -30,15 +30,23 @@ export function groundOf(plan: Plan): GroundPlan {
   const { road, both } = roadShape(S), pave = common(cut(both, road), [whole]);
   const floor = (s: PlanShape) => join([corners(s) as P[]]), order = S.map((s, i) => ({ s, i })).filter(({ s }) => s.kind === 'lane' || s.kind === 'square' || s.kind === 'grass' || s.kind === 'water').sort((a, b) => (b.s.layer ?? 0) - (a.s.layer ?? 0) || b.i - a.i);
   // from the top layer down, each piece less whatever lies over it
-  let over: Piece[] = both; const by = new Map<number, P[][]>(), edges: GroundPlan['edges'] = [['kerb', cut(grow(road, KERB, true), road)]]; let water: Piece[] = [];
+  const by = new Map<number, P[][]>(), edges: GroundPlan['edges'] = [['kerb', cut(grow(road, KERB, true), road)]]; let water: Piece[] = [];
   const add = (m: number, ps: Piece[]) => { const l = by.get(m) ?? []; by.set(m, l); l.push(...rings(ps)); };
-  for (const { s } of order) {
-    const own = common(floor(s), [whole]), shown = cut(own, over); if (!shown.length) continue;
+  // (those of one layer that come one after another and are laid alike go together: a city has thousands)
+  const alike = (a: PlanShape, b: PlanShape) => a.layer === b.layer && a.kind === b.kind && a.surface === b.surface && !!a.plain && !!b.plain;
+  const bounds = order.map(({ s }) => { const q = corners(s), xs = q.map(p => p[0]), ys = q.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }), PART = W * H > 90000 ? 140 : Math.max(W, H) + 1;
+  for (let Y = 0; Y < H; Y += PART) for (let X = 0; X < W; X += PART) {
+    const here: Piece[] = common([{ out: [[X, Y], [Math.min(W, X + PART), Y], [Math.min(W, X + PART), Math.min(H, Y + PART)], [X, Math.min(H, Y + PART)]], holes: [] }], [whole]); if (!here.length) continue;
+    let over: Piece[] = common(both, here); const groups: PlanShape[][] = []; order.forEach(({ s }, i) => { const b = bounds[i]; if (b[2] < X || b[3] < Y || b[0] > X + PART || b[1] > Y + PART) return; const l = groups[groups.length - 1]; if (l && alike(l[0], s)) l.push(s); else groups.push([s]); });
+  for (const l of groups) {
+    const s = l[0], all = l.length > 1 ? join(l.map(q => corners(q) as P[])) : floor(s), own = common(all, here), shown = cut(own, over); if (!shown.length) continue;
     if (s.kind === 'water') water = merge(water, shown); else add(s.kind === 'grass' ? Mat.Grass : SURFACE[s.surface ?? (s.kind === 'lane' ? 'cobble' : 'brick')], shown);
-    if (s.kind === 'square' && s.surface !== 'paving' && !s.plain) { const strip = common(cut(own, grow(own, -BORDER)), shown); if (strip.length) edges.push(['border', strip]); }
+    if (s.kind === 'square' && s.surface !== 'paving' && !s.plain) { const strip = common(cut(all, grow(all, -BORDER)), shown); if (strip.length) edges.push(['border', strip]); }
     over = merge(over, own);
   }
-  add(Mat.Dirt, cut([whole], over)); add(Mat.Road, common(road, [whole])); add(Mat.Pavement, pave);
+    add(Mat.Dirt, cut(here, over));
+  }
+  add(Mat.Road, common(road, [whole])); add(Mat.Pavement, pave);
 
   const land = cut([whole], water), wet = new Set<number>();
   // (every block with a middle in the water, and every one that a bank goes through)
@@ -57,14 +65,15 @@ export function layGround(plan: Plan, { by, edges, land, wet }: GroundPlan, w: W
 
   // ---- cut up by patch
   const r2 = (v: number) => Math.round(v * 256) / 256, tidy = (ps: Piece[]) => ps.map(p => [p.out, ...p.holes].map(r => r.map(q => [r2(q[0]), r2(q[1])] as P)));
-  for (let y = 0; y < H; y += PATCH) for (let x = 0; x < W; x += PATCH) {
+  // (a row of patches is cut out first, and the patches out of that: the whole city once a row and not once a patch)
+  for (let y = 0; y < H; y += PATCH) { const row: Piece[] = [{ out: [[0, y], [W, y], [W, Math.min(H, y + PATCH)], [0, Math.min(H, y + PATCH)]], holes: [] }], byRow = [...by].map(([m, l]): [number, Piece[]] => [m, common(rawPieces(l), row)]), edgeRow = edges.map(([k, ps]): [typeof k, Piece[]] => [k, common(ps, row)]); for (let x = 0; x < W; x += PATCH) {
     const box: Piece[] = [{ out: [[x, y], [Math.min(W, x + PATCH), y], [Math.min(W, x + PATCH), Math.min(H, y + PATCH)], [x, Math.min(H, y + PATCH)]], holes: [] }];
     const g: GroundPatch = { ground: [], edges: [], banks: [] };
-    for (const [m, l] of by) for (const q of tidy(common(rawPieces(l), box))) g.ground.push([m, q]);
-    for (const [k, ps] of edges) for (const q of tidy(common(ps, box))) g.edges.push([k, q]);
+    for (const [m, l] of byRow) for (const q of tidy(common(l, box))) g.ground.push([m, q]);
+    for (const [k, ps] of edgeRow) for (const q of tidy(common(ps, box))) g.edges.push([k, q]);
     for (const [a, b] of banks) { const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; if (mx >= x && mx < x + PATCH && my >= y && my < y + PATCH) g.banks.push([[r2(a[0]), r2(a[1])], [r2(b[0]), r2(b[1])]]); }
     const zone: Zone = { type: 'deco', name: 'ground', x0: x, y0: y, x1: x + PATCH - 1, y1: y + PATCH - 1, l0: G, l1: G, params: { kind: 'ground', data: JSON.stringify(g) } }; w.zones.push(zone);
-  }
+  } }
 }
 /** Rings kept in one list, outlines and holes each their own way round, as pieces again. */
 const rawPieces = (l: P[][]): Piece[] => l.length ? [{ out: l[0], holes: l.slice(1) }] : [];

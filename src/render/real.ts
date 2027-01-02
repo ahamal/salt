@@ -15,7 +15,7 @@ export function realTile(d: TileData, b: Build, lit: Build): number {
   const p = d.p as RealTile, all = [...p.h.map(h => h.p), ...p.by], built = (x: number, y: number) => all.some(q => inPoly(q, x, y)), builtB = (x: number, y: number) => built(x / B, y / B);
   for (const h of p.h) {
     const t = { b: new Build(), lit: new Build() }, sd = h.i * 7 + 3, q = h.p.map(v => [v[0] * B, v[1] * B]);
-    if (h.k === 'W' || h.k === 'm') modern(t, h.p, h.f, sd, built, h.n, h.k === 'W'); else if (h.k === 't') town(t, { p: q, h: 0, c: h.c ?? ['brick', 'white', 'brick', 'house', 'house', 'brick'][h.i % 6] }, h.i, builtB, { H: highOf(h), tiled: rnd(h.i, 8) < 0.5 }); else plain(t, q, highOf(h), sd, builtB);
+    if (h.k === 'W' || h.k === 'm') modern(t, h.p, h.f, sd, built, h.n, h.k === 'W', true); else if (h.k === 't') town(t, { p: q, h: 0, c: h.c ?? ['brick', 'white', 'brick', 'house', 'house', 'brick'][h.i % 6] }, h.i, builtB, { H: highOf(h), tiled: rnd(h.i, 8) < 0.5 }); else plain(t, q, highOf(h), sd, builtB);
     b.absorb(t.b, 1 / U, d.x, d.z + (h.z ?? 0) / U, d.y); lit.absorb(t.lit, 1 / U, d.x, d.z + (h.z ?? 0) / U, d.y);
   }
   return 0;

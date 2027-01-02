@@ -8,7 +8,9 @@ export function paperMap(w: World): HTMLCanvasElement {
   const g = c.getContext('2d')!, img = g.createImageData(w.w, w.h);
   for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
     const l = w.topLevel(x, y), m = w.mat[w.idx(x, y, l)];
-    const ink = m === Mat.Water || m === Mat.Pool ? INK.water : m === Mat.Tree || m === Mat.Grass ? INK.green : l >= G ? INK.house : m === Mat.Road || m === Mat.Parking ? INK.street : m === Mat.Alley ? INK.alley : INK.ground;
+    // (a bank built out over the water, as at Pashupati, is ground: what one would stand on there is not the water)
+    const wet = m === Mat.Water && w.surface(x + 0.5, y + 0.5, w.lv - 0.2) > l + 0.62 && w.hitMat !== Mat.Water;
+    const ink = wet ? INK.ground : m === Mat.Water || m === Mat.Pool ? INK.water : m === Mat.Tree || m === Mat.Grass ? INK.green : l >= G ? INK.house : m === Mat.Road || m === Mat.Parking ? INK.street : m === Mat.Alley ? INK.alley : INK.ground;
     img.data.set([...ink, 255], (y * w.w + x) * 4);
   }
   g.putImageData(img, 0, 0);

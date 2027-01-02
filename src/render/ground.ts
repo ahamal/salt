@@ -51,7 +51,7 @@ const hash = (x: number, y: number, salt = 0) => (Math.imul(x + 11, 73856093) ^ 
 
 /** One surface's picture, to be repeated over the ground: its colour and its pattern in thin lines. `tile` is how many blocks one copy covers. */
 /** On a map whose ground is told in true shapes, so that what is laid here goes on from what Ason and Thamel lay for themselves: the asphalt of Thamel's streets, and the flagstones of the old town. */
-const CITY: Record<number, number> = { [Mat.Alley]: 0x77787b, [Mat.Stone]: 0x9a907f, [Mat.Grass]: 0x77955a };
+const CITY: Record<number, number> = { [Mat.Alley]: 0x77787b, [Mat.Stone]: 0x9a907f, [Mat.Grass]: 0x77955a, [Mat.Dirt]: 0xa8956c };
 function surfaceTexture(m: number, own?: number): { tex: THREE.Texture; tile: number } {
   const pat = PATTERN[m] ?? '', base = own ?? (m === QUAY ? QUAY_COL : COL[m] ?? 0x888888);
   const S = pat ? (pat === 'quay' ? 256 : 512) : 16, tile = pat === 'road' || pat === 'grass' || pat === 'sand' ? 8 : pat === 'quay' ? 2 : 4, u = S / tile;

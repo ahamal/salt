@@ -5,10 +5,11 @@
 import type { Recipe } from '../src/map/recipe';
 import { buildPlan, corners, type PlanShape, type Surface } from '../src/map/plan';
 import { band, common, cut, grow, join, merge, type P, type Piece } from '../src/map/outline';
-import { infill, outline, type Ground, type Manner, type Way } from '../src/map/infill';
-import { plant, trunks } from '../src/render/green';
+import { infill, laid, outline, type Ground, type Manner, type Way } from '../src/map/infill';
+import { inTheWay, plant, trunks } from '../src/render/green';
 import { lying, moved, stand, type Place } from '../src/map/place';
 import type { placed } from '../src/map/marks';
+import { GREAT, PATHS, THINGS } from './amaravati.parks';
 import { SCENES, trades } from './amaravati.scenes';
 import { addTile } from '../src/map/tiles';
 import { MARKS, TOP } from './amaravati.marks';
@@ -56,7 +57,7 @@ const QUARTERS: Ground['quarters'] = [
 type Gate = ['n' | 's' | 'e' | 'w', number, number];
 const GROUND: Record<string, { on: Surface | 'grass'; box?: [number, number, number, number]; wall?: Gate[]; of?: 'brick' | 'white' | 'stone' }> = {
   'Thamel House': { on: 'stone', box: [-23.8, -104.9, -15.5, -97.1] }, 'The Courtyard': { on: 'stone', box: [-22, -94.9, -15.3, -87.5] }, 'Central Courtyard': { on: 'stone', box: [-13.8, -103.6, -6.2, -95.6] },
-  Ghantaghar: { on: 'paving', box: [95, -17, 121, 13] }, 'Jame Masjid': { on: 'paving' }, 'Bus Park': { on: 'paving' }, 'Bhrikuti Mandap': { on: 'paving' }, 'City Hall': { on: 'paving' }, Bhadrakali: { on: 'brick' }, 'Sahid Gate': { on: 'grass' }, Stadium: { on: 'paving' }, 'Bir Hospital': { on: 'paving' }, Mahankal: { on: 'brick' },
+  Ghantaghar: { on: 'paving', box: [95, -17, 121, 13] }, 'Jame Masjid': { on: 'paving' }, 'Bus Park': { on: 'paving' }, 'Bhrikuti Mandap': { on: 'grass' }, 'City Hall': { on: 'paving' }, Bhadrakali: { on: 'brick' }, 'Sahid Gate': { on: 'grass' }, Stadium: { on: 'paving' }, 'Bir Hospital': { on: 'paving' }, Mahankal: { on: 'brick' },
   'Juddha statue': { on: 'paving' }, 'Bishal Bazaar': { on: 'paving' }, Dharahara: { on: 'paving' }, 'Central Jail': { on: 'paving' }, Sankata: { on: 'brick' }, 'Te Bahal': { on: 'brick' }, Jaisideval: { on: 'brick' }, Bhimsensthan: { on: 'stone' }, 'Atko Narayan': { on: 'brick' }, 'Tripureshwor Mahadev': { on: 'brick' }, Kalmochan: { on: 'brick' }, 'Teku Dobhan': { on: 'stone' },
   'Kalimati Market': { on: 'paving' }, 'Soaltee Hotel': { on: 'grass', wall: [['e', 150, 5], ['n', -296, 3]], of: 'white' }, 'Narayanhiti Palace': { on: 'grass', box: [73, -197, 163, -128.6], wall: [['s', 98, 14], ['e', -160, 4], ['n', 110, 4]], of: 'brick' }, 'Yak & Yeti': { on: 'grass' }, 'Jai Nepal Cinema': { on: 'paving' }, 'Nag Pokhari': { on: 'grass' }, 'Kamal Pokhari': { on: 'grass' },
   'French Embassy': { on: 'grass', wall: [['s', 108, 3], ['e', -250, 2]], of: 'white' }, 'British Embassy': { on: 'grass', wall: [['e', -232, 3], ['n', 78, 2]], of: 'brick' }, 'Radisson Hotel': { on: 'paving' }, 'Hotel Shangri-La': { on: 'grass' }, 'Dusit Princess': { on: 'paving' }, 'American Embassy': { on: 'grass', wall: [['w', -279, 3], ['s', 236, 2]], of: 'white' }, 'Teaching Hospital': { on: 'paving' },
@@ -107,6 +108,7 @@ const lay = (marked: Piece[]) => {
   for (const r of rivers) { for (const p of grow(r.a, 1.6)) S.push(outline('square', r.n, p.out, { surface: 'stone', layer: 9, plain: true })); for (const p of r.a) S.push(outline('water', r.n, p.out, { layer: 10 })); }
   for (const b of big) S.push(outline('building', b.n, b.q, { high: 2.6, colour: 'white' }));
   for (const p of plots) S.push(outline(p.g.on === 'grass' ? 'grass' : 'square', p.n, p.q, { layer: 6, ...(p.g.on === 'grass' ? {} : { surface: p.g.on, plain: true }) }));
+  for (const p of PATHS) S.push(...laid(p.n, cut(band(p.p, p.w / 2), merge(rivers.length ? roads : [], join(greens.filter(g => g.water).map(g => g.q)))), { surface: p.on, layer: 7.5, plain: true }));
   S.push(outline('square', 'Boudha', stupa, { surface: 'brick', layer: 6, plain: true }));
   for (const [n, x, y, w, h] of PONDS) S.push(outline('square', n, rect(x, y, w + 1.6, h + 1.6), { surface: 'stone', layer: 7, plain: true }), outline('water', n, rect(x, y, w, h), { layer: 8 }));
   S.push(outline('square', 'The runway', rect(390, 110, 9, 200), { surface: 'tar', layer: 7, plain: true }));
@@ -141,9 +143,9 @@ export const amaravati: Recipe = {
     const growing = trees({ ...lie, barred: p => lie.barred(p) || along(p) }, FOOT, [[HILL[0] - 20, HILL[1] - 14, HILL[0] + 20, HILL[1] + 16]]);
     const houses = new Map<string, P[][]>(), key = (x: number, y: number) => `${Math.floor(x / 8)},${Math.floor(y / 8)}`; for (const s of [...city.S, ...city.built.shapes, ...PLACES.flatMap(({ place, at }) => stand(place, at[0], at[1]))]) if (s.kind === 'building' && !s.bank && s.high !== TOP) { const q = corners(s) as P[]; for (let x = Math.floor((s.x - 1) / 8); x <= (s.x + s.w + 1) / 8; x++) for (let y = Math.floor((s.y - 1) / 8); y <= (s.y + s.h + 1) / 8; y++) { const k = `${x},${y}`; houses.get(k)?.push(q) ?? houses.set(k, [q]); } }
     const housed = (x: number, y: number) => !!houses.get(key(x, y))?.some(q => [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].some(([a, b]) => within(q, [x + a, y + b])));
-    const grown = [...city.built.trees.filter(t => !lie.boxes.some(b => t.x > b[0] - 0.6 && t.x < b[2] + 0.6 && t.y > b[1] - 0.6 && t.y < b[3] + 0.6)), ...growing].filter(t => t.up || !housed(t.x, t.y));
+    const grown = [...city.built.trees.filter(t => !lie.boxes.some(b => t.x > b[0] - 0.6 && t.x < b[2] + 0.6 && t.y > b[1] - 0.6 && t.y < b[3] + 0.6)), ...growing.filter(t => !THINGS.some(o => Math.hypot(o[1] - t.x, o[2] - t.y) < (o[0] === 'rail' ? 0.5 : 1.2) + (o[0] === 'platform' ? 1.8 : 0)) && !PATHS.some(p => p.p.some((b, i) => i && Math.abs(Math.hypot(t.x - p.p[i - 1][0], t.y - p.p[i - 1][1]) + Math.hypot(t.x - b[0], t.y - b[1]) - Math.hypot(b[0] - p.p[i - 1][0], b[1] - p.p[i - 1][1])) < 0.25))), ...GREAT].filter(t => t.up || !housed(t.x, t.y));
     const mats = SCENES.flatMap((p, i) => (p.mats ?? []).map(([x, y, back], j) => { const a = (back * Math.PI) / 180, u = [Math.cos(a), Math.sin(a)], c = (s: number, t: number): P => [x + u[0] * s - u[1] * t, y + u[1] * s + u[0] * t]; return { ...outline('building', 'Market', [c(-0.38, -0.66), c(0.38, -0.66), c(0.38, 0.66), c(-0.38, 0.66)], { high: 0.3, colour: 'wood', skinned: true }), id: `mat${i}.${j}` }; }));
-    const shapes = [green, ...mats.map(shift), ...city.S.map(shift), ...city.built.shapes.map(shift), ...PLACES.flatMap(({ place, at }) => stand(place, AT[0] + at[0], AT[1] + at[1]).filter(s => !drawnOver(s)).map(s => (s.in === 'Kasthamandap' ? { ...s, skinned: true } : s))), ...land.shapes.map(shift), ...trunks(grown).map(shift), ...parked().map(shift), ...starts().map(shift)];
+    const shapes = [green, ...mats.map(shift), ...city.S.map(shift), ...city.built.shapes.map(shift), ...PLACES.flatMap(({ place, at }) => stand(place, AT[0] + at[0], AT[1] + at[1]).filter(s => !drawnOver(s)).map(s => (s.in === 'Kasthamandap' ? { ...s, skinned: true } : s))), ...land.shapes.map(shift), ...trunks(grown).map(shift), ...inTheWay(THINGS).map(shift), ...parked().map(shift), ...starts().map(shift)];
     const map = buildPlan({ name: 'Amaravati', size: [W, H], inland: true, shapes, spots: [...PLACES.flatMap(({ place, at }) => lying(place, AT[0] + at[0], AT[1] + at[1])), ...finds().map(s => ({ ...s, x: s.x + AT[0], y: s.y + AT[1] }))] });
     // (where people walk, cell by cell)
     const w = map.world, G = w.ground, foot = new Set<number>(), could = (x: number, y: number) => { if (!w.inb(x, y) || w.shape[w.idx(x, y, G)] !== Shape.Empty || w.shape[w.idx(x, y, G - 1)] !== Shape.Cube) return; const m = w.mat[w.idx(x, y, G - 1)]; if (m === Mat.Road || m === Mat.Grass || m === Mat.Water) return; if (Math.hypot(x - AT[0], y - AT[1]) < 34 || w.surface(x + 0.5, y + 0.5, G + 6) > G + 0.3) return; foot.add(y * w.w + x); };
@@ -155,7 +157,7 @@ export const amaravati: Recipe = {
     const mend = (p: { x: number; y: number }, what: string) => { const X = Math.floor(p.x), Y = Math.floor(p.y); if (been[Y * W + X]) return; for (let r = 1; r < 14; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.max(Math.abs(a), Math.abs(b)) === r && been[(Y + b) * W + X + a]) { p.x = X + a + 0.5; p.y = Y + b + 0.5; return; } console.log(`  ${what} at ${p.x - AT[0]}, ${p.y - AT[1]}: nowhere near it can be walked to`); }, own = PLACES.reduce((n, { place }) => n + place.spots.length, 0), theirs = PLACES.reduce((n, { place }) => n + place.shapes.filter(s => s.kind === 'start').length, 0);
     map.spawns.slice(theirs).forEach(p => mend(p, 'a start')); map.spots.slice(own).forEach(p => mend(p, 'something to find'));
     map.paveCells = [...foot].sort((a, b) => a - b);
-    city.built.draw(map, AT[0], AT[1]); for (const { place, at } of PLACES) place.draw(map, AT[0] + at[0], AT[1] + at[1]); land.draw(map, AT[0], AT[1]); plant(map, grown, city.built.fields, AT[0], AT[1]);
+    city.built.draw(map, AT[0], AT[1]); for (const { place, at } of PLACES) place.draw(map, AT[0] + at[0], AT[1] + at[1]); land.draw(map, AT[0], AT[1]); plant(map, grown, city.built.fields, AT[0], AT[1], THINGS);
     for (const p of SCENES) { const [x, y] = [p.at[0] + AT[0], p.at[1] + AT[1]]; w.zones.push({ type: 'deco', name: p.n, x0: Math.floor(x - 2), y0: Math.floor(y - 2), x1: Math.floor(x + 2), y1: Math.floor(y + 2), l0: G, l1: G + 4, params: { kind: 'scene', x, y, up: p.up ?? 0, reach: p.reach, scene: p.scene } } as never); if (p.mats) addTile(map, { kind: 'ason', x: AT[0], y: AT[1], z: G, p: { mats: p.mats.map(([a, b, back, what, brolly]) => ({ x: a, y: b, a: back, seed: what, brolly: !!brolly })) } }, x, y, p.reach); }
     w.zones.push({ type: 'deco', name: 'Kasthamandap', x0: Math.floor(AT[0] - 143), y0: Math.floor(AT[1] + 79), x1: Math.floor(AT[0] - 138), y1: Math.floor(AT[1] + 85), l0: G, l1: G + 6, params: { kind: 'mandap', x: AT[0] - 140.6, y: AT[1] + 81.9, k: 1 / 1.6 } } as never);
     console.log(`  ${city.built.houses} plain houses, ${MARKS.length} landmarks`); return map;

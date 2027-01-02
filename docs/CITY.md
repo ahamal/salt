@@ -4,7 +4,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 5, quarter 1, the old town.
+- **Next:** step 5, quarter 3, Rani Pokhari and the parks.
 - **Last finished:** step 4, the whole city standing (2 January 2027). Look: `http://localhost:5183/?map=amaravati&view=1&at=759,166` (Boudha), `&at=135,226` (the foot of Swayambhu), `&at=578,705` (Patan).
 - **In the way:** nothing.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
@@ -19,7 +19,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 | 2 | The first stitch: Thamel, Ason and Basantapur in one walk | DONE 2 January 2027. `?map=amaravati`: 5,350 houses, opens in 1.5 s, built in 17 s. Bots crossed it for three minutes and none got stuck; traffic runs through Thamel, Thahiti, Chhetrapati and New Road |
 | 3 | The rest of the city, flat | DONE 2 January 2027. 91 places, 631 streets and gullies, 15 plots with 130 joins. No two plots overlap, nothing has changed sides, and between any two great places there are a road and a way no car can follow. A stranger shown it without names said Kathmandu, and found the old town, palace, parks, both stupas and Patan |
 | 4 | The whole city, standing | DONE 2 January 2027. 11,600 houses, 132 landmarks, 2,200 trees, traffic, people, 107 starting places. Walking after 1.6 to 1.9 seconds anywhere. Ring road driven at speed: no stop over a twentieth of a second. Boudha to Swayambhu walked, 957 blocks. Bots ran 450 to 800 blocks each in two minutes and none got stuck. The check for the whole map takes 15 seconds; what it still says is under Left over |
-| 5 | Quarter by quarter | 0 of 13 |
+| 5 | Quarter by quarter | 2 of 13: the old town, Thamel |
 | 6 | Making it fun | to do |
 | 7 | The last walk | to do |
 
@@ -86,35 +86,35 @@ The flat map: [with names](../../kathmandu-map/areas/drawn/whole-city-flat.png),
 
 When a quarter is finished, write `DONE` and the date after its name.
 
-**1. The old town**
+**1. The old town** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Ason Chowk | full | maps/ason.ts | BUILT | 190 | at the middle |
-| Kel Tole | full | bazaar | drawn | 37 | 31 W, 18 S |
-| ★ Seto Machhindranath | full | bazaar | drawn | 37 | 57 W, 22 S |
-| ★ Indra Chowk | full | bazaar | drawn | 23 | 74 W, 44 S |
-| Mahabouddha stupa | light | bazaar | drawn | 5 | 1 E, 49 S |
-| ★ Basantapur | full | maps/durbar.ts + basantapur/ | LAYOUT BUILT, detail drawn | 239 | 131 W, 104 S |
-| Thahiti | light | northwest | drawn | 18 | 37 W, 93 N |
-| Kathesimbhu | full | northwest | drawn | 23 | 67 W, 66 N |
-| Naradevi | light | northwest | drawn | 18 | 134 W, 11 N |
-| Itum Bahal | light | northwest | drawn | 5 | 110 W, 15 S |
-| Yetkha Bahal | light | northwest | drawn | 18 | 157 W, 24 S |
-| Raktakali | light | northwest | guess | – | 144 W, 42 N |
+| ★ Ason Chowk DONE 2 January 2027 | full | maps/ason.ts | BUILT | 190 | at the middle |
+| Kel Tole DONE 2 January 2027 | full | bazaar | drawn | 37 | 31 W, 18 S |
+| ★ Seto Machhindranath DONE 2 January 2027 | full | bazaar | drawn | 37 | 57 W, 22 S |
+| ★ Indra Chowk DONE 2 January 2027 | full | bazaar | drawn | 23 | 74 W, 44 S |
+| Mahabouddha stupa DONE 2 January 2027 | light | bazaar | drawn | 5 | 1 E, 49 S |
+| ★ Basantapur DONE 2 January 2027 | full | maps/durbar.ts + basantapur/ | LAYOUT BUILT, detail drawn | 239 | 131 W, 104 S |
+| Thahiti DONE 2 January 2027 | light | northwest | drawn | 18 | 37 W, 93 N |
+| Kathesimbhu DONE 2 January 2027 | full | northwest | drawn | 23 | 67 W, 66 N |
+| Naradevi DONE 2 January 2027 | light | northwest | drawn | 18 | 134 W, 11 N |
+| Itum Bahal DONE 2 January 2027 | light | northwest | drawn | 5 | 110 W, 15 S |
+| Yetkha Bahal DONE 2 January 2027 | light | northwest | drawn | 18 | 157 W, 24 S |
+| Raktakali DONE 2 January 2027 | light | northwest | guess | – | 144 W, 42 N |
 
 Also here: Makhan, Bangemudha (drawn: bazaar, 10 photos), Chhetrapati (drawn: thamel, 6 photos).
 
-**2. Thamel**
+**2. Thamel** DONE 2 January 2027
 
 | Place | Care | Drawn in | How sure | Photos | Really, from Ason |
 |---|---|---|---|---|---|
-| ★ Thamel Chowk | full | maps/thamel.ts | BUILT | 41 | 24 W, 214 N |
-| Narsingh Chowk | full | maps/thamel.ts | BUILT | 40 | 48 W, 233 N |
-| Kathmandu Guest House | full | maps/thamel.ts | BUILT | 7 | 71 W, 249 N |
-| LOD | full | maps/thamel.ts | BUILT, hall a guess | 1 | 0 E, 278 N |
+| ★ Thamel Chowk DONE 2 January 2027 | full | maps/thamel.ts | BUILT | 41 | 24 W, 214 N |
+| Narsingh Chowk DONE 2 January 2027 | full | maps/thamel.ts | BUILT | 40 | 48 W, 233 N |
+| Kathmandu Guest House DONE 2 January 2027 | full | maps/thamel.ts | BUILT | 7 | 71 W, 249 N |
+| LOD DONE 2 January 2027 | full | maps/thamel.ts | BUILT, hall a guess | 1 | 0 E, 278 N |
 | Purple Haze | light | thamel | guess | – | 50 W, 227 N |
-| ★ Garden of Dreams | full | kaisermahal | drawn | 39 | 66 E, 212 N |
+| ★ Garden of Dreams DONE 2 January 2027 | full | kaisermahal | drawn | 39 | 66 E, 212 N |
 
 Also here: Bhagwan Bahal (BUILT), Chhaya Center (BUILT), Mandala Street (BUILT).
 
@@ -290,11 +290,15 @@ One line each: what, and why.
 - **On a map this large, people and cars are put near the players** (`src/sim/ai/near.ts`), not drawn by lot from the whole of it.
 - **Changing a landmark:** its line in `maps/amaravati.marks.ts`, then `npx tsx tools/compile-maps.ts amaravati` (80 seconds for the whole city). `through` opens a way into a court; `up` stands it on a hill.
 
+- **The life of a place is a list** (`maps/amaravati.scenes.ts`, drawn by `src/render/scenes.ts`): who sits, stands, sells and walks there, its pigeons, goods on mats, and what the shops of each street sell. Nothing of it exists until somebody comes near.
+- **Three courtyard restaurants** stand behind the houses south of Thamel Chowk, off Narsingh Camp and Jyatha, not where the real ones are: that is where there was room. Drawn in `src/render/areas/courts/`.
+- **Thamel's houses on the south side of its streets have two or three floors** (part 8); known corners keep theirs.
+
 ## Left over
 
 - The check still names: five or six single houses that are a hair open at a corner, a few pockets shut in behind landmarks (Boudha's terraces, Chabahil, Basantapur's inner yards, Minnath), houses overlapping by a third of a block in Thamel. Each belongs to its quarter in step 5.
 
-- **Thamel lacks most of its courtyard restaurants.** Two are in: the one with a band, after New Orleans, and the one with two fires, after Northfield. Still missing, with pictures in `areas/thamel-pictures/courtyard-restaurants/` (227) and notes in `LOOKED.md` there: Thamel House, an old brick house on the street with a terrace behind; The Courtyard, pots and wooden posts round a blue seated figure; Central Courtyard, white walls and carved black windows round a stone stupa. The owner asked for these more than once.
+- **Purple Haze** has no house of its own yet: no picture of it was found.
 - People and pigeons walk through each other. To be solved once, for the whole game.
 - Two spots in Thamel's back lanes can't be reached by the computer's players (122 of 124 can).
 - In narrow streets the roof of a house in front fills a good part of the picture. Part 8's heights are the answer.

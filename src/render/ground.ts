@@ -304,9 +304,11 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
   const wc = document.createElement('canvas'); wc.width = wc.height = 512;
   {
     const g = wc.getContext('2d')!, r = rng(77), S = 512, u = S / 8;
-    g.fillStyle = css(PAL.water); g.fillRect(0, 0, S, S);
+    // (a city far from the sea: its rivers and ponds are green, as the drawings of Kathmandu have them, and still clean)
+    const far = w.zones.some(z => z.type === 'deco' && z.name === 'inland'), [deep, light, dark] = far ? [0x467f7a, 0x5f9791, 0x3b6f6b] : [PAL.water, PAL.waterShallow, 0x184f76];
+    g.fillStyle = css(deep); g.fillRect(0, 0, S, S);
     for (let i = 0; i < 26; i++) {
-      g.fillStyle = css(i % 3 ? PAL.waterShallow : 0x184f76); g.globalAlpha = i % 3 ? 0.85 : 0.7;
+      g.fillStyle = css(i % 3 ? light : dark); g.globalAlpha = i % 3 ? 0.85 : 0.7;
       const x = r() * S, y = r() * S, len = (0.5 + r() * 0.6) * u;
       for (const ox of [0, -S, S]) for (const oy of [0, -S, S]) g.fillRect(x + ox, y + oy, len, 3.5);
     }
@@ -857,7 +859,7 @@ export function makeGround(map: GameMap, wrap: <T extends THREE.Material>(mat: T
         const ua = (Math.abs(nx) > Math.abs(ny) ? a[1] : a[0]) / tq, ub = ua + L / tq;
         Q.quad([[b[0], G, b[1]], [b[0], 1, b[1]], [a[0], 1, a[1]], [a[0], G, a[1]]], [[ub, G / tq], [ub, 1 / tq], [ua, 1 / tq], [ua, G / tq]], nx, 0, ny, 1);
         F.quad([a[0], a[1], G + 0.016], [b[0], b[1], G + 0.016], [b[0] - nx * 0.22, b[1] - ny * 0.22, G + 0.016], [a[0] - nx * 0.22, a[1] - ny * 0.22, G + 0.016], COPING);
-        F.quad([a[0], a[1], 1.504], [b[0], b[1], 1.504], [b[0] + nx * 0.4, b[1] + ny * 0.4, 1.504], [a[0] + nx * 0.4, a[1] + ny * 0.4, 1.504], PAL.waterShallow);
+        F.quad([a[0], a[1], 1.504], [b[0], b[1], 1.504], [b[0] + nx * 0.4, b[1] + ny * 0.4, 1.504], [a[0] + nx * 0.4, a[1] + ny * 0.4, 1.504], w.zones.some(z => z.type === 'deco' && z.name === 'inland') ? 0x5f9791 : PAL.waterShallow);
       }
     }
 

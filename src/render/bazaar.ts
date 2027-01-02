@@ -3,7 +3,8 @@
 // with the shops in it, and over that either a balcony, in one of four styles of rail, or a sloping canopy; some come straight down to
 // the street. The windows are tall and have dark shutters folded back. Laid on the same frame as every other front (Fr and Run in blocks.ts): a bay to a block, a storey to
 // a level. What of it is solid (the step, the posts, the balcony and its rail) is put up by map/houses.ts from the same measures.
-import type { Fr, Run } from './blocks';
+import type { Fr } from './wall';
+import type { Run } from './blocks';
 import { PAL } from './art/palette';
 import { VERANDA as V, STEP_UP as F, UNDER, BALCONY as B, RAIL, PORCH, CANOPY, verandaPosts } from '../map/houses';
 import { potted, lowPlant, climbing, LEAVES, BOUGAINVILLEA } from './art/pots';

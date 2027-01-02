@@ -2,7 +2,7 @@
 // with grey stone, a floor of stone slabs, three dark carved spouts each under its own round-headed stone, a trough of dark water, a great round vat.
 import * as THREE from 'three';
 import type { World, Zone } from '../sim/world';
-import { Fr } from './blocks';
+import { Fr } from './wall';
 import type { Build } from './art/shapes';
 import { bar } from './bazaar';
 import { bricks } from './kathmandu';

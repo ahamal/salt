@@ -2,7 +2,8 @@
 // town's own (kathmandu.ts newari), laid on a frame turned to each wall; the roofs come from the same plan the simulation stands
 // people on. A level roof is left plain, with a paler course round it so that its edge can be read at a run.
 import type { World, Zone } from '../sim/world';
-import { Fr, Rec, Run } from './blocks';
+import { Fr } from './wall';
+import type { Rec, Run } from './blocks';
 import type { Build } from './art/shapes';
 import { potted, lowPlant } from './art/pots';
 import { newari, tiles, TILES, newariWall, Text } from './kathmandu';

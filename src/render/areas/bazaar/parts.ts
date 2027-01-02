@@ -1,7 +1,7 @@
 // What the old bazaar and the quarters north-west of it have in common: roofs of gilt metal with a ribbon hanging from the top, stupas of a middling size, wayside shrines, and what is laid out on the ground
 // to be sold. In drawing units (basantapur/kit.ts), each round its own middle and facing south; the stupas are measured in metres.
 import { bar, bricks, BRICK, BRICK2, CARVED, CLOTH, doors, gajur, GOLD, HOLLOW, mid, rnd, STONE, STONE2, TIMBER, wallAt, WOOD, type Ink, type P3 } from '../../basantapur/kit';
-import type { Fr } from '../../blocks';
+import type { Fr } from '../../wall';
 import { Build } from '../../art/shapes';
 import { M, umbrella, type Area, type Data, type Site } from '../engine';
 import { chaitya, dome, eyeBox, GILT, GILT2, GILT3, goldShrine, lathe, SOOT, SOOT2, WHITE, WHITE2 } from '../parts';

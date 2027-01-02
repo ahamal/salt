@@ -1,6 +1,6 @@
 // What the old quarters of Patan have in several places: sunken courts with stone spouts, beasts of metal, painted gods, carts and stands. For patannorth and patansouth. Drawing units, as in parts.ts.
 import { bricks, BRICK2, GOLD, HOLLOW, mid, rnd, STONE, STONE2, wallAt, WOOD, type Ink } from '../../basantapur/kit';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { M, pave, type Site } from '../engine';
 import { GILT, GILT2, GILT3 } from '../parts';
 

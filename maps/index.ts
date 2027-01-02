@@ -13,4 +13,5 @@ import { valley } from './valley';
 import { k3 } from './k3';
 import { k4 } from './k4';
 import { ason } from './ason';
-export const RECIPES: Recipe[] = [kathmandu, valley, k3, k4, ason, durbar, kyard, micro, saltmarsh2, saltmarsh, miami, roadtest, bendtest];
+import { thamel } from './thamel';
+export const RECIPES: Recipe[] = [kathmandu, valley, k3, k4, ason, thamel, durbar, kyard, micro, saltmarsh2, saltmarsh, miami, roadtest, bendtest];

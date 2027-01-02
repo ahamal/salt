@@ -2,7 +2,7 @@
 // of that side. Plan measures here are in blocks, as in maps/durbar.ts; heights and how far things stick out are in drawing units (kit.ts).
 import { bar, balcony, balustrade, arcade, arched, blind, brick, bricks, BLACK, BRICK, CARVED, CLOTH, course, CREAM, doors, face, gajur, GOLD, GOLD2, hip, HOLLOW, jhya, lime, LIME, LIME2, LIT, METAL, mid, RIDGE, rnd, shop, shutters, slope, STONE, STONE2, strut, temple, through, TILE, TIMBER, torana, U, wallAt, winged, WOOD, DOWN, type Hole, type Ink, type P3, type Perch } from './kit';
 import { sanjhya } from '../chowk';
-import type { Fr } from '../blocks';
+import type { Fr } from '../wall';
 
 /** A straight block by its corners on the plan: its middle and half sizes in drawing units, and the frame of each side (0 south, 1 west, 2 north, 3 east), as long as `L`. */
 export function block(k: Ink, x0: number, y0: number, x1: number, y1: number, up = 0) {

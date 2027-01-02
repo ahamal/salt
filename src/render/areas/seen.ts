@@ -1,7 +1,7 @@
 // Six places drawn a second time, when photographs of the very spot were found (31 December 2026): Kalmochan, the National Museum's gallery, Chhetrapati's bandstand, Sankata, New Road's gate and Juddha on
 // his pedestal. The first drawings had been from general knowledge, and were wrong. Each round its own middle, facing south.
 import { bar, bricks, BRICK2, CARVED, gajur, GOLD, HOLLOW, LIT, mid, RIDGE, slope, STONE, STONE2, strut, TILE, TIMBER, torana, wallAt, WOOD, type Ink, type Perch } from '../basantapur/kit';
-import type { Fr } from '../blocks';
+import type { Fr } from '../wall';
 import { M } from './engine';
 import { GILT, GILT2, GILT3, lathe, lion, SOOT, WHITE, WHITE2 } from './parts';
 

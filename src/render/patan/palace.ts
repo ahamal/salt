@@ -4,7 +4,7 @@
 import { arcade, arched, balcony, bar, blind, brick, bricks, BRICK, BRICK2, CARVED, CLOTH, course, CREAM, doors, face, gajur, GOLD, GOLD2, hip, HOLLOW, jhya, LIME, LIME2, LIT, lime, mid, RIDGE, rnd, shop, shutters, slope, STONE, STONE2, strut, temple, through, TILE, TIMBER, torana, U, wallAt, winged, WOOD, DOWN, type Hole, type Ink, type P3, type Perch } from '../basantapur/kit';
 import { block, flare, lion, old } from '../basantapur/palace';
 import { sanjhya } from '../chowk';
-import type { Fr } from '../blocks';
+import type { Fr } from '../wall';
 
 /** Blocks to a metre, the same as Basantapur's; and drawing units to a metre. */
 export const B = 0.277, M = B * U;

@@ -3,7 +3,7 @@
 import { arched, balcony, bar, blind, brick, bricks, BLACK, BRICK, CARVED, cloth, CLOTH, course, CREAM, doors, face, gajur, GOLD, GOLD2, hip, HOLLOW, jhya, lime, LIME, LIME2, LIT, METAL, mid, RIDGE, rnd, roofs, shop, shutters, slope, STONE, STONE2, strut, temple, TILE, TIMBER, torana, U, wallAt, WOOD, type Ink, type P3, type Perch } from './kit';
 import { block, lion, old } from './palace';
 import { potted, windowBox } from '../art/pots';
-import { Fr } from '../blocks';
+import { Fr } from '../wall';
 import HOUSES from './houses.json';
 
 type Piece = (name: string, draw: (k: Ink) => void) => void;

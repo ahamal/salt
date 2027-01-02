@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { arched, balustrade, bar, bricks, CARVED, cloth, doors, gajur, GOLD, GOLD2, HOLLOW, jhya, LIME, LIME2, LIT, mid, rnd, STONE, STONE2, TIMBER, torana, U, wallAt, WOOD, type Ink, type P3 } from '../basantapur/kit';
 import { lion } from '../basantapur/palace';
-import type { Fr } from '../blocks';
+import type { Fr } from '../wall';
 import { M } from './engine';
 
 export { lion };

@@ -14,14 +14,16 @@ const BIN = 0.02, MIN_AREA = 2e-4, NEAR = GAP - 1e-5, OUT = GAP + 0.0012; // (a 
 
 /** `pos` and `col` hold three numbers for each corner, `pieces` the first corner and the number of corners of each piece. `pos` is changed. Returns how many faces were moved. */
 type Nums = number[] | Float64Array;
-export const settle = (pos: Nums, col: Nums, pieces: ArrayLike<number>): number => finish(settling(pos, col, pieces));
+/** `gap`: how far apart they are to stand, if not GAP. For a thing of very many fine layers, seen only from near by, a tenth of it is enough, and takes a small part of the time. */
+export const settle = (pos: Nums, col: Nums, pieces: ArrayLike<number>, gap = GAP): number => finish(settling(pos, col, pieces, gap));
 
 /** Work that can be put down and taken up again: each step is a fraction of a millisecond or so. `finish` does all of it at once. */
 export type Steps<T = void> = Generator<undefined, T>;
 export function finish<T>(work: Steps<T>): T { for (;;) { const r = work.next(); if (r.done) return r.value; } }
 
 /** settle, in steps. */
-function* settling(pos: Nums, col: Nums, pieces: ArrayLike<number>): Steps<number> {
+function* settling(pos: Nums, col: Nums, pieces: ArrayLike<number>, gap = GAP): Steps<number> {
+  const fine = gap / GAP, bin = BIN * fine, near = NEAR * fine, out = OUT * fine;
   const n = pos.length / 9; let moved = 0;
   if (n < 2) return 0;
   const N = new Float32Array(n * 3), D = new Float64Array(n), piece = new Int32Array(n), C = new Int32Array(n), live = new Uint8Array(n);
@@ -35,7 +37,7 @@ function* settling(pos: Nums, col: Nums, pieces: ArrayLike<number>): Steps<numbe
   }
   // the grid is as fine as the thing is small
   let lo = Infinity, hi = -Infinity; for (let i = 0; i < pos.length; i++) { const v = pos[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-  const cell = Math.max(0.12, Math.min(1, (hi - lo) / 12));
+  const cell = Math.max(0.12, Math.min(fine < 1 ? 0.3 : 1, (hi - lo) / 12));
   const px = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], qx = px.slice();
   /** How much of the plane the triangles s and t share, seen along the axis whose other two are u and w. */
   let cu = 0, cw = 0; // (the middle of what they share)
@@ -60,10 +62,10 @@ function* settling(pos: Nums, col: Nums, pieces: ArrayLike<number>): Steps<numbe
   for (let pass = 0; pass < 8; pass++) {
     const bins = new Map<number, number[]>(), hot = new Set<number>();
     const keyOf = (t: number, d: number) => (((Math.round(N[t * 3] * 12) + 12) * 25 + Math.round(N[t * 3 + 1] * 12) + 12) * 25 + Math.round(N[t * 3 + 2] * 12) + 12) * 65536 + ((d + 32768) & 65535);
-    if (look) for (let t = 0; t < n; t++) if (look[t]) { const d = Math.floor(D[t] / BIN); for (let e = -1; e < 2; e++) hot.add(keyOf(t, d + e)); }
+    if (look) for (let t = 0; t < n; t++) if (look[t]) { const d = Math.floor(D[t] / bin); for (let e = -1; e < 2; e++) hot.add(keyOf(t, d + e)); }
     for (let t = 0; t < n; t++) {
       if (!live[t]) continue;
-      const e = D[t] / BIN, d = Math.floor(e), k = keyOf(t, d);
+      const e = D[t] / bin, d = Math.floor(e), k = keyOf(t, d);
       const put = (key: number) => { if (look && !hot.has(key)) return; const g = bins.get(key); if (g) g.push(t); else bins.set(key, [t]); };
       put(k); if (e - d > 0.6) put(keyOf(t, d + 1)); // (near the next: it is looked at there too)
     }
@@ -91,15 +93,15 @@ function* settling(pos: Nums, col: Nums, pieces: ArrayLike<number>): Steps<numbe
       }
       for (const c of cells.values()) for (let i = 0; i < c.length; i++) { done += (c.length - i) >> 3; if (done > 400) { done = 0; yield; } for (let j = i + 1; j < c.length; j++) {
         const s = c[i], t = c[j];
-        if (C[s] === C[t] || piece[s] === piece[t] || Math.abs(D[s] - D[t]) >= BIN * 0.4) continue;
+        if (C[s] === C[t] || piece[s] === piece[t] || Math.abs(D[s] - D[t]) >= bin * 0.4) continue;
         if (N[s * 3] * N[t * 3] + N[s * 3 + 1] * N[t * 3 + 1] + N[s * 3 + 2] * N[t * 3 + 2] < 0.9995) continue;
         if (box(s, u, 1) <= box(t, u, -1) || box(t, u, 1) <= box(s, u, -1) || box(s, w, 1) <= box(t, w, -1) || box(t, w, 1) <= box(s, w, -1)) continue;
         if (shared(s, t, u, w) < MIN_AREA) continue;
         // how far s stands in front of t there (they may lean a little against each other)
         const at = (q: number) => (D[q] - N[q * 3 + u] * cu - N[q * 3 + w] * cw) / N[q * 3 + ax], ahead = (at(s) - at(t)) * N[s * 3 + ax];
-        if (Math.abs(ahead) >= NEAR) continue;
+        if (Math.abs(ahead) >= near) continue;
         // the one to move: the one in front; if they are level, the later
-        const f = Math.abs(ahead) < 2e-5 ? Math.max(s, t) : ahead > 0 ? s : t, by = OUT - Math.abs(ahead), nx = N[f * 3], ny = N[f * 3 + 1], nz = N[f * 3 + 2], d = D[f], p0 = pieces[piece[f]], p1 = p0 + pieces[piece[f] + 1];
+        const f = Math.abs(ahead) < 2e-5 ? Math.max(s, t) : ahead > 0 ? s : t, by = out - Math.abs(ahead), nx = N[f * 3], ny = N[f * 3 + 1], nz = N[f * 3 + 2], d = D[f], p0 = pieces[piece[f]], p1 = p0 + pieces[piece[f] + 1];
         for (let v = p0; v < p1; v++) { const q = v * 3; if (Math.abs(pos[q] * nx + pos[q + 1] * ny + pos[q + 2] * nz - d) < 1e-4) { pos[q] += nx * by; pos[q + 1] += ny * by; pos[q + 2] += nz * by; } }
         for (let r = p0 / 3; r < p1 / 3; r++) if (live[r] && N[r * 3] * nx + N[r * 3 + 1] * ny + N[r * 3 + 2] * nz > 0.9999 && Math.abs(D[r] - d) < 1e-4) { D[r] += by; next[r] = 1; }
         moved++; any = true;
@@ -122,6 +124,7 @@ function movable(root: THREE.Object3D): Map<number, THREE.Mesh[]> {
     // (one shape used in several places cannot be moved for one of them, unless it is drawn twice in the same place; one with shared corners would be torn)
     const u = m.isMesh ? uses.get(m.geometry)! : [];
     if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material) || m.geometry.index || u[0] !== m || u.some(q => !q.matrixWorld.equals(m.matrixWorld)) || mat.colorWrite === false || !m.geometry.attributes.position?.count) return;
+    if (m.userData.settled) return; // (one made apart, and settled by itself)
     const k = mat.polygonOffset ? mat.polygonOffsetFactor * 100 + mat.polygonOffsetUnits : 0, l = layers.get(k); if (l) l.push(m); else layers.set(k, [m]);
   });
   return layers;

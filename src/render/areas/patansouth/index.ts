@@ -4,7 +4,7 @@ import { arcade, balcony, bar, BRICK, BRICK2, bricks, CARVED, course, doors, gaj
 import { house } from '../../basantapur/square';
 import { ring } from '../../patan/palace';
 import { pinnacle } from '../../patan/stone';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { M, pave, prayerFlags, umbrella, wires, lamp, type Area } from '../engine';
 import { chaitya, dome, GILT, GILT2, GILT3, lathe, lion, SOOT, SOOT2, standing, WHITE, WHITE2, wheels } from '../parts';
 import { beast, beastPillar, lampStand, postsRound, raised } from '../patannorth/bits';

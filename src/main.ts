@@ -622,6 +622,7 @@ const focus = { x: 64, y: 64, z: 3, vx: 0, vy: 0, inCar: false, flying: false, h
 let slowT = 0, fastT = 0;
 function autoQuality(dt: number) {
   if (settings.quality >= 0 || document.hidden || state !== 'play') { slowT = fastT = 0; return; }
+  dt = Math.min(dt, 0.1); // (one long wait, as while a map is being made ready, is not three seconds of slow ones)
   if (dt > 0.03) { slowT += dt; fastT = 0; } else if (dt < 0.0125) { fastT += dt; slowT = Math.max(0, slowT - dt); } else { slowT = Math.max(0, slowT - dt); fastT = 0; }
   if (slowT > 3 && renderer.quality > 0) { renderer.setQuality(renderer.quality - 1); slowT = 0; fastT = -20; }
   else if (fastT > 10 && renderer.quality < 2) { renderer.setQuality(renderer.quality + 1); fastT = 0; }

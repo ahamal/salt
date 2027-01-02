@@ -6,7 +6,7 @@ import { arcade, arched, balustrade, bar, blind, BRICK, BRICK2, bricks, CARVED, 
 import { white } from '../../basantapur/palace';
 import { ring } from '../../patan/palace';
 import { ribbed } from '../../patan/stone';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { flatPoly, inPoly, M, offLine, pave, prayerFlags, smooth, umbrella, type Area, type Site } from '../engine';
 import { buddha, chaitya, GILT, GILT2, GILT3, lathe, lion, shikhara, SOOT, SOOT2, standing, WHITE, WHITE2 } from '../parts';
 import { westGate } from '../seen';

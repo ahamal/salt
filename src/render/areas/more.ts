@@ -1,7 +1,7 @@
 // Things that stand in the courts of many temples: the bull, the trident, the bell between two posts, a god or a king on a pillar, the range of rest houses round a court; and a line of steps to the river.
 import { arcade, bar, bricks, BRICK, BRICK2, course, GOLD, GOLD2, hip, HOLLOW, jhya, LIT as LIT2, mid, STONE, STONE2, TIMBER, WOOD, type Ink } from '../basantapur/kit';
 import { ring } from '../patan/palace';
-import { Fr, Fr as FrK } from '../blocks';
+import { Fr, Fr as FrK } from '../wall';
 import { Build } from '../art/shapes';
 import { flatPoly, M, putInto, type Site } from './engine';
 

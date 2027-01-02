@@ -2,7 +2,8 @@
 // laid on the same frame as every other building's (Fr and Run in blocks.ts), a cell a bay and a level a storey, and keeps
 // the same rules: nothing low stands more than a quarter of a block out from the solid, and where two colours share a face one
 // is at least 0.012 proud of the other.
-import type { Fr, Run } from './blocks';
+import type { Fr } from './wall';
+import type { Run } from './blocks';
 import { PAL } from './art/palette';
 import type { Build } from './art/shapes';
 import { windowBox } from './art/pots';

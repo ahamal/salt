@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { arched, bar, bricks, gajur, GOLD, GOLD2, hip, HOLLOW, LIT, mid, rnd, STONE, STONE2, U, wallAt, type Ink, type P3 } from '../../basantapur/kit';
 import { elephantOn } from '../../patan/square';
 import { ribbed } from '../../patan/stone';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { B, flat, flatPoly, lamp, M, modern, pave, sign, tree, umbrella, wires, type Area, type Site } from '../engine';
 import { lathe, nepalFlag, rana, standing } from '../parts';
 import { bust, clock, COPE, fence, hall, letters, m, pediment, pointed, RED, RED2, winBox, writing } from './bits';

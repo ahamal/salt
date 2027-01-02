@@ -2,7 +2,7 @@
 // Yetkha Bahal and its white stupa; Kathesimbhu, the little Swayambhu for those who cannot climb the hill; Thahiti, whose stupa was put over a spring that ran gold; Raktakali. After photographs of each; every
 // house and lane is where the map has it, but for the few our temples stand in place of.
 import { arcade, balcony, bar, bricks, BRICK, BRICK2, CARVED, course, doors, gajur, GOLD, hip, HOLLOW, jhya, LIT, mid, rnd, shop, STONE, STONE2, strut, temple, TILE, TIMBER, torana, wallAt, WOOD, type Ink, type Perch, type Temple } from '../../basantapur/kit';
-import type { Fr } from '../../blocks';
+import type { Fr } from '../../wall';
 import { Build } from '../../art/shapes';
 import { ring } from '../../patan/palace';
 import { lamp, M, pave, prayerFlags, spireTree, tree, umbrella, wires, type Area } from '../engine';

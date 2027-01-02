@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { canvas } from '../parts';
 import { arched, bar, GOLD, GOLD2, HOLLOW, LIT, mid, rnd, STONE, STONE2, wallAt, type Ink, type P3 } from '../../basantapur/kit';
-import type { Fr } from '../../blocks';
+import type { Fr } from '../../wall';
 import { M, type Site } from '../engine';
 
 export const m = (v: number) => v * M;

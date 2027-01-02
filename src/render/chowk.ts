@@ -3,7 +3,7 @@
 // the way round on close slanting struts, with the shadow under it; gold on the shrine and its door and nowhere else. The modern hand
 // shows only in what is left out: every carved part is one plain shape of the same size.
 import type { World, Zone } from '../sim/world';
-import { Fr } from './blocks';
+import { Fr } from './wall';
 import type { Build } from './art/shapes';
 import { PAL } from './art/palette';
 import { windowBox } from './art/pots';

@@ -1,7 +1,7 @@
 // Pieces for the palaces, hotels and streets round Narayanhiti and Thamel. Sizes in METRES unless said otherwise; each is drawn round its own middle, facing south.
 import * as THREE from 'three';
 import { bar, bricks, HOLLOW, LIT, mid, rnd, slope, STONE, TIMBER, wallAt, type Ink } from '../../basantapur/kit';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { M } from '../engine';
 
 export const m = (v: number) => v * M;

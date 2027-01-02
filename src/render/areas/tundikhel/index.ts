@@ -2,7 +2,7 @@
 // Bhadrakali under the open sky where three roads meet, City Hall, the fair at Bhrikuti Mandap, and Dasharath Stadium with its white tents of a roof. All on their mapped outlines.
 import * as THREE from 'three';
 import { arcade, bar, bricks, BRICK, BRICK2, GOLD, GOLD2, hip, HOLLOW, LIT, mid, rnd, STONE, STONE2, TILE, wallAt, WOOD, type P3 } from '../../basantapur/kit';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { flat, flatPoly, lamp, M, modern, pave, sign, spireTree, tree, umbrella, wires, type Area, type Site } from '../engine';
 import { lathe, lion, nepalFlag, standing } from '../parts';
 import { bust, fence, hall, horseman, letters, m, winBox } from '../ranipokhari/bits';

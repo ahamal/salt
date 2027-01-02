@@ -3,7 +3,7 @@
 // report of places/by-place; every house and lane is where the map has it, but for the few our temples stand in place of.
 import * as THREE from 'three';
 import { arcade, balcony, bar, bricks, BRICK, BRICK2, CARVED, course, doors, gajur, GOLD, hip, HOLLOW, jhya, LIT, mid, rnd, shop, slope, STONE, STONE2, strut, temple, TILE, TIMBER, torana, wallAt, WOOD, RIDGE, type Ink, type Perch, type Temple } from '../../basantapur/kit';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { lamp, M, pave, sign, spireTree, umbrella, wires, type Area } from '../engine';
 import { cloister, pavilion, ribbed } from '../../patan/stone';
 import { buddha, chaitya, dome, eyeBox, GILT, GILT2, GILT3, lathe, lion, SOOT, SOOT2, standing, WHITE, wheels } from '../parts';

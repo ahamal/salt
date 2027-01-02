@@ -2,14 +2,14 @@
 // under columns on its south; Bishal Bazaar; Khichapokhari; Te Bahal and Sankata; Bir Hospital and Mahankal on Kantipath; Dharahara as it was built again in 2021, the stump of the old one beside it, and
 // the golden spouts of Sundhara in their sunken court. The plan is turned five and a half degrees so that New Road lies straight. After photographs, and the view from above for Dharahara's ground.
 import { arcade, arched, balustrade, bar, bricks, BRICK, BRICK2, CARVED, doors, gajur, GOLD, GOLD2, hip, HOLLOW, jhya, LIT, mid, RIDGE, rnd, STONE, STONE2, strut, temple, TILE, TIMBER, torana, wallAt, WOOD, type Ink } from '../../basantapur/kit';
-import type { Fr } from '../../blocks';
+import type { Fr } from '../../wall';
 import { flat, lamp, M, nepalFlagHere, pave, prayerFlags, sign, tree, umbrella, wires, type Area, type Site } from './means';
 import { chaitya, GILT, GILT2, GILT3, lathe, lion, SOOT, SOOT2, standing, WHITE, WHITE2, wheels } from '../parts';
 import { juddha, newRoadGate, sankata } from '../seen';
 import raw from '../data/newroad.json';
 import { ShapeUtils, Vector2 } from 'three';
 import { flatPoly, inPoly } from '../engine';
-import { Fr as Wall } from '../../blocks';
+import { Fr as Wall } from '../../wall';
 
 const frame = (k: Ink, x: number, y: number, ux: number, uz: number) => new Wall(k.b, k.lit, x, 0, y, ux, uz, -uz, ux);
 

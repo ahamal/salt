@@ -4,7 +4,7 @@
 // tower. Eight and eight and four, and the great one on the top: twenty-one gilded pinnacles, which is what everybody counts.
 import { bar, GOLD, GOLD2, HOLLOW, LIT, mid, rnd, wallAt, type Ink, type P3, CLOTH } from '../basantapur/kit';
 import { lion } from '../basantapur/palace';
-import type { Fr } from '../blocks';
+import type { Fr } from '../wall';
 
 const S1 = 0x9a846c, S2 = 0x77634f, S3 = 0xb29a7e, DARK = 0x4c3e31, SHAFT = 0xb0936e, SHAFT2 = 0x917754, DOME = 0x7f7665;
 

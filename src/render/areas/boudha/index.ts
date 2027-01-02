@@ -2,7 +2,7 @@
 // each side; the terraces and the wall are on their mapped lines, turned ten degrees as they are. A ring of houses with shops below and cafes on the roofs, and the monasteries behind.
 import { arcade, bar, BRICK, bricks, doors, gajur, GOLD, HOLLOW, LIT, mid, rnd, STONE, STONE2, temple, TIMBER, wallAt, WOOD, type P3 } from '../../basantapur/kit';
 import { elephantOn } from '../../patan/square';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { M, pave, prayerFlags, sign, umbrella, wires, type Area } from '../engine';
 import { buddha, chaitya, dome, eyeBox, GILT, GILT2, GILT3, goldShrine, gompa, lathe, lion, SOOT, standing, WHITE, WHITE2, wheels } from '../parts';
 import data from '../data/boudha.json';

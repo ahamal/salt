@@ -2,7 +2,7 @@
 // left, and down to the river: Pachali Bhairav under his tree, and the ghats. Everything is where the map has it. Only Ram's temple could be drawn from photographs of it (fourteen, 2021); the others are after
 // what is known of them (docs/KATHMANDU_DETAIL.md says so), and want photographs.
 import { arcade, bar, bricks, BRICK, BRICK2, CARVED, doors, gajur, GOLD, hip, HOLLOW, jhya, LIT, mid, RIDGE, rnd, shop, slope, STONE, STONE2, strut, temple, TILE, TIMBER, torana, wallAt, WOOD, type Ink, type P3, type Perch } from '../../basantapur/kit';
-import type { Fr } from '../../blocks';
+import type { Fr } from '../../wall';
 import { flat, inPoly, M, offLine, pave, prayerFlags, sign, tree, umbrella, wires, type Area, type Site } from '../engine';
 import { chaitya, GILT, GILT2, GILT3, lathe, lion, SOOT, SOOT2, standing, WHITE, WHITE2, wheels } from '../parts';
 import raw from '../data/southwest.json';

@@ -2,7 +2,7 @@
 // ridges that turn up at their ends, red cloth under every edge, dark timber posts and leaning rails, a pale band of wall between; and its pigeons.
 import * as THREE from 'three';
 import type { World, Zone } from '../sim/world';
-import { Fr } from './blocks';
+import { Fr } from './wall';
 import { Build } from './art/shapes';
 import { PAL } from './art/palette';
 import { bar } from './bazaar';

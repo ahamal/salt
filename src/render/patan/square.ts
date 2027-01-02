@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { arcade, balcony, bar, blind, bricks, BRICK, BRICK2, CARVED, CLOTH, course, CREAM, doors, gajur, GOLD, GOLD2, hip, HOLLOW, jhya, LIME, LIME2, LIT, mid, RIDGE, rnd, shop, slope, STONE, STONE2, strut, temple, TILE, TIMBER, torana, U, wallAt, WOOD, type Ink, type P3, type Perch, type Temple } from '../basantapur/kit';
 import { lion } from '../basantapur/palace';
 import { tiled4, town } from '../basantapur/square';
-import { Fr } from '../blocks';
+import { Fr } from '../wall';
 import { Build } from '../art/shapes';
 import { drawDhara } from '../dhara';
 import type { World, Zone } from '../../sim/world';

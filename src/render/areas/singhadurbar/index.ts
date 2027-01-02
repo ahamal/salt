@@ -1,7 +1,7 @@
 // Singha Durbar: the great white house of 1908, seen down its long pool from the gate on the west, and what is round it: the crescent of offices, the ministries, the Supreme Court over the road, the
 // painted bed of Maitighar with its huge flag, and the stables of Babar Mahal, made into courts of shops. Turned twelve degrees so that the palace lies straight. After photographs of before the fire of 2025.
 import { arcade, arched, balustrade, bar, BRICK, bricks, course, doors, GOLD, hip, HOLLOW, jhya, LIT, mid, rnd, shop, shutters, STONE, STONE2, TILE, TIMBER, wallAt, WOOD, type Ink, type P3 } from '../../basantapur/kit';
-import type { Fr } from '../../blocks';
+import type { Fr } from '../../wall';
 import { flat, flatPoly, lamp, M, pave, spireTree, tree, umbrella, wires, type Area } from '../engine';
 import { lion, nepalFlag, SOOT, WHITE, WHITE2 } from '../parts';
 import data from '../data/singhadurbar.json';

@@ -165,8 +165,9 @@ export class Build {
     this.tris++; return this;
   }
 
-  geometry(): THREE.BufferGeometry {
-    settle(this.pos, this.col, this.pieces); // (no two faces in one plane: they would flicker)
+  /** `gap`: see settle. 0: it is left as it was drawn. */
+  geometry(gap?: number): THREE.BufferGeometry {
+    if (gap !== 0) settle(this.pos, this.col, this.pieces, gap); // (no two faces in one plane: they would flicker)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
@@ -174,8 +175,8 @@ export class Build {
     g.userData.pieces = this.pieces.slice();
     return g;
   }
-  mesh(mat: THREE.Material = SOLID, shadow = true): THREE.Mesh {
-    const m = new THREE.Mesh(this.geometry(), mat);
+  mesh(mat: THREE.Material = SOLID, shadow = true, gap?: number): THREE.Mesh {
+    const m = new THREE.Mesh(this.geometry(gap), mat); if (gap !== undefined) m.userData.settled = true;
     m.castShadow = shadow; m.receiveShadow = false;
     m.userData.tris = this.tris;
     return m;

@@ -5,7 +5,7 @@ import { bar, bricks, BRICK, HOLLOW, LIT, mesh, rnd, STONE, STONE2, TIMBER, U, W
 import { town } from '../basantapur/square';
 import { plain } from '../patan/square';
 import { Build } from '../art/shapes';
-import { Fr } from '../blocks';
+import { Fr } from '../wall';
 
 export const B = 0.277, M = B * U;
 export interface Data { size: number[]; houses: { p: number[][]; n: number; h?: number; w?: number; f?: number }[]; streets: (number | string | number[][])[][]; water: number[][][]; green: number[][][]; river: (number | string | number[][])[][]; trees: number[][]; walls: number[][][]; /** What the area draws itself, by its number on the map: its outline. */ own?: Record<string, number[][]> }

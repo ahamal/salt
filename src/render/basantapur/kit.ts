@@ -2,7 +2,7 @@
 // red cloth, tiled roofs with straight slopes, and temples of any number of sides and roofs. Everything here is in "drawing units": the size the Kasthamandap of
 // render/mandap.ts is drawn at. A block of the map is U of them.
 import * as THREE from 'three';
-import { Fr } from '../blocks';
+import { Fr } from '../wall';
 import { Build } from '../art/shapes';
 import { PAL } from '../art/palette';
 import { bar } from '../bazaar';

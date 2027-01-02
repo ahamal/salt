@@ -1,7 +1,7 @@
 // What hangs, stands and shines along the streets of Thamel: boards flat on every wall and boards that stick out over the road, jackets and shawls and bowls outside the shops, flags and wires from
 // side to side. A line down the middle of a street is walked, and where the houses are on either hand is found from their own outlines, so that all of it is on a wall and nothing in the air.
 import { bar, HOLLOW, LIT, rnd, type Ink } from '../../basantapur/kit';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { M, prayerFlags, type Data } from '../engine';
 
 export interface Hit { x: number; y: number; ux: number; uy: number; nx: number; ny: number; floors: number; far: number }

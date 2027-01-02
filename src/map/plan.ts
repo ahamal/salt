@@ -38,6 +38,8 @@ export interface PlanShape {
   oneway?: boolean;
   /** A road: 0 east and west, 1 north and south. A stair: the way it climbs, 0 east, 1 south, 2 west, 3 north. */
   dir?: number;
+  /** A stair that runs any way at all: it climbs along its own x, turned by `turn`. */
+  slant?: boolean;
   /** Which of two overlapping floors lies on top: the higher. */
   layer?: number;
   /** For a car: which one always stands there, by its name (src/sim/data/vehicles.ts). Any, if none is named. */
@@ -131,6 +133,7 @@ export function parts(s: PlanShape): Part[] {
   const mx = s.x + s.w / 2, my = s.y + s.h / 2;
   if (s.kind === 'stairs') {
     const d = s.dir ?? 0, dx = [1, 0, -1, 0][d], dy = [0, 1, 0, -1][d], len = d % 2 ? s.h : s.w, z0 = s.from ?? 0, g = ((s.high ?? 3) - z0) / len, p = corners({ ...s, turn: 0 });
+    if (s.slant) { const t = ((s.turn ?? 0) * Math.PI) / 180, c = Math.cos(t), n = Math.sin(t), q = corners(s), k = ((s.high ?? 3) - z0) / s.w; return [{ px: q.map(v => v[0]), py: q.map(v => v[1]), z0: 0, z1: z0, top: TOP_PLANE, a: c * k, b: n * k, cx: mx - (c * s.w) / 2, cy: my - (n * s.w) / 2, mat: Mat.Stairs, step: true }]; }
     return [{ px: p.map(c => c[0]), py: p.map(c => c[1]), z0: 0, z1: z0, top: TOP_PLANE, a: dx * g, b: dy * g, cx: mx - (dx * s.w) / 2, cy: my - (dy * s.h) / 2, mat: Mat.Stairs, step: true }];
   }
   if (s.kind === 'tree') return [{ ...box(s.x, s.y, 0.14), z0: s.from ?? 0, z1: (s.from ?? 0) + 2, mat: Mat.Tree }];

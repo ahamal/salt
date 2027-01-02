@@ -25,18 +25,17 @@ import { drawChowk } from './chowk';
 import { drawDhara } from './dhara';
 import { drawMandap } from './mandap';
 import { drawAson } from './ason';
+import { drawThamel } from './thamel';
 import { newari, concrete, tiledRoof, TILES, PAINT } from './kathmandu';
+import { Fr, GLASS, GLASS_PALE, DARK, GRAVEL, TAR, METAL, WHITE, STONE, STEP, IRON, LIT, DOOR_K, tone, type P3 } from './wall';
 
-const GLASS = 0x2c3f55, GLASS_PALE = 0x5d7c9c, DARK = 0x2b2f33, DOOR = 0x2a190e, GRAVEL = 0x7d7a73, TAR = 0x3f4247, METAL = 0x9aa7ad, WHITE = 0xf2efe6, STONE = 0xcfc8b8, STEP = 0x9e958a, IRON = 0x24282d;
-const TRIM = 0xd9d2c4, CONC = 0xa9a59c, YELLOW = 0xd8b400, RED = 0xc0392b, TEAL = 0x16a085, LIT = PAL.windowLit;
-const tone = (c: number, k: number) => { const q = new THREE.Color(c); return new THREE.Color(Math.min(1, q.r * k), Math.min(1, q.g * k), Math.min(1, q.b * k)).getHex(); };
+const TRIM = 0xd9d2c4, CONC = 0xa9a59c, YELLOW = 0xd8b400, RED = 0xc0392b, TEAL = 0x16a085;
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 /** A number from 0 to 1 settled by where something is, so that it is the same every time. */
 const hsh = (a: number, b: number, c = 0, d = 0) => { let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca6b) ^ Math.imul(c | 0, 0xc2b2ae35) ^ Math.imul(d | 0, 0x27d4eb2f)) >>> 0; h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
 const pickH = <T,>(a: T[], h: number) => a[Math.min(a.length - 1, Math.floor(h * a.length))];
 
 type CutMat = <T extends THREE.Material>(m: T) => T;
-type P3 = [number, number, number];
 
 export interface Rec {
   id: number; name: string; art: string; place: string; sign: string; storeys: number; front: number; play: boolean; seed: number;
@@ -49,118 +48,7 @@ export interface Rec {
   hollow?: boolean;
 }
 /** A stretch of wall that shows: `n` cells along one side, from storey k0 up to k1, starting at cell (x, y) and running to the right as seen from outside. */
-/** Doors are drawn this much smaller than they were first sized: people are four-fifths the size they were (sim/tuning.ts SIZE), and a door is as big as the people who use it. */
-const DOOR_K = 0.82;
 export interface Run { rec: Rec; d: number; x: number; y: number; n: number; k0: number; k1: number; inside: boolean; top: boolean; front: boolean; sign: boolean; blank: boolean[]; /** For a wall at any angle (houses.ts): how high what stands against each bay is; and where along it its gable comes to a point, and how high. */ cover?: number[]; ridge?: [number, number] }
-
-/**
- * A wall seen from outside: `a` runs along it from its left end, `y` up from its foot, `o` out from its face.
- * Everything a front is made of is laid in these three, so one piece of drawing serves all four sides.
- */
-export class Fr {
-  constructor(readonly b: Build, readonly lit: Build, readonly ox: number, readonly oy: number, readonly oz: number, readonly ux: number, readonly uz: number, readonly nx: number, readonly nz: number) {}
-  /**
-   * A front drawn at a size of its own: `sa` along and `sy` up are how big one unit of the drawing is, in blocks (the same
-   * number, so nothing is stretched). Where the storeys so drawn do not come to the wall's full height, what is left is
-   * `lift`: a plain band of wall over the ground floor, with everything from the first floor up (y from liftAt) raised by it.
-   */
-  sa = 1; sy = 1; lift = 0; liftAt = 0.955;
-  wx(a: number, o: number) { return this.ox + this.ux * a * this.sa + this.nx * o; }
-  wz(a: number, o: number) { return this.oz + this.uz * a * this.sa + this.nz * o; }
-  Y(y: number) { return this.oy + y * this.sy + (this.lift && y >= this.liftAt ? this.lift : 0); }
-  /** Four corners, anticlockwise as seen from the side they face. */
-  g(p0: P3, p1: P3, p2: P3, p3: P3, c: number, t = 1, bb = this.b) {
-    bb.quad(this.wx(p0[0], p0[2]), this.Y(p0[1]), this.wz(p0[0], p0[2]), this.wx(p1[0], p1[2]), this.Y(p1[1]), this.wz(p1[0], p1[2]), this.wx(p2[0], p2[2]), this.Y(p2[1]), this.wz(p2[0], p2[2]), this.wx(p3[0], p3[2]), this.Y(p3[1]), this.wz(p3[0], p3[2]), c, t);
-  }
-  /** A flat rectangle on the wall, `o` proud of it. */
-  q(a0: number, y0: number, a1: number, y1: number, o: number, c: number, t = 1, bb = this.b) { this.g([a0, y0, o], [a1, y0, o], [a1, y1, o], [a0, y1, o], c, t, bb); }
-  /** The same by its middle and size. */
-  p(a: number, y: number, sw: number, sh: number, c: number, o: number, bb = this.b) { this.q(a - sw / 2, y - sh / 2, a + sw / 2, y + sh / 2, o, c, 1, bb); }
-  /** Something that stands out from the wall and is seen from above: its face, its top and its two ends. `ext` carries it round the corners of the block. */
-  ledge(a0: number, a1: number, y0: number, y1: number, o: number, c: number, ext = false, o0 = 0) {
-    if (ext) { a0 -= o / this.sa; a1 += o / this.sa; }
-    this.q(a0, y0, a1, y1, o, c);
-    this.g([a0, y1, o0], [a0, y1, o], [a1, y1, o], [a1, y1, o0], c);
-    this.g([a1, y0, o0], [a1, y1, o0], [a1, y1, o], [a1, y0, o], c);
-    this.g([a0, y0, o0], [a0, y0, o], [a0, y1, o], [a0, y1, o0], c);
-  }
-  /** A box, by its middle and its sizes along, up and out. */
-  box(a: number, y: number, o: number, sa: number, sy: number, so: number, c: number, t = 1) {
-    if (Math.abs(this.ux * this.uz) > 1e-6) { this.b.box(sa * this.sa, sy * this.sy, so, this.wx(a, o), this.Y(y), this.wz(a, o), c, { ry: Math.atan2(-this.uz, this.ux), tone: t }); return; } // (a wall at an angle)
-    this.b.box(Math.abs(this.ux) * sa * this.sa + Math.abs(this.nx) * so, sy * this.sy, Math.abs(this.uz) * sa * this.sa + Math.abs(this.nz) * so, this.wx(a, o), this.Y(y), this.wz(a, o), c, t === 1 ? undefined : { tone: t });
-  }
-  /** A thin straight stroke on the wall from one point to another. */
-  line(a0: number, y0: number, a1: number, y1: number, th: number, o: number, c: number) {
-    const L = Math.hypot(a1 - a0, y1 - y0) || 1, px = (-(y1 - y0) / L) * th / 2, py = ((a1 - a0) / L) * th / 2;
-    this.g([a0 - px, y0 - py, o], [a1 - px, y1 - py, o], [a1 + px, y1 + py, o], [a0 + px, y0 + py, o], c);
-  }
-  /** A flat disc on the wall. */
-  disc(a: number, y: number, r: number, o: number, c: number, n = 12) {
-    for (let i = 0; i < n; i++) { const t0 = (i / n) * Math.PI * 2, t1 = ((i + 1) / n) * Math.PI * 2; const p1: P3 = [a + Math.cos(t0) * r, y + Math.sin(t0) * r, o], p2: P3 = [a + Math.cos(t1) * r, y + Math.sin(t1) * r, o]; this.g([a, y, o], p1, p2, p2, c); }
-  }
-
-  // ---- the lab's parts (src/render/art/buildings.ts), laid as faces
-  /** A tall sash window under a stone lintel, on a stone sill. */
-  sash(a: number, y: number, on: boolean, ac: boolean, trim = STONE, arch = false, lintel = true) {
-    this.p(a, y, 0.42, 0.54, GLASS, 0.03); this.p(a, y + 0.02, 0.42, 0.03, trim, 0.045);
-    if (lintel) this.ledge(a - 0.29, a + 0.29, y + 0.275, y + 0.365, 0.05, trim);
-    this.ledge(a - 0.28, a + 0.28, y - 0.33, y - 0.27, 0.075, trim);
-    if (arch) { this.p(a, y + 0.36, 0.12, 0.17, trim, 0.065); for (const s of [-1, 1]) this.p(a + s * 0.245, y, 0.05, 0.54, trim, 0.045); }
-    if (ac) this.box(a, y - 0.17, 0.09, 0.34, 0.2, 0.18, METAL);
-    if (on) this.p(a, y + 0.155, 0.42, 0.23, LIT, 0.036, this.lit);
-  }
-  /** A window in a paler frame with a sill, and a bar down it. */
-  win(a: number, y: number, wd: number, ht: number, rim: number, on: boolean, bars = true, sill = true) {
-    this.p(a, y, wd + 0.1, ht + 0.1, rim, 0.022); this.p(a, y, wd, ht, GLASS, 0.034);
-    if (bars) this.p(a, y, 0.03, ht, rim, 0.046);
-    if (sill) this.ledge(a - wd / 2 - 0.08, a + wd / 2 + 0.08, y - ht / 2 - 0.075, y - ht / 2 - 0.025, 0.07, rim);
-    if (on) this.p(a, y, wd, ht, LIT, 0.04, this.lit);
-  }
-  /** A door at street level: a leaf in a frame, a light over it, a step. */
-  door(a: number, c: number, rim: number, o: { wd?: number; ht?: number; fan?: boolean; hood?: boolean; pane?: boolean } = {}) {
-    const wd = (o.wd ?? 0.5) * DOOR_K, ht = (o.ht ?? 0.78) * DOOR_K, fan = o.fan !== false;
-    this.p(a, (ht + (fan ? 0.16 : 0.04)) / 2, wd + 0.12, ht + (fan ? 0.16 : 0.04), rim, 0.026); this.p(a, ht / 2, wd, ht, c, 0.04);
-    this.p(a + wd / 2 - 0.08, ht * 0.5, 0.03, 0.06, PAL.brass, 0.052);
-    if (o.pane) this.p(a, ht * 0.66, wd * 0.56, ht * 0.4, GLASS_PALE, 0.052);
-    if (fan) this.p(a, ht + 0.075, wd, 0.09, GLASS_PALE, 0.04);
-    if (o.hood) { this.ledge(a - wd / 2 - 0.17, a + wd / 2 + 0.17, ht + 0.17, ht + 0.24, 0.2, STONE); for (const s of [-1, 1]) this.box(a + s * (wd / 2 + 0.08), ht + 0.09, 0.06, 0.08, 0.16, 0.12, STONE); }
-    this.box(a, 0.025, 0.11, wd + 0.3, 0.05, 0.22, STEP);
-  }
-  /** A pair of doors with a light over them and a lamp each side: the way in to a public building. */
-  doors(a: number, c: number, rim: number) {
-    const D = DOOR_K;
-    this.p(a, 0.47 * D, 1.02 * D, 0.94 * D, rim, 0.026);
-    for (const s of [-1, 1]) { this.p(a + s * 0.21 * D, 0.4 * D, 0.4 * D, 0.8 * D, c, 0.04); this.p(a + s * 0.21 * D, 0.52 * D, 0.24 * D, 0.36 * D, GLASS_PALE, 0.052); this.p(a + s * 0.05 * D, 0.38 * D, 0.03, 0.12 * D, PAL.brass, 0.058); }
-    this.p(a, 0.87 * D, 0.82 * D, 0.09 * D, GLASS_PALE, 0.04);
-    for (const s of [-1, 1]) { this.box(a + s * 0.66 * D, 0.7 * D, 0.04, 0.05, 0.05, 0.08, DARK); this.box(a + s * 0.66 * D, 0.79 * D, 0.05, 0.09, 0.14, 0.1, 0xfff2c0); }
-    this.box(a, 0.025, 0.14, 1.5 * D, 0.05, 0.28, STEP);
-  }
-  /** A sloping awning over a shop: high at the wall, low at its outer edge, plain or striped, with a valance. */
-  awning(a0: number, a1: number, y: number, out: number, c: number, striped: boolean) {
-    const n = striped ? Math.max(2, Math.round((a1 - a0) / 0.3)) : 1, yh = y + 0.16;
-    for (let i = 0; i < n; i++) { const b0 = a0 + ((a1 - a0) * i) / n, b1 = a0 + ((a1 - a0) * (i + 1)) / n, cc = i % 2 ? WHITE : c; this.g([b0, yh, 0.02], [b0, y, out], [b1, y, out], [b1, yh, 0.02], cc); this.q(b0, y - 0.07, b1, y, out, cc, 0.86); }
-    this.g([a1, y - 0.07, 0.02], [a1, yh, 0.02], [a1, y, out], [a1, y - 0.07, out], c, 0.8); this.g([a0, y - 0.07, 0.02], [a0, y - 0.07, out], [a0, y, out], [a0, yh, 0.02], c, 0.8);
-  }
-  /** A shop's front between a0 and a1: its window with bars down it, and its door with a pane in it at one end. */
-  shopFront(a0: number, a1: number, c: number, rim: number, doorAtEnd: boolean) {
-    const dx = doorAtEnd ? a1 - 0.3 : a0 + 0.3, w0 = doorAtEnd ? a0 + 0.1 : a0 + 0.6, w1 = doorAtEnd ? a1 - 0.6 : a1 - 0.1;
-    this.q(w0 - 0.05, 0.16, w1 + 0.05, 0.86, 0.022, rim); this.q(w0, 0.21, w1, 0.81, 0.034, GLASS); this.q(w0, 0.21, w1, 0.81, 0.04, LIT, 1, this.lit);
-    for (let i = 1, m = Math.max(1, Math.round((w1 - w0) / 0.7)); i < m; i++) this.p(w0 + ((w1 - w0) * i) / m, 0.51, 0.03, 0.6, rim, 0.046);
-    this.p(dx, 0.41 * DOOR_K, 0.4 * DOOR_K, 0.82 * DOOR_K, tone(c, 0.55), 0.034); this.p(dx, 0.55 * DOOR_K, 0.26 * DOOR_K, 0.3 * DOOR_K, GLASS_PALE, 0.046);
-    this.q(dx - 0.2 * DOOR_K, 0.82 * DOOR_K, dx + 0.2 * DOOR_K, 0.86, 0.03, rim); // (the frame carries on over the door to the head of the window beside it)
-    this.box(dx, 0.02, 0.09, 0.56, 0.04, 0.18, STEP);
-  }
-  /** The board over a shop: a coloured board with a row of pale letters. */
-  nameBoard(a0: number, a1: number, y: number, c: number, letters: number) {
-    this.ledge(a0, a1, y - 0.13, y + 0.13, 0.05, c);
-    for (let i = 0; i < letters; i++) this.p((a0 + a1) / 2 + (i - (letters - 1) / 2) * 0.17, y, 0.1, 0.13, WHITE, 0.062);
-  }
-  /** A roller door, down. */
-  roller(a: number, wd: number, ht: number, rim: number, c = 0x3a3f45) {
-    this.q(a - wd / 2 - 0.06, 0, a + wd / 2 + 0.06, ht + 0.06, 0.022, rim); this.q(a - wd / 2, 0, a + wd / 2, ht, 0.034, c);
-    for (let y = 0.18; y < ht - 0.05; y += 0.18) this.q(a - wd / 2, y, a + wd / 2, y + 0.025, 0.046, 0x55606a);
-  }
-}
 
 // ------------------------------------------------------------------------------------------------ what each kind of block is dressed in
 interface Style {
@@ -716,7 +604,7 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
       recs.push(rec);
     }
   }
-  const angled = w.zones.filter(isHouse), modern = w.zones.filter(z => z.type === 'deco' && (z.params?.kind === 'chowk' || z.params?.kind === 'dhara' || z.params?.kind === 'mandap' || z.params?.kind === 'ason'));
+  const angled = w.zones.filter(isHouse), modern = w.zones.filter(z => z.type === 'deco' && (z.params?.kind === 'chowk' || z.params?.kind === 'dhara' || z.params?.kind === 'mandap' || z.params?.kind === 'ason' || z.params?.kind === 'thamel'));
   if (!recs.length && !angled.length && !modern.length) return null;
 
   const recOf = (x: number, y: number) => (w.inb(x, y) ? own[w.i2(x, y)] - 1 : -1);
@@ -1186,7 +1074,9 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
 
   // ---- houses at any angle
   for (const z of angled) { const P = patchOf(z as unknown as Rec); into = P.g; drawHouse(w, z, P.b, P.lit, text); }
-  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'ason') { const f = drawAson(w, z, P.b, P.lit, P.g); if (f) moving.push(f); } else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
+  // (a quarter this full is drawn a small piece at a time, so that what is out of sight costs nothing)
+  const pieces: { b: Build; lit: Build; shade?: Build; g: THREE.Group }[] = [];
+  for (const z of modern) { const P = patchOf(z as unknown as Rec); if (z.params!.kind === 'chowk') drawChowk(w, z, P.b, P.lit); else if (z.params!.kind === 'ason') { const f = drawAson(w, z, P.b, P.lit, P.g); if (f) moving.push(f); } else if (z.params!.kind === 'thamel') { const own = { b: new Build(), lit: new Build(), shade: new Build(), g: P.g }, f = drawThamel(w, z, own.b, own.lit, P.g, own.shade); pieces.push(own); if (f) moving.push(f); } else if (z.params!.kind === 'mandap') moving.push(drawMandap(w, z, P.b, P.lit, P.g, cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })))); else moving.push(drawDhara(w, z, P.b, P.lit, P.g)); }
 
   // ---- the meshes
   const solid = cutMat(new THREE.MeshLambertMaterial({ vertexColors: true })), glow = cutMat(new THREE.MeshBasicMaterial({ color: LIT }));
@@ -1194,8 +1084,12 @@ export function buildBlocks(map: GameMap, cutMat: CutMat): BlockSkins | null {
   const depth = cutMat(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   const lits: THREE.Mesh[] = [];
   let tris = 0, meshes = texts.length;
-  for (const p of patches.values()) {
-    if (p.b.tris) { const m = p.b.mesh(solid); m.receiveShadow = true; m.castShadow = true; m.customDepthMaterial = depth; p.g.add(m); tris += p.b.tris; meshes++; }
+  const plain = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+  for (const p of [...patches.values(), ...pieces] as { b: Build; lit: Build; shade?: Build; g: THREE.Group }[]) {
+    // (houses drawn so are drawn in clear layers, and not looked over for surfaces that lie in one plane: there are so many that it took most of the loading)
+    // (where houses are given as plain bodies for the sun, those cast the shadow, and not every brick and letter on them)
+    if (p.shade?.tris) { const m = p.shade.mesh(plain); m.castShadow = true; m.receiveShadow = false; p.g.add(m); }
+    if (p.b.tris) { const m = p.b.mesh(solid, true, p.shade?.tris ? 0 : p.shade ? 0.0004 : undefined); m.receiveShadow = true; m.castShadow = !p.shade?.tris; m.customDepthMaterial = depth; p.g.add(m); tris += p.b.tris; meshes++; }
     if (p.lit.tris) { const m = new THREE.Mesh(p.lit.geometry(), glow); m.name = 'lit'; m.visible = false; p.g.add(m); lits.push(m); }
   }
   if (shade.tris) { const m = shade.mesh(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; group.add(m); }

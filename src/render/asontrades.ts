@@ -1,6 +1,6 @@
 // What is sold at Ason, a trade to a shop, after photographs of it: what lies out before the door, what hangs over it, and the awning. Which trade is where, lane by lane, is in maps/ason.ts.
 // Sizes are in drawing units (basantapur/kit.ts): `a` along the front, `y` up, `o` out from the wall.
-import type { Fr } from './blocks';
+import type { Fr } from './wall';
 import type { Ink, P3 } from './basantapur/kit';
 import { LIT, WOOD } from './basantapur/kit';
 import type { Trade } from '../map/ason';

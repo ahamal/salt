@@ -3,7 +3,7 @@
 import { arcade, balcony, bar, BRICK, bricks, CARVED, course, doors, gajur, GOLD, GOLD2, hip, HOLLOW, jhya, mid, rnd, STONE, STONE2, temple, TILE, TIMBER, torana, wallAt, WOOD } from '../../basantapur/kit';
 import { ring } from '../../patan/palace';
 import { pinnacle } from '../../patan/stone';
-import { Fr } from '../../blocks';
+import { Fr } from '../../wall';
 import { M, pave, umbrella, wires, lamp, type Area } from '../engine';
 import { chaitya, dome, eyeBox, GILT, GILT2, GILT3, goldShrine, lathe, lion, SOOT, SOOT2, standing, WHITE, WHITE2, wheels } from '../parts';
 import { beast, beastPillar, lampStand, painted, paveRound, pit, raised } from './bits';

@@ -2,7 +2,7 @@
 // wooden galleries, three temples, and the market on the ground. Its people are render/basantapur/crowd.ts's. Heights and widths here are in drawing units, U to a block, as in basantapur/kit.ts.
 import * as THREE from 'three';
 import type { World, Zone } from '../sim/world';
-import { Fr } from './blocks';
+import { Fr } from './wall';
 import type { Build } from './art/shapes';
 import { Build as Ground } from './art/shapes';
 import { bricks, HOLLOW, jhya, LIT, mid, RIDGE, STONE, STONE2, temple, TILE, TIMBER, U, WOOD, type Ink, type P3 } from './basantapur/kit';
@@ -19,7 +19,7 @@ import { palanquin, pigeonsOf, waiting } from './asonlife';
 /** Brick, whitewash, yellow wash, dark brick and grey-green. */
 const WALLS = [0xb9694e, 0xe9e0cd, 0xd9b98a, 0x9c5640, 0x9fb3a6], PALE = [WALLS[1], WALLS[2], WALLS[4]], GREEN = 0x2f5f58, SAFF = 0xe0952f, RED = 0xb5452f, CREAM = 0xf0e2c4;
 /** One front, w wide and H high: a shop below (what it sells is in asontrades.ts), carved windows over it; or, on an old wooden house, galleries. */
-function front(k: Ink, f: Fr, w: number, H: number, floors: number, c: number, z: number, trade: Trade, wood = false) {
+export function front(k: Ink, f: Fr, w: number, H: number, floors: number, c: number, z: number, trade: Trade, wood = false) {
   const G = 1.62, m = w / 2, isBrick = !PALE.includes(c), n = Math.max(1, Math.round(w / 2)), s = w / n;
   if (isBrick) bricks(f, 0, w, G, H, c, 5 + z); else f.q(0, G, w, H, 0, c); f.q(0, 0, w, G, 0, 0x5f3c2a);
   for (let i = 0; i < n; i++) bay(k, f, s * (i + 0.5), s, trade, z, i);
@@ -57,19 +57,19 @@ function walls(k: Ink, h: Shown) {
 }
 const rank = (w: Wall) => ({ street: 300, square: 200, gully: 100, back: 0 })[w.on] + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 /** A roof as it was worked out (map/rooftops.ts): tiles in courses, with a ridge and pale edges to the gables; metal sheets; or a terrace with its low wall, its stair room and its water tank. And the bare bricks over a lower neighbour. */
-function roofed(k: Ink, r: Top & { seed: number; colour: number }) {
-  const c = WALLS[r.colour], v = (p: number[]): P3 => [p[0] * U, p[2] * U, p[1] * U], flat = (q: number[][]) => THREE.ShapeUtils.triangulateShape(q.map(p => new THREE.Vector2(p[0], p[1])), []);
+export function roofed(k: Ink, r: Top & { seed: number; colour: number }, paint = WALLS, pale = PALE, deck = [0xb9ae9c, 0xc2b6a2, 0xaea596, 0xb89c82], sheets = [0x8795a0, 0x7d8b95, 0x9a7460]) {
+  const c = paint[r.colour], v = (p: number[]): P3 => [p[0] * U, p[2] * U, p[1] * U], flat = (q: number[][]) => THREE.ShapeUtils.triangulateShape(q.map(p => new THREE.Vector2(p[0], p[1])), []);
   const face = (q: number[][], col: number, t = 1, under = false) => { for (const g of flat(q)) { const [a, b, d] = g.map(i => v(q[i])), up = (b[0] - a[0]) * (d[2] - a[2]) - (d[0] - a[0]) * (b[2] - a[2]) < 0; k.b.tri(a, up ? b : d, up ? d : b, col, t); if (under) k.b.tri(a, up ? d : b, up ? b : d, TIMBER, 0.8); } };
   const band = (q: number[][], h: number, above: boolean) => q.flatMap((p, i) => { const w = q[(i + 1) % q.length], a = (p[2] - h) * (above ? 1 : -1), b = (w[2] - h) * (above ? 1 : -1); return [...(a >= 0 ? [p] : []), ...((a > 0 && b < 0) || (a < 0 && b > 0) ? [p.map((x, j) => x + ((w[j] - x) * a) / (a - b))] : [])]; });
   const rod = (a: number[], b: number[], w: number, h: number, up: number, col: number) => { const A = v(a), B = v(b), d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], L = Math.hypot(...d); if (L > 0.08) k.b.box(L, h, w, (A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + up, (A[2] + B[2]) / 2, col, { ry: -Math.atan2(d[2], d[0]), rz: Math.asin(d[1] / L) }); };
   for (const s of r.strips) { const A = [s.a[0] * U, s.a[1] * U], B = [s.b[0] * U, s.b[1] * U], col = s.party ? [0xa55f48, 0xad6a50, 0x9c5942][r.seed % 3] : c, p: P3[] = [[B[0], s.zb[0] * U, B[1]], [A[0], s.za[0] * U, A[1]], [A[0], s.za[1] * U, A[1]], [B[0], s.zb[1] * U, B[1]]]; k.b.tri(p[0], p[1], p[2], col).tri(p[0], p[2], p[3], col); }
   if (r.kind === 'flat') {
-    const f = r.floor!, n = r.q.length, top = r.eave + RIM, cap = PALE.includes(c) ? c : 0xc9bda8, low = r.eave - 0.02; face(f.map(p => [p[0], p[1], low]), [0xb9ae9c, 0xc2b6a2, 0xaea596, 0xb89c82][r.seed % 4]);
+    const f = r.floor!, n = r.q.length, top = r.eave + RIM, cap = pale.includes(c) ? c : 0xc9bda8, low = r.eave - 0.02; face(f.map(p => [p[0], p[1], low]), deck[r.seed % deck.length]);
     r.q.forEach((a, i) => { const b = r.q[(i + 1) % n], x = f[i], y = f[(i + 1) % n]; face([[...a, top], [...b, top], [...y, top], [...x, top]], cap); const X = v([...x, low]), Y = v([...y, low]), Z = v([...y, top]), W = v([...x, top]); k.b.tri(X, Y, Z, c, 0.86).tri(X, Z, W, c, 0.86); });
-    const turn = Math.atan2(r.m[0], r.m[1]); if (r.room) { const { at, l, d } = r.room, H = 0.9 * U; k.b.box(l * 2 * U, H, d * 2 * U, at[0] * U, r.eave * U + H / 2 - 0.03, at[1] * U, PALE.includes(c) ? c : 0xb0664c, { ry: turn }).box(l * 2 * U + 0.2, 0.1, d * 2 * U + 0.2, at[0] * U, r.eave * U + H, at[1] * U, 0xc4b9a6, { ry: turn }); const e = d * U + 0.02; k.b.box(0.5, 1, 0.04, (at[0] - r.m[0] * 0) * U - r.m[0] * e, r.eave * U + 0.5, at[1] * U - r.m[1] * e, GREEN, { ry: turn }); }
+    const turn = Math.atan2(r.m[0], r.m[1]); if (r.room) { const { at, l, d } = r.room, H = 0.9 * U; k.b.box(l * 2 * U, H, d * 2 * U, at[0] * U, r.eave * U + H / 2 - 0.03, at[1] * U, pale.includes(c) ? c : 0xb0664c, { ry: turn }).box(l * 2 * U + 0.2, 0.1, d * 2 * U + 0.2, at[0] * U, r.eave * U + H, at[1] * U, 0xc4b9a6, { ry: turn }); const e = d * U + 0.02; k.b.box(0.5, 1, 0.04, (at[0] - r.m[0] * 0) * U - r.m[0] * e, r.eave * U + 0.5, at[1] * U - r.m[1] * e, GREEN, { ry: turn }); }
     if (r.tank) { const { at, z } = r.tank; k.b.prism(10, 0.62, 0.62, at[0] * U, z * U + 0.33, at[1] * U, 0x25282b).prism(10, 0.3, 0.1, at[0] * U, z * U + 0.68, at[1] * U, 0x33373b); } return;
   }
-  const tile = r.kind === 'tile', col = tile ? [TILE, 0x9a6248, 0xa9704f, 0x8f5a44][r.seed % 4] : [0x8795a0, 0x7d8b95, 0x9a7460][r.seed % 3], step = tile ? 0.15 : 0.1;
+  const tile = r.kind === 'tile', col = tile ? [TILE, 0x9a6248, 0xa9704f, 0x8f5a44][r.seed % 4] : sheets[r.seed % sheets.length], step = tile ? 0.15 : 0.1;
   const mute = (h: number) => new THREE.Color(h).multiplyScalar(0.8).getHex();
   for (const s of r.slopes) { const zs = s.map(p => p[2]), a = Math.min(...zs), e = Math.max(...zs); for (let h = a, i = 0; h < e - 1e-4; h += step, i++) { const q = band(band(s, h, true), h + step, false); if (q.length > 2) face(q, col, i % 2 ? 0.95 : 1.03); } }
   for (const s of r.outer) face(s, col, 0.99, true);
@@ -78,10 +78,10 @@ function roofed(k: Ink, r: Top & { seed: number; colour: number }) {
 }
 const FLAG = [0x9f9482, 0x989082, 0xa69a84, 0x938e84, 0xa89d88, 0x9d907b, 0x8b8882, 0xa2967f], CURB = [0x77736c, 0x6d6b68, 0x827c72], CLAY = [0xa9624a, 0x9c5843, 0xb56d52, 0x925140];
 /** A stone of the floor, as it was cut (map/paving.ts). */
-function stone(k: Ink, s: number[]) { const of = Math.floor(s[0] / 100), n = s[0] % 100, l = [FLAG, CURB, CLAY][of], c = l[n % l.length], t = 0.96 + 0.08 * ((n * 37) % 100) / 100, y = 0.035, P = (i: number): P3 => [(s[1 + i * 2] * U) / 100, y, (s[2 + i * 2] * U) / 100], m = (s.length - 1) / 2; for (let i = 1; i + 1 < m; i++) { const a = P(0), b = P(i), d = P(i + 1), up = (b[0] - a[0]) * (d[2] - a[2]) - (d[0] - a[0]) * (b[2] - a[2]) < 0; k.b.tri(a, up ? b : d, up ? d : b, c, t); } }
-interface Bricks { out: XY[]; holes: XY[][]; lie: number; deep: number; long: number }
+export function stone(k: Ink, s: number[], flags = FLAG) { const of = Math.floor(s[0] / 100), n = s[0] % 100, l = [flags, CURB, CLAY][of], c = l[n % l.length], t = 0.96 + 0.08 * ((n * 37) % 100) / 100, y = 0.035, P = (i: number): P3 => [(s[1 + i * 2] * U) / 100, y, (s[2 + i * 2] * U) / 100], m = (s.length - 1) / 2; for (let i = 1; i + 1 < m; i++) { const a = P(0), b = P(i), d = P(i + 1), up = (b[0] - a[0]) * (d[2] - a[2]) - (d[0] - a[0]) * (b[2] - a[2]) < 0; k.b.tri(a, up ? b : d, up ? d : b, c, t); } }
+export interface Bricks { out: XY[]; holes: XY[][]; lie: number; deep: number; long: number }
 /** Small bricks over a piece of ground, each row half a brick along from the last, on a darker bed that shows between them. */
-function bricked(k: Ink, g: Bricks) {
+export function bricked(k: Ink, g: Bricks) {
   const a = (g.lie * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a), R = g.out.map(p => [p[0] * c + p[1] * n, -p[0] * n + p[1] * c]), y0 = Math.min(...R.map(p => p[1])), y1 = Math.max(...R.map(p => p[1])), x0 = Math.min(...R.map(p => p[0])), x1 = Math.max(...R.map(p => p[0])), J = 0.008, rings = [g.out, ...g.holes], inside = (x: number, y: number) => { let h = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) h = !h; return h; };
   const all = rings.flat(), at = (x: number, y: number, h: number): P3 => [(x * c - y * n) * U, h, (x * n + y * c) * U]; for (const t of THREE.ShapeUtils.triangulateShape(g.out.map(p => new THREE.Vector2(p[0], p[1])), g.holes.map(h => h.map(p => new THREE.Vector2(p[0], p[1]))))) { const [p, q, r] = t.map(i => [all[i][0] * U, 0.03, all[i][1] * U] as P3), up = (q[0] - p[0]) * (r[2] - p[2]) - (r[0] - p[0]) * (q[2] - p[2]) < 0; k.b.tri(p, up ? q : r, up ? r : q, 0x6d5146); }
   for (let j = Math.floor(y0 / g.deep); j * g.deep < y1; j++) for (let i = Math.floor(x0 / g.long) - 1; i * g.long < x1; i++) { const u = (i + (j % 2 ? 0.5 : 0)) * g.long, v = j * g.deep, x = u + g.long / 2, y = v + g.deep / 2; if (!inside(x * c - y * n, x * n + y * c)) continue; const r = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1, h = 0.042, [A, B, C, D] = [at(u + J, v + J, h), at(u + J, v + g.deep - J, h), at(u + g.long - J, v + g.deep - J, h), at(u + g.long - J, v + J, h)]; k.b.quad(...A, ...B, ...C, ...D, CLAY[Math.floor(r * 4)], 0.95 + 0.1 * ((r * 7) % 1)); }

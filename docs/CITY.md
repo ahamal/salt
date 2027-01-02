@@ -4,8 +4,8 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 
 ## Now
 
-- **Next:** step 1, loading.
-- **Last finished:** step 0, memory (2 January 2027).
+- **Next:** step 2, the first stitch.
+- **Last finished:** step 1, loading (2 January 2027).
 - **In the way:** nothing.
 - **Worktree and branch:** `~/Desktop/work/salt-city`, branch `city`. Its page server is on port 5190.
 - **Kept up to:** 2 January 2027.
@@ -15,7 +15,7 @@ The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both f
 | | Step | State |
 |---|---|---|
 | 0 | Memory: one place for it, old plans put away | DONE 2 January 2027 |
-| 1 | Loading | to do. K4 6.8 s, Thamel 7.2 s, Ason 12.6 s from opening the page to walking |
+| 1 | Loading | DONE 2 January 2027. From opening the page to walking, everything in sight drawn: Ason 0.9 s (was 8.5 by the same measure), Thamel 1.3 (6.8), K4 1.1 (5.1). A trial city of 1,000 by 900 blocks, 33,000 houses (`?map=widetest`): 1.2 s, under 400 MB, longest stop driving across 23 ms. Ason rebuilt in 3 s, Thamel in 5 |
 | 2 | The first stitch: Thamel, Ason and Basantapur in one walk | to do |
 | 3 | The rest of the city, flat | to do. The north-west is done and has the owner's yes |
 | 4 | The whole city, standing | to do |
@@ -50,7 +50,7 @@ Blocks. Ason's middle is 0, 0; x runs east and y south. 0.277 blocks to a metre 
 | Central Zoo | 0, 440 |
 | Tribhuvan University | -270, 360 |
 
-Together about 950 by 850 blocks. At today's 29 bytes a cell that would need about 420 MB before anything is drawn, where K4 needs 127: see step 1.
+Together about 950 by 850 blocks. Size is no longer what limits it (step 1).
 
 ## What makes it itself
 
@@ -253,7 +253,13 @@ Also here: Kirtipur on its hill, seen from afar (drawn: kirtipur); Kalanki, Kote
 
 ## Decided on the way
 
-Nothing yet. One line each: what, and why.
+One line each: what, and why.
+
+- **Houses are drawn from their measures by background workers, tile by tile (12 blocks), not stored as finished pictures.** Thamel stored would be some 80 MB and could save 0.2 s at most; drawn, it costs 1.2 MB and a change is seen at once. How: HOW_IT_WORKS.md, `src/render/tiles.ts`.
+- **What is not near is walls and a lid to each house**, in its own colours, so nothing is ever blank.
+- **People are only dressed within 34 blocks of the picture.** Everybody else goes on walking, unseen.
+- **Online play counts in 64ths of a block** (it was hundredths), so a map may be 1,023 blocks wide. The map builder refuses a wider one.
+- **`maps/list.ts` is the list of maps now**; `npm run dev` builds only those that changed.
 
 ## Left over
 

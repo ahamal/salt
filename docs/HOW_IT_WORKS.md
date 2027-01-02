@@ -97,3 +97,13 @@ moved apart so that nothing flickers, are worked out here once and never in the 
 | Run the tests | `npm test`, or `npm test -- cars people` for some |
 
 Then `/dev.html` lists everything there is to open.
+
+## Places that stand whole in the city
+
+The old drawings (`/places.html`, `/basantapur.html`, `/patan.html`) go into Amaravati as they are, at their own size, with their own houses, lanes, paving, trees and people. Nothing of them is enlarged or thinned out: only what is near is loaded.
+
+- `maps/amaravati.whole.ts` lists them: which patch of which area, and where it stands. `heart` is the open ground that is the place's own; with `near`, only the houses within so many blocks of it come along and the city closes in behind them. `warp` brings uneven ground (Pashupati's ghats); `up` and `flat` set one on a hill.
+- `maps/amaravati.fabric.ts` lists what fills the quarters between: the real houses and lanes of the same areas, kept off the city's roads, rivers and places.
+- `src/map/whole.ts` cuts a patch out; `src/map/marks.ts` turns what is drawn by hand into files and solids; `src/render/real.ts` draws the real houses, tile by tile, by the code of the old pages.
+- To compare: `PORT=5190 OUT=folder node tools/oldnew.mjs boudha:0,0:354,-190:60:boudha` takes the old and the new from the same side and height. **If the new one is not at least as good, the old one goes in.**
+

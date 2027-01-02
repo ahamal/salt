@@ -1,0 +1,267 @@
+# The city: where it stands
+
+The memory of the job in [FINISH_KATHMANDU.md](FINISH_KATHMANDU.md). Read both first, and again whenever your own memory has been cut short. Keep this short and true: change it as things change, and don't add a diary.
+
+## Now
+
+- **Next:** step 0, memory. Nothing has been started.
+- **Last finished:** nothing yet.
+- **In the way:** nothing.
+- **Worktree and branch:** none yet.
+- **Kept up to:** 2 January 2027, at commit `55ff6a6`.
+
+## The steps
+
+| | Step | State |
+|---|---|---|
+| 0 | Memory: one place for it, old plans put away | to do |
+| 1 | Loading | to do. K4 6.8 s, Thamel 7.2 s, Ason 12.6 s from opening the page to walking |
+| 2 | The first stitch: Thamel, Ason and Basantapur in one walk | to do |
+| 3 | The rest of the city, flat | to do. The north-west is done and has the owner's yes |
+| 4 | The whole city, standing | to do |
+| 5 | Quarter by quarter | 0 of 13 |
+| 6 | Making it fun | to do |
+| 7 | The last walk | to do |
+
+## The frame
+
+Blocks. Ason's middle is 0, 0; x runs east and y south. 0.277 blocks to a metre for every place; the ground between places is pressed together.
+
+| Put in | By its own | At |
+|---|---|---|
+| Ason, `maps/ason.ts` | middle | 0, 0 |
+| Basantapur, `maps/durbar.ts` (`DURBAR`, 64 by 57) | north-west corner | -144.1, 36.6 |
+| Thamel, `maps/thamel.ts` | middle | about -24, -151, so that Thamel Chowk falls where the flat map has it. It is wider than the flat map's Thamel: the flat map makes room |
+| The flat north-west, `town.json` and `houses.json` | as it is | reaches from -377 to 98 across and -220 to 122 down. Swayambhu's top is at -315, -113 |
+
+**First guesses for the rest**, to start from and move as needed. Nothing changes sides, no place is made smaller.
+
+| | About |
+|---|---|
+| Narayanhiti Palace | 140, -160 |
+| Singha Durbar | 170, 170 |
+| Convention Centre | 300, 270 |
+| Kalimati Market | -190, 170 |
+| Balaju Park | -130, -260 |
+| Boudha | 470, -180 |
+| Pashupati | 380, -50 |
+| Airport | 470, 110 |
+| Patan Durbar | 150, 420 |
+| Central Zoo | 0, 440 |
+| Tribhuvan University | -270, 360 |
+
+Together about 950 by 850 blocks. At today's 29 bytes a cell that would need about 420 MB before anything is drawn, where K4 needs 127: see step 1.
+
+## What makes it itself
+
+Written at the start of step 3: five to seven things a quarter, a line each, and the ground each needs. And the same for the city as a whole. Ason's and Thamel's are in part 2 of the brief.
+
+## The plots
+
+Written in step 3, trimmed once at the end of step 4, and fixed from then on. Each place's outline, its joins (where, which way, how wide) and its share of triangles. Detail grows inward: plain houses give way, the edge doesn't.
+
+| Plot | Outline | Joins | Triangles |
+|---|---|---|---|
+| Ason | -34, -34 to 34, 34 as built; its six streets run on to about 48 | where those streets end, in `maps/ason.land.json` | 340,000 in view today |
+| Thamel | -61, -46 to 62, 26 from its own middle, as built | its streets' ends, in `maps/thamel.land.json` | 460,000 in view today |
+| Basantapur | 64 by 57, as built | to be read from `maps/durbar.ts` | not measured |
+
+## The places
+
+92 of them. ★ marks the 20 great ones. **Care**: `full`, `light`, or `ground` (mostly open space). **Drawn in**: a folder of `src/render/areas/` unless it says otherwise. **How sure**: `BUILT` can be walked in now; `drawn` was compared with photographs; `guess` was drawn without a good one. **Photos**: how many are in `~/Desktop/work/kathmandu-map/places/by-place/`; some show a neighbour. Thamel has 1,998 more in `areas/thamel-pictures/`. **Really, from Ason**: in blocks at the one scale, before anything is pressed together. It says which side a thing is on.
+
+When a quarter is finished, write `DONE` and the date after its name.
+
+**1. The old town**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Ason Chowk | full | maps/ason.ts | BUILT | 190 | at the middle |
+| Kel Tole | full | bazaar | drawn | 37 | 31 W, 18 S |
+| ★ Seto Machhindranath | full | bazaar | drawn | 37 | 57 W, 22 S |
+| ★ Indra Chowk | full | bazaar | drawn | 23 | 74 W, 44 S |
+| Mahabouddha stupa | light | bazaar | drawn | 5 | 1 E, 49 S |
+| ★ Basantapur | full | maps/durbar.ts + basantapur/ | LAYOUT BUILT, detail drawn | 239 | 131 W, 104 S |
+| Thahiti | light | northwest | drawn | 18 | 37 W, 93 N |
+| Kathesimbhu | full | northwest | drawn | 23 | 67 W, 66 N |
+| Naradevi | light | northwest | drawn | 18 | 134 W, 11 N |
+| Itum Bahal | light | northwest | drawn | 5 | 110 W, 15 S |
+| Yetkha Bahal | light | northwest | drawn | 18 | 157 W, 24 S |
+| Raktakali | light | northwest | guess | – | 144 W, 42 N |
+
+Also here: Makhan, Bangemudha (drawn: bazaar, 10 photos), Chhetrapati (drawn: thamel, 6 photos).
+
+**2. Thamel**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Thamel Chowk | full | maps/thamel.ts | BUILT | 41 | 24 W, 214 N |
+| Narsingh Chowk | full | maps/thamel.ts | BUILT | 40 | 48 W, 233 N |
+| Kathmandu Guest House | full | maps/thamel.ts | BUILT | 7 | 71 W, 249 N |
+| LOD | full | maps/thamel.ts | BUILT, hall a guess | 1 | 0 E, 278 N |
+| Purple Haze | light | thamel | guess | – | 50 W, 227 N |
+| ★ Garden of Dreams | full | kaisermahal | drawn | 39 | 66 E, 212 N |
+
+Also here: Bhagwan Bahal (BUILT), Chhaya Center (BUILT), Mandala Street (BUILT).
+
+**3. Rani Pokhari and the parks**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Rani Pokhari | full | ranipokhari | drawn | 31 | 84 E, 13 N |
+| ★ Ghantaghar | full | ranipokhari | drawn | 21 | 125 E, 24 N |
+| Jame Masjid | light | ranipokhari | drawn | 3 | 127 E, 21 S |
+| Ratna Park | ground | ranipokhari | drawn | 12 | 81 E, 42 S |
+| Bus Park | ground | ranipokhari | drawn | 12 | 132 E, 54 S |
+| Khula Manch | ground | tundikhel | guess | 7 | 71 E, 78 S |
+| Tundikhel | ground | tundikhel | drawn | 7 | 75 E, 194 S |
+| Bhrikuti Mandap | ground | tundikhel | guess | 10 | 166 E, 184 S |
+| City Hall | light | tundikhel | drawn | 6 | 138 E, 144 S |
+| Bhadrakali | light | tundikhel | drawn | 7 | 124 E, 247 S |
+| ★ Sahid Gate | light | tundikhel | drawn | 6 | 74 E, 247 S |
+| Stadium | light | tundikhel | drawn | 13 | 72 E, 380 S |
+| Bir Hospital | light | newroad | drawn | 7 | 32 E, 62 S |
+| Mahankal | light | newroad | drawn | 6 | 43 E, 104 S |
+
+Also here: Kashmiri Masjid, Durbar High School, Trichandra College (drawn: ranipokhari).
+
+**4. New Road and Dharahara**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| New Road north side | full | newroad | drawn | 7 | 20 W, 111 S |
+| New Road south side | full | newroad | drawn | 7 | 20 W, 127 S |
+| ★ New Road gate | full | newroad | drawn | 2 | 23 E, 126 S |
+| Juddha statue | full | newroad | drawn | 10 | 85 W, 118 S |
+| Bishal Bazaar | light | newroad | guess | 2 | 76 W, 93 S |
+| ★ Dharahara | full | newroad | drawn | 25 | 5 E, 205 S |
+| Central Jail | light | newroad | guess | – | 21 W, 291 S |
+| Sankata | light | newroad | drawn | 8 | 9 W, 164 S |
+| Te Bahal | light | newroad | guess | – | 132 W, 252 S |
+
+Also here: Sundhara, General Post Office, Seto Ganesh at the gate (drawn: newroad).
+
+**5. Patan**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Patan Durbar | full | patan/ | drawn | 216 | 347 E, 1042 S |
+| ★ Golden Temple | full | patannorth | drawn, court a guess | 11 | 337 E, 979 S |
+| Kumbheshwar | full | patannorth | drawn | 16 | 376 E, 947 S |
+| Nag Bahal | ground | patannorth | guess | 4 | 301 E, 978 S |
+| Pim Bahal Pokhari | ground | patannorth | guess | 2 | 237 E, 966 S |
+| Patan Dhoka | light | patannorth | drawn | 7 | 243 E, 895 S |
+| Mahabouddha | full | patansouth | drawn | 7 | 406 E, 1179 S |
+| Uku Bahal | light | patansouth | drawn | 4 | 411 E, 1199 S |
+| Rato Machhindranath | full | patansouth | drawn | 17 | 287 E, 1136 S |
+| Lagankhel stupa | light | patansouth | drawn | 7 | 302 E, 1304 S |
+| Patan Hospital | light | patanhospital | guess | 19 | 223 E, 1196 S |
+
+Also here: Minnath, Swotha (drawn: patansouth, patan/).
+
+**6. Boudha**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Boudha | full | boudha | drawn | 38 | 1358 E, 434 N |
+| Boudha Park | ground | boudha | drawn | – | 1055 E, 335 N |
+| Chabahil stupa | light | chabahil | drawn | 17 | 918 E, 262 N |
+
+Also here: the monasteries round the ring, Chandra Binayak (drawn: boudha, chabahil).
+
+**7. Swayambhu**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Swayambhu | full | swayambhu | drawn | 68 | 647 W, 253 N |
+| National Museum | light | museum | drawn | 17 | 631 W, 60 S |
+
+**8. Pashupati**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Pashupati | full | pashupati | drawn | 79 | 983 E, 97 N |
+| Pashupati east bank | full | pashupati | drawn | 75 | 1017 E, 93 N |
+| Guhyeshwari | light | pashupati | drawn | 16 | 1120 E, 130 N |
+
+**9. The palace side**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Narayanhiti Palace | full | narayanhiti | drawn | 25 | 213 E, 255 N |
+| Yak & Yeti | light | narayanhiti | guess | 4 | 211 E, 126 N |
+| Jai Nepal Cinema | light | nagpokhari | guess | 11 | 258 E, 186 N |
+| Nag Pokhari | ground | nagpokhari | drawn | 24 | 331 E, 187 N |
+| Kamal Pokhari | ground | nagpokhari | drawn | 16 | 355 E, 104 N |
+| French Embassy | light | lazimpat | guess | – | 191 E, 387 N |
+| British Embassy | light | lazimpat | guess | – | 125 E, 415 N |
+| Radisson Hotel | light | lazimpat | guess | – | 217 E, 404 N |
+| Hotel Shangri-La | light | lazimpat | guess | – | 265 E, 552 N |
+| Dusit Princess | light | not drawn | not found in the code | – | 268 E, 479 N |
+| American Embassy | light | maharajgunj | guess | – | 649 E, 941 N |
+| Teaching Hospital | light | maharajgunj | guess | 10 | 484 E, 882 N |
+
+Also here: Durbar Marg, Lal Durbar (drawn: narayanhiti); Lazimpat, Naxal, Maharajgunj as streets.
+
+**10. The south of the old town, and the river**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| Jaisideval | full | southwest | drawn | 20 | 201 W, 212 S |
+| Bhimsensthan | light | southwest | drawn | 10 | 220 W, 150 S |
+| Atko Narayan | light | southwest | guess | 1 | 169 W, 134 S |
+| Tripureshwor Mahadev | full | riverside | drawn | 16 | 63 E, 454 S |
+| Teku Dobhan | ground | teku | guess | 1 | 233 W, 496 S |
+| Kalimati Market | light | kalimati | drawn | 4 | 338 W, 244 S |
+| Soaltee Hotel | light | soaltee | guess | 4 | 573 W, 223 S |
+
+Also here: Kalmochan (drawn: riverside), Lagan, Hyumat, Pachali Bhairav (drawn: southwest, guesses).
+
+**11. The east side**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Singha Durbar | full | singhadurbar | drawn | 15 | 312 E, 271 S |
+| ★ Maitighar Mandala | ground | singhadurbar | drawn | 9 | 221 E, 396 S |
+| Convention Centre | light | baneshwor | drawn | 7 | 687 E, 540 S |
+| Maitidevi | light | maitidevi | guess | 2 | 590 E, 40 S |
+
+Also here: Supreme Court (drawn: singhadurbar), Dilli Bazaar, Baneshwor as streets.
+
+**12. Across the river**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| Pulchowk Campus | light | pulchowk | guess | 1 | 278 E, 757 S |
+| Labim Mall | light | pulchowk | guess | 9 | 132 E, 926 S |
+| Central Zoo | full | zoo | drawn | 10 | 42 W, 1050 S |
+
+Also here: Jhamsikhel, Sanepa, Jawalakhel, Kupondole, UN Park as streets and green.
+
+**13. The ends of the city**
+
+| Place | Care | Drawn in | How sure | Photos | Really, from Ason |
+|---|---|---|---|---|---|
+| ★ Airport | full | airport | drawn | 17 | 1243 E, 299 S |
+| Airport runway | ground | airport | drawn | 17 | 1315 E, 299 S |
+| Aircraft Museum | light | airport | drawn | 4 | 1140 E, 417 S |
+| Tribhuvan University | light | university | drawn | 10 | 740 W, 796 S |
+| Balaju Park | ground | balaju | drawn | 15 | 312 W, 806 N |
+| New Bus Park | light | balaju | drawn | 2 | 114 W, 787 N |
+
+Also here: Kirtipur on its hill, seen from afar (drawn: kirtipur); Kalanki, Koteshwor, the ring road, the edge.
+
+## Decided on the way
+
+Nothing yet. One line each: what, and why.
+
+## Left over
+
+- **Thamel lacks most of its courtyard restaurants.** Two are in: the one with a band, after New Orleans, and the one with two fires, after Northfield. Still missing, with pictures in `areas/thamel-pictures/courtyard-restaurants/` (227) and notes in `LOOKED.md` there: Thamel House, an old brick house on the street with a terrace behind; The Courtyard, pots and wooden posts round a blue seated figure; Central Courtyard, white walls and carved black windows round a stone stupa. The owner asked for these more than once.
+- People and pigeons walk through each other. To be solved once, for the whole game.
+- Two spots in Thamel's back lanes can't be reached by the computer's players (122 of 124 can).
+- In narrow streets the roof of a house in front fills a good part of the picture. Part 8's heights are the answer.
+
+## For the owner
+
+Nothing yet. Ideas that were not asked for, and guesses that somebody from Kathmandu could settle.

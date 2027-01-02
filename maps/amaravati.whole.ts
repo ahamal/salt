@@ -27,6 +27,6 @@ export const WHOLE: Ask[] = [
   { id: 'Durbar Marg', area: 'narayanhiti', from: [0, 0], at: [114, -118], q: [[-41, 3], [-9, 4.6], [14, -2], [34, -7], [64, -7], [64, 79], [-28, 79], [-28, 93], [-42, 93]], roads: ['Narayanhiti Path', 'Darbar Marg', 'Durbar Marg'], close: 2.4, floor: 'paving' },
   // the zoo with its real lake and its trees; the National Museum on its lawns; the stupa of Chabahil with its houses close about it
   { id: 'Central Zoo', area: 'zoo', from: [0, 0], at: [5, 380], q: [[-44, -38], [-20, -41], [26, -41], [27, -12], [26, 24], [10, 46], [-8, 47], [-34, 30], [-46, 8]], heart: [[[-44, -38], [-20, -41], [26, -41], [27, -12], [26, 24], [10, 46], [-8, 47], [-34, 30], [-46, 8]]], near: 0, floor: 'grass' },
-  { id: 'National Museum', area: 'museum', from: [0, 0], at: [-292, -22], q: [[-24, -15], [32, -15], [32, 25], [-24, 25]], heart: [[[-24, -15], [32, -15], [32, 25], [-24, 25]]], near: 0, floor: 'grass' },
+  { id: 'National Museum', area: 'museum', from: [0, 0], at: [-298, -22], q: [[-24, -15], [24, -15], [28, 10], [28, 25], [-24, 25]], heart: [[[-24, -15], [24, -15], [28, 10], [28, 25], [-24, 25]]], near: 0, floor: 'grass' },
   { id: 'Chabahil', area: 'chabahil', from: [0, 0], at: [262, -174], q: [[-11, -25], [26, -25], [26, 26], [-11, 26]], heart: [[[-5, -10], [8, -10], [8, 7], [-5, 7]]], near: 16, close: 2.4, floor: 'dirt' },
 ];
